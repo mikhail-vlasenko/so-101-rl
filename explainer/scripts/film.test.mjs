@@ -11,6 +11,7 @@ import { FILM_REVIEW_TIMES } from './film-review.mjs';
 const middle = ({ start, end }) => (start + end) / 2;
 
 test('review samples follow the live cues and stay within the current cut', () => {
+  assert.equal(FILM_DURATION * FILM_FPS, Math.round(FILM_DURATION * FILM_FPS), 'The cut must contain whole export frames');
   assert.equal(FILM_REVIEW_TIMES[0], 0);
   assert.equal(FILM_REVIEW_TIMES.at(-1), FILM_DURATION);
   assert.equal(new Set(FILM_REVIEW_TIMES).size, FILM_REVIEW_TIMES.length);
@@ -137,7 +138,7 @@ test('image-center markers start on the projected silhouette, not arbitrary inte
 test('the same corner is captured at two positions before false depth appears', () => {
   const first = sampleFilm(SHUTTERS.first);
   const second = sampleFilm(SHUTTERS.second);
-  assert.equal(second.liveX - first.liveX, 1);
+  assert.ok(Math.abs(second.liveX - first.liveX - 1) < 1e-10);
   assert.equal(first.firstCaptured, true);
   assert.equal(first.secondCaptured, false);
   assert.equal(second.secondCaptured, true);
@@ -224,9 +225,7 @@ test('captions cover both shutters and explain the mismatch before the held-snap
   const mismatch = FILM_CUES.depthWarning;
   const held = FILM_CUES.holdAndTrack;
   const captures = FILM_CUES.captures;
-  const visibleSurface = FILM_CUES.surfaceSnapshot;
-  assert.ok(visibleSurface.end - visibleSurface.start >= 3);
-  assert.equal(visibleSurface.end, MOTION_START);
+  assert.equal(FILM_CUES.surfaceCloud.end, FILM_CUES.movement.start, 'The visible-cloud explanation leads directly into movement');
   assert.equal(sampleFilm(DEPTH_RECONSTRUCTION.rayEnd).captionId, mismatch.id);
   assert.equal(sampleFilm(SPONGE_FADE.inStart).captionId, held.id, 'The held-snapshot block must also cover the live position returning');
   assert.ok(mismatch.end - mismatch.start <= 5, 'The combined warning should not linger after its explanation');
@@ -321,6 +320,19 @@ test('leftward surface orbit uses the approved start and rear view', () => {
   assert.ok(end.eye[0] < end.target[0] && end.eye[2] < end.target[2]);
 });
 
+test('the first yellow match holds briefly before its green rays draw the point', () => {
+  const first = SURFACE_MATCHES[0];
+  assert.ok(first.rayStart > first.matchEnd && first.rayStart - first.matchEnd <= 0.5);
+  for (const time of [first.matchEnd, (first.matchEnd + first.rayStart) / 2, first.rayStart]) {
+    const reconstruction = surfaceReconstruction(time, 510);
+    assert.equal(reconstruction.matches[0].connection, 1);
+    assert.equal(reconstruction.matches[0].rays, 0);
+    assert.equal(reconstruction.pointCount, 0);
+  }
+  assert.ok(surfaceReconstruction(first.rayStart + 0.01, 510).matches[0].rays > 0);
+  for (const match of SURFACE_MATCHES.slice(1)) assert.equal(match.rayStart, match.matchEnd);
+});
+
 test('surface reconstruction matches pixels, then draws rays, then adds each point', () => {
   assert.equal(SURFACE_MATCHES.length, 3);
   let previousDuration = Infinity;
@@ -359,13 +371,15 @@ test('a single surface point holds through its explanation before the cloud buil
   assert.ok(surfaceReconstruction(cloudCue.start + 1.5, 510).pointCount > 3);
 });
 
-test('the complete cloud holds before the orbit, which overlaps the snapshot explanation', () => {
+test('the complete cloud holds and orbits within its explanation before movement', () => {
   assert.ok(SURFACE_ORBIT.start > SURFACE_FILL_END);
   const holdTime = (SURFACE_FILL_END + SURFACE_ORBIT.start) / 2;
   assert.equal(surfaceReconstruction(holdTime, 510).pointCount, 510);
   assert.deepEqual(surfaceView(holdTime), surfaceView(SURFACE_ORBIT.start));
-  const snapshotCue = FILM_CUES.surfaceSnapshot;
-  assert.ok(SURFACE_ORBIT.start < snapshotCue.start && SURFACE_ORBIT.end > snapshotCue.start);
+  const cloudCue = FILM_CUES.surfaceCloud;
+  assert.ok(SURFACE_ORBIT.start > cloudCue.start && SURFACE_ORBIT.end < cloudCue.end);
+  assert.ok(SURFACE_ORBIT.end - SURFACE_ORBIT.start >= 2, 'The visible-surface orbit must remain readable');
+  assert.equal(cloudCue.end, FILM_CUES.movement.start);
   assert.equal(sampleFilm(SURFACE_ORBIT.end).shot, 'surface');
 });
 

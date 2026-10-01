@@ -2,7 +2,8 @@
 
 Code-native React + Three.js dark-studio film, with an orbitable keyframe gallery
 and earlier visual studies. No image-model assets. The default page opens the
-captioned film paused; narration audio is not attached yet.
+captioned film paused. The live canvas preview is silent; MP4 exports can also
+be silent or have narration attached separately.
 
 ## Run and review
 
@@ -61,6 +62,8 @@ deterministic seeking, caption continuity and caching, native text resolution,
 playback controls, the persistent subtitle backdrop, and the final scene hold.
 It saves review PNGs in `keyframes/`. `node scripts/check-preview.mjs` checks the
 earlier motion draft.
+Append `--gpu` to `check-film.mjs` to check the export's actual NVIDIA backend,
+including 100 repeated native-1080p captures in each of three film stages.
 
 ## Gallery and visual studies
 
@@ -78,9 +81,59 @@ These studies are separate from the film's editorial timeline.
 Do not export a video for routine iterations; render an MP4 only when requested.
 With Chromium at `/usr/bin/chromium`, FFmpeg on PATH and the production preview
 running, use `npm run render:film -- public/renders/<new-name>.mp4`. The exporter
-uses timeline duration, frame rate and captions, writing an H.264 MP4 and WebVTT
+uses timeline duration, frame rate and captions, writing a native 1080p H.264 MP4 and WebVTT
 companion. It refuses to overwrite an existing video. `npm run render:motion`
 exports the earlier study.
+
+For NVIDIA hardware rendering and NVENC encoding, append `--gpu` to the film
+export command. This mode prints and verifies the actual NVIDIA WebGL renderer
+and fails instead of silently falling back to CPU rendering. It requires access
+to the host's graphics devices and display. The headless setup follows
+[Chromium's GPU guidance](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/docs/gpu/using-gpu-hardware-in-headless-chrome.md).
+PNG capture explicitly waits for GPU completion: without that barrier, hardware
+OpenGL intermittently captured incomplete layers despite ordered timestamps.
+Playback does not use this blocking capture step.
+
+To attach a recording, run `node scripts/mux-narration.mjs <silent.mp4>
+<narration> <output.mp4> <lead-in-seconds>` on one line. It gently lowers pause
+noise before two-pass loudness normalization, preserves the video frames and
+voice speed, pads the ending with silence, and checks the encoded loudness,
+peaks and duration. It rebuilds the audio clock from the padded sample count
+and checks packet continuity, so the lead-in is encoded silence rather than
+a timestamp gap. The sample-clock expression follows
+[FFmpeg's asetpts documentation](https://ffmpeg.org/ffmpeg-filters.html#setpts_002c-asetpts).
+It refuses to overwrite files or cut off a recording that is too long.
+
+### Audio treatment to reuse
+
+The approved treatment used `pretty good??.flac`, trimming only the ends:
+keep source seconds 3.00–54.35 (51.35 seconds), saved losslessly as
+`narration-trimmed.flac`. Keep the original recording unchanged; choose new trim
+boundaries and lead-in against the captions for each new take. Do not stretch
+the voice or remove pauses inside the take automatically.
+
+The reusable processing recipe is implemented in `scripts/mux-narration.mjs`:
+
+- Gently reduce room hiss during pauses with an RMS soft gate/expander, not a
+  hard mute. Its threshold, maximum attenuation, ratio, attack, release and
+  knee are defined in the script's `pauseNoiseReduction` filter.
+- Apply two-pass loudness normalization after noise reduction. The integrated
+  loudness, true-peak headroom and loudness-range targets are defined once in
+  the script's `target` object. Measure the encoded result as well.
+- Encode 48 kHz AAC at 192 kb/s, add the chosen lead-in and silent tail, and copy
+  video packets without re-encoding. Preserve recording speed and film duration.
+
+Use that script for the next recording so the exact filter settings remain a
+single source of truth rather than a second recipe to maintain here.
+
+For the subsequent `v2 better.flac` take, the end-only trim is 2.55–53.10
+seconds (`v2-better-trimmed.flac`, 50.55 seconds). The current film lead-in is
+1.25 seconds, shifted 0.50 seconds later than the initial v9 export. Reproduce
+the lossless trim with:
+
+```bash
+ffmpeg -nostdin -n -ss 2.55 -to 53.10 -i 'v2 better.flac' -c:a flac v2-better-trimmed.flac
+```
 
 The download links say “Last exported” because those artifacts may lag the live
 film. Their paths live in `filmTimeline.js`; use a new path for each export.

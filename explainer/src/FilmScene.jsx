@@ -283,6 +283,12 @@ export function FilmScene({ onTime, onPlaying }) {
       renderer.render(composite, screenCamera);
       return state;
     };
+    const capturePng = () => {
+      // Hardware ANGLE can otherwise read back partially completed scene layers.
+      // Keep this synchronization out of interactive playback.
+      renderer.getContext().finish();
+      return renderer.domElement.toDataURL('image/png');
+    };
     const pause = () => { playing = false; lastTick = null; onPlaying(false); };
     const seek = (seconds) => { pause(); exploring = false; render(seconds); onTime(time); };
     const play = () => {
@@ -299,7 +305,7 @@ export function FilmScene({ onTime, onPlaying }) {
       render(time);
       const link = document.createElement('a');
       link.download = `perception-film-${time.toFixed(1)}s.png`;
-      link.href = renderer.domElement.toDataURL('image/png');
+      link.href = capturePng();
       link.click();
     };
     controls.addEventListener('start', explore);
@@ -332,7 +338,7 @@ export function FilmScene({ onTime, onPlaying }) {
         renderFrame(seconds) {
           exploring = false;
           const state = render(seconds);
-          return { png: renderer.domElement.toDataURL('image/png'), state, hudPixels: { width: hudCanvas.width, height: hudCanvas.height }, captionPixels: captions.stats() };
+          return { png: capturePng(), state, hudPixels: { width: hudCanvas.width, height: hudCanvas.height }, captionPixels: captions.stats() };
         },
       };
     } else {

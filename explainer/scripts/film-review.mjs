@@ -7,7 +7,7 @@ export const FILM_REVIEW_TIMES = [...new Set([
   ...FILM_SHOTS.map(({ at, dissolve }) => at + dissolve / 2),
   INTRO_TIMING.orbitEnd, INTRO_TIMING.lensEntryEnd, INTRO_TIMING.pullbackStart, INTRO_TIMING.pullbackEnd,
   CENTER_GATHER.start, CENTER_GATHER.end, CENTER_GATHER.fadeEnd,
-  ...SURFACE_MATCHES.flatMap(({ start, matchEnd, rayEnd }) => [start, matchEnd, rayEnd]),
+  ...SURFACE_MATCHES.flatMap(({ start, matchEnd, rayStart, rayEnd }) => [start, matchEnd, (matchEnd + rayStart) / 2, rayStart, rayEnd]),
   SURFACE_FILL_END, SURFACE_ORBIT.start, SURFACE_ORBIT.end,
   SHUTTERS.first, SHUTTERS.second,
   SPONGE_FADE.outStart, SPONGE_FADE.outEnd, SPONGE_FADE.inStart, SPONGE_FADE.inEnd,

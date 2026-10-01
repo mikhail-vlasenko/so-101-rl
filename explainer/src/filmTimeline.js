@@ -6,7 +6,7 @@ import { CAMERA_AIM_X, SPONGE_SIZE } from './sceneConfig.js';
  * Cue IDs are stable animation anchors; cue ends and the transcript are derived.
  * Seconds are illustrative, not hardware latencies. Sampling stays seekable.
  */
-const captionEnd = 53;
+const captionEnd = 52.2;
 export const FILM_ENDING = { captionFadeStart: captionEnd - 0.5, captionEnd, holdSeconds: 1, fadeSeconds: 1 };
 export const FILM_DURATION = FILM_ENDING.captionEnd + FILM_ENDING.holdSeconds + FILM_ENDING.fadeSeconds;
 export const FILM_MAX_DURATION = 59;
@@ -21,15 +21,14 @@ const captionCues = [
   { id: 'combineCenters', start: 11.2, text: 'But combining the centers of those pixels\nfrom two viewpoints' },
   { id: 'position', start: 13.8, text: 'gives us an approximate position\nin three dimensions.' },
   { id: 'positionOnly', start: 16.2, text: 'That tells us where the object is,\nbut not its shape.' },
-  { id: 'matchDetails', start: 19.2, text: 'For that, we match details across the images.' },
-  { id: 'surfacePoint', start: 21.5, text: 'Each matched detail gives us another point\non the visible surface.' },
-  { id: 'surfaceCloud', start: 24.9, text: 'These become a cloud of surface points,\nshowing its shape and size.' },
-  { id: 'surfaceSnapshot', start: 27.6, text: 'This is a snapshot of the surfaces\nthe cameras can see.' },
-  { id: 'movement', start: 32.8, text: 'However, when the object moves,\nour independent cameras' },
-  { id: 'captures', start: 36.2, text: 'can capture it at different moments.' },
-  { id: 'depthWarning', start: 39.1, text: 'That movement can be mistaken for depth,\nmaking the surface measurement unreliable.' },
-  { id: 'holdAndTrack', start: 43.5, text: 'So, during movement, we keep the last surface snapshot\nwhile the simpler position estimate follows the object.' },
-  { id: 'refresh', start: 50, text: 'Once the object settles, we refresh the cloud.' },
+  { id: 'matchDetails', start: 19.2, text: 'To measure the shape,\nwe match details across the images.' },
+  { id: 'surfacePoint', start: 21.9, text: 'Each matched detail gives us another point.' },
+  { id: 'surfaceCloud', start: 24.8, text: 'Together, they become a cloud\nof visible surface points.' },
+  { id: 'movement', start: 32, text: 'However, when the object moves,\nour independent cameras' },
+  { id: 'captures', start: 35.4, text: 'can capture it at different moments.' },
+  { id: 'depthWarning', start: 38.3, text: 'Movement between the two captures can be mistaken for depth,\nmaking the surface measurement unreliable.' },
+  { id: 'holdAndTrack', start: 43.2, text: 'So, during movement, we keep the last surface snapshot\nwhile the simpler position estimate follows the object.' },
+  { id: 'refresh', start: 49.2, text: 'Once the object settles, we refresh the cloud.' },
 ];
 export const FILM_CAPTIONS = captionCues.map((cue, index) => ({
   ...cue, end: index + 1 < captionCues.length ? captionCues[index + 1].start : FILM_ENDING.captionEnd,
@@ -56,8 +55,8 @@ export const DEPTH_RECONSTRUCTION = {
   rayEnd: SPONGE_FADE.outEnd + 1.2,
   pointEnd: SPONGE_FADE.outEnd + 1.8,
 };
-export const FILM_VIDEO = '/renders/perception-explainer-v4.mp4';
-export const FILM_CAPTION_FILE = '/renders/perception-explainer-v4.vtt';
+export const FILM_VIDEO = '/renders/perception-explainer-v10.mp4';
+export const FILM_CAPTION_FILE = '/renders/perception-explainer-v10.vtt';
 export const INTRO_VIEW_FOV_DEG = 30;
 export const INTRO_LENS_OFFSET_CM = 0.6;
 const lensEntryEnd = after(FILM_CUES.findTarget.start, -0.3);
@@ -82,11 +81,14 @@ export const DEPTH_CLEANUP = {
 };
 export const LABEL_TIMING = { fadeStart: after(SHUTTERS.first, -0.8), fadeEnd: SHUTTERS.first, returnStart: after(SPONGE_FADE.inStart, 0.1), returnEnd: DEPTH_CLEANUP.viewReturnEnd };
 export const SURFACE_MATCHES = [
-  { sampleIndex: 0, start: after(FILM_CUES.matchDetails.start, 0.45), matchEnd: after(FILM_CUES.matchDetails.start, 1.05), rayEnd: after(FILM_CUES.matchDetails.start, 1.75) },
-  { sampleIndex: 1, start: FILM_CUES.surfaceCloud.start, matchEnd: after(FILM_CUES.surfaceCloud.start, 0.28), rayEnd: after(FILM_CUES.surfaceCloud.start, 0.63) },
-  { sampleIndex: 2, start: after(FILM_CUES.surfaceCloud.start, 0.69), matchEnd: after(FILM_CUES.surfaceCloud.start, 0.84), rayEnd: after(FILM_CUES.surfaceCloud.start, 1.06) },
-];
-export const SURFACE_FILL_END = after(FILM_CUES.surfaceCloud.start, 2);
+  { sampleIndex: 0, start: after(FILM_CUES.matchDetails.start, 0.45), matchEnd: after(FILM_CUES.matchDetails.start, 1.05), pauseSeconds: 0.4, raySeconds: 0.7 },
+  { sampleIndex: 1, start: FILM_CUES.surfaceCloud.start, matchEnd: after(FILM_CUES.surfaceCloud.start, 0.28), pauseSeconds: 0, raySeconds: 0.35 },
+  { sampleIndex: 2, start: after(FILM_CUES.surfaceCloud.start, 0.69), matchEnd: after(FILM_CUES.surfaceCloud.start, 0.84), pauseSeconds: 0, raySeconds: 0.22 },
+].map(({ pauseSeconds, raySeconds, ...match }) => {
+  const rayStart = after(match.matchEnd, pauseSeconds);
+  return { ...match, rayStart, rayEnd: after(rayStart, raySeconds) };
+});
+export const SURFACE_FILL_END = after(FILM_CUES.surfaceCloud.start, 1.85);
 const dissolveSeconds = 0.65;
 const movementEstablishSeconds = 0.8;
 const movementTransitionStart = after(MOTION_START, -movementEstablishSeconds - dissolveSeconds);
@@ -149,10 +151,10 @@ export function captionStack(time) {
 }
 
 export function surfaceReconstruction(time, totalPoints) {
-  const matches = SURFACE_MATCHES.map(({ start, matchEnd, rayEnd }) => ({
+  const matches = SURFACE_MATCHES.map(({ start, matchEnd, rayStart, rayEnd }) => ({
     visible: time >= start,
     connection: ease(time, start, matchEnd),
-    rays: ease(time, matchEnd, rayEnd),
+    rays: ease(time, rayStart, rayEnd),
   }));
   const completed = SURFACE_MATCHES.filter(({ rayEnd }) => time >= rayEnd).length;
   const fill = ease(time, SURFACE_MATCHES.at(-1).rayEnd, SURFACE_FILL_END);
