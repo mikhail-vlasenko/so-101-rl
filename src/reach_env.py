@@ -14,6 +14,7 @@ import mujoco
 from gymnasium import spaces
 
 from src.base_env import RuntimeEnvConfig, SO101ArmEnv
+from src.controller_state import CONTROLLER_OBS_DIM
 
 
 class SO101ReachEnv(SO101ArmEnv):
@@ -25,11 +26,9 @@ class SO101ReachEnv(SO101ArmEnv):
     def __init__(self, render_mode=None, env_cfg=None, slow_factor=1, xml_path=None,
                  cfg: RuntimeEnvConfig | None = None):
         assert cfg is not None, "RuntimeEnvConfig is required"
-        assert cfg.action_reference == "current" and not cfg.controller_obs, \
-            "reach retains action_reference=current controller_obs=false"
         super().__init__(render_mode=render_mode, slow_factor=slow_factor,
                          xml_path=xml_path, prev_actions_n=cfg.prev_actions_n,
-                         env_cfg=env_cfg, action_reference=cfg.action_reference)
+                         env_cfg=env_cfg)
 
         self.joint_center = 0.5 * (self.joint_low + self.joint_high)
         self.joint_half_range = 0.5 * (self.joint_high - self.joint_low)
@@ -56,8 +55,9 @@ class SO101ReachEnv(SO101ArmEnv):
         self.joint_limit_penalty_coeff = float(cfg["joint_limit_penalty_coeff"])
         self.time_penalty = float(cfg["time_penalty"])
 
-        # obs = [qpos(n), qvel(n), ee_pos(3), waypoint_onehot(N), prev_actions(prev_actions_n * n)]
-        obs_dim = 2 * self.n_joints + 3 + self.n_waypoints + self.prev_actions_n * self.n_joints
+        # Controller state is current-only, as in the cube tasks.
+        obs_dim = (2 * self.n_joints + 3 + self.n_waypoints
+                   + self.prev_actions_n * self.n_joints + CONTROLLER_OBS_DIM)
         obs_high = np.full(obs_dim, np.inf, dtype=np.float32)
         self.observation_space = spaces.Box(low=-obs_high, high=obs_high, dtype=np.float32)
 
@@ -106,7 +106,7 @@ class SO101ReachEnv(SO101ArmEnv):
         qvel = self.data.qvel[self.joint_dofadr].copy()
         ee_pos = self._get_ee_pos()
         return np.concatenate([qpos, qvel, ee_pos, self._waypoint_onehot(),
-                               self._prev_actions.flatten()]).astype(np.float32)
+                               self._prev_actions.flatten(), self._controller_obs(qpos)]).astype(np.float32)
 
     def _sample_safe_init(self):
         """Sample a joint pose with EE z >= ee_z_min and no arm collision."""

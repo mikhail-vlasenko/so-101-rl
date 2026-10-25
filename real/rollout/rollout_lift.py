@@ -246,10 +246,6 @@ def parse_args(lift_cfg: dict) -> argparse.Namespace:
     p.add_argument("--interactive", action="store_true",
                    help="Keep the camera/model stack warm and run another "
                         "camera episode each time Enter is pressed (terminal only).")
-    p.add_argument("--controller-obs", action=argparse.BooleanOptionalAction,
-                   default=bool(lift_cfg["controller_obs"]))
-    p.add_argument("--action-reference", choices=("current", "target"),
-                   default=str(lift_cfg["action_reference"]))
     args = p.parse_args()
     if args.interactive and args.marker_source != "camera":
         p.error("--interactive requires --marker-source camera")
@@ -452,8 +448,6 @@ class LiftRuntimeConfig:
     prev_actions_n: int
     marker_include_rot: bool
     history_taps: tuple[int, ...]
-    controller_obs: bool
-    action_reference: str
 
 
 @dataclass(frozen=True)
@@ -557,10 +551,8 @@ class LiftRolloutSession:
                 config.prev_actions_n,
                 config.marker_include_rot,
                 config.history_taps,
-                config.controller_obs,
             ) + priv_dim_for(config.marker_include_rot),
             bps_config=load_bps_config(),
-            action_reference=config.action_reference,
         )
         self.history = ObsHistory(
             config.history_taps,
@@ -582,7 +574,6 @@ class LiftRolloutSession:
             interp_hz=args.interp_hz,
             qpos_bias=load_calibration(),
             compliance=load_compliance(),
-            action_reference=config.action_reference,
         )
         print(f"seed={args.seed} {self.loop.describe()}")
 
@@ -999,9 +990,8 @@ class LiftRolloutSession:
         )
         tapped = (self.history.reset(frame) if step == 0
                   else self.history.push(frame))
-        control = (self.loop.controller_obs() if self.config.controller_obs
-                   else np.empty(0, dtype=np.float32))
-        observation = np.concatenate([tapped, tick.bps.flat(), control, self.priv_pad])
+        observation = np.concatenate([
+            tapped, tick.bps.flat(), self.loop.controller_obs(), self.priv_pad])
         started = time.perf_counter()
         raw_action, _ = self.policy.predict(observation, deterministic=True)
         predict_ms = (time.perf_counter() - started) * 1e3
@@ -1151,8 +1141,6 @@ def main() -> int:
         prev_actions_n=prev_actions_n,
         marker_include_rot=marker_include_rot,
         history_taps=history_taps,
-        controller_obs=args.controller_obs,
-        action_reference=args.action_reference,
     )
     session = LiftRolloutSession(args, config)
     try:

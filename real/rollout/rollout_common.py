@@ -30,7 +30,7 @@ from omegaconf import OmegaConf
 from stable_baselines3 import PPO
 
 from src.bps import BPSConfig, validate_checkpoint_bps
-from src.checkpoints import resolve_model_path, validate_action_reference
+from src.checkpoints import resolve_model_path
 from src.controller_state import controller_state
 from src.servo_profile import ServoProfile
 from src.units import action_to_target, max_joint_speed_rad_s, max_raw_delta_per_step
@@ -64,8 +64,6 @@ def load_env_cfg(env_name: str) -> tuple[dict, int, bool, tuple[int, ...]]:
     with initialize_config_dir(config_dir=str(REPO_ROOT / "conf"), version_base=None):
         cfg = compose(config_name="config", overrides=[f"env={env_name}"])
     env_cfg = OmegaConf.to_container(cfg[f"{env_name}_env"], resolve=True)
-    env_cfg["action_reference"] = str(cfg.action_reference)
-    env_cfg["controller_obs"] = bool(cfg.controller_obs)
     return (env_cfg,
             int(cfg.prev_actions_n), bool(cfg.marker_include_rot),
             tuple(int(t) for t in cfg.history_taps))
@@ -106,8 +104,7 @@ def add_common_args(p: argparse.ArgumentParser, default_xml: Path,
 
 
 def load_policy(model_arg: str, log_dir: Path, expected_obs: int,
-                bps_config: BPSConfig | None = None,
-                action_reference: str = "current") -> PPO:
+                bps_config: BPSConfig | None = None) -> PPO:
     """Resolve and load a checkpoint, failing loud on an obs-dim mismatch."""
     model_path = resolve_model_path(model_arg, str(log_dir))
     print(f"loading model: {model_path}")
@@ -115,7 +112,6 @@ def load_policy(model_arg: str, log_dir: Path, expected_obs: int,
     # the GPU once the host<->device copy is counted, and it skips the one-time
     # ~90 ms CUDA warmup. The rollout never benefits from the GPU at this size.
     policy = PPO.load(model_path, device="cpu")
-    validate_action_reference(policy, action_reference)
     assert policy.observation_space.shape[0] == expected_obs, (
         f"Obs dim mismatch: model expects {policy.observation_space.shape}, "
         f"env produces {expected_obs}-dim."
@@ -150,10 +146,7 @@ class ArmLoop:
     def __init__(self, model: mujoco.MjModel, n_substeps: int, jm: JointMaps,
                  bus: ServoBus, action_scale: float, prev_actions_n: int,
                  execute: bool, ema_alpha: float, slow: float, interp_hz: float,
-                 qpos_bias: np.ndarray, compliance: np.ndarray,
-                 action_reference: str = "current"):
-        assert action_reference in ("current", "target"), action_reference
-        self.action_reference = action_reference
+                 qpos_bias: np.ndarray, compliance: np.ndarray):
         assert 0.0 < ema_alpha <= 1.0, f"ema_alpha must be in (0, 1], got {ema_alpha}"
         assert slow >= 1.0, f"slow must be >= 1, got {slow}"
         self.jm = jm
@@ -390,8 +383,7 @@ class ArmLoop:
             self.prev_actions[-1] = action.astype(np.float32)
 
         # Exactly matches training: raw-unit quantization + stiction deadzone.
-        reference = self.ctrl_target if self.action_reference == "target" else self.qpos
-        target_qpos = action_to_target(reference, action, self.action_scale,
+        target_qpos = action_to_target(self.ctrl_target, action, self.action_scale,
                                        self.xml_low, self.xml_high)
         target_raw = self._true_to_encoder_raw(target_qpos)
         target_raw = clamp_raw_delta(self.prev_raw_target, target_raw, self.max_raw_delta)

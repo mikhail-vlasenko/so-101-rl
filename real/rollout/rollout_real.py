@@ -25,6 +25,8 @@ import matplotlib.pyplot as plt
 import mujoco
 import numpy as np
 
+from src.controller_state import CONTROLLER_OBS_DIM
+
 from .rollout_common import (
     ArmLoop,
     add_common_args,
@@ -129,7 +131,7 @@ def plot_rollout(steps: np.ndarray, actions: np.ndarray, qpos: np.ndarray,
 def build_obs(model: mujoco.MjModel, data: mujoco.MjData, qposadr: np.ndarray,
               ee_site_id: int, qpos: np.ndarray, qvel: np.ndarray,
               waypoint_idx: int, n_waypoints: int,
-              prev_actions: np.ndarray) -> np.ndarray:
+              prev_actions: np.ndarray, controller: np.ndarray) -> np.ndarray:
     ee_pos = compute_ee_pos(model, data, qposadr, qpos, ee_site_id)
     onehot = np.zeros(n_waypoints, dtype=np.float32)
     onehot[waypoint_idx] = 1.0
@@ -137,7 +139,7 @@ def build_obs(model: mujoco.MjModel, data: mujoco.MjData, qposadr: np.ndarray,
                            qvel.astype(np.float32),
                            ee_pos.astype(np.float32),
                            onehot,
-                           prev_actions.flatten().astype(np.float32)]).astype(np.float32)
+                           prev_actions.flatten().astype(np.float32), controller]).astype(np.float32)
 
 
 def main() -> int:
@@ -165,7 +167,7 @@ def main() -> int:
     target_qpos_goal = waypoints[args.waypoint]
     target_ee_goal = compute_ee_pos(model, data, qposadr, target_qpos_goal, ee_site_id)
 
-    expected_obs = 2 * 6 + 3 + n_waypoints + prev_actions_n * 6
+    expected_obs = 2 * 6 + 3 + n_waypoints + prev_actions_n * 6 + CONTROLLER_OBS_DIM
     policy = load_policy(args.model, LOG_DIR, expected_obs)
 
     bus = ServoBus(args.port, jm.servo_ids())
@@ -197,7 +199,7 @@ def main() -> int:
         loop.boot()
         while not stopped["flag"] and step < args.max_steps:
             obs = build_obs(model, data, qposadr, ee_site_id, loop.qpos, loop.qvel,
-                            args.waypoint, n_waypoints, loop.prev_actions)
+                            args.waypoint, n_waypoints, loop.prev_actions, loop.controller_obs())
             raw_action, _ = policy.predict(obs, deterministic=True)
             action = loop.tick(raw_action)
 

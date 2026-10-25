@@ -66,25 +66,20 @@ class StalledBus(FakeBus):
         self.writes.append(np.array(raw, dtype=np.int64))
 
 
-@pytest.mark.parametrize("env_name,action_reference", [
-    ("lift", "current"), ("lift", "target"),
-    ("pickplace", "current"), ("pickplace", "target"), ("reach", "current"),
-])
+@pytest.mark.parametrize("env_name", ["lift", "pickplace", "reach"])
 @pytest.mark.parametrize("use_servo_profile", [False, True])
 def test_sim_targets_match_stalled_real_loop(
-        env_name, action_reference, use_servo_profile, monkeypatch):
+        env_name, use_servo_profile, monkeypatch):
     with initialize(config_path="../../conf", version_base=None):
         cfg = compose(config_name="config", overrides=[f"env={env_name}"])
     env_cfg = cfg[f"{env_name}_env"]
     env_cfg.use_servo_profile = use_servo_profile
-    env = ENV_REGISTRY[env_name](env_cfg=env_cfg, cfg=RuntimeEnvConfig(
-        action_reference=action_reference,
-        controller_obs=use_servo_profile and env_name != "reach"))
+    env = ENV_REGISTRY[env_name](env_cfg=env_cfg, cfg=RuntimeEnvConfig())
     jm = load_joint_maps(env.model, DEFAULT_CAL)
     bus = StalledBus(_mid_raw(jm))
     loop = _make_loop(env.model, jm, bus, qpos_bias=load_calibration(),
                       compliance=load_compliance(), action_scale=env.action_scale,
-                      prev_actions_n=env.prev_actions_n, action_reference=action_reference)
+                      prev_actions_n=env.prev_actions_n)
     # Simulate a perfectly stalled joint while retaining the real command path.
     monkeypatch.setattr(mujoco, "mj_step", lambda model, data: None)
     try:
@@ -93,16 +88,9 @@ def test_sim_targets_match_stalled_real_loop(
         env._write_arm_pose(current)
         env._reset_control(current)
         np.testing.assert_array_equal(env._target_limiter.previous_raw, bus.raw)
-        limited_ticks = 0
         for magnitude in (1.0, -1.0, -1.0, 0.0, 1.0, -1.0):
             action = np.full(env.n_joints, magnitude, dtype=np.float32)
             previous_raw = loop.prev_raw_target.copy()
-            reference = env._ctrl_target if action_reference == "target" else current
-            requested = action_to_target(reference, action, env.action_scale,
-                                         env.joint_low, env.joint_high)
-            requested_raw = loop._true_to_encoder_raw(requested)
-            limited_ticks += int(np.any(np.abs(requested_raw - previous_raw)
-                                       > loop.max_raw_delta))
             loop.tick(action)
             env._apply_action(action)
             np.testing.assert_array_equal(
@@ -112,16 +100,12 @@ def test_sim_targets_match_stalled_real_loop(
             assert np.all(np.abs(loop.prev_raw_target - previous_raw)
                           <= loop.max_raw_delta)
             np.testing.assert_array_equal(env._prev_actions, loop.prev_actions)
-            if action_reference == "target" and magnitude == 0.0:
+            if magnitude == 0.0:
                 np.testing.assert_array_equal(loop.prev_raw_target, previous_raw)
             if use_servo_profile:
                 np.testing.assert_array_equal(env._servo_profile.pos, loop.profile.pos)
                 np.testing.assert_array_equal(env._servo_profile.vel, loop.profile.vel)
-            if env_name != "reach" and use_servo_profile:
-                env._encoder_obs()
-                np.testing.assert_array_equal(env._controller_obs(), loop.controller_obs())
-        if action_reference == "current":
-            assert limited_ticks >= 2, "exercise binding reversals, not just ordinary commands"
+                np.testing.assert_array_equal(env._controller_obs(current), loop.controller_obs())
 
         # Reset must clear limiter history even after a binding command.
         env.reset(seed=1)
@@ -151,7 +135,7 @@ def _mid_raw(jm):
 
 def _make_loop(model, jm, bus, execute=True, slow=1.0, ema_alpha=1.0,
                prev_actions_n=1, action_scale=0.07, qpos_bias=None, compliance=None,
-               interp_hz=15.0, action_reference="current"):
+               interp_hz=15.0):
     # Default interp_hz = control rate -> one sub-target per tick, so each
     # test tick sleeps only one wall tick.
     if qpos_bias is None:
@@ -161,8 +145,7 @@ def _make_loop(model, jm, bus, execute=True, slow=1.0, ema_alpha=1.0,
     return ArmLoop(model=model, n_substeps=10, jm=jm, bus=bus,
                    action_scale=action_scale, prev_actions_n=prev_actions_n,
                    execute=execute, ema_alpha=ema_alpha, slow=slow,
-                   interp_hz=interp_hz, qpos_bias=qpos_bias, compliance=compliance,
-                   action_reference=action_reference)
+                   interp_hz=interp_hz, qpos_bias=qpos_bias, compliance=compliance)
 
 
 def test_dry_run_never_writes_or_torques(model, jm):

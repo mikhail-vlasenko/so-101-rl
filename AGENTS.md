@@ -45,9 +45,10 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
   holds its last value while its age channel grows. The sponge's tag id 1 is
   EVAL-ONLY (dataset GT / legacy distillation), never on the obs path.
 - **Checkpoint compatibility**: anything that changes obs dim (`history_taps`,
-  `prev_actions_n`, `marker_include_rot`, `controller_obs`) or the `src/obs_norm.py` constants
-  invalidates checkpoints. Migrate with `src/distill.py`, not checkpoint surgery,
-  and always follow distillation with a short PPO fine-tune (`resume=`).
+  `prev_actions_n`, `marker_include_rot`) or the `src/obs_norm.py` constants
+  requires adapting checkpoints. Use distillation or explicit observation-space
+  surgery that updates actor/critic inputs, normalization and saved spaces
+  together, then PPO fine-tune (`resume=`) for the new inputs and mechanics.
 - **Camera poses**: the real pipeline never stores one — every camera re-anchors
   per frame from the table tag, coasting on the last EMA'd anchor while the tag
   is occluded (`real/rollout/marker_obs.py`; the dense worker follows the same
@@ -71,13 +72,10 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
   both sides drive `src/shape_obs.ObjectChannelDriver` and
   `src/bps.BPSObsState` — never fork them
   (pinned by `tests/real/test_object_twin.py`).
-- **Controller interface**: new lift/pickplace policies use `action_reference=target`
-  and `controller_obs=true`. The 18 current command/profile features follow BPS,
-  outside history; hardware estimates the profile from issued commands in policy
-  time. Reach keeps its original interface. Legacy BPS checkpoints require
-  `controller_obs=false action_reference=current` (real lift CLI:
-  `--no-controller-obs --action-reference current`). Action-reference metadata is
-  checked on resume/eval/rollout; changing action semantics requires fresh training.
+- **Controller interface**: actions integrate from the previous limited command.
+  The 18 command/profile features are current-only: after BPS in cube tasks,
+  after previous actions in reach. Hardware estimates the profile from issued
+  commands in policy time, matching simulation.
 - `src/units.py` is the single source of the action → rad → servo-raw chain; never
   hand-derive the raw clamp.
 - `use_servo_profile` stays **on**: the `so101.xml` sysid fit was refit with the

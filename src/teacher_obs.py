@@ -11,11 +11,10 @@ uses for supervision.
 import numpy as np
 
 from src.base_env import EE_OBJECT_DELTA_DIM
-from src.controller_state import CONTROLLER_OBS_DIM
 
 
 TEACHER_OBS_MODES = (
-    "identical", "current", "pre_ee_delta", "pre_controller", "privileged", "legacy_tag",
+    "identical", "current", "pre_ee_delta", "privileged", "legacy_tag",
 )
 
 
@@ -36,11 +35,6 @@ def validate_teacher_obs_dim(teacher_obs_mode: str, teacher_obs_dim: int,
             "legacy_tag teacher view needs either the symmetric actor-only "
             "tag layout or its later asymmetric-critic form: "
             f"teacher {teacher_obs_dim} not in {valid_dims}")
-    elif teacher_obs_mode == "pre_controller":
-        expected = single_actor_dim - CONTROLLER_OBS_DIM + priv_dim
-        assert teacher_obs_dim == expected, (
-            "pre_controller teacher view needs the single-frame BPS layout "
-            f"without controller state: teacher {teacher_obs_dim} != {expected}")
     elif teacher_obs_mode == "pre_ee_delta":
         expected = single_actor_dim - EE_OBJECT_DELTA_DIM + priv_dim
         assert teacher_obs_dim == expected, (
@@ -60,16 +54,14 @@ def teacher_observation(venv, student_obs, teacher_obs_mode: str,
     """Build the checkpoint-shaped view of the current environment state."""
     if teacher_obs_mode == "identical":
         return student_obs
-    if teacher_obs_mode in ("current", "pre_ee_delta", "pre_controller"):
+    if teacher_obs_mode in ("current", "pre_ee_delta"):
         teacher_state_dim = state_dim
         if teacher_obs_mode == "pre_ee_delta":
             teacher_state_dim -= EE_OBJECT_DELTA_DIM
-        # The validated single-frame teacher includes current BPS and any
+        # The validated single-frame teacher includes current BPS and the
         # controller block, while state_dim covers only historical features.
         current_width = teacher_obs_dim - teacher_state_dim - priv_dim
         current_end = student_obs.shape[1] - priv_dim
-        if teacher_obs_mode == "pre_controller":
-            current_end -= CONTROLLER_OBS_DIM
         return np.concatenate(
             [student_obs[:, :teacher_state_dim],
              student_obs[:, current_end - current_width:current_end],

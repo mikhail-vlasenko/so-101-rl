@@ -66,7 +66,7 @@ def test_obs_norm_for_tiles_state_block_per_tap():
     state_dim = state_dim_for(int(cfg.prev_actions_n), bool(cfg.marker_include_rot))
     single_c, single_s = build_obs_norm(int(cfg.prev_actions_n),
                                         bool(cfg.marker_include_rot),
-                                        float(cfg.action_scale), n_substeps, bool(cfg.controller_obs))
+                                        float(cfg.action_scale), n_substeps)
     assert center == single_c[:state_dim].tolist() * 4 + single_c[state_dim:].tolist()
     assert scale == single_s[:state_dim].tolist() * 4 + single_s[state_dim:].tolist()
 
@@ -74,7 +74,7 @@ def test_obs_norm_for_tiles_state_block_per_tap():
 def test_reach_shapes():
     n_waypoints = 3
     center, scale = build_reach_obs_norm(2, n_waypoints, ACTION_SCALE, N_SUBSTEPS)
-    expected = 2 * 6 + 3 + n_waypoints + 2 * 6
+    expected = 2 * 6 + 3 + n_waypoints + 2 * 6 + CONTROLLER_OBS_DIM
     assert center.shape == scale.shape == (expected,)
     assert np.all(scale > 0)
 
@@ -90,8 +90,7 @@ def test_rollout_obs_within_bounds(env_name, env_cls, cfg_key, xml):
     cfg = _compose(env_name)
     env = env_cls(env_cfg=cfg[cfg_key], xml_path=xml, cfg=runtime_cfg_from_hydra(cfg))
     center, scale = build_obs_norm(int(cfg.prev_actions_n), False,
-                                   float(cfg.action_scale), int(cfg[cfg_key].n_substeps),
-                                   bool(cfg.controller_obs))
+                                   float(cfg.action_scale), int(cfg[cfg_key].n_substeps))
     assert center.shape == (env.obs_dim + env.priv_dim,)
 
     worst = 0.0

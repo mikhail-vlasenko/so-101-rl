@@ -9,15 +9,6 @@ A model argument is resolved the same way everywhere:
 import os
 
 
-def validate_action_reference(model, expected: str) -> None:
-    """Pre-interface checkpoints have measured-position action semantics."""
-    trained = model.__dict__.get("control_action_reference", "current")
-    if trained != expected:
-        raise ValueError(
-            f"Checkpoint action reference is {trained!r}, configured {expected!r}. "
-            "Use matching action_reference; changing it requires fresh training.")
-
-
 def find_latest_checkpoint(checkpoint_dir: str) -> str:
     """Return the most recently created checkpoint file in checkpoint_dir."""
     zips = [f for f in os.listdir(checkpoint_dir) if f.endswith(".zip")]

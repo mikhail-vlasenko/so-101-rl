@@ -1,7 +1,7 @@
 """Real-bus previous-target limiting in simulated joint coordinates.
 
-The policy requests a delta from its configured reference (measured pose or
-last limited command), while the bus limits changes from its last raw target.
+The policy requests a delta from the last limited command. The bus bounds
+changes from its last raw target.
 Convert through the same follower mapping, encoder bias, and gravity-compliance
 functions as ArmLoop, clamp in raw
 units, then decode the limited command for the simulated servo profile. This

@@ -32,7 +32,6 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 from src.base_env import priv_dim_for
 from src.bps import validate_checkpoint_bps
-from src.checkpoints import validate_action_reference
 from src.networks import ObsNorm, TakeFirst
 from src.train import (
     ALGORITHM_REGISTRY, actor_obs_dim_for, build_fresh_model, obs_norm_for,
@@ -123,7 +122,6 @@ def asymmetrize_model(old_model, cfg, tol: float = 1e-5, n_check: int = 256):
     assert cfg.algorithm == "ppo", "asymmetric migration is PPO-only"
     algo_cls, _, _ = ALGORITHM_REGISTRY[cfg.algorithm]
     assert isinstance(old_model, algo_cls), (type(old_model), cfg.algorithm)
-    validate_action_reference(old_model, str(cfg.action_reference))
 
     assert list(cfg.history_taps) == [0], \
         "asymmetrize only appends the tail to an unchanged actor input; a " \

@@ -11,7 +11,7 @@ student's own deployment DR. DAgger — not plain behavior cloning — because t
 covariate shift that BC suffers is worst exactly in the states the still-bad
 student visits, which is where it needs the teacher's supervision.
 
-Six regimes, selected by `distill.teacher_obs` (conf/config.yaml):
+Five regimes, selected by `distill.teacher_obs` (conf/config.yaml):
 
   identical  — the teacher sees the student's own observation (architecture-only
                change, e.g. a wider net). Requires matching obs spaces.
@@ -26,10 +26,6 @@ Six regimes, selected by `distill.teacher_obs` (conf/config.yaml):
                final (EE - held live sponge centroid) state feature removed.
                This is the migration bridge for checkpoints trained before
                that derived feature was added.
-  pre_controller — the teacher sees single-frame BPS without the new current
-               command/profile block. Retain action_reference=current when
-               migrating an older checkpoint; distillation does not translate
-               action semantics.
   privileged — the teacher sees the always-fresh-tag privileged view
                (SO101BaseEnv.privileged_obs: what a marker_always_visible=true
                policy sees) while the student trains on the camera obs with
@@ -78,7 +74,6 @@ from src.base_env import (
     state_dim_for,
 )
 from src.bps import validate_checkpoint_bps
-from src.checkpoints import validate_action_reference
 from src.teacher_obs import (
     TEACHER_OBS_MODES,
     teacher_observation,
@@ -228,8 +223,6 @@ def distill(cfg: DictConfig, orig_dir: str):
     dcfg = cfg.distill
     assert dcfg.teacher is not None, "distill.teacher (path to teacher .zip) is required"
     teacher_obs_mode = dcfg.teacher_obs
-    if teacher_obs_mode == "pre_controller":
-        assert cfg.controller_obs, "pre_controller migration requires controller_obs=true"
     assert teacher_obs_mode in TEACHER_OBS_MODES, \
         f"distill.teacher_obs must be one of {TEACHER_OBS_MODES}, got {teacher_obs_mode!r}"
 
@@ -243,8 +236,7 @@ def distill(cfg: DictConfig, orig_dir: str):
         single_actor_dim = state_dim = priv_dim = legacy_actor_dim = None
     else:
         single_actor_dim = obs_dim_for(int(cfg.prev_actions_n),
-                                      bool(cfg.marker_include_rot),
-                                      controller_obs=bool(cfg.controller_obs))
+                                      bool(cfg.marker_include_rot))
         state_dim = state_dim_for(int(cfg.prev_actions_n),
                                   bool(cfg.marker_include_rot))
         priv_dim = priv_dim_for(bool(cfg.marker_include_rot))
@@ -276,7 +268,6 @@ def distill(cfg: DictConfig, orig_dir: str):
     if not os.path.isabs(teacher_path):
         teacher_path = os.path.join(orig_dir, teacher_path)
     teacher = algo_cls.load(teacher_path, device=device)
-    validate_action_reference(teacher, str(cfg.action_reference))
     teacher.policy.set_training_mode(False)
     if cfg.env_name != "reach" and teacher_obs_mode != "legacy_tag":
         validate_checkpoint_bps(teacher, runtime_cfg.bps_config)

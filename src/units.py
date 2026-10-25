@@ -32,8 +32,7 @@ SERVO_ACCEL_UNIT_RAD_S2 = 8.7 * np.pi / 180.0
 SERVO_DEADZONE_RAW = 4.0
 
 # Headroom above the nominal action step. The clamp bounds changes from the
-# previous raw command; legacy measured-position deltas can bind when tracking
-# lags or the policy reverses direction.
+# previous raw command, including calibration and compliance conversion.
 RAW_DELTA_HEADROOM = 2
 
 

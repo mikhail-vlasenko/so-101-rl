@@ -16,7 +16,6 @@ from src.base_env import (
     obs_dim_for,
     state_dim_for,
 )
-from src.checkpoints import validate_action_reference
 from src.bps import BPSConfig, bps_fingerprint, validate_checkpoint_bps
 from src.callbacks import (
     CompletionRateCallback, CubeDragCallback, EpisodeCountCallback, EpisodeLengthCallback,
@@ -141,8 +140,6 @@ def runtime_cfg_from_hydra(cfg: DictConfig) -> RuntimeEnvConfig:
         marker_always_visible=bool(cfg.marker_always_visible),
         marker_include_rot=bool(cfg.marker_include_rot),
         prev_actions_n=int(cfg.prev_actions_n),
-        controller_obs=bool(cfg.controller_obs),
-        action_reference=str(cfg.action_reference),
         cube_size_jitter=float(cfg.cube_size_jitter),
         history_taps=tuple(int(t) for t in cfg.history_taps),
         bps_config=BPSConfig(
@@ -217,7 +214,7 @@ def obs_norm_for(cfg, n_substeps: int) -> tuple:
         return obs_center.tolist(), obs_scale.tolist()
     obs_center, obs_scale = build_obs_norm(
         int(cfg.prev_actions_n), bool(cfg.marker_include_rot),
-        float(cfg.action_scale), n_substeps, bool(cfg.controller_obs))
+        float(cfg.action_scale), n_substeps)
     n_taps = len(cfg.history_taps)
     state_dim = state_dim_for(int(cfg.prev_actions_n), bool(cfg.marker_include_rot))
     return (
@@ -242,7 +239,7 @@ def actor_obs_dim_for(cfg) -> int | None:
         "the asymmetric-critic obs layout is wired for PPO only (the SAC actor " \
         "would consume the privileged tail)"
     return obs_dim_for(int(cfg.prev_actions_n), bool(cfg.marker_include_rot),
-                       tuple(int(t) for t in cfg.history_taps), bool(cfg.controller_obs))
+                       tuple(int(t) for t in cfg.history_taps))
 
 
 def build_fresh_model(cfg, env, obs_norm, net_arch, seed, *, actor_obs_dim,
@@ -263,7 +260,7 @@ def build_fresh_model(cfg, env, obs_norm, net_arch, seed, *, actor_obs_dim,
         policy_kwargs["actor_obs_dim"] = int(actor_obs_dim)
         runtime_cfg = runtime_cfg_from_hydra(cfg)
         policy_kwargs["bps_fingerprint"] = bps_fingerprint(runtime_cfg.bps_config)
-    model = algo_cls(
+    return algo_cls(
         policy_cls,
         env,
         learning_rate=make_lr_schedule(cfg.train.lr_schedule,
@@ -277,8 +274,6 @@ def build_fresh_model(cfg, env, obs_norm, net_arch, seed, *, actor_obs_dim,
         tensorboard_log=tensorboard_log,
         **algo_kwargs_fn(cfg),
     )
-    model.control_action_reference = str(cfg.action_reference)
-    return model
 
 
 def train(cfg: DictConfig):
@@ -392,7 +387,6 @@ def train(cfg: DictConfig):
             tensorboard_log=os.path.join(orig_dir, "logs"),
             **overrides,
         )
-        validate_action_reference(model, str(cfg.action_reference))
         if policy_obs_mode == "legacy_tag":
             expected = legacy_tag_actor_dim_for(
                 int(cfg.prev_actions_n), bool(cfg.marker_include_rot))

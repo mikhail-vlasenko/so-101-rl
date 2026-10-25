@@ -1,7 +1,5 @@
 # @package _global_
 env_name: reach
-action_reference: current
-controller_obs: false
 
 # Reach converges well inside 20 min on this hardware — override the global 40 min default.
 train:

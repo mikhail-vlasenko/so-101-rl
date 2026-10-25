@@ -179,7 +179,6 @@ def _old_layout_model(lift_cfg, actor_dim):
                 runtime_cfg_from_hydra(lift_cfg).bps_config),
         },
     )
-    model.control_action_reference = str(lift_cfg.action_reference)
     return model
 
 
@@ -233,10 +232,3 @@ def test_asymmetrize_rejects_wrong_obs_dim(lift_cfg):
     wrong = _old_layout_model(lift_cfg, actor_dim + 1)
     with pytest.raises(AssertionError, match="actor block"):
         asymmetrize_model(wrong, lift_cfg)
-
-
-def test_asymmetrize_rejects_action_reference_change(lift_cfg):
-    old = _old_layout_model(lift_cfg, actor_obs_dim_for(lift_cfg))
-    old.control_action_reference = "current"
-    with pytest.raises(ValueError, match="action reference"):
-        asymmetrize_model(old, lift_cfg)

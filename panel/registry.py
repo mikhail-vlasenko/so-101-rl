@@ -80,16 +80,6 @@ def _arm_loop_args() -> tuple[ArgSpec, ...]:
     )
 
 
-def _policy_interface_args() -> tuple[ArgSpec, ...]:
-    """Hydra interface overrides needed for legacy checkpoint compatibility."""
-    return (
-        ArgSpec("action_reference", "choice", "Action reference",
-                choices=("current", "target")),
-        ArgSpec("controller_obs", "choice", "Controller observations",
-                choices=("true", "false")),
-    )
-
-
 SCRIPTS: tuple[ScriptSpec, ...] = (
     # ---- Train ----
     ScriptSpec(
@@ -101,7 +91,6 @@ SCRIPTS: tuple[ScriptSpec, ...] = (
                     choices=("lift", "pickplace", "multitask", "reach")),
             ArgSpec("algorithm", "choice", "Algorithm", default="ppo",
                     choices=("ppo", "sac")),
-            *_policy_interface_args(),
             ArgSpec("train.total_timesteps", "int", "Total timesteps"),
             ArgSpec("train.time_limit_minutes", "int", "Wall-clock limit (min)"),
             ArgSpec("train.policy_obs", "choice", "Training observation",
@@ -131,12 +120,11 @@ SCRIPTS: tuple[ScriptSpec, ...] = (
                     choices=("lift", "pickplace", "multitask", "reach")),
             ArgSpec("algorithm", "choice", "Algorithm", default="ppo",
                     choices=("ppo", "sac")),
-            *_policy_interface_args(),
             ArgSpec("distill.teacher", "str", "Teacher checkpoint (.zip)",
                     checkpoint_picker="{algorithm}_{env}"),
             ArgSpec("distill.teacher_obs", "choice", "Teacher obs view",
                     default="identical",
-                    choices=("identical", "current", "pre_controller", "privileged", "legacy_tag")),
+                    choices=("identical", "current", "privileged", "legacy_tag")),
             ArgSpec("distill.net_arch", "str", "Student net_arch (e.g. [512,512,512,512])"),
             ArgSpec("distill.iterations", "int", "DAgger iterations"),
             ArgSpec("distill.out", "str", "Output checkpoint (.zip)", default="distilled.zip"),
@@ -155,7 +143,6 @@ SCRIPTS: tuple[ScriptSpec, ...] = (
                     choices=("lift", "pickplace", "multitask", "reach")),
             ArgSpec("algorithm", "choice", "Algorithm", default="ppo",
                     choices=("ppo", "sac")),
-            *_policy_interface_args(),
             ArgSpec("+model", "str", "Model (latest / best / path)", default="latest",
                     checkpoint_picker="{algorithm}_{env}"),
             ArgSpec("+episodes", "int", "Episodes", default="10"),
@@ -197,10 +184,6 @@ SCRIPTS: tuple[ScriptSpec, ...] = (
                     checkpoint_picker="ppo_lift"),
             *_arm_loop_args(),
             ArgSpec("--seed", "int", "Cube spawn seed"),
-            ArgSpec("--action-reference", "choice", "Action reference",
-                    choices=("current", "target")),
-            ArgSpec("--no-controller-obs", "flag", "Legacy observation layout"),
-            ArgSpec("--controller-obs", "flag", "Include controller state"),
             ArgSpec("--marker-source", "choice", "Observation source", default="fk",
                     choices=("fk", "camera")),
             ArgSpec("--object-prompt", "str", "SAM3 object prompt", default="sponge"),
