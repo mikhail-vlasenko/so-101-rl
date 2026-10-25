@@ -80,7 +80,8 @@ def test_pre_ee_delta_teacher_view_removes_only_new_feature(lift_cfg):
     prev_actions_n = int(lift_cfg.prev_actions_n)
     include_rot = bool(lift_cfg.marker_include_rot)
     state_dim = state_dim_for(prev_actions_n, include_rot)
-    actor_dim = obs_dim_for(prev_actions_n, include_rot)
+    actor_dim = obs_dim_for(prev_actions_n, include_rot,
+                            controller_obs=bool(lift_cfg.controller_obs))
     priv_dim = priv_dim_for(include_rot)
     legacy_actor_dim = legacy_tag_actor_dim_for(prev_actions_n, include_rot)
     teacher_dim = actor_dim - EE_OBJECT_DELTA_DIM + priv_dim
@@ -94,8 +95,7 @@ def test_pre_ee_delta_teacher_view_removes_only_new_feature(lift_cfg):
 
     expected = np.concatenate([
         student_obs[:, :state_dim - EE_OBJECT_DELTA_DIM],
-        student_obs[:, state_dim:state_dim + BPS_OBS_DIM],
-        student_obs[:, -priv_dim:],
+        student_obs[:, state_dim:],
     ], axis=1)
     np.testing.assert_array_equal(teacher_obs, expected)
     assert teacher_obs.shape == (1, teacher_dim)
@@ -298,7 +298,7 @@ def test_distill_current_mode_migrates_onto_history_taps(tmp_path):
 
         student = PPO.load(out_path)
         a = obs_dim_for(int(cfg.prev_actions_n), bool(cfg.marker_include_rot),
-                        tuple(int(t) for t in cfg.history_taps))
+                        tuple(int(t) for t in cfg.history_taps), bool(cfg.controller_obs))
         p = priv_dim_for(bool(cfg.marker_include_rot))
         assert student.observation_space.shape == (a + p,)
         assert student.policy_kwargs["actor_obs_dim"] == a

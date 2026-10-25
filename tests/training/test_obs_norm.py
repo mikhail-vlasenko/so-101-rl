@@ -16,6 +16,7 @@ from hydra import compose, initialize
 from stable_baselines3 import PPO, SAC
 
 from src.base_env import EE_OBJECT_DELTA_DIM, obs_dim_for, priv_dim_for, state_dim_for
+from src.controller_state import CONTROLLER_OBS_DIM
 from src.lift_env import SO101LiftEnv
 from src.networks import LayerNormActorCriticPolicy, LayerNormSACPolicy, ObsNorm
 from src.obs_norm import build_obs_norm, build_reach_obs_norm
@@ -65,7 +66,7 @@ def test_obs_norm_for_tiles_state_block_per_tap():
     state_dim = state_dim_for(int(cfg.prev_actions_n), bool(cfg.marker_include_rot))
     single_c, single_s = build_obs_norm(int(cfg.prev_actions_n),
                                         bool(cfg.marker_include_rot),
-                                        float(cfg.action_scale), n_substeps)
+                                        float(cfg.action_scale), n_substeps, bool(cfg.controller_obs))
     assert center == single_c[:state_dim].tolist() * 4 + single_c[state_dim:].tolist()
     assert scale == single_s[:state_dim].tolist() * 4 + single_s[state_dim:].tolist()
 
@@ -89,7 +90,8 @@ def test_rollout_obs_within_bounds(env_name, env_cls, cfg_key, xml):
     cfg = _compose(env_name)
     env = env_cls(env_cfg=cfg[cfg_key], xml_path=xml, cfg=runtime_cfg_from_hydra(cfg))
     center, scale = build_obs_norm(int(cfg.prev_actions_n), False,
-                                   float(cfg.action_scale), int(cfg[cfg_key].n_substeps))
+                                   float(cfg.action_scale), int(cfg[cfg_key].n_substeps),
+                                   bool(cfg.controller_obs))
     assert center.shape == (env.obs_dim + env.priv_dim,)
 
     worst = 0.0
@@ -100,7 +102,11 @@ def test_rollout_obs_within_bounds(env_name, env_cls, cfg_key, xml):
         obs, _ = env.reset(seed=seed)
         for step in range(steps_per_rollout):
             z = (obs - center) / scale
-            worst = max(worst, float(np.abs(z).max()))
+            # Command tracking offsets can accumulate while a joint is blocked;
+            # unlike workspace positions they are not bounded by one action step.
+            assert np.isfinite(z).all()
+            sensed = np.concatenate([z[:env.obs_dim - CONTROLLER_OBS_DIM], z[env.obs_dim:]])
+            worst = max(worst, float(np.abs(sensed).max()))
             obs, _, term, trunc, _ = env.step(env.action_space.sample())
             if term or trunc:
                 obs, _ = env.reset(seed=10_000 + seed * steps_per_rollout + step)

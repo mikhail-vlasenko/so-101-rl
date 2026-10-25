@@ -36,7 +36,7 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
 
 ## Contracts and gotchas
 
-- **Observation**: `[state block per history tap | current BPS block | privileged tail]`; the tail is
+- **Observation**: `[state block per history tap | current BPS block | current controller state | privileged tail]`; the tail is
   critic-only and zero-padded on the real arm (layout doc:
   `src/base_env.obs_dim_for` / `priv_dim_for`). The policy sees AprilTag poses for
   the arm markers and the tag-free dual-channel cube obs (live triangulated
@@ -45,7 +45,7 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
   holds its last value while its age channel grows. The sponge's tag id 1 is
   EVAL-ONLY (dataset GT / legacy distillation), never on the obs path.
 - **Checkpoint compatibility**: anything that changes obs dim (`history_taps`,
-  `prev_actions_n`, `marker_include_rot`) or the `src/obs_norm.py` constants
+  `prev_actions_n`, `marker_include_rot`, `controller_obs`) or the `src/obs_norm.py` constants
   invalidates checkpoints. Migrate with `src/distill.py`, not checkpoint surgery,
   and always follow distillation with a short PPO fine-tune (`resume=`).
 - **Camera poses**: the real pipeline never stores one — every camera re-anchors
@@ -71,6 +71,13 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
   both sides drive `src/shape_obs.ObjectChannelDriver` and
   `src/bps.BPSObsState` — never fork them
   (pinned by `tests/real/test_object_twin.py`).
+- **Controller interface**: new lift/pickplace policies use `action_reference=target`
+  and `controller_obs=true`. The 18 current command/profile features follow BPS,
+  outside history; hardware estimates the profile from issued commands in policy
+  time. Reach keeps its original interface. Legacy BPS checkpoints require
+  `controller_obs=false action_reference=current` (real lift CLI:
+  `--no-controller-obs --action-reference current`). Action-reference metadata is
+  checked on resume/eval/rollout; changing action semantics requires fresh training.
 - `src/units.py` is the single source of the action → rad → servo-raw chain; never
   hand-derive the raw clamp.
 - `use_servo_profile` stays **on**: the `so101.xml` sysid fit was refit with the

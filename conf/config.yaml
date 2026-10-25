@@ -28,6 +28,16 @@ teacher_obs: null
 # All derived quantities (raw-unit conversion, per-tick real-bus clamp, joint
 # speed limits) come from src/units.py — don't hand-compute them in comments.
 action_scale: 0.07
+# New lift/pickplace policies use deltas from the last limited command. Zero
+# action therefore holds that command despite tracking error. Legacy checkpoints
+# require action_reference=current; changing semantics requires fresh training.
+action_reference: target  # current | target
+# Append [target-qpos, profile_pos-qpos, profile_vel] after current BPS, before
+# the critic-only tail (18 values). Profile state is estimated from commands on
+# hardware. This changes checkpoint dimensions: train fresh, or distill with
+# matching action semantics and follow with PPO. For old BPS checkpoints use
+# controller_obs=false action_reference=current together; never relabel a model.
+controller_obs: true
 
 # Simulation matches the real previous-command clamp in raw encoder units,
 # including follower_calibration.json and calib/calibration.yaml conversion.
@@ -275,6 +285,9 @@ distill:
   #                new final (EE - held live sponge centroid) vector removed.
   #                Use this to migrate the last checkpoint from before that
   #                derived feature was added.
+  #   pre_controller — migrate a single-frame BPS teacher without command/profile
+  #                inputs. Keep action_reference=current for an older teacher;
+  #                action semantics cannot be changed by copying its actions.
   #   privileged — teacher sees the always-fresh-tag privileged view
   #                (SO101BaseEnv.privileged_obs), i.e. what a
   #                marker_always_visible=true policy sees, while the student

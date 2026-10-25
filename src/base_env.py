@@ -13,6 +13,7 @@ import gymnasium as gym
 from gymnasium import spaces
 
 from src.camera_sim import CameraSim
+from src.controller_state import CONTROLLER_OBS_DIM, controller_state
 from src.bps import (
     BPS_OBS_DIM,
     BPSConfig,
@@ -82,10 +83,11 @@ def state_dim_for(prev_actions_n: int, marker_include_rot: bool = False) -> int:
 
 
 def obs_dim_for(prev_actions_n: int, marker_include_rot: bool = False,
-                history_taps: tuple[int, ...] = (0,)) -> int:
-    """Actor width for ``[state history | current BPS block]``."""
+                history_taps: tuple[int, ...] = (0,),
+                controller_obs: bool = False) -> int:
+    """Actor width: state history, current BPS, optional current controller state."""
     return (len(history_taps) * state_dim_for(prev_actions_n, marker_include_rot)
-            + BPS_OBS_DIM)
+            + BPS_OBS_DIM + (CONTROLLER_OBS_DIM if controller_obs else 0))
 
 
 def legacy_tag_actor_dim_for(prev_actions_n: int,
@@ -206,6 +208,8 @@ class RuntimeEnvConfig:
     marker_always_visible: bool = False
     marker_include_rot: bool = False
     prev_actions_n: int = 2
+    controller_obs: bool = False
+    action_reference: str = "current"
     cube_size_jitter: float = 0.0
     history_taps: tuple = (0,)
     bps_config: BPSConfig | None = None
@@ -445,7 +449,8 @@ class SO101ArmEnv(gym.Env):
     XML_PATH: str  # subclasses must set
     TASK_NAME: str
 
-    def __init__(self, render_mode, slow_factor, xml_path, prev_actions_n, env_cfg):
+    def __init__(self, render_mode, slow_factor, xml_path, prev_actions_n, env_cfg,
+                 action_reference):
         super().__init__()
         self.render_mode = render_mode
         self.slow_factor = slow_factor
@@ -469,6 +474,8 @@ class SO101ArmEnv(gym.Env):
         self.joint_high = self.model.jnt_range[self.joint_ids, 1]
 
         cfg = env_cfg
+        assert action_reference in ("current", "target"), action_reference
+        self.action_reference = action_reference
         self.action_scale = float(cfg["action_scale"])
         self.use_servo_profile = bool(cfg["use_servo_profile"])
         self.max_steps = int(cfg["max_steps"])
@@ -559,6 +566,12 @@ class SO101ArmEnv(gym.Env):
         self._ctrl_target = qpos.copy()
         self._target_limiter.reset(qpos)
 
+    def _action_reference(self, current):
+        """Target deltas hold the last limited command when the action is zero."""
+        if self.action_reference == "target":
+            return self._ctrl_target
+        return current
+
     def _apply_action(self, action):
         """Clip the raw policy action, record it in the prev-actions buffer,
         and drive the sim one control tick: action_to_target quantization,
@@ -573,7 +586,7 @@ class SO101ArmEnv(gym.Env):
             self._prev_actions[-1] = action
 
         current = self.data.qpos[self.joint_qposadr].copy()
-        target = action_to_target(current, action, self.action_scale,
+        target = action_to_target(self._action_reference(current), action, self.action_scale,
                                   self.joint_low, self.joint_high)
         target = self._target_limiter.limit(target)
         if self.use_servo_profile:
@@ -620,7 +633,10 @@ class SO101BaseEnv(SO101ArmEnv):
         assert cfg is not None, "RuntimeEnvConfig is required"
         super().__init__(render_mode=render_mode, slow_factor=slow_factor,
                          xml_path=xml_path, prev_actions_n=cfg.prev_actions_n,
-                         env_cfg=env_cfg)
+                         env_cfg=env_cfg, action_reference=cfg.action_reference)
+        self.controller_obs = cfg.controller_obs
+        assert not self.controller_obs or self.use_servo_profile, \
+            "controller_obs requires use_servo_profile=true"
         # Deployment reconstructs FK from the observed motor joints, with
         # unobserved passive joints at their model defaults. Copying the
         # physical state's loaded gear-play pose here would leak true state.
@@ -689,14 +705,14 @@ class SO101BaseEnv(SO101ArmEnv):
         self._combined_surface_unit_normals = np.concatenate(
             (CUBE_SURFACE_UNIT_NORMALS, self._bps_generator.unit_normals))
 
-        # The actor sees tapped state frames followed by one current BPS block.
+        # BPS and optional controller state are current-only, outside history.
         self.state_dim = state_dim_for(self.prev_actions_n, self.marker_include_rot)
         self.obs_dim = obs_dim_for(self.prev_actions_n, self.marker_include_rot,
-                                   cfg.history_taps)
+                                   cfg.history_taps, self.controller_obs)
         self.priv_dim = priv_dim_for(self.marker_include_rot)
         # Lag-tap history (src/obs_history.py): the served observation is the
         # state frame at each configured tick lag. The current BPS block and
-        # privileged tail are appended once after the history.
+        # controller state and privileged tail are appended once after history.
         self._history = ObsHistory(cfg.history_taps, self.state_dim)
 
         self.marker_site_ids = []
@@ -1213,8 +1229,15 @@ class SO101BaseEnv(SO101ArmEnv):
             ee_object_delta(self._observed_ee_pos(qpos), live),
         ]).astype(np.float32)
 
+    def _controller_obs(self):
+        if not self.controller_obs:
+            return np.empty(0, dtype=np.float32)
+        qpos, _ = self._last_encoder_obs
+        return controller_state(qpos, self._ctrl_target,
+                                self._servo_profile.pos, self._servo_profile.vel)
+
     def _serve_obs(self, reset: bool):
-        """Return ``[state taps | current BPS | privileged tail]``.
+        """Return ``[state taps | current BPS | controller state | privileged tail]``.
 
         On reset the boot state seeds every history slot; BPS and the tail are
         each served once at the current instant.
@@ -1224,6 +1247,7 @@ class SO101BaseEnv(SO101ArmEnv):
         return np.concatenate([
             tapped,
             self._bps_state.serve(self.data.time).flat(),
+            self._controller_obs(),
             self._priv_tail(),
         ]).astype(np.float32)
 
@@ -1247,6 +1271,7 @@ class SO101BaseEnv(SO101ArmEnv):
                                self._prev_actions.flatten(),
                                ee_object_delta(self._observed_ee_pos(qpos), live),
                                self._bps_state.serve(self.data.time).flat(),
+                               self._controller_obs(),
                                self._priv_tail()]).astype(np.float32)
 
     def legacy_tag_obs(self):

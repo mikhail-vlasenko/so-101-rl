@@ -18,6 +18,7 @@ from hydra import compose, initialize
 from src.lift_env import SO101LiftEnv
 from src.obs_history import ObsHistory
 from src.bps import BPS_OBS_DIM
+from src.controller_state import CONTROLLER_OBS_DIM
 from src.train import runtime_cfg_from_hydra
 
 
@@ -93,7 +94,7 @@ def test_env_serves_tapped_actor_blocks_and_single_tail():
     envN = _lift_env(cfg, TAPS)
     state_dim = env1.state_dim
     assert envN.observation_space.shape == (state_dim * len(TAPS) + BPS_OBS_DIM
-                                             + envN.priv_dim,)
+                                             + CONTROLLER_OBS_DIM + envN.priv_dim,)
 
     obs1, _ = env1.reset(seed=5)
     obsN, _ = envN.reset(seed=5)

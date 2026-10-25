@@ -18,7 +18,7 @@ from omegaconf import DictConfig
 from stable_baselines3 import PPO, SAC
 from stable_baselines3.common.vec_env import DummyVecEnv
 
-from src.checkpoints import resolve_model_path
+from src.checkpoints import resolve_model_path, validate_action_reference
 from src.bps import validate_checkpoint_bps
 from src.base_env import (
     legacy_tag_actor_dim_for,
@@ -56,9 +56,12 @@ def main(cfg: DictConfig):
 
     print(f"Loading {algo_name.upper()} model: {model_path}")
     model = algo_cls.load(model_path)
+    validate_action_reference(model, str(cfg.action_reference))
 
     runtime_cfg = runtime_cfg_from_hydra(cfg)
     teacher_obs_mode = cfg.teacher_obs
+    if teacher_obs_mode == "pre_controller":
+        assert cfg.controller_obs, "pre_controller view requires controller_obs=true"
     if teacher_obs_mode is None and cfg.env_name != "reach":
         validate_checkpoint_bps(model, runtime_cfg.bps_config)
     render_mode = "human" if cfg.render else None
@@ -72,7 +75,8 @@ def main(cfg: DictConfig):
         assert cfg.env_name != "reach", \
             "teacher_obs adapters apply only to cube environments"
         single_actor_dim = obs_dim_for(
-            int(cfg.prev_actions_n), bool(cfg.marker_include_rot))
+            int(cfg.prev_actions_n), bool(cfg.marker_include_rot),
+            controller_obs=bool(cfg.controller_obs))
         state_dim = state_dim_for(
             int(cfg.prev_actions_n), bool(cfg.marker_include_rot))
         priv_dim = priv_dim_for(bool(cfg.marker_include_rot))

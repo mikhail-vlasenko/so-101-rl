@@ -16,6 +16,7 @@ from src.base_env import (
     obs_dim_for,
     state_dim_for,
 )
+from src.checkpoints import validate_action_reference
 from src.bps import BPSConfig, bps_fingerprint, validate_checkpoint_bps
 from src.callbacks import (
     CompletionRateCallback, CubeDragCallback, EpisodeCountCallback, EpisodeLengthCallback,
@@ -140,6 +141,8 @@ def runtime_cfg_from_hydra(cfg: DictConfig) -> RuntimeEnvConfig:
         marker_always_visible=bool(cfg.marker_always_visible),
         marker_include_rot=bool(cfg.marker_include_rot),
         prev_actions_n=int(cfg.prev_actions_n),
+        controller_obs=bool(cfg.controller_obs),
+        action_reference=str(cfg.action_reference),
         cube_size_jitter=float(cfg.cube_size_jitter),
         history_taps=tuple(int(t) for t in cfg.history_taps),
         bps_config=BPSConfig(
@@ -203,7 +206,7 @@ def env_specs(cfg, orig_dir, runtime_cfg: RuntimeEnvConfig, n_envs: int,
 def obs_norm_for(cfg, n_substeps: int) -> tuple:
     """Tiled (center, scale) lists for the policy's fixed ObsNorm, matching the
     configured env layout and history taps: state-frame constants repeat once
-    per tap, while the current BPS block and privileged tail appear once. Single
+    per tap; current BPS/controller blocks and the privileged tail appear once. Single
     source shared by training and distillation so a distilled student's input
     normalization is identical to a trained one (the constants ship inside the
     checkpoint)."""
@@ -214,7 +217,7 @@ def obs_norm_for(cfg, n_substeps: int) -> tuple:
         return obs_center.tolist(), obs_scale.tolist()
     obs_center, obs_scale = build_obs_norm(
         int(cfg.prev_actions_n), bool(cfg.marker_include_rot),
-        float(cfg.action_scale), n_substeps)
+        float(cfg.action_scale), n_substeps, bool(cfg.controller_obs))
     n_taps = len(cfg.history_taps)
     state_dim = state_dim_for(int(cfg.prev_actions_n), bool(cfg.marker_include_rot))
     return (
@@ -228,8 +231,8 @@ def obs_norm_for(cfg, n_substeps: int) -> tuple:
 def actor_obs_dim_for(cfg) -> int | None:
     """Actor input width for the asymmetric critic (src/networks.TakeFirst).
 
-    The cube envs' observation is [state history | current BPS | privileged
-    tail]. The actor's slice covers history and BPS; the tail never does. None for reach,
+    The cube envs' observation is [state history | current BPS | controller |
+    privileged tail]. The actor reads history, BPS and controller state only. None for reach,
     which has no privileged tail (symmetric nets) and no history-tap wiring."""
     if cfg.env_name == "reach":
         assert list(cfg.history_taps) == [0], \
@@ -239,7 +242,7 @@ def actor_obs_dim_for(cfg) -> int | None:
         "the asymmetric-critic obs layout is wired for PPO only (the SAC actor " \
         "would consume the privileged tail)"
     return obs_dim_for(int(cfg.prev_actions_n), bool(cfg.marker_include_rot),
-                       tuple(int(t) for t in cfg.history_taps))
+                       tuple(int(t) for t in cfg.history_taps), bool(cfg.controller_obs))
 
 
 def build_fresh_model(cfg, env, obs_norm, net_arch, seed, *, actor_obs_dim,
@@ -260,7 +263,7 @@ def build_fresh_model(cfg, env, obs_norm, net_arch, seed, *, actor_obs_dim,
         policy_kwargs["actor_obs_dim"] = int(actor_obs_dim)
         runtime_cfg = runtime_cfg_from_hydra(cfg)
         policy_kwargs["bps_fingerprint"] = bps_fingerprint(runtime_cfg.bps_config)
-    return algo_cls(
+    model = algo_cls(
         policy_cls,
         env,
         learning_rate=make_lr_schedule(cfg.train.lr_schedule,
@@ -274,6 +277,8 @@ def build_fresh_model(cfg, env, obs_norm, net_arch, seed, *, actor_obs_dim,
         tensorboard_log=tensorboard_log,
         **algo_kwargs_fn(cfg),
     )
+    model.control_action_reference = str(cfg.action_reference)
+    return model
 
 
 def train(cfg: DictConfig):
@@ -387,6 +392,7 @@ def train(cfg: DictConfig):
             tensorboard_log=os.path.join(orig_dir, "logs"),
             **overrides,
         )
+        validate_action_reference(model, str(cfg.action_reference))
         if policy_obs_mode == "legacy_tag":
             expected = legacy_tag_actor_dim_for(
                 int(cfg.prev_actions_n), bool(cfg.marker_include_rot))

@@ -31,9 +31,9 @@ SERVO_ACCEL_UNIT_RAD_S2 = 8.7 * np.pi / 180.0
 # ~5 commanded raw units under gravity load.
 SERVO_DEADZONE_RAW = 4.0
 
-# Headroom above the nominal measured-position-relative action step. The clamp
-# instead bounds previous-target-relative changes, so valid actions can still
-# bind when tracking lags or the policy reverses direction.
+# Headroom above the nominal action step. The clamp bounds changes from the
+# previous raw command; legacy measured-position deltas can bind when tracking
+# lags or the policy reverses direction.
 RAW_DELTA_HEADROOM = 2
 
 
@@ -66,7 +66,7 @@ def clamp_target_delta(previous: np.ndarray, requested: np.ndarray,
     return previous + np.clip(requested - previous, -max_delta, max_delta)
 
 
-def action_to_target(current: np.ndarray, action: np.ndarray, action_scale: float,
+def action_to_target(reference: np.ndarray, action: np.ndarray, action_scale: float,
                      joint_low: np.ndarray, joint_high: np.ndarray) -> np.ndarray:
     """Translate a policy action ∈ [-1, 1]^n into the next position target,
     mimicking the real servo's raw-unit quantization + stiction deadzone.
@@ -74,5 +74,5 @@ def action_to_target(current: np.ndarray, action: np.ndarray, action_scale: floa
     real arm cannot execute."""
     raw_delta = rad_to_raw_units(action * action_scale)
     raw_delta = np.where(np.abs(raw_delta) < SERVO_DEADZONE_RAW, 0.0, np.round(raw_delta))
-    target = current + raw_units_to_rad(raw_delta)
+    target = reference + raw_units_to_rad(raw_delta)
     return np.clip(target, joint_low, joint_high)

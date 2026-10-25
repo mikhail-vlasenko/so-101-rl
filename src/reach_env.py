@@ -25,9 +25,11 @@ class SO101ReachEnv(SO101ArmEnv):
     def __init__(self, render_mode=None, env_cfg=None, slow_factor=1, xml_path=None,
                  cfg: RuntimeEnvConfig | None = None):
         assert cfg is not None, "RuntimeEnvConfig is required"
+        assert cfg.action_reference == "current" and not cfg.controller_obs, \
+            "reach retains action_reference=current controller_obs=false"
         super().__init__(render_mode=render_mode, slow_factor=slow_factor,
                          xml_path=xml_path, prev_actions_n=cfg.prev_actions_n,
-                         env_cfg=env_cfg)
+                         env_cfg=env_cfg, action_reference=cfg.action_reference)
 
         self.joint_center = 0.5 * (self.joint_low + self.joint_high)
         self.joint_half_range = 0.5 * (self.joint_high - self.joint_low)

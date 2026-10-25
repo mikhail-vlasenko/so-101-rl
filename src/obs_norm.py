@@ -31,6 +31,7 @@ from src.base_env import (
     priv_dim_for,
 )
 from src.bps import BPS_DISTANCE_DIM
+from src.controller_state import CONTROLLER_OBS_DIM
 from src.units import max_joint_speed_rad_s
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -106,9 +107,10 @@ def _cube_nominal_half_extents() -> np.ndarray:
 
 
 def build_obs_norm(prev_actions_n: int, marker_include_rot: bool,
-                   action_scale: float, n_substeps: int) -> tuple[np.ndarray, np.ndarray]:
+                   action_scale: float, n_substeps: int,
+                   controller_obs: bool = False) -> tuple[np.ndarray, np.ndarray]:
     """(center, scale) float32 arrays for the full SO101BaseEnv obs layout:
-    the actor block (one state frame followed by one current BPS block) and
+    the actor block (one state frame, current BPS and optional controller state) and
     the privileged tail (priv_dim_for)."""
     model = _load_model()
     qpos_center, qpos_scale = _qpos_norm(model)
@@ -149,6 +151,11 @@ def build_obs_norm(prev_actions_n: int, marker_include_rot: bool,
     center.append(np.full(1, 0.5))
     scale.append(np.full(1, 0.5))
 
+    if controller_obs:
+        center.append(np.zeros(CONTROLLER_OBS_DIM))
+        scale.append(np.array([action_scale] * (2 * n_joints)
+                              + [qvel_scale] * n_joints))
+
     # Privileged tail (critic-only dims; layout in base_env._priv_tail).
     center.append(POS_CENTER)  # true cube pos
     scale.append(POS_SCALE)
@@ -178,7 +185,8 @@ def build_obs_norm(prev_actions_n: int, marker_include_rot: bool,
 
     center = np.concatenate(center).astype(np.float32)
     scale = np.concatenate(scale).astype(np.float32)
-    expected = obs_dim_for(prev_actions_n, marker_include_rot) + \
+    expected = obs_dim_for(prev_actions_n, marker_include_rot,
+                           controller_obs=controller_obs) + \
         priv_dim_for(marker_include_rot)
     assert center.shape == (expected,), (center.shape, expected)
     return center, scale

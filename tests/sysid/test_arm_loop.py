@@ -66,19 +66,25 @@ class StalledBus(FakeBus):
         self.writes.append(np.array(raw, dtype=np.int64))
 
 
-@pytest.mark.parametrize("env_name", ["lift", "pickplace", "reach"])
+@pytest.mark.parametrize("env_name,action_reference", [
+    ("lift", "current"), ("lift", "target"),
+    ("pickplace", "current"), ("pickplace", "target"), ("reach", "current"),
+])
 @pytest.mark.parametrize("use_servo_profile", [False, True])
-def test_sim_targets_match_stalled_real_loop(env_name, use_servo_profile, monkeypatch):
+def test_sim_targets_match_stalled_real_loop(
+        env_name, action_reference, use_servo_profile, monkeypatch):
     with initialize(config_path="../../conf", version_base=None):
         cfg = compose(config_name="config", overrides=[f"env={env_name}"])
     env_cfg = cfg[f"{env_name}_env"]
     env_cfg.use_servo_profile = use_servo_profile
-    env = ENV_REGISTRY[env_name](env_cfg=env_cfg, cfg=RuntimeEnvConfig())
+    env = ENV_REGISTRY[env_name](env_cfg=env_cfg, cfg=RuntimeEnvConfig(
+        action_reference=action_reference,
+        controller_obs=use_servo_profile and env_name != "reach"))
     jm = load_joint_maps(env.model, DEFAULT_CAL)
     bus = StalledBus(_mid_raw(jm))
     loop = _make_loop(env.model, jm, bus, qpos_bias=load_calibration(),
                       compliance=load_compliance(), action_scale=env.action_scale,
-                      prev_actions_n=env.prev_actions_n)
+                      prev_actions_n=env.prev_actions_n, action_reference=action_reference)
     # Simulate a perfectly stalled joint while retaining the real command path.
     monkeypatch.setattr(mujoco, "mj_step", lambda model, data: None)
     try:
@@ -91,7 +97,8 @@ def test_sim_targets_match_stalled_real_loop(env_name, use_servo_profile, monkey
         for magnitude in (1.0, -1.0, -1.0, 0.0, 1.0, -1.0):
             action = np.full(env.n_joints, magnitude, dtype=np.float32)
             previous_raw = loop.prev_raw_target.copy()
-            requested = action_to_target(current, action, env.action_scale,
+            reference = env._ctrl_target if action_reference == "target" else current
+            requested = action_to_target(reference, action, env.action_scale,
                                          env.joint_low, env.joint_high)
             requested_raw = loop._true_to_encoder_raw(requested)
             limited_ticks += int(np.any(np.abs(requested_raw - previous_raw)
@@ -105,7 +112,16 @@ def test_sim_targets_match_stalled_real_loop(env_name, use_servo_profile, monkey
             assert np.all(np.abs(loop.prev_raw_target - previous_raw)
                           <= loop.max_raw_delta)
             np.testing.assert_array_equal(env._prev_actions, loop.prev_actions)
-        assert limited_ticks >= 2, "exercise binding reversals, not just ordinary commands"
+            if action_reference == "target" and magnitude == 0.0:
+                np.testing.assert_array_equal(loop.prev_raw_target, previous_raw)
+            if use_servo_profile:
+                np.testing.assert_array_equal(env._servo_profile.pos, loop.profile.pos)
+                np.testing.assert_array_equal(env._servo_profile.vel, loop.profile.vel)
+            if env_name != "reach" and use_servo_profile:
+                env._encoder_obs()
+                np.testing.assert_array_equal(env._controller_obs(), loop.controller_obs())
+        if action_reference == "current":
+            assert limited_ticks >= 2, "exercise binding reversals, not just ordinary commands"
 
         # Reset must clear limiter history even after a binding command.
         env.reset(seed=1)
@@ -135,7 +151,7 @@ def _mid_raw(jm):
 
 def _make_loop(model, jm, bus, execute=True, slow=1.0, ema_alpha=1.0,
                prev_actions_n=1, action_scale=0.07, qpos_bias=None, compliance=None,
-               interp_hz=15.0):
+               interp_hz=15.0, action_reference="current"):
     # Default interp_hz = control rate -> one sub-target per tick, so each
     # test tick sleeps only one wall tick.
     if qpos_bias is None:
@@ -145,7 +161,8 @@ def _make_loop(model, jm, bus, execute=True, slow=1.0, ema_alpha=1.0,
     return ArmLoop(model=model, n_substeps=10, jm=jm, bus=bus,
                    action_scale=action_scale, prev_actions_n=prev_actions_n,
                    execute=execute, ema_alpha=ema_alpha, slow=slow,
-                   interp_hz=interp_hz, qpos_bias=qpos_bias, compliance=compliance)
+                   interp_hz=interp_hz, qpos_bias=qpos_bias, compliance=compliance,
+                   action_reference=action_reference)
 
 
 def test_dry_run_never_writes_or_torques(model, jm):
@@ -186,6 +203,9 @@ def test_repeated_boot_resets_episode_state_and_end_disables_torque(model, jm):
     np.testing.assert_array_equal(loop.prev_actions, np.zeros((2, 6)))
     assert loop._action_ema is None
     assert loop._stream_deadline is None
+    np.testing.assert_array_equal(loop.ctrl_target, loop.qpos)
+    np.testing.assert_array_equal(loop.profile.pos, loop.qpos)
+    np.testing.assert_array_equal(loop.profile.vel, np.zeros(6))
     assert np.isnan(loop.last_stream_ms)
     assert np.isnan(loop.last_read_ms)
     assert np.isnan(loop.last_window_ms)
@@ -226,6 +246,7 @@ def test_qvel_is_sim_time_regardless_of_slow(model, jm):
     the reported qvel must stay in sim-time units (training distribution)."""
     action = np.full(6, 0.5)
     qvels = []
+    profiles = []
     for slow in (1.0, 3.0):
         bus = FakeBus(_mid_raw(jm))
         loop = _make_loop(model, jm, bus, execute=True, slow=slow)
@@ -234,7 +255,9 @@ def test_qvel_is_sim_time_regardless_of_slow(model, jm):
         expected = (raw_to_rad(bus.raw, jm, loop.direction) - qpos0) / loop.control_dt
         np.testing.assert_allclose(loop.qvel, expected)
         qvels.append(loop.qvel.copy())
+        profiles.append(np.concatenate([loop.profile.pos, loop.profile.vel]))
     np.testing.assert_allclose(qvels[0], qvels[1])
+    np.testing.assert_array_equal(profiles[0], profiles[1])
 
 
 def test_prev_actions_buffer_shifts(model, jm):
