@@ -11,6 +11,8 @@ control timestep to retain the coefficient's per-m/s-per-control-tick scale.
 Vertical progress and unsupported horizontal transport are free of this term.
 The stage-independent time cost is configured separately to allow careful approaches.
 Distance, jaw contact and closure are bootstrap shaping only (shaping=none).
+Ongoing grasp-hold credit requires the sponge to be off the table; a supported
+grasp still earns height progress, so acquisition can bootstrap into a lift.
 In light/full, positive rewards require a proper grasp.
 """
 
@@ -20,7 +22,7 @@ from src.base_env import SO101BaseEnv
 
 
 # Reward constants
-GRASP_HOLD_REWARD = 0.15         # a static grasp must strictly beat the pre-grasp shaping rungs
+GRASP_HOLD_REWARD = 0.15         # airborne grasp only; table-supported holds earn no annuity
 HEIGHT_PROGRESS_COEFF = 200.0    # credited only while grasped
 # Terminal bonus for a grasped lift to target_height. Holding just under the
 # target nets at most +0.14/step with the default time cost (before ee-distance),
@@ -112,7 +114,8 @@ class SO101LiftEnv(SO101BaseEnv):
         self._table_slide_excess_distance = 0.0
 
         if grasped:
-            reward += GRASP_HOLD_REWARD
+            if not self._cube_has_table_contact():
+                reward += GRASP_HOLD_REWARD
             height_delta = cube_pos[2] - self._prev_cube_pos[2]
             reward += HEIGHT_PROGRESS_COEFF * height_delta
         else:

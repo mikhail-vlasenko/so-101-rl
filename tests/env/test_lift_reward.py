@@ -87,9 +87,10 @@ def test_height_progress_gated_on_grasp(monkeypatch):
     assert reward > -2.0  # sanity bound
 
 
-def test_height_progress_credited_when_grasped():
+def test_height_progress_credited_when_grasped(monkeypatch):
     env = SO101LiftEnv(env_cfg=_cfg(), cfg=RuntimeEnvConfig())
     env.reset(seed=0)
+    monkeypatch.setattr(env, "_cube_has_table_contact", lambda: False)
     # Stay below target_height=0.10 so this tests progress credit, not termination.
     env._prev_cube_pos = np.array([0.2, 0.0, 0.04])
     cube_pos = np.array([0.2, 0.0, 0.09])
@@ -104,11 +105,12 @@ def test_height_progress_credited_when_grasped():
     assert reward == pytest.approx(env.time_penalty + GRASP_HOLD_REWARD + HEIGHT_PROGRESS_COEFF * 0.05)
 
 
-def test_lift_success_bonus():
+def test_lift_success_bonus(monkeypatch):
     """Crossing target_height while grasped terminates AND pays LIFT_BONUS —
     finishing must strictly beat holding just under the target (see lift_env.py)."""
     env = SO101LiftEnv(env_cfg=_cfg(), cfg=RuntimeEnvConfig())
     env.reset(seed=0)
+    monkeypatch.setattr(env, "_cube_has_table_contact", lambda: False)
     env._prev_cube_pos = np.array([0.2, 0.0, 0.09])
     cube_pos = np.array([0.2, 0.0, 0.11])  # crosses target_height=0.10
     reward, terminated, info = env._compute_step(
@@ -227,7 +229,8 @@ def test_horizontal_motion_penalty_across_stages_and_grasps(
     reward, terminated, info = env._compute_step(cube, cube, 0.0, grasped, False)
     expected_motion = (env.cube_motion_coeff * max(0.0, speed - env.cube_motion_deadzone)
                        if supported else 0.0)
-    expected = env.time_penalty + (GRASP_HOLD_REWARD if grasped else 0.0) + expected_motion
+    hold = GRASP_HOLD_REWARD if grasped and not supported else 0.0
+    expected = env.time_penalty + hold + expected_motion
     assert reward == pytest.approx(expected)
     assert not terminated
     assert info["motion_penalty"] == pytest.approx(expected_motion)
@@ -235,7 +238,7 @@ def test_horizontal_motion_penalty_across_stages_and_grasps(
     np.testing.assert_array_equal(env._prev_cube_pos, cube)
     # Once movement stops, the preceding tick's displacement must not be charged again.
     stopped, _, _ = env._compute_step(cube, cube, 0.0, grasped, False)
-    assert stopped == pytest.approx(env.time_penalty + (GRASP_HOLD_REWARD if grasped else 0.0))
+    assert stopped == pytest.approx(env.time_penalty + hold)
 
 
 @pytest.mark.parametrize("grasped", [False, True])
@@ -247,7 +250,7 @@ def test_vertical_motion_stays_free_of_sliding_penalty(motion_env, grasped, monk
     reward, _, _ = env._compute_step(cube, cube, 0.0, grasped, False)
     expected = env.time_penalty
     if grasped:
-        expected += GRASP_HOLD_REWARD + HEIGHT_PROGRESS_COEFF * 0.04
+        expected += HEIGHT_PROGRESS_COEFF * 0.04
     assert reward == pytest.approx(expected)
 
 
@@ -386,10 +389,48 @@ def test_invalid_motion_penalty_config_fails_loudly(key, value):
         SO101LiftEnv(env_cfg=cfg, cfg=RuntimeEnvConfig())
 
 
+@pytest.mark.parametrize("floor_contact", [False, True])
+def test_supported_grasp_has_no_hold_annuity(motion_env, monkeypatch, floor_contact):
+    env = motion_env
+    cube = np.array([0.2, 0.0, 0.08])
+    env._prev_cube_pos = cube.copy()
+    monkeypatch.setattr(env, "_cube_has_table_contact", lambda: True)
+    baseline = env.time_penalty + (env.floor_contact_penalty if floor_contact else 0.0)
+    for _ in range(5):
+        reward, terminated, _ = env._compute_step(cube, cube, 0.0, True, floor_contact)
+        assert reward == pytest.approx(baseline)
+        assert not terminated
+    monkeypatch.setattr(env, "_cube_has_table_contact", lambda: False)
+    airborne, _, _ = env._compute_step(cube, cube, 0.0, True, floor_contact)
+    assert airborne == pytest.approx(baseline + GRASP_HOLD_REWARD)
+
+
+def test_hold_reward_uses_physical_sponge_table_contact():
+    cfg = _cfg()
+    cfg["floor_proximity_penalty"] = 0.0
+    env = SO101LiftEnv(env_cfg=cfg, cfg=RuntimeEnvConfig())
+    try:
+        env.reset(seed=0, options={
+            "qpos": [0.0, 0.25, -0.6, 1.9, 0.0, 1.0],
+            "cube_pos": [0.25, 0.0, 0.0125], "cube_quat": [1, 0, 0, 0]})
+        for height, supported in [(0.012, True), (0.08, False)]:
+            env.data.qpos[env.cube_qpos_idx + 2] = height
+            mujoco.mj_forward(env.model, env.data)
+            assert env._cube_has_table_contact() is supported
+            cube = env._get_cube_pos()
+            env._prev_cube_pos = cube.copy()
+            reward, _, _ = env._compute_step(cube, cube, 0.0, True, False)
+            assert reward == pytest.approx(
+                env.time_penalty + (0.0 if supported else GRASP_HOLD_REWARD))
+    finally:
+        env.close()
+
+
 @pytest.mark.parametrize("closedness", [0.0, 0.5, 1.0])
 def test_grasp_contact_ladder_pregrasp(motion_env, monkeypatch, closedness):
     """Only bootstrap shaping pays for touching/closing before a proper grasp."""
     env = motion_env
+    monkeypatch.setattr(env, "_cube_has_table_contact", lambda: False)
     monkeypatch.setattr(env, "_gripper_closedness", lambda: closedness)
     kwargs = dict(ee_pos=np.array([0.20, 0.0, 0.05]), cube_pos=np.array([0.20, 0.0, 0.05]),
                   ee_cube_dist=0.02, grasped=False, floor_contact=False)
@@ -480,6 +521,7 @@ def test_floor_force_penalty_applies_while_grasped(monkeypatch):
     env.reset(seed=0)
     env.floor_force_coeff = -0.02
     env.floor_proximity_penalty = 0.0
+    monkeypatch.setattr(env, "_cube_has_table_contact", lambda: False)
     monkeypatch.setattr(env, "_arm_floor_contact_force", lambda: 15.0)
     env._prev_cube_pos = np.array([0.20, 0.0, 0.05])
     reward, _, _ = env._compute_step(
