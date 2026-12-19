@@ -12,7 +12,7 @@ umask 077
 export WARP_CACHE_PATH=$HOME/.cache/so101-warp-fresh CUDA_CACHE_PATH=$HOME/.cache/so101-cuda-fresh
 revision=${1:?Pass the full Git commit before the trainer arguments}
 shift
-suite=${1:?Choose vision, recurrent or dense}
+suite=${1:?Choose vision, recurrent, dense or scaling}
 repo=$SLURM_SUBMIT_DIR
 run="$repo/outputs/wrist/snellius-$SLURM_JOB_ID"
 work=$(mktemp -d "${TMPDIR:-/tmp}/so101-$SLURM_JOB_ID.XXXXXXXX")
@@ -50,7 +50,7 @@ bench() {
   nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -lms 200 > "$run/$id.mem" &
   local monitor=$!
   local rc=0
-  python -u -m research.train_wrist --run "$run/$id" "${common[@]}" wrist.worlds=2048 wrist.ppo.batch=6144 wrist.size=64 wrist.workspace.min_pixels=16 wrist.input_mode=area2 wrist.gru=true wrist.updates=10 "$@" > "$run/$id.log" 2>&1 || rc=$?
+  python -u -m research.train_wrist --run "$run/$id" "${common[@]}" wrist.worlds="$worlds" wrist.ppo.batch=6144 wrist.size="$side" wrist.workspace.min_pixels=$((side*side/256)) wrist.input_mode="$mode" wrist.gru=true wrist.updates=10 "$@" > "$run/$id.log" 2>&1 || rc=$?
   kill "$monitor"
   echo "END $id rc=$rc MiB=$(sort -nr "$run/$id.mem" | sed -n '1p')"
   if ((rc)); then tail -12 "$run/$id.log"; return "$rc"; fi
@@ -62,6 +62,18 @@ a,b=rows[1],rows[-1]
 print(round((b["steps"]-a["steps"])/(b["seconds"]-a["seconds"])), "SPS")
 PY
 }
+worlds=2048
+side=64
+mode=area2
+if [[ $suite == scaling ]]; then
+  for worlds in 4096 8192; do
+    bench "area2-$worlds" wrist.network.channels=16
+  done
+  side=32
+  mode=native
+  bench native-8192 wrist.network.channels=16
+  exit 0
+fi
 bench baseline
 case "$suite" in
   dense)

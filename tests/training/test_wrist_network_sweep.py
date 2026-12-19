@@ -17,10 +17,10 @@ def test_network(channels, extra, hidden, layers):
     net = Policy(w, 12, 24)
     decoder = Segmentation(net)
     rgb, state = torch.rand(6, 64, 64, 3), torch.rand(6, 12)
-    actions, _, _, final = net(rgb, state, steps=3)
+    actions, _, _, final = net(rgb, state, steps=3)[:4]
     carry = None
     for frame, proprio in zip(rgb.chunk(3), state.chunk(3), strict=True):
-        _, _, _, carry = net(frame, proprio, carry)
+        _, _, _, carry = net(frame, proprio, carry)[:4]
     assert final.shape == (layers, 2, hidden)
     torch.testing.assert_close(final, carry)
     masks = decoder(net, rgb)
