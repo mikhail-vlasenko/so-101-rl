@@ -189,6 +189,9 @@ def saved_config(out):
     if "reopen_batches" not in saved:
         saved.reopen_batches = 0
         saved.reopen_lr = cfg.wrist.reopen_lr
+    if "network" not in saved:
+        # Legacy checkpoints used the original fixed encoder, MLPs and single GRU.
+        saved.network = cfg.wrist.network
     if "input_mode" not in saved:
         saved.input_mode = "native"
         saved.gru = False

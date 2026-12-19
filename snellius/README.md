@@ -1,5 +1,8 @@
 # Wrist training on Snellius
 
+See [A100 wrist benchmarks](a100.md) for measured training speeds, memory,
+camera settings and reproduction commands.
+
 Use a dedicated clone on the login node. The public GitHub remote needs no
 GitHub credentials on the cluster. Push changes from the desktop and keep
 policies and logs under the ignored `outputs/wrist/` directory.
@@ -28,6 +31,11 @@ tmux -L so101-snellius kill-session -t snellius
 
 Closing a terminal can leave tmux running. Submitted Slurm jobs survive
 logout. Use `scancel JOBID` on Snellius to cancel a specific job.
+
+Write experiment scripts locally. Transfer one-off files with SFTP or
+Open OnDemand Files when available, or use the Git workflow above for
+shared scripts. Keep terminal commands short. An authenticated interactive
+gateway shell alone does not provide an SFTP connection.
 
 ## Once per installation
 
@@ -77,6 +85,24 @@ use Slurm environment variables, for example
 `SBATCH_PARTITION=gpu_h100 SBATCH_TIMELIMIT=01:00:00 bash snellius/submit.sh wrist.seconds=1800`.
 Set SBATCH_ACCOUNT if required by the allocation. Each job runs training and
 then evaluates final.pt with recovery. Two PPO updates check the pipeline only.
+
+After a node failure, a cached Warp kernel may be corrupt. If the next job
+reports CUDA error 200 and a cached PTX file starts with zero bytes, retry
+with fresh cache directories. Keep the old directories intact for other jobs.
+Set the paths **inside** the batch script before Python starts. Variables
+set on the login node may not reach the allocation.
+
+```bash
+export WARP_CACHE_PATH="$HOME/.cache/so101-warp-fresh"
+export CUDA_CACHE_PATH="$HOME/.cache/so101-cuda-fresh"
+```
+
+Check the `Kernel cache` line in the log and reuse the working paths for
+subsequent jobs to avoid paying for compilation again.
+For throughput comparisons, use the same observation and PPO settings and
+measure the change in `steps` divided by the change in `seconds` from update
+2 to the final update in `train.jsonl`. This includes resets, rendering,
+simulation and optimization. Report startup separately.
 
 ## Compare runs and retrieve a policy
 

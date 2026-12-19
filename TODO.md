@@ -38,7 +38,10 @@
   loaded grasp timing on the recorded commands.
 - Resolve the two legacy lift regressions in tests/env/test_review_regressions.py
   for continuous retention and repeated height credit after dropping.
-- Measure end-to-end throughput and learning curves on one A100.
+- Compare learning curves for 16- and 32-channel encoders with native 32²
+  and averaged 64² inputs at 4,096 worlds and minibatches of 6,144. Track
+  held-out lift success per hour and per step against the 1,024-world
+  reference across multiple seeds.
 - Calibrate the wrist mount and encoder noise ranges. Evaluate lighting
   direction, actuation and contact variation before hardware evaluation.
 
