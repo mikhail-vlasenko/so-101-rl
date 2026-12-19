@@ -345,3 +345,42 @@ ik_capacity:
     device: cuda          # fail fast if unavailable; never silently fall back to CPU
     parallel_jobs: 1      # one process owns the single GPU
     threads_per_job: 4
+
+# Standalone close-start lift experiment (research/train_wrist.py).
+wrist:
+  seed: 43
+  eval_seed: 7849
+  seconds: 600
+  worlds: 1024
+  horizon: 48
+  hold_ticks: 6
+  size: 32
+  camera_pos: [0.018, 0.05436, -0.0531]
+  camera_axes: [1, 0, 0, 0, 0.77, -0.64]
+  fovy: 90
+  bank_size: 512
+  arm_low: [0, -0.236, 0.587, 1.22, 0, 0.60]
+  arm_high: [0, -0.29, 0.47, 1.39, 0, 0.68]
+  arm_noise: [0.038, 0.008, 0.008, 0.012, 0.06, 0.055]
+  cube_xy_yaw: [0.218, 0, 1.52]
+  cube_noise: [0.007, 0.014, 0.08]
+  shift_m: 0.014
+  shift_tick: 3
+  reward:
+    reach_width: 0.035
+    reach: 0.08
+    grip: 0.08
+    lift: 0.65
+    success: 2.0
+    effort: 0.006
+  ppo:
+    std: 0.32
+    lr: 0.0005
+    batch: 4096
+    epochs: 4
+    gamma: 0.975
+    gae_lambda: 0.95
+    clip: 0.2
+    grad_clip: 1.0
+    value_weight: 0.5
+    entropy: 0.0005

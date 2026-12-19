@@ -133,7 +133,25 @@ SCRIPTS: tuple[ScriptSpec, ...] = (
                     choices=("true", "false")),
         ),
     ),
+    ScriptSpec(
+        id="train_wrist", title="Train wrist lift", page="train",
+        module="research.train_wrist", arg_style="argparse",
+        description="Scratch PPO on CUDA. Requires the MuJoCo Warp overlay and a new directory.",
+        args=(ArgSpec("--run", "str", "New run directory"),),
+    ),
     # ---- Sim ----
+    ScriptSpec(
+        id="eval_wrist", title="Evaluate wrist lift", page="sim",
+        module="research.eval_wrist", arg_style="argparse",
+        description="Test held-out lifts and visual feedback. Requires the MuJoCo Warp overlay.",
+        args=(ArgSpec("--run", "str", "Wrist run directory"),),
+    ),
+    ScriptSpec(
+        id="wrist_video", title="Render wrist trials", page="sim",
+        module="research.wrist_video", arg_style="argparse",
+        description="Export paired evaluation video offline with MuJoCo and ffmpeg.",
+        args=(ArgSpec("--folder", "str", "Evaluation output directory"),),
+    ),
     ScriptSpec(
         id="eval", title="Evaluate checkpoint", page="sim",
         module="src.eval", arg_style="hydra",

@@ -1,9 +1,8 @@
-"""Opt-in benchmark of the calibrated drive on CUDA.
+"""Calibrated SO-101 commands and servo profiles for live and replayed actions.
 
-Mirror src.units, ServoTargetLimiter and ServoProfile for a resident action
-sequence. Gravity is evaluated on a separate stationary arm (zero play)
-using Warp inverse dynamics. The raw integer sequence is checked against
-CPU MuJoCo in review_warp.py. This path never communicates with hardware.
+Write the current action batch before compute(). Gravity is evaluated on
+a separate stationary arm with zero play. The GPU replay checks integer
+raw targets against CPU MuJoCo for every recorded tick.
 """
 
 import mujoco_warp as mjw
@@ -17,12 +16,12 @@ from src.units import SERVO_DEADZONE_RAW, SERVO_RAW_UNIT_RAD
 
 
 @wp.kernel
-def _request(actions: wp.array3d[float], tick: wp.array[int], scale: float,
+def _request(actions: wp.array2d[float], scale: float,
              unit: float, deadzone: float, low: wp.array[wp.float64], high: wp.array[wp.float64],
              joints: wp.array[int], target: wp.array2d[wp.float64],
              request: wp.array2d[wp.float64], q: wp.array2d[float]):
     w, j = wp.tid()
-    value = wp.clamp(actions[tick[0], w % actions.shape[1], j], -1.0, 1.0)
+    value = wp.clamp(actions[w, j], -1.0, 1.0)
     delta = value * scale / unit
     units = wp.rint(delta) if wp.abs(delta) >= deadzone else 0.0
     goal = wp.clamp(target[w, j] + wp.float64(units * unit), low[j], high[j])
@@ -43,7 +42,7 @@ def _invert(request: wp.array2d[wp.float64], joints: wp.array[int], dof: wp.arra
 def _limit(encoder: wp.array2d[wp.float64], q: wp.array2d[float], joints: wp.array[int], bias: wp.array[wp.float64],
            low: wp.array[wp.float64], high: wp.array[wp.float64],
            lo: wp.array[float], hi: wp.array[float], limit: float,
-           raw: wp.array2d[float], tick: wp.array[int], history: wp.array3d[float]):
+           raw: wp.array2d[float]):
     w, j = wp.tid()
     i = joints[j]
     # Avoid an additional fp32 rounding at a half-count boundary.
@@ -52,8 +51,6 @@ def _limit(encoder: wp.array2d[wp.float64], q: wp.array2d[float], joints: wp.arr
     command = wp.clamp(float(wp.rint(encoded)), lo[j], hi[j])
     limited = raw[w, j] + wp.clamp(command - raw[w, j], -limit, limit)
     raw[w, j] = limited
-    if w < history.shape[0]:
-        history[w, tick[0], j] = limited
     decoded = wp.float64(limited - lo[j]) / wp.float64(hi[j] - lo[j])
     encoder[w, j] = low[j] + decoded * (high[j] - low[j]) - bias[j]
     q[w, i] = float(encoder[w, j])
@@ -81,10 +78,10 @@ def _profile(encoder: wp.array2d[wp.float64], dof: wp.array[int],
 
 
 class Drive:
-    def __init__(self, model, m, n, trace, steps):
+    def __init__(self, model, m, n, scale, steps):
         self.m = m
-        self.scale = float(trace["scale"])
-        limiter = ServoTargetLimiter(model, self.scale)
+        self.scale = scale
+        self.limiter = limiter = ServoTargetLimiter(model, self.scale)
         maps = limiter.jm
         assert np.all(maps.cal_max() > maps.cal_min())
         self.limit = float(limiter.max_raw_delta)
@@ -99,8 +96,7 @@ class Drive:
         self.profile = ServoProfile(model.nu)
         self.dt = model.opt.timestep
         self.gravity = mjw.make_data(model, nworld=n, nconmax=0, njmax=0)
-        self.actions = wp.array(trace["commands"], dtype=float)
-        self.tick = wp.zeros(1, dtype=int)
+        self.actions = wp.zeros((n, model.nu))
         self.shape = (n, model.nu)
         self.encoder = wp.empty(self.shape, dtype=wp.float64)
         self.request = wp.empty(self.shape, dtype=wp.float64)
@@ -109,15 +105,12 @@ class Drive:
         self.pos = wp.empty(self.shape, dtype=wp.float64)
         self.vel = wp.empty(self.shape, dtype=wp.float64)
         self.out = wp.empty((steps, n, model.nu))
-        self.initial = wp.array(np.tile(trace["act"], (n//len(trace["q"]), 1)), dtype=wp.float64)
-        self.start = wp.array(np.tile(trace["raw"][:, 0], (n//len(trace["q"]), 1)), dtype=float)
-        self.history = wp.empty(trace["raw"][:, 1:].shape)
 
-    def reset(self):
-        self.tick.zero_()
-        wp.copy(self.raw, self.start)
-        wp.copy(self.target, self.initial)
-        wp.copy(self.pos, self.initial)
+    def reset(self, q, raw):
+        self.actions.zero_()
+        wp.to_torch(self.raw).copy_(raw)
+        wp.to_torch(self.target).copy_(q)
+        wp.to_torch(self.pos).copy_(q)
         self.vel.zero_()
 
     def torque(self):
@@ -129,7 +122,7 @@ class Drive:
     def compute(self):
         g = self.gravity
         wp.launch(_request, self.shape, inputs=[
-            self.actions, self.tick, self.scale, SERVO_RAW_UNIT_RAD, SERVO_DEADZONE_RAW,
+            self.actions, self.scale, SERVO_RAW_UNIT_RAD, SERVO_DEADZONE_RAW,
             self.low, self.high, self.joints, self.target, self.request, g.qpos])
         for _ in range(_INVERT_ITERS):
             self.torque()
@@ -137,7 +130,7 @@ class Drive:
                 self.request, self.joints, self.dof, self.compliance, g.qfrc_bias, self.encoder, g.qpos])
         wp.launch(_limit, self.shape, inputs=[
             self.encoder, g.qpos, self.joints, self.bias, self.low, self.high,
-            self.lo, self.hi, self.limit, self.raw, self.tick, self.history])
+            self.lo, self.hi, self.limit, self.raw])
         self.torque()
         wp.launch(_profile, self.shape, inputs=[
             self.encoder, self.dof, self.compliance, g.qfrc_bias,

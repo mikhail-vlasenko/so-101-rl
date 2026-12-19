@@ -10,6 +10,7 @@ from mujoco_warp._src.math import quat_to_mat
 from mujoco_warp._src.types import vec6
 import numpy as np
 import pytest
+import torch
 import warp as wp
 
 from src.surface_cloud import OCCLUDER_GEOMGROUP
@@ -29,6 +30,12 @@ def _control(ctrl: wp.array2d[float], trace: wp.array3d[float], index: wp.array[
 @wp.kernel
 def _advance(index: wp.array[int]):
     index[0] += 1
+
+
+@wp.kernel
+def _record(raw: wp.array2d[float], history: wp.array3d[float], index: wp.array[int]):
+    w, j = wp.tid()
+    history[w, index[0], j] = raw[w, j]
 
 
 class Replay:
@@ -62,10 +69,17 @@ class Replay:
             self.d.geom_xpos.assign(geom_pos)
         self.q = wp.array(np.tile(t["q"], (n//count, 1)), dtype=float)
         self.act = wp.array(np.tile(t["act"], (n//count, 1)), dtype=float)
-        if not drive:
+        self.drive = None
+        if drive:
+            self.drive = Drive(model, self.m, n, float(t["scale"]), self.substeps)
+            self.commands = wp.array(t["commands"], dtype=float)
+            self.initial = wp.array(np.tile(t["act"], (n//count, 1)), dtype=wp.float64)
+            self.start = wp.array(np.tile(t["raw"][:, 0], (n//count, 1)), dtype=float)
+            self.history = wp.empty(t["raw"][:, 1:].shape)
+            self.stream = wp.stream_to_torch(wp.get_stream())
+        else:
             self.ctrl = wp.array(np.ascontiguousarray(t["ctrl"].transpose(1, 0, 2)), dtype=float)
         self.index = wp.zeros(1, dtype=int)
-        self.drive = Drive(model, self.m, n, t, self.substeps) if drive else None
         self.reset()
         if len(t["rings"]):
             mjw.fwd_kinematics(self.m, self.d)
@@ -78,15 +92,19 @@ class Replay:
         wp.copy(self.d.qpos, self.q)
         wp.copy(self.d.act, self.act)
         if self.drive:
-            self.drive.reset()
+            with torch.cuda.stream(self.stream):
+                self.drive.reset(wp.to_torch(self.initial), wp.to_torch(self.start))
 
     def step(self):
         if self.drive:
+            wp.launch(_control, self.drive.shape, inputs=[self.drive.actions, self.commands, self.index])
             self.drive.compute()
+            wp.launch(_record, (self.history.shape[0], self.model.nu),
+                      inputs=[self.drive.raw, self.history, self.index])
             for k in range(self.substeps):
                 wp.copy(self.d.ctrl, self.drive.out[k])
                 mjw.step(self.m, self.d)
-            wp.launch(_advance, 1, inputs=[self.drive.tick])
+            wp.launch(_advance, 1, inputs=[self.index])
             return
         for _ in range(self.substeps):
             wp.launch(_control, self.d.ctrl.shape, inputs=[self.d.ctrl, self.ctrl, self.index])
@@ -95,8 +113,8 @@ class Replay:
 
     def check(self):
         if self.drive:
-            assert self.drive.tick.numpy()[0] == self.ticks
-            diff = self.drive.history.numpy() - self.trace["raw"][:, 1:]
+            assert self.index.numpy()[0] == self.ticks
+            diff = self.history.numpy() - self.trace["raw"][:, 1:]
             np.testing.assert_array_equal(diff, 0)
         else:
             assert self.index.numpy()[0] == self.substeps * self.ticks

@@ -1,4 +1,4 @@
-"""Device-side lift acquisition scoring for fixed-horizon throughput probes.
+"""Shared jaw contact loads and lift scoring for fixed-horizon throughput probes.
 
 Consumes the existing shaping=none weights exported by review_warp_cpu.
 The replay keeps stepping after success to exercise sustained contacts.
@@ -9,7 +9,7 @@ import warp as wp
 
 
 @wp.kernel
-def _contacts(count: wp.array[int], ids: wp.array[int], pair: wp.array[wp.vec2i],
+def contacts(count: wp.array[int], ids: wp.array[int], pair: wp.array[wp.vec2i],
               frame: wp.array[wp.mat33], distance: wp.array[float],
               address: wp.array2d[int], force: wp.array2d[float],
               rotation: wp.array2d[wp.quat], jaw: wp.array[int], cube: int, floor: int,
@@ -19,13 +19,17 @@ def _contacts(count: wp.array[int], ids: wp.array[int], pair: wp.array[wp.vec2i]
         return
     a = pair[i][0]
     b = pair[i][1]
-    if a != cube and b != cube:
-        return
     w = ids[i]
+    if a != cube and b != cube:
+        if (a == floor or b == floor) and distance[i] <= 0.0:
+            wp.atomic_or(flags, w, 16)
+        return
     other = b if a == cube else a
     row = address[i, 0]
     if other == floor and row >= 0 and distance[i] <= 0.0:
         wp.atomic_or(flags, w, 4)
+    if other != floor:
+        wp.atomic_or(flags, w, 8)
     j = jaw[other]
     if j >= 0:
         wp.atomic_or(flags, w, 1 << j)
@@ -84,12 +88,12 @@ def _score(q: wp.array2d[float], sites: wp.array2d[wp.vec3], ee: int, cube: int,
 @wp.kernel
 def _proprio(q: wp.array2d[float], v: wp.array2d[float],
              joints: wp.array[int], dof: wp.array[int],
-             target: wp.array2d[wp.float64], actions: wp.array3d[float],
-             tick: wp.array[int], state: wp.array3d[float]):
+             target: wp.array2d[wp.float64], actions: wp.array2d[float],
+             state: wp.array3d[float]):
     w, j = wp.tid()
     state[w, 0, j] = q[w, joints[j]]
     state[w, 1, j] = v[w, dof[j]]
-    state[w, 2, j] = actions[tick[0]-1, w % actions.shape[1], j]
+    state[w, 2, j] = actions[w, j]
     state[w, 3, j] = float(target[w, j])
 
 
@@ -118,7 +122,7 @@ class LiftScore:
         c = d.contact
         self.flags.zero_()
         self.loads.zero_()
-        wp.launch(_contacts, d.naconmax, inputs=[
+        wp.launch(contacts, d.naconmax, inputs=[
             d.nacon, c.worldid, c.geom, c.frame, c.dist, c.efc_address, d.efc.force,
             d.geom_xquat, self.jaw, int(t["cube"]), int(t["floor"]), self.flags, self.loads])
         wp.launch(_score, b.n, inputs=[
@@ -126,7 +130,6 @@ class LiftScore:
             float(t["time_cost"]), float(t["tip_coeff"]), float(t["jaw_reward"]),
             float(t["closure"]), self.grip, self.low, self.high, float(t["grasp_dist"]),
             float(t["hold"]), float(t["progress"]), float(t["height"]), float(t["bonus"]),
-            drive.tick, self.rewards, self.success])
+            b.index, self.rewards, self.success])
         wp.launch(_proprio, d.ctrl.shape, inputs=[
-            d.qpos, d.qvel, drive.joints, drive.dof, drive.target, drive.actions,
-            drive.tick, self.state])
+            d.qpos, d.qvel, drive.joints, drive.dof, drive.target, drive.actions, self.state])

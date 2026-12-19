@@ -5,9 +5,10 @@ Measured 2026-12-19 on a Ryzen 7 7700X (8 cores, 16 threads), RTX 4090
 tree based on 37f9aed with local camera mount edits. The SHA256 of
 `so101/so101.xml` was `efc6df467f37e97820d233ac73c3ab7444dda8cdce70fd2759f6903554b18dbf`.
 
-**Keep MuJoCo Warp for the next experiment.** A 32×32 single-camera input
-is a useful starting point for the throughput budget. Image coverage still
-needs testing. The benchmark uses the existing fixed main camera throughout.
+The rendering benchmark uses the fixed main camera throughout. See the
+[32×32 wrist experiment](wrist32.md) for closed-loop PPO throughput and
+visual correction trials. The replay timings below predate the change to
+share the live servo driver with the wrist experiment.
 
 One step is one 15 Hz control tick in one world, including ten 150 Hz
 physics substeps. All rates are aggregate steps per wall-clock second.
