@@ -18,7 +18,7 @@ from src.base_env import (
     RuntimeEnvConfig, cube_surface_points_world, cube_visible_surface,
     marker_world_poses, markers_visible, obs_dim_for, sample_cube_orientation,
 )
-from src.lift_env import SO101LiftEnv
+from src.bps_lift_env import SO101LiftEnv
 from src.shape_obs import VISIBLE_FRACTION_MIN
 
 

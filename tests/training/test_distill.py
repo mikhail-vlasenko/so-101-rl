@@ -23,10 +23,10 @@ from src.base_env import (
 )
 from src.bps import BPS_OBS_DIM, bps_fingerprint
 from src.distill import DistillBuffer, _policy_outputs, distill, regress
-from src.lift_env import SO101LiftEnv
+from src.bps_lift_env import SO101LiftEnv
 from src.legacy_tag_env import LegacyTagActorObs
 from src.teacher_obs import teacher_observation, validate_teacher_obs_dim
-from src.train import (
+from src.bps_train import (
     actor_obs_dim_for, build_fresh_model, obs_norm_for, resume_overrides,
     runtime_cfg_from_hydra,
 )

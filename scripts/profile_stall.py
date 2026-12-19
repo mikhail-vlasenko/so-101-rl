@@ -24,7 +24,7 @@ from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
 from src.base_env import JOINT_NAMES, RuntimeEnvConfig
-from src.lift_env import SO101LiftEnv
+from src.bps_lift_env import SO101LiftEnv
 from src.units import action_to_target
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -27,11 +27,11 @@ directly comparable.
 
 ## Fixed experiment protocol
 
-Every run uses **exactly** this command — the config after `python -m src.train`
+Every run uses **exactly** this command — the config after `python -m src.bps_train`
 is the stage definition, not a tunable:
 
 ```bash
-conda run -n mujoco_env python -m src.train \
+conda run -n mujoco_env python -m src.bps_train \
     env=lift dr=none shaping=none \
     marker_always_visible=true cube_smallest_face_only=true cube_no_flat_spawns=true \
     seed=0 train.time_limit_minutes=25 \
@@ -59,11 +59,11 @@ NOT let training output flood your context.
      ingestion, contact/grasp detection, spawn sampling, privileged tail
    - `src/shape_obs.py` — the dual-channel cube observation driver (**read-only**,
      see below)
-   - `src/lift_env.py` — lift reward, success/termination criterion
+   - `src/bps_lift_env.py` — lift reward, success/termination criterion
    - `src/obs_norm.py` — the fixed affine that normalizes the 90-dim obs,
      including the new cube channels
    - `src/networks.py` — policy/value nets, `TakeFirst` actor/critic split
-   - `src/train.py`, `src/callbacks.py` — algorithm setup, metric logging
+   - `src/bps_train.py`, `src/callbacks.py` — algorithm setup, metric logging
    - `conf/config.yaml`, `conf/env/lift.yaml`, `conf/dr/none.yaml`,
      `conf/shaping/none.yaml` — the composed stage-1 config
 4. **Initialize results.tsv**: create with just the header row (see *Logging
@@ -103,7 +103,7 @@ sponge around forever.
 If the fetch fails or a metric is missing, check `tail -50 run.log`.
 
 **What you CAN modify:**
-- `src/lift_env.py` — reward shaping, success/termination criterion
+- `src/bps_lift_env.py` — reward shaping, success/termination criterion
 - `src/base_env.py` — obs assembly, grasp/contact detection, spawn sampling
 - `src/obs_norm.py` — the fixed obs affine. The cube channels are new and their
   normalization constants were never validated against a trained policy; a
@@ -112,7 +112,7 @@ If the fetch fails or a metric is missing, check `tail -50 run.log`.
   but the real rollout reads the same constants — so it must stay a single
   source, never a train-only tweak.
 - `src/networks.py` — architecture, the actor/critic split
-- `src/train.py`, `src/callbacks.py` — algorithm, callbacks, logging
+- `src/bps_train.py`, `src/callbacks.py` — algorithm, callbacks, logging
 - `conf/config.yaml` — hyperparameters (LR, batch, gamma, ent_coef, net_arch,
   n_steps, n_epochs, ...)
 - `conf/env/lift.yaml` — `max_steps`, `target_height` is NOT free (see below)

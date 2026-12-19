@@ -38,7 +38,7 @@ def test_submit_pins_source_and_evaluates_final(tmp_path):
         "srun": """
 set -eu
 test "$(cat version)" = submitted
-test "$4" = research.train_wrist && mkdir -p "$6"
+test "$4" = src.train && mkdir -p "$6"
 printf '%s\\n' "$@" >> "$6/steps"
 """,
     }.items():
@@ -51,18 +51,18 @@ printf '%s\\n' "$@" >> "$6/steps"
     env = dict(os.environ, HOME=str(tmp_path), TMPDIR=str(tmp_path),
                PATH=f"{commands}:{os.environ['PATH']}", SLURM_SUBMIT_DIR=str(repo),
                SLURM_JOB_ID="42")
-    subprocess.run(["bash", "snellius/submit.sh", "wrist.updates=2"], cwd=repo, env=env, check=True)
+    subprocess.run(["bash", "snellius/submit.sh", "lift.updates=2"], cwd=repo, env=env, check=True)
     queued = (repo / "queued").read_text().splitlines()
-    assert queued == ["snellius/wrist.sbatch", revision, "wrist.updates=2"]
+    assert queued == ["snellius/train.sbatch", revision, "lift.updates=2"]
     (upstream / "version").write_text("newer")
     git("commit", "-qam", "newer")
     subprocess.run(["git", "pull", "--ff-only"], cwd=repo, check=True)
     subprocess.run(["bash", *queued], cwd=repo, env=env, check=True)
-    run = repo / "outputs/wrist/snellius-42"
+    run = repo / "outputs/policies/snellius-42"
     assert (run / "commit.txt").read_text().strip() == revision
     assert (run / "steps").read_text().splitlines() == [
-        "python", "-u", "-m", "research.train_wrist", "--run", str(run), "wrist.updates=2",
-        "python", "-u", "-m", "research.eval_wrist", "--run", str(run),
+        "python", "-u", "-m", "src.train", "--run", str(run), "lift.updates=2",
+        "python", "-u", "-m", "src.eval", "--run", str(run),
         "--checkpoint", "final.pt", "--lift", "policy",
     ]
     assert (repo / "version").read_text() == "newer"

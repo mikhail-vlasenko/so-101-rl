@@ -1,4 +1,4 @@
-# Defaults target refinement/deployment. From-scratch lift acquisition uses
+# SB3 defaults target refinement/deployment. See lift below for the default RGB trainer. From-scratch lift acquisition uses
 # dr=none shaping=none marker_always_visible=true; advance on deterministic
 # pickup competence, since elapsed time and contact reward can improve without lifts.
 defaults:
@@ -11,15 +11,15 @@ algorithm: ppo
 # Checkpoint .zip to resume from. The composed config's hyperparameters (lr,
 # gamma, batch_size, ppo.*/sac.*) are re-applied onto the loaded model — SB3's
 # load() would otherwise silently restore the zip's values (see
-# src/train.py:resume_overrides). Obs-dim settings (prev_actions_n,
+# src/bps_train.py:resume_overrides). Obs-dim settings (prev_actions_n,
 # history_taps, marker_include_rot) and net_arch must still match the checkpoint.
 resume: null
 deterministic: true
 seed: null  # explicit seeds also override the saved seed on resume; null retains it
 slow_factor: 2
-render: true   # eval.py only: false for headless metric collection
+render: true   # bps_eval.py only: false for headless metric collection
 stream_port: null  # eval/show_starts: serve sim view as MJPEG on this port (web panel)
-# eval.py only: adapt the current env to a migration teacher's observation.
+# bps_eval.py only: adapt the current env to a migration teacher's observation.
 # null evaluates a current BPS checkpoint; pre_ee_delta evaluates a BPS
 # checkpoint from before the derived EE-object vector; legacy_tag evaluates
 # the final pre-BPS tag policy family through the distillation bridge.
@@ -340,7 +340,7 @@ wandb:
 # action + value on states the (annealed teacher->student) rollout visits under
 # the student's deployment DR. Output is a resume-compatible checkpoint — always
 # follow distillation with a short PPO fine-tune via resume=. Only consulted by
-# src.distill; inert for src.train / src.eval.
+# src.distill; inert for src.bps_train / src.bps_eval.
 distill:
   teacher: null          # REQUIRED: path to the trained teacher checkpoint .zip
   # Which observation the teacher is queried on at each visited state:
@@ -438,8 +438,8 @@ ik_capacity:
     parallel_jobs: 1      # one process owns the single GPU
     threads_per_job: 4
 
-# Standalone RGB lift experiment (research/train_wrist.py, research/wrist_ppo.py).
-wrist:
+# Default RGB lift trainer (src/train.py). The SB3 trainer uses train/ppo above.
+lift:
   # Optional sysid_logs/sessions/<timestamp>/fit.json from the bare arm.
   # This changes the actuator model and profile. mount owns the payload.
   drive_fit: null
@@ -463,11 +463,11 @@ wrist:
     window_updates: 10  # require one complete rolling window before ramping
     easy_start_updates: 25  # fade close starts after passing. Set 0 to start across the workspace.
     # Sample farther along the arm_low to arm_high approach. [0, 1] and
-    # ${wrist.cube_noise} reproduce the first above-sponge curriculum.
+    # ${lift.cube_noise} reproduce the first above-sponge curriculum.
     approach_range: [0.65, 2.2]
     approach_noise: [0.020, 0.024, 0.30]  # sponge x, y (m) and yaw (rad) half-ranges
     ramp_updates: 100  # after passing, linearly approach the configured reward and DR
-    basic: &wrist_basic
+    basic: &lift_basic
       reach: 0.08
       grip: 0.08
       lift: 0.65
@@ -595,7 +595,7 @@ wrist:
   shift_m: 0.014
   shift_tick: 3
   reward:
-    <<: *wrist_basic
+    <<: *lift_basic
     reach_width: 0.035
     table: 0.0       # once per tick with any arm/table contact across all substeps
     table_per_n: 0.0 # per N of peak summed normal force during that tick
@@ -615,7 +615,7 @@ wrist:
     geometry_weight: 0.35
     base_lr_ratio: 0.1  # for the original actor during residual training
     lr: 0.0005
-    final_lr: ${wrist.ppo.lr}  # linear schedule over the wall-clock budget
+    final_lr: ${lift.ppo.lr}  # linear schedule over the wall-clock budget
     batch: 4096
     epochs: 4
     gamma: 0.975
@@ -624,7 +624,7 @@ wrist:
     grad_clip: 1.0
     value_weight: 0.5
     entropy: 0.0005
-  # Optional population search around a trained policy (research.refine_wrist).
+  # Optional population search around a trained policy (src.refine).
   refine:
     generations: 12
     population: 14

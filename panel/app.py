@@ -30,7 +30,7 @@ from panel.camera_service import CameraService, default_settings
 from panel.registry import (
     PAGES,
     REPO_ROOT,
-    SCRIPTS,
+    SCRIPTS, OLD_PROJECT, POLICY_ACTIONS,
     Resource,
     ScriptSpec,
     get_spec,
@@ -89,14 +89,14 @@ def hardware(spec: ScriptSpec) -> bool:
 
 def run_summary(run: Run) -> dict:
     query = {}
-    if run.spec.id == "wrist_video":
+    if run.spec.id == "video":
         folder = Path(run.values["folder"])
         query = {"policy": folder.parent.name, "evaluation": folder.name}
-    elif run.spec.id in ("train_wrist", "eval_wrist", "refine_wrist"):
+    elif run.spec.id in ("train", "eval", "refine"):
         query["policy"] = Path(run.values["run"]).name
         if run.values.get("checkpoint"):
             query["checkpoint"] = run.values["checkpoint"]
-        if run.spec.id == "eval_wrist":
+        if run.spec.id == "eval":
             query["latest"] = "true"
     return {
         "run_id": run.run_id,
@@ -130,9 +130,9 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     app.state.runner = runner if runner is not None else Runner()
     app.include_router(policies.router)
     app.include_router(motion.router)
-    defaults = yaml.safe_load((REPO_ROOT / "conf/config.yaml").read_text())["wrist"]
-    rewards = [arg for arg in get_spec("train_wrist").args
-               if arg.name.startswith("wrist.reward.") and arg.name.split(".")[-1] in defaults["reward"]]
+    defaults = yaml.safe_load((REPO_ROOT / "conf/config.yaml").read_text())["wrist" if OLD_PROJECT else "lift"]
+    rewards = [arg for arg in get_spec("train").args
+               if arg.name.startswith("lift.reward.") and arg.name.split(".")[-1] in defaults["reward"]]
     app.state.camera = CameraService(app.state.runner)
     app.state.settings = SettingsStore()
 
@@ -162,7 +162,7 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     @app.get("/wrist/{policy}/progress")
     def progress(request: Request, policy: str):
         try:
-            folder = policies.child(policies.ROOT, policy)
+            folder = policies.policy_folder(policy)
             data = policies.training(folder)
         except (ValueError, KeyError) as exc:
             raise HTTPException(409, f"Cannot read training log — {exc}") from exc
@@ -189,7 +189,7 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     def scripts_page(request: Request, page: str):
         if page not in PAGES or page == "camera":
             raise HTTPException(404, f"unknown page {page!r}")
-        specs = [s for s in SCRIPTS if s.page == page and not s.module.startswith("research.")]
+        specs = [s for s in SCRIPTS if s.page == page and s.id not in POLICY_ACTIONS]
         return templates.TemplateResponse(
             request, "scripts_page.html",
             {**page_ctx(page), "specs": specs, "page_title": PAGE_TITLES[page]})
@@ -268,7 +268,7 @@ def create_app(runner: Runner | None = None) -> FastAPI:
         if hardware(spec) and body.values.get("model", "").strip().lower().endswith(".pt"):
             raise HTTPException(400, "Wrist weights are simulation-only. Select an SB3 .zip checkpoint.")
         try:
-            if spec.module.startswith("research."):
+            if spec.id in POLICY_ACTIONS:
                 policies.check_launch(spec, body.values)
             run = app.state.runner.start(spec, body.values, stream=body.stream)
         except ValueError as exc:

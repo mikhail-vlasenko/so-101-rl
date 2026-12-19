@@ -13,7 +13,7 @@ import numpy as np
 from hydra import compose, initialize
 
 from src.base_env import RuntimeEnvConfig
-from src.lift_env import SO101LiftEnv
+from src.bps_lift_env import SO101LiftEnv
 
 NOMINAL = np.array([0.03, 0.02, 0.0125])
 JITTER = 0.01  # matches conf/dr/full.yaml

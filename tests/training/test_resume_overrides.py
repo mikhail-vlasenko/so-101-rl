@@ -15,7 +15,7 @@ from gymnasium import spaces
 from omegaconf import OmegaConf
 from stable_baselines3 import PPO
 
-from src.train import resume_overrides
+from src.bps_train import resume_overrides
 
 
 class DummyEnv(gym.Env):

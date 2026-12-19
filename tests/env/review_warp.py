@@ -14,8 +14,8 @@ import torch
 import warp as wp
 
 from src.surface_cloud import OCCLUDER_GEOMGROUP
-from research.warp_drive import Drive
-from research.warp_lift import LiftScore
+from src.warp_drive import Drive
+from src.warp_lift import LiftScore
 
 OUT = Path("outputs/warp_bench")
 SOLVER_LIMITS = mjw.OverflowType.ITERATIONS | mjw.OverflowType.LS_ITERATIONS
@@ -333,7 +333,7 @@ def test_scored(worlds, size):
 def test_reward_same_contacts():
     """Separate reward implementation errors from solver trajectory drift."""
     from src.base_env import RuntimeEnvConfig
-    from src.lift_env import SO101LiftEnv
+    from src.bps_lift_env import SO101LiftEnv
 
     if not (OUT / "contact.npz").exists():
         pytest.skip("Optional BPS command trace unavailable")

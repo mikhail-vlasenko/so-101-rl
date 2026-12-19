@@ -14,7 +14,7 @@ from src.base_env import (
     state_dim_for,
 )
 from src.bps import BPS_DISTANCE_DIM
-from src.lift_env import SO101LiftEnv
+from src.bps_lift_env import SO101LiftEnv
 from src.shape_obs import STATIC_DWELL_S
 
 

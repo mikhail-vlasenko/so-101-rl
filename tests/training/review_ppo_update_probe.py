@@ -21,7 +21,7 @@ from stable_baselines3.common.logger import configure
 from stable_baselines3.common.vec_env import SubprocVecEnv
 
 from src.reward_norm import save_reward_norm, training_reward_env
-from src.train import env_specs, resume_overrides, runtime_cfg_from_hydra
+from src.bps_train import env_specs, resume_overrides, runtime_cfg_from_hydra
 
 
 def test_one_update_learning_rate_probe():

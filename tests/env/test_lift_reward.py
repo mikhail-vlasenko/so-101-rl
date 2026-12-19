@@ -10,7 +10,7 @@ from src.base_env import (
     _cube_faces_opposed,
     _dominant_loaded_cube_face,
 )
-from src.lift_env import (
+from src.bps_lift_env import (
     SO101LiftEnv,
     HEIGHT_PROGRESS_COEFF, GRASP_HOLD_REWARD, LIFT_BONUS,
 )

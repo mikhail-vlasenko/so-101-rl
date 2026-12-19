@@ -17,8 +17,8 @@ from omegaconf import OmegaConf
 from stable_baselines3 import PPO
 
 from src.bps import validate_checkpoint_bps
-from src.lift_env import SO101LiftEnv
-from src.train import runtime_cfg_from_hydra
+from src.bps_lift_env import SO101LiftEnv
+from src.bps_train import runtime_cfg_from_hydra
 
 
 def test_reference_policy_approach_diagnostics():
@@ -161,7 +161,7 @@ def test_paired_refinement_benchmark():
             print(f"{checkpoint.parent.name}: {len(rows)}/{episodes} "
                   f"success={row['success']} steps={row['steps']}", flush=True)
         artifacts = [checkpoint, config_path, Path("so101/so101.xml"),
-                     Path("src/lift_env.py"), Path("src/base_env.py"),
+                     Path("src/bps_lift_env.py"), Path("src/base_env.py"),
                      Path("real/follower_calibration.json"), Path("real/calib/calibration.yaml")]
         result = {
             "checkpoint": str(checkpoint),

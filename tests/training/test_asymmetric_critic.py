@@ -20,9 +20,9 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 from src.asymmetrize_checkpoint import _SpacesEnv, asymmetrize_model
 from src.base_env import RuntimeEnvConfig, priv_dim_for
 from src.bps import bps_fingerprint
-from src.lift_env import SO101LiftEnv
+from src.bps_lift_env import SO101LiftEnv
 from src.networks import LayerNormActorCriticPolicy, TakeFirst
-from src.train import (
+from src.bps_train import (
     actor_obs_dim_for, build_fresh_model, obs_norm_for, runtime_cfg_from_hydra,
 )
 

@@ -15,7 +15,7 @@ import numpy as np
 from hydra import compose, initialize
 
 from src.base_env import RuntimeEnvConfig
-from src.lift_env import SO101LiftEnv
+from src.bps_lift_env import SO101LiftEnv
 
 
 def make_env(render=False):

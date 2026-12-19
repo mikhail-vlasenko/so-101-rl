@@ -14,7 +14,7 @@ from src.base_env import (
     marker_dropout_prob, marker_world_normals, marker_world_poses, markers_visible,
     tag_cam_model,
 )
-from src.lift_env import SO101LiftEnv
+from src.bps_lift_env import SO101LiftEnv
 from src.marker_noise import load_camera_intrinsics
 
 

@@ -4,7 +4,7 @@ import numpy as np
 import mujoco
 from hydra import compose, initialize
 from src.base_env import RuntimeEnvConfig
-from src.lift_env import SO101LiftEnv
+from src.bps_lift_env import SO101LiftEnv
 
 
 def main():

@@ -2,7 +2,7 @@
 
 Modern BPS checkpoints consume the full asymmetric-critic observation.  The
 last pre-BPS lift policy family was symmetric instead: its checkpoint space is
-only the 37-value tag actor block.  Both :mod:`src.eval` and
+only the 37-value tag actor block.  Both :mod:`src.bps_eval` and
 :mod:`src.distill` must query these teachers through the same exact adapter so
 an evaluation cannot accidentally validate a different input than training
 uses for supervision.

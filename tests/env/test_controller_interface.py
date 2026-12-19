@@ -8,9 +8,9 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 from src.base_env import obs_dim_for
 from src.controller_state import CONTROLLER_OBS_DIM
-from src.lift_env import SO101LiftEnv
+from src.bps_lift_env import SO101LiftEnv
 from src.networks import TakeFirst
-from src.train import actor_obs_dim_for, build_fresh_model, obs_norm_for, runtime_cfg_from_hydra
+from src.bps_train import actor_obs_dim_for, build_fresh_model, obs_norm_for, runtime_cfg_from_hydra
 
 
 def config():

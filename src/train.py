@@ -1,426 +1,550 @@
-"""Train RL policies on SO-101 tasks with Hydra config and W&B logging."""
+"""Budgeted asymmetric TorchRL PPO from scratch or saved weights.
 
-import os
+Run from the repository root. Import the learner only for training so that
+evaluation, imitation tools and rollout scripts can load plain PyTorch weights.
+"""
+from time import perf_counter
 
-import hydra
-import wandb
-from omegaconf import DictConfig, OmegaConf
-from stable_baselines3 import PPO, SAC
-from stable_baselines3.common.callbacks import EvalCallback
-from stable_baselines3.common.monitor import Monitor
-from stable_baselines3.common.utils import set_random_seed
-from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
-from src.base_env import (
-    RuntimeEnvConfig,
-    legacy_tag_actor_dim_for,
-    obs_dim_for,
-    state_dim_for,
-)
-from src.bps import BPSConfig, bps_fingerprint, validate_checkpoint_bps
-from src.callbacks import (
-    CompletionRateCallback, CubeDragCallback, EpisodeCountCallback, EpisodeLengthCallback,
-    EvalStatsCallback, EvalStatsTracker, FloorContactCallback, GraspCallback,
-    LiftSuccessCallback, MarkerHiddenCallback, MaxCubeHeightCallback, MeanReturnCallback,
-    ReachStatsCallback, RingContactCallback, TimeLimitCallback, XYProgressCallback,
-)
-from src.networks import LayerNormActorCriticPolicy, LayerNormSACPolicy
-from src.obs_norm import build_obs_norm, build_reach_obs_norm
-from src.lift_env import SO101LiftEnv
-from src.legacy_tag_env import LegacyTagActorObs
-from src.pickplace_env import SO101PickPlaceEnv
-from src.reach_env import SO101ReachEnv
-from src.reward_norm import (
-    BestRewardNormCallback, RewardCheckpointCallback, save_reward_norm, training_reward_env,
-)
-from src.sim_bps import SyntheticCloudConfig
+START = perf_counter()
+
+import copy
+import json
+import math
+from pathlib import Path
+import argparse
+
+from omegaconf import OmegaConf
+import torch
+from torch import nn
+
+from src.lift_env import ANGLE_SCALE, ConstraintOverflow, LiftEnv, config
+from src.recovery import reopening
+from src.desk import add_props, enabled
+from src.table import lift_scene
 
 
-def make_lr_schedule(name: str, initial_lr: float, min_lr: float):
-    """Return a learning rate or schedule callable for SB3."""
-    if name == "constant":
-        return initial_lr
-    if name == "linear":
-        return lambda progress_remaining: min_lr + (initial_lr - min_lr) * progress_remaining
-    raise ValueError(f"Unknown lr_schedule: {name!r}")
+def policy_rgb(rgb, mode):
+    """Effective HWC policy input before the lossless channel packing."""
+    if mode == "area2":
+        return nn.functional.avg_pool2d(rgb.permute(0, 3, 1, 2), 2).permute(0, 2, 3, 1)
+    return rgb
 
 
-ENV_REGISTRY = {
-    "pickplace": SO101PickPlaceEnv,
-    "lift": SO101LiftEnv,
-    "reach": SO101ReachEnv,
-}
+class Segmentation(nn.Module):
+    """Train both RGB encoders to predict visible sponge and jaw coverage.
 
-
-def _sac_kwargs(cfg: DictConfig) -> dict:
-    return {
-        "buffer_size": cfg.sac.buffer_size,
-        "learning_starts": cfg.sac.learning_starts,
-        "train_freq": cfg.sac.train_freq,
-        "gradient_steps": cfg.sac.gradient_steps,
-        "tau": cfg.sac.tau,
-    }
-
-
-def _ppo_kwargs(cfg: DictConfig) -> dict:
-    return {
-        "n_steps": cfg.ppo.n_steps,
-        "n_epochs": cfg.ppo.n_epochs,
-        "clip_range": cfg.ppo.clip_range,
-        "ent_coef": cfg.ppo.ent_coef,
-        "gae_lambda": cfg.ppo.gae_lambda,
-        "vf_coef": cfg.ppo.vf_coef,
-    }
-
-
-ALGORITHM_REGISTRY = {
-    "sac": (SAC, _sac_kwargs, LayerNormSACPolicy),
-    "ppo": (PPO, _ppo_kwargs, LayerNormActorCriticPolicy),
-}
-
-
-def resume_overrides(cfg: DictConfig) -> dict:
-    """Hyperparameters to force onto a loaded checkpoint, as load() kwargs.
-
-    SB3's load() restores every hyperparameter from the zip, so without these
-    a stage-2 curriculum override (lr, gamma, ppo.*) would be silently ignored
-    on resume. load() applies **kwargs on top of the restored attributes
-    before _setup_model(), which then rebuilds the lr schedule, clip-range
-    wrapper, and rollout/replay buffer from the new values — while the policy
-    weights still come from the checkpoint. Architecture-affecting settings
-    (policy_kwargs, obs/action spaces) must keep matching the checkpoint and
-    are deliberately absent.
+    The decoder is separate from Policy and never required by a rollout.
     """
-    _, algo_kwargs_fn, _ = ALGORITHM_REGISTRY[cfg.algorithm]
-    overrides = {
-        "learning_rate": make_lr_schedule(cfg.train.lr_schedule,
-                                          cfg.train.learning_rate, cfg.train.lr_min),
-        "batch_size": cfg.train.batch_size,
-        "gamma": cfg.train.gamma,
-        **algo_kwargs_fn(cfg),
-    }
-    if cfg.seed is not None:
-        overrides["seed"] = int(cfg.seed)
-    return overrides
+    def __init__(self, net):
+        super().__init__()
+        channels = net.image[0].out_channels + net.correction.encoder[0].out_channels
+        self.decoder = nn.Sequential(nn.Conv2d(channels, 32, 3, padding=1), nn.SiLU(),
+                                     nn.Conv2d(32, 2, 1))
+
+    def forward(self, net, rgb):
+        pixels = net.pixels(rgb)
+        first = net.image[1](net.image[0](pixels))
+        enc = net.correction.encoder
+        second = enc[3](enc[2](enc[1](enc[0](pixels))))
+        return self.decoder(torch.cat((first, second), 1))
+
+    def loss(self, net, rgb, labels):
+        logits = self(net, rgb)
+        prob = logits.sigmoid()
+        dims = (0, 2, 3)
+        dice = (2*(prob*labels).sum(dims)+1)/((prob+labels).sum(dims)+1)
+        return 1-dice.mean()+nn.functional.binary_cross_entropy_with_logits(logits, labels)
 
 
-def make_env(env_cls, env_cfg, xml_path, render_mode=None, slow_factor=1,
-             *, cfg: RuntimeEnvConfig):
-    """Create an env instance from class, config, and XML path."""
-    return env_cls(render_mode=render_mode, env_cfg=env_cfg,
-                   slow_factor=slow_factor, xml_path=xml_path,
-                   cfg=cfg)
+def dense_layers(inputs, widths, activation, outputs):
+    for width in widths:
+        yield nn.Linear(inputs, width)
+        yield activation()
+        inputs = width
+    yield nn.Linear(inputs, outputs)
 
 
-def _policy_obs_env(env, policy_obs_mode: str):
-    """Apply the explicit training observation mode to one raw environment."""
-    if policy_obs_mode == "bps":
-        return env
-    if policy_obs_mode == "legacy_tag":
-        return LegacyTagActorObs(env)
-    raise ValueError(f"Unknown train.policy_obs: {policy_obs_mode!r}")
+def extra_convs(width, count):
+    for _ in range(count):
+        yield nn.Conv2d(width, width, 3, padding=1)
+        yield nn.SiLU()
 
 
-def _make_env_fn(env_cls, env_cfg, xml_path, *, cfg: RuntimeEnvConfig,
-                 policy_obs_mode: str = "bps"):
-    """Factory closure for SubprocVecEnv."""
-    def _init():
-        env = env_cls(env_cfg=env_cfg, xml_path=xml_path, cfg=cfg)
-        return Monitor(_policy_obs_env(env, policy_obs_mode))
-    return _init
+class Correction(nn.Module):
+    """Learn a residual action from wrist RGB, joint feedback and the base action.
+
+    The auxiliary branch predicts geometry from the shared features. Its
+    labels never enter either actor and inference skips the prediction.
+    """
+    def __init__(self, size, state_dim, channels, network):
+        super().__init__()
+        c = network.channels
+        self.encoder = nn.Sequential(
+            nn.Conv2d(channels, c, 3, 2, 1), nn.SiLU(),
+            nn.Conv2d(c, c, 3, 1, 1), nn.SiLU(),
+            nn.Conv2d(c, c, 3, 2, 1), nn.SiLU(),
+            *extra_convs(c, network.extra_convs),
+            nn.Flatten(), nn.Linear(c*(size//4)**2, 128), nn.LayerNorm(128), nn.SiLU())
+        self.control = nn.Sequential(*dense_layers(128+state_dim+6, network.control, nn.SiLU, 6))
+        self.geometry = nn.Sequential(nn.Linear(128, 128), nn.SiLU(), nn.Linear(128, 8))
+        nn.init.zeros_(self.control[-1].weight)
+        nn.init.zeros_(self.control[-1].bias)
 
 
-def runtime_cfg_from_hydra(cfg: DictConfig) -> RuntimeEnvConfig:
-    """Build typed runtime env options from the composed Hydra config."""
-    return RuntimeEnvConfig(
-        obs_noise=OmegaConf.to_container(cfg.obs_noise, resolve=True),
-        cam_latency=(OmegaConf.to_container(cfg.cam_latency, resolve=True)
-                     if cfg.cam_latency is not None else None),
-        obs_bias=OmegaConf.to_container(cfg.obs_bias, resolve=True),
-        marker_dropout=OmegaConf.to_container(cfg.marker_dropout, resolve=True),
-        marker_always_visible=bool(cfg.marker_always_visible),
-        marker_include_rot=bool(cfg.marker_include_rot),
-        prev_actions_n=int(cfg.prev_actions_n),
-        cube_size_jitter=float(cfg.cube_size_jitter),
-        history_taps=tuple(int(t) for t in cfg.history_taps),
-        bps_config=BPSConfig(
-            basis_axis_m=tuple(float(v) for v in cfg.bps.basis_axis_m),
-            distance_cap_m=float(cfg.bps.distance_cap_m),
-            synthetic_surface_grid_size=int(cfg.bps.synthetic_surface_grid_size),
-        ),
-        synthetic_cloud=SyntheticCloudConfig(
-            point_noise_sigma_m=float(cfg.synthetic_cloud.point_noise_sigma_m),
-            point_dropout_probability=float(
-                cfg.synthetic_cloud.point_dropout_probability),
-            whole_view_loss_probability=float(
-                cfg.synthetic_cloud.whole_view_loss_probability),
-            voxel_size_m=float(cfg.dense_stereo_feasibility.voxel_size_m),
-        ),
-    )
+class Policy(nn.Module):
+    def __init__(self, w, state_dim, critic_dim):
+        super().__init__()
+        p = w.ppo
+        self.mode = w.input_mode
+        self.terminate = w.episode_ticks is not None
+        if self.mode not in ("native", "area2", "detail2"):
+            raise ValueError(f"Unknown input mode {self.mode}")
+        size = w.size if self.mode == "native" else w.size//2
+        if size % 8 or (w.gru and not w.alignment):
+            raise ValueError("Encoder size must be divisible by 8 and GRU requires alignment")
+        channels = 12 if self.mode == "detail2" else 3
+        length = w.horizon if w.episode_ticks is None else w.episode_ticks
+        self.sequence = length if self.terminate or w.gru or self.mode != "native" else 1
+        network = w.network
+        if network.channels < 2 or network.channels % 2 or network.extra_convs < 0:
+            raise ValueError("Use a positive even channel count and nonnegative extra_convs")
+        if min(network.hidden, network.layers, *network.actor, *network.control, *network.critic) < 1:
+            raise ValueError("Network widths and GRU layer count must be positive")
+        c = network.channels
+        self.image = nn.Sequential(
+            nn.Conv2d(channels, c//2, 5, 2, 2), nn.SiLU(),
+            nn.Conv2d(c//2, c, 3, 2, 1), nn.SiLU(),
+            nn.Conv2d(c, c, 3, 2, 1), nn.SiLU(),
+            *extra_convs(c, network.extra_convs),
+            nn.Flatten(), nn.Linear(c*(size//8)**2, 64), nn.Tanh())
+        self.actor = nn.Sequential(*dense_layers(64+state_dim, network.actor, nn.ELU, 6), nn.Tanh())
+        self.critic = nn.Sequential(*dense_layers(critic_dim, network.critic, nn.ELU, 1))
+        self.logstd = nn.Parameter(torch.full((6,), p.std).log())
+        nn.init.orthogonal_(self.actor[-2].weight, gain=0.01)
+        nn.init.zeros_(self.actor[-2].bias)
+        self.correction = Correction(size, state_dim, channels, network) if w.alignment else None
+        self.scale = p.correction_scale if w.alignment else 0.
+        self.rho = p.noise_rho
+        if not 0 <= self.rho < 1 or ((self.rho or p.adaptive_spread) and not w.gru):
+            raise ValueError("Exploration requires a GRU and 0 <= noise_rho < 1")
+        self.spread = None
+        self.gru = nn.GRU(64+128+state_dim, network.hidden, network.layers) if w.gru else None
+        if w.gru:
+            self.readout = nn.Linear(network.hidden, 6)
+            nn.init.zeros_(self.readout.weight)
+            nn.init.zeros_(self.readout.bias)
+        if p.adaptive_spread:
+            if not 0 < p.spread_min < p.spread_max:
+                raise ValueError("Expected 0 < spread_min < spread_max")
+            self.bounds = math.log(p.spread_min), math.log(p.spread_max)
+            # Keep paired runs' decoder initialization and RNG streams aligned.
+            with torch.random.fork_rng(devices=[]):
+                self.spread = nn.Sequential(nn.Linear(self.gru.input_size+self.gru.hidden_size, 64),
+                                            nn.SiLU(), nn.Linear(64, 6))
+            nn.init.zeros_(self.spread[-1].weight)
+            nn.init.zeros_(self.spread[-1].bias)
+
+    def episode(self):
+        return Episode(self)
+
+    def pixels(self, rgb):
+        x = policy_rgb(rgb, self.mode).permute(0, 3, 1, 2)
+        x = (x-.5)*2
+        if self.mode == "detail2":
+            # Replicated kernels then compute the original 2x2 average at init.
+            x = nn.functional.pixel_unshuffle(x, 2)*.25
+        return x
+
+    def predict(self, rgb, state):
+        return self.forward(rgb, state)[:3]
+
+    def encode(self, rgb, state):
+        pixels = self.pixels(rgb)
+        visual = self.image(pixels)
+        base = self.actor(torch.cat([visual, state], 1))
+        if self.correction is None:
+            return base, None, visual, None
+        features = self.correction.encoder(pixels)
+        delta = self.correction.control(torch.cat([features, state, base], 1))
+        return base, features, visual, delta
+
+    def forward(self, rgb, state, hidden=None, steps=1, *, positions=None):
+        base, features, visual, delta = self.encode(rgb, state)
+        logstd = self.logstd.expand_as(base)
+        if delta is None:
+            return base, None, visual, None, logstd
+        if self.gru is not None:
+            current = torch.cat((visual, features, state), 1)
+            inputs = current
+            if positions is not None:
+                # Only the GRU needs a rectangular time-major batch. Each
+                # column has a valid prefix, so padding cannot affect it.
+                index, total = positions
+                inputs = inputs.new_zeros(total, inputs.size(1)).index_copy(0, index, inputs)
+            seq, hidden = self.gru(inputs.view(steps, -1, inputs.size(1)), hidden)
+            outputs = seq.flatten(0, 1)
+            if positions is not None:
+                outputs = outputs[index]
+            delta = delta + self.readout(outputs)
+            if self.spread is not None:
+                offset = self.spread(torch.cat((current, outputs), 1))
+                logstd = (logstd+offset).clamp(*self.bounds)
+        return (base+self.scale*delta).clamp(-1, 1), features, visual, hidden, logstd
+
+    def mean(self, rgb, state):
+        return self.predict(rgb, state)[0]
+
+    def initialize(self, weights, *, spread_multiplier=1.):
+        if not math.isfinite(spread_multiplier) or spread_multiplier <= 0:
+            raise ValueError("Expected a finite, positive initial spread multiplier")
+        if self.spread is not None and "spread.0.weight" not in weights:
+            for name, value in self.spread.state_dict().items():
+                weights["spread."+name] = value
+        if self.mode == "detail2" and weights["image.0.weight"].shape[1] == 3:
+            for key in ("image.0.weight", "correction.encoder.0.weight"):
+                if key in weights:
+                    weights[key] = weights[key].repeat_interleave(4, dim=1)
+        if self.gru is not None and "gru.weight_ih_l0" not in weights:
+            weights.update({k: v for k, v in self.state_dict().items() if k.startswith(("gru.", "readout."))})
+        if self.correction is not None and "correction.encoder.0.weight" not in weights:
+            # Preserve the old value function exactly until PPO fits the new features.
+            weights["critic.0.weight"] = nn.functional.pad(weights["critic.0.weight"], (0, 8))
+            for name, value in self.correction.state_dict().items():
+                weights["correction."+name] = value
+        self.load_state_dict(weights)
+        if spread_multiplier != 1.:
+            # Scale only imported exploration parameters. Loading trained weights
+            # for evaluation uses load_state_dict directly and never scales again.
+            with torch.no_grad():
+                self.logstd.add_(math.log(spread_multiplier))
 
 
-def _resolve_env(cfg, orig_dir, env_name):
-    """Return (env_cls, env_cfg, xml_path) for a single env type."""
-    env_cls = ENV_REGISTRY[env_name]
-    return env_cls, cfg[f"{env_name}_env"], os.path.join(orig_dir, env_cls.XML_PATH)
+def policy(env):
+    state, critic = env.observe()
+    w = env.w
+    return Policy(w, state.size(1), critic.size(1)).cuda().to(
+        memory_format=torch.channels_last)
 
 
-def env_specs(cfg, orig_dir, runtime_cfg: RuntimeEnvConfig, n_envs: int,
-              policy_obs_mode: str = "bps"):
-    """(env_fns, eval_inner, n_substeps) for the configured env(s).
+class Episode:
+    """Keep recurrent state private to one rollout, including during recovery."""
+    def __init__(self, net):
+        self.net = net
+        self.hidden = None
 
-    Encapsulates the multitask-vs-single branching so training and the
-    distillation rig (src/distill.py) build the identical env farm: a list of
-    SubprocVecEnv factory closures, one raw eval env (pickplace for multitask —
-    the harder task), and the shared control rate that fixes the obs_norm qvel
-    scale."""
-    if cfg.env_name == "multitask":
-        lift_cls, lift_cfg, lift_xml = _resolve_env(cfg, orig_dir, "lift")
-        pp_cls, pp_cfg, pp_xml = _resolve_env(cfg, orig_dir, "pickplace")
-        n_lift = round(n_envs * cfg.lift_ratio)
-        env_fns = [
-            _make_env_fn(lift_cls, lift_cfg, lift_xml, cfg=runtime_cfg,
-                         policy_obs_mode=policy_obs_mode) if i < n_lift
-            else _make_env_fn(pp_cls, pp_cfg, pp_xml, cfg=runtime_cfg,
-                              policy_obs_mode=policy_obs_mode)
-            for i in range(n_envs)
-        ]
-        eval_inner = _policy_obs_env(
-            make_env(pp_cls, pp_cfg, pp_xml, cfg=runtime_cfg), policy_obs_mode)
-        assert int(lift_cfg["n_substeps"]) == int(pp_cfg["n_substeps"]), \
-            "multitask envs must share a control rate for one obs_norm qvel scale"
-        n_substeps = int(lift_cfg["n_substeps"])
+    def mean(self, rgb, state):
+        return self.distribution(rgb, state)[0]
+
+    def distribution(self, rgb, state):
+        action, _, _, self.hidden, logstd = self.net(rgb, state, self.hidden)
+        return action, logstd
+
+
+def setup(seed):
+    torch.manual_seed(seed)
+    torch.set_float32_matmul_precision("high")
+    torch.backends.cudnn.allow_tf32 = True
+
+
+def arguments(*, evaluation=False):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run", type=Path, required=True, help="directory for this run")
+    parser.add_argument("--latency", choices=("true", "false"), help="override timing simulation")
+    if evaluation:
+        parser.add_argument("--checkpoint", help="evaluate just one checkpoint in the run directory")
+        parser.add_argument("--lift", choices=("policy", "recovery"),
+                            help="run full lift episodes with or without empty-gripper recovery")
     else:
-        env_cls, env_cfg, xml_path = _resolve_env(cfg, orig_dir, cfg.env_name)
-        env_fns = [_make_env_fn(env_cls, env_cfg, xml_path, cfg=runtime_cfg,
-                                policy_obs_mode=policy_obs_mode)
-                   for _ in range(n_envs)]
-        eval_inner = _policy_obs_env(
-            make_env(env_cls, env_cfg, xml_path, cfg=runtime_cfg), policy_obs_mode)
-        n_substeps = int(env_cfg["n_substeps"])
-    return env_fns, eval_inner, n_substeps
+        parser.add_argument("--init", help="path to initial weights")
+        parser.add_argument("--dr", type=float, help="observation randomization scale")
+    parser.add_argument("overrides", nargs="*", help="Hydra overrides")
+    args = parser.parse_args()
+    if args.latency is not None:
+        args.overrides.append("lift.latency.enabled="+args.latency)
+    if not evaluation:
+        if args.init is not None:
+            args.overrides.append("lift.init_checkpoint="+json.dumps(args.init))
+        if args.dr is not None:
+            args.overrides.append(f"lift.dr.scale={args.dr}")
+    return args
 
 
-def obs_norm_for(cfg, n_substeps: int) -> tuple:
-    """Tiled (center, scale) lists for the policy's fixed ObsNorm, matching the
-    configured env layout and history taps: state-frame constants repeat once
-    per tap; current BPS/controller blocks and the privileged tail appear once. Single
-    source shared by training and distillation so a distilled student's input
-    normalization is identical to a trained one (the constants ship inside the
-    checkpoint)."""
-    if cfg.env_name == "reach":
-        obs_center, obs_scale = build_reach_obs_norm(
-            int(cfg.prev_actions_n), len(cfg.reach_env.waypoints),
-            float(cfg.action_scale), n_substeps)
-        return obs_center.tolist(), obs_scale.tolist()
-    obs_center, obs_scale = build_obs_norm(
-        int(cfg.prev_actions_n), bool(cfg.marker_include_rot),
-        float(cfg.action_scale), n_substeps)
-    n_taps = len(cfg.history_taps)
-    state_dim = state_dim_for(int(cfg.prev_actions_n), bool(cfg.marker_include_rot))
-    return (
-        obs_center[:state_dim].tolist() * n_taps
-        + obs_center[state_dim:].tolist(),
-        obs_scale[:state_dim].tolist() * n_taps
-        + obs_scale[state_dim:].tolist(),
-    )
-
-
-def actor_obs_dim_for(cfg) -> int | None:
-    """Actor input width for the asymmetric critic (src/networks.TakeFirst).
-
-    The cube envs' observation is [state history | current BPS | controller |
-    privileged tail]. The actor reads history, BPS and controller state only. None for reach,
-    which has no privileged tail (symmetric nets) and no history-tap wiring."""
-    if cfg.env_name == "reach":
-        assert list(cfg.history_taps) == [0], \
-            "reach has no history-tap wiring; run it with history_taps=[0]"
-        return None
-    assert cfg.algorithm == "ppo", \
-        "the asymmetric-critic obs layout is wired for PPO only (the SAC actor " \
-        "would consume the privileged tail)"
-    return obs_dim_for(int(cfg.prev_actions_n), bool(cfg.marker_include_rot),
-                       tuple(int(t) for t in cfg.history_taps))
-
-
-def build_fresh_model(cfg, env, obs_norm, net_arch, seed, *, actor_obs_dim,
-                      tensorboard_log=None, verbose=1):
-    """Construct a from-scratch SB3 model with the fixed ObsNorm baked into its
-    policy. Shared by training's cold start and the distillation rig's student,
-    so both carry the identical architecture, normalization, and algorithm
-    hyperparameters — and the student saves to a checkpoint `resume` restores
-    directly."""
-    algo_cls, algo_kwargs_fn, policy_cls = ALGORITHM_REGISTRY[cfg.algorithm]
-    policy_kwargs = {
-        "net_arch": list(net_arch),
-        "obs_norm": obs_norm,
-    }
-    # Only the PPO policy accepts the asymmetric-critic slice; reach (the one
-    # symmetric layout, actor_obs_dim None) omits the key so SAC stays valid.
-    if actor_obs_dim is not None:
-        policy_kwargs["actor_obs_dim"] = int(actor_obs_dim)
-        runtime_cfg = runtime_cfg_from_hydra(cfg)
-        policy_kwargs["bps_fingerprint"] = bps_fingerprint(runtime_cfg.bps_config)
-    return algo_cls(
-        policy_cls,
-        env,
-        learning_rate=make_lr_schedule(cfg.train.lr_schedule,
-                                       cfg.train.learning_rate, cfg.train.lr_min),
-        batch_size=cfg.train.batch_size,
-        gamma=cfg.train.gamma,
-        policy_kwargs=policy_kwargs,
-        stats_window_size=1,
-        verbose=verbose,
-        seed=int(seed) if seed is not None else None,
-        tensorboard_log=tensorboard_log,
-        **algo_kwargs_fn(cfg),
-    )
-
-
-def train(cfg: DictConfig):
-    # Hydra changes cwd — go back to original for MuJoCo XML paths
-    orig_dir = hydra.utils.get_original_cwd()
-    os.chdir(orig_dir)
-
-    algo_name = cfg.algorithm
-    algo_cls, _, _ = ALGORITHM_REGISTRY[algo_name]
-
-    seed = cfg.seed if cfg.seed is not None else None
-    if seed is not None:
-        set_random_seed(int(seed))
-
-    gamma = cfg.train.gamma
-    n_envs = cfg.train.n_envs
-
-    runtime_cfg = runtime_cfg_from_hydra(cfg)
-
-    policy_obs_mode = str(cfg.train.policy_obs)
-    if policy_obs_mode == "legacy_tag":
-        assert cfg.env_name == "lift", \
-            "legacy_tag training is retained only for the final lift teacher"
-        assert cfg.algorithm == "ppo", \
-            "the retained legacy tag teacher is a PPO checkpoint"
-        assert cfg.resume is not None, \
-            "legacy_tag training only adapts an existing migration teacher"
-        assert list(cfg.history_taps) == [0], \
-            "the legacy tag checkpoint is single-frame"
-
-    env_fns, eval_inner, n_substeps = env_specs(
-        cfg, orig_dir, runtime_cfg, n_envs, policy_obs_mode)
-
-    # Fixed input normalization constants (src/obs_norm.py), tiled across
-    # history taps. Passed as plain lists inside policy_kwargs so they
-    # save/load cleanly with the checkpoint and real rollouts inherit the
-    # identical transform through the loaded policy.
-    obs_norm = obs_norm_for(cfg, n_substeps)
-
-    vec_env = SubprocVecEnv(env_fns)
-    if seed is not None:
-        vec_env.seed(int(seed))
-    checkpoint_path = None
-    if cfg.resume is not None:
-        checkpoint_path = os.path.join(orig_dir, cfg.resume)
-    env = training_reward_env(vec_env, gamma, checkpoint_path)
-
-    stats_tracker = EvalStatsTracker(eval_inner)
-    eval_vec_env = DummyVecEnv([lambda: Monitor(stats_tracker)])
-    if seed is not None:
-        eval_vec_env.seed(int(seed) + 10_000)
-    eval_env = VecNormalize(eval_vec_env, norm_obs=False, training=False, norm_reward=False)
-
-    log_dir = os.path.join(orig_dir, "logs", f"{algo_name}_{cfg.env_name}")
-    if cfg.train.run_name is not None:
-        log_dir = os.path.join(log_dir, str(cfg.train.run_name))
-    os.makedirs(log_dir, exist_ok=True)
-
-    # W&B init (syncs metrics via tensorboard, no checkpoint uploads)
-    run = None
-    callbacks = []
-    if cfg.wandb.enabled:
-        run = wandb.init(
-            project=cfg.wandb.project,
-            entity=cfg.wandb.entity,
-            config=OmegaConf.to_container(cfg, resolve=True),
-            sync_tensorboard=True,
-        )
-
-    callbacks.append(MeanReturnCallback())
-    callbacks.append(EpisodeLengthCallback())
-    callbacks.append(LiftSuccessCallback())
-    callbacks.append(MaxCubeHeightCallback())
-    callbacks.append(GraspCallback())
-    callbacks.append(FloorContactCallback())
-    callbacks.append(RingContactCallback())
-    callbacks.append(CubeDragCallback())
-    callbacks.append(MarkerHiddenCallback())
-    callbacks.append(XYProgressCallback())
-    callbacks.append(CompletionRateCallback())
-    callbacks.append(ReachStatsCallback())
-    callbacks.append(EpisodeCountCallback())
-
-    if cfg.train.time_limit_minutes is not None:
-        callbacks.append(TimeLimitCallback(cfg.train.time_limit_minutes))
-
-    callbacks.append(RewardCheckpointCallback(
-        save_freq=cfg.train.checkpoint_freq // n_envs,
-        save_path=os.path.join(log_dir, "checkpoints"),
-        name_prefix=algo_name,
-    ))
-
-    callbacks.append(EvalCallback(
-        eval_env,
-        best_model_save_path=log_dir,
-        log_path=log_dir,
-        eval_freq=cfg.train.eval_freq // n_envs,
-        n_eval_episodes=cfg.train.n_eval_episodes,
-        deterministic=True,
-        callback_on_new_best=BestRewardNormCallback(os.path.join(log_dir, "best_model.zip")),
-        callback_after_eval=EvalStatsCallback(stats_tracker),
-    ))
-
-    if checkpoint_path is not None:
-        overrides = resume_overrides(cfg)
-        print(f"Loading checkpoint from {checkpoint_path} "
-              f"(hyperparameters re-applied from config: {sorted(overrides)})")
-        model = algo_cls.load(
-            checkpoint_path,
-            env=env,
-            tensorboard_log=os.path.join(orig_dir, "logs"),
-            **overrides,
-        )
-        if policy_obs_mode == "legacy_tag":
-            expected = legacy_tag_actor_dim_for(
-                int(cfg.prev_actions_n), bool(cfg.marker_include_rot))
-            assert model.observation_space.shape == (expected,), (
-                "legacy_tag resume needs the symmetric actor-only checkpoint "
-                f"space {(expected,)}, got {model.observation_space.shape}")
-            assert ("actor_obs_dim" not in model.policy_kwargs or
-                    model.policy_kwargs["actor_obs_dim"] is None), \
-                "legacy_tag resume expects the symmetric pre-asymmetric checkpoint"
-        elif cfg.env_name != "reach":
-            validate_checkpoint_bps(model, runtime_cfg.bps_config)
+def transfer_checker(cfg, env, net, decoder=None):
+    """Fit the two visual encoders to the original policy on paired wrist images."""
+    w = cfg.lift
+    if not w.checker.enabled or not w.init_checkpoint or not w.alignment:
+        raise ValueError("Checker transfer needs a coarse-table alignment checkpoint and a checker")
+    coarse = copy.deepcopy(cfg)
+    if enabled(w):
+        # The mounted 90 degree teacher sees the same pose and exposure.
+        coarse.lift.hiwonder.enabled = False
     else:
-        model = build_fresh_model(
-            cfg, env, obs_norm, list(cfg.train.net_arch), seed,
-            actor_obs_dim=actor_obs_dim_for(cfg),
-            tensorboard_log=os.path.join(orig_dir, "logs"), verbose=1)
+        coarse.lift.checker.enabled = False
+        coarse.lift.mount.enabled = False
+    scene = lift_scene(coarse.lift)
+    if env.desk and env.desk.props:
+        add_props(scene, visible=False)
+    reference = LiftEnv(coarse, scene=scene)
+    teacher = copy.deepcopy(net).eval().requires_grad_(False)
+    if enabled(w) and w.hiwonder.teacher is not None:
+        teacher.load_state_dict(torch.load(w.hiwonder.teacher, weights_only=True))
+    params = [*net.image.parameters(), *net.correction.encoder.parameters()]
+    if decoder is not None:
+        params.extend(decoder.parameters())
+    opt = torch.optim.Adam(params, lr=w.checker.transfer_lr, fused=True)
+    for batch in range(w.checker.transfer_batches):
+        rows = []
+        with torch.no_grad():
+            env.reset()
+            # Include student mistakes after the initial teacher demonstrations.
+            student = torch.arange(env.n, device="cuda") < env.n*batch/w.checker.transfer_batches
+            for _ in range(w.horizon):
+                state, _ = env.observe()
+                rgb = reference.paired_frame(env)
+                action, features, base = teacher.predict(rgb, state)
+                row = (env.rgb.clone(), state, action, base, features)
+                if decoder is not None:
+                    row += (env.desk.labels,)
+                rows.append(row)
+                mean = torch.where(student[:, None], net.mean(env.rgb, state), action)
+                env.step(mean + torch.randn_like(mean)*net.logstd.exp())
+            env.check()
+            data = [torch.cat(x) for x in zip(*rows, strict=True)]
+        for _ in range(w.ppo.epochs):
+            errors = []
+            for idx in torch.randperm(len(data[0]), device="cuda").split(w.ppo.batch):
+                rgb, state, action, base, features = [x[idx] for x in data[:5]]
+                pred, hidden, visual = net.predict(rgb, state)
+                error = (action-pred).square().mean()
+                loss = error + (visual-base).square().mean() + (hidden-features).square().mean()
+                if decoder is not None:
+                    loss = loss + w.hiwonder.segmentation_weight*decoder.loss(net, rgb, data[5][idx])
+                opt.zero_grad(set_to_none=True)
+                loss.backward(inputs=params)
+                opt.step()
+                errors.append(error.detach())
+        print("checker transfer", batch+1, "action RMSE", torch.stack(errors).mean().sqrt().item(), flush=True)
 
-    print(f"Training {algo_name.upper()} ({cfg.env_name}) for {cfg.train.total_timesteps} steps...")
-    model.learn(total_timesteps=cfg.train.total_timesteps, callback=callbacks, log_interval=cfg.train.log_interval)
-    model.save(os.path.join(log_dir, "final_model"))
-    save_reward_norm(model, os.path.join(log_dir, "final_model"))
-    print(f"Model saved to {log_dir}/final_model.zip")
 
-    if run is not None:
-        run.finish()
+def imitate_reopening(env, net):
+    """Distill just the opening rule. Only the recurrent residual is updated.
 
-    env.close()
-    eval_env.close()
+    Mix in student trajectories to expose the teacher to off-course attempts.
+    Match the original residual on all other frames to preserve approaches.
+    """
+    w, p = env.w, env.w.ppo
+    if not (w.gru and env.terminate and w.init_checkpoint and p.batch % env.limit == 0):
+        raise ValueError("Reopening needs a trained GRU and whole long episodes")
+    teacher_gru = copy.deepcopy(net.gru)
+    teacher_gru.flatten_parameters()
+    teacher_readout = copy.deepcopy(net.readout)
+    params = [*net.gru.parameters(), *net.readout.parameters()]
+    opt = torch.optim.Adam(params, lr=w.reopen_lr, fused=True)
+    reopen = env.origin.new_tensor(list(w.recovery.reopen_action))
+    for batch in range(w.reopen_batches):
+        rows = []
+        with torch.no_grad():
+            env.reset()
+            teacher_h = student_h = None
+            remaining = torch.zeros_like(env.streak)
+            student = torch.arange(env.n, device="cuda") < env.n*batch/w.reopen_batches
+            for _ in range(env.limit):
+                state, _ = env.observe()
+                base, features, visual, delta = net.encode(env.rgb, state)
+                inputs = torch.cat((visual, features, state), 1)
+                _, teacher_h = teacher_gru(inputs[None], teacher_h)
+                _, student_h = net.gru(inputs[None], student_h)
+                angles = state[:, :6]/ANGLE_SCALE + env.origin
+                opening, remaining, _ = reopening(angles, remaining, w.recovery)
+                # Fit the pre-clamp correction even when the student saturates
+                # closed. A clamped motor loss would have zero gradient there.
+                target = torch.where(opening[:, None], (reopen-base)/net.scale-delta,
+                                     teacher_readout(teacher_h[0]))
+                rows.append((inputs, target, ~env.success))
+                residual = torch.where(student[:, None], net.readout(student_h[0]), target)
+                action = base + net.scale*(delta+residual)
+                env.step(action.masked_fill(env.success[:, None], 0))
+            env.check()
+            x, y, valid = map(torch.stack, zip(*rows, strict=True))
+        losses = []
+        for _ in range(p.epochs):
+            for idx in torch.randperm(env.n, device="cuda").split(p.batch//env.limit):
+                seq, _ = net.gru(x[:, idx])
+                error = net.scale*(net.readout(seq)-y[:, idx])
+                mask = valid[:, idx]
+                loss = (error.square().mean(2)*mask).sum()/mask.sum()
+                opt.zero_grad(set_to_none=True)
+                loss.backward()
+                nn.utils.clip_grad_norm_(params, p.grad_clip)
+                opt.step()
+                losses.append(loss.detach())
+        print("reopen", batch+1, "RMSE", torch.stack(losses).mean().sqrt().item(), flush=True)
 
 
-@hydra.main(config_path="../conf", config_name="config", version_base=None)
-def main(cfg: DictConfig):
-    train(cfg)
+def train(out, cfg):
+    from src.curriculum import Curriculum, apply_level, progress, validate
+    from src.ppo import PPO
+
+    w = cfg.lift
+    validate(w)
+    if w.seconds <= 0 or w.size % 8 or not (1 <= w.hold_ticks <= w.horizon):
+        raise ValueError("Check training duration, resolution and hold length")
+    if w.episode_ticks is not None and (type(w.episode_ticks) is not int or w.episode_ticks < w.horizon):
+        raise ValueError("lift.episode_ticks must cover the short horizon")
+    if type(w.reopen_batches) is not int or w.reopen_batches < 0:
+        raise ValueError("lift.reopen_batches must be a nonnegative integer")
+    if type(w.checker.transfer_batches) is not int or w.checker.transfer_batches < 0:
+        raise ValueError("lift.checker.transfer_batches must be a nonnegative integer")
+    if enabled(w) and w.hiwonder.teacher is not None and not w.checker.transfer_batches:
+        raise ValueError("Set lift.checker.transfer_batches to use the mounted teacher")
+    out.mkdir(parents=True, exist_ok=False)
+    OmegaConf.save(w, out / 'config.yaml', resolve=True)
+    setup(w.seed)
+    env = LiftEnv(copy.deepcopy(cfg) if w.curriculum.enabled else cfg)
+    if w.curriculum.enabled:
+        apply_level(env, w, 0.)
+    env.reset()
+    net = policy(env)
+    print("policy_parameters", sum(p.numel() for p in net.parameters()))
+    if env.desk and (not w.alignment or w.hiwonder.segmentation_weight < 0):
+        raise ValueError("Desk training needs alignment and nonnegative mask weight")
+    if w.init_checkpoint is not None:
+        net.initialize(torch.load(w.init_checkpoint, weights_only=True),
+                       spread_multiplier=w.ppo.init_spread_multiplier)
+    elif w.ppo.init_spread_multiplier != 1.:
+        raise ValueError("init_spread_multiplier requires a checkpoint")
+    weight = w.hiwonder.segmentation_weight if env.desk else 0.
+    # Initialize even for zero weight to match the ablation RNG stream.
+    decoder = Segmentation(net).cuda().to(memory_format=torch.channels_last) if env.desk else None
+    transfer_masks = env.desk is not None and w.hiwonder.transfer_masks
+    if transfer_masks and not (weight and w.checker.transfer_batches):
+        raise ValueError("Mask transfer needs a positive segmentation weight and paired batches")
+    if w.checker.transfer_batches:
+        if net.sequence != 1:
+            raise ValueError("Paired teacher transfer is supported only for native feedforward policies")
+        transfer_checker(cfg, env, net, decoder if transfer_masks else None)
+    if w.alignment:
+        groups = [dict(params=[*net.critic.parameters(), *net.correction.parameters(), net.logstd]),
+                  dict(params=[*net.image.parameters(), *net.actor.parameters()])]
+    else:
+        groups = [dict(params=net.parameters())]
+    if weight:
+        groups[0]["params"].extend(decoder.parameters())
+    if w.init_decoder is not None:
+        if not weight:
+            raise ValueError("Loading a mask decoder requires segmentation supervision")
+        decoder.load_state_dict(torch.load(w.init_decoder, weights_only=True))
+    if w.gru:
+        groups[0]["params"].extend([*net.gru.parameters(), *net.readout.parameters()])
+    if net.spread is not None:
+        groups[0]["params"].extend(net.spread.parameters())
+    if w.reopen_batches:
+        imitate_reopening(env, net)
+    opt = torch.optim.Adam(groups, lr=w.ppo.lr, fused=True)
+    learner = PPO(net, w.ppo)
+    curriculum = Curriculum(w) if w.curriculum.enabled else None
+    torch.save(net.state_dict(), out/'initial.pt')
+    torch.cuda.synchronize()
+    start = perf_counter()
+    print(f"startup {start-START:.3f}s", flush=True)
+    elapsed = 0.
+    longest = 0.
+    checkpoint = 60
+    iteration = 0
+    steps = 0
+    skipped = 0
+    level = 0.
+    easy_fraction = None
+    keys = ['return', 'grasp', 'high', 'success', 'peak_z']
+    if env.terminate:
+        keys.extend(['active_steps', 'short'])
+    keys.extend(['loss', 'std', 'kl', 'geometry_loss', 'segmentation_loss'])
+    with (out / 'train.jsonl').open('w') as log:
+        while True:
+            fraction = progress(w, iteration, steps, elapsed, longest)
+            if fraction is None:
+                break
+            next_iteration = iteration+1
+            if curriculum:
+                env.easy_count = curriculum.easy_count(next_iteration)
+                next_level = curriculum.level(next_iteration)
+                if next_level != env.randomization:
+                    apply_level(env, w, next_level)
+            try:
+                batch, metrics = learner.collect(env)
+            except ConstraintOverflow as error:
+                # Discard before GAE and PPO. The next collect resets every
+                # world and draws fresh starts without rewinding the RNG.
+                skipped += 1
+                now = perf_counter()-start
+                event = dict(event="constraint_overflow", action="discard_rollout",
+                             seconds=now, completed_updates=iteration, steps=steps,
+                             skipped_batches=skipped, njmax=env.d.njmax, flags=error.flags,
+                             affected_worlds=len(error.worlds), world_ids=error.worlds)
+                message = json.dumps(event, allow_nan=False)
+                print(message, flush=True)
+                with (out/"overflows.jsonl").open("a") as events:
+                    print(message, file=events)
+                longest = max(longest, now-elapsed)
+                elapsed = now
+                continue
+            iteration = next_iteration
+            lr = w.ppo.lr + (w.ppo.final_lr-w.ppo.lr)*fraction
+            opt.param_groups[0]["lr"] = lr
+            if w.alignment:
+                opt.param_groups[1]["lr"] = lr*w.ppo.base_lr_ratio
+            stats = learner.update(opt, batch, decoder, weight)
+            del batch
+            values = torch.cat([metrics, stats]).tolist()
+            metrics_row = dict(zip(keys, values, strict=True))
+            if curriculum:
+                level = next_level
+                k = env.easy_count
+                easy_fraction = k/w.worlds
+                metrics_row["easy_fraction"] = easy_fraction
+                if k:
+                    metrics_row["easy_success"] = env.success[:k].float().mean().item()
+                if k < w.worlds:
+                    metrics_row["workspace_success"] = env.success[k:].float().mean().item()
+                metrics_row["curriculum_level"] = level
+                rate = curriculum.observe(iteration, metrics_row["success"])
+                if rate is not None:
+                    metrics_row["rolling_success"] = rate
+                promoted = iteration in (curriculum.easy_passed_at, curriculum.passed_at)
+                if promoted:
+                    ramp = "workspace starts" if env.easy_count else "reward and DR"
+                    print(f"Ramping {ramp} after update {iteration} "
+                          f"with {rate:.2%} training success", flush=True)
+            now = perf_counter()-start
+            steps += int(metrics_row["active_steps"]) if env.terminate else w.worlds*w.horizon
+            row = dict(iteration=iteration, seconds=now, steps=steps, sps=steps/now, lr=lr,
+                       skipped_batches=skipped)
+            row.update(metrics_row)
+            record = json.dumps(row, allow_nan=False)
+            print(record, file=log, flush=True)
+            if iteration <= 3 or iteration % 10 == 0:
+                print(record, flush=True)
+            if now >= checkpoint or (curriculum and promoted):
+                torch.save(net.state_dict(), out/f"step{iteration}.pt")
+            if now >= checkpoint:
+                checkpoint += 60
+            longest = max(longest, now-elapsed)
+            elapsed = now
+    torch.save(net.state_dict(), out/'final.pt')
+    if weight:
+        torch.save(decoder.state_dict(), out/'segmentation.pt')
+    if curriculum:
+        summary = dict(easy_passed_at=curriculum.easy_passed_at, final_easy_fraction=easy_fraction,
+                       passed_at=curriculum.passed_at, final_level=level,
+                       full_target_reached=level == 1., updates=iteration, steps=steps)
+        (out/"curriculum.json").write_text(json.dumps(summary, indent=2)+"\n")
+        print("Curriculum", summary, flush=True)
+    if iteration:
+        print(record, flush=True)
+    else:
+        print("Budget expired before a usable rollout. Saved unchanged weights.", flush=True)
 
 
 if __name__ == "__main__":
-    main()
+    args = arguments()
+    train(args.run, config(args.overrides))

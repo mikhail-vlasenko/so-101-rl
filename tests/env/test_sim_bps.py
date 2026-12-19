@@ -11,7 +11,7 @@ from src.base_env import (
     cube_visible_surface,
 )
 from src.bps import BPSObsState, load_bps_config
-from src.lift_env import SO101LiftEnv
+from src.bps_lift_env import SO101LiftEnv
 from src.sim_bps import SyntheticBPSGenerator, SyntheticCloudConfig
 
 

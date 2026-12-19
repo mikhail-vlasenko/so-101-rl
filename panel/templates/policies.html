@@ -25,7 +25,7 @@
   </aside>
   <div class="detail">
   {% if not current %}
-    <div class="card empty">{{ icon('stack') }}<h2>No wrist policies yet</h2>
+    <div class="card empty">{{ icon('stack') }}<h2>No policies yet</h2>
       <p>Start a new run or open a checkout with saved policies under <code>{{ root }}</code> using <code>--project</code>.</p>
     </div>
   {% elif error %}
@@ -44,7 +44,7 @@
       </div>
     </div>
     {% if not modern %}
-    <p class="notice">This checkout supports scratch training and all-checkpoint evaluation. Use <code>--project</code> with the wrist refinement checkout for fine-tuning and single-checkpoint evaluation.</p>
+    <p class="notice">This checkout supports scratch training and all-checkpoint evaluation. Use <code>--project</code> with a checkout with refinement support for fine-tuning and single-checkpoint evaluation.</p>
     {% endif %}
     {% if trial %}
       {% set metrics = trial.metrics %}
@@ -58,7 +58,7 @@
             {% if trial.video and trial.frames %}
               <button class="secondary" id="switch">Wrist RGB</button>
             {% elif trial.frames %}
-              <button class="secondary" id="render" data-folder="outputs/wrist/{{ current.name }}/{{ trial.name }}">Render video</button>
+              <button class="secondary" id="render" data-folder="{{ current.path }}/{{ trial.name }}">Render video</button>
             {% endif %}
             </div>
           </div>
@@ -156,6 +156,6 @@
   {% endif %}
   </div>
 </div>
-{% include "_wrist_forms.html" %}
+{% include "_policy_forms.html" %}
 {% endblock %}
 {% block scripts %}<script src="/static/policies.js?v={{ static_v }}"></script>{% endblock %}

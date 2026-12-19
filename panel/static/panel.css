@@ -112,9 +112,9 @@ dialog { width:min(475px,94%); color:inherit; padding:24px }
 dialog::backdrop { background:#06090cc9; backdrop-filter:blur(4px) }
 dialog .row { margin-bottom:18px }
 dialog h2 { font-size:20px }
-.wrist-form,.field { display:grid; gap:14px }
-.wrist-form label,.field span { font-size:13px; color:var(--muted) }
-.wrist-form input,.wrist-form select { display:block; width:100%; margin-top:5px; color:var(--text); font-size:14px }
+.policy-form,.field { display:grid; gap:14px }
+.policy-form label,.field span { font-size:13px; color:var(--muted) }
+.policy-form input,.policy-form select { display:block; width:100%; margin-top:5px; color:var(--text); font-size:14px }
 .pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px }
 .advanced { margin-top:14px }
 .advanced summary { color:var(--accent); margin-bottom:10px }

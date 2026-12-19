@@ -12,7 +12,7 @@
 - Isolate remaining jaw-mesh contact and initial sponge-floor differences
   on matched CPU and Warp states. Check whether these change grasp retention
   across harder approaches and sponge orientations.
-- Isolate the benefit of close starts by setting `wrist.curriculum.easy_start_updates=0`
+- Isolate the benefit of close starts by setting `lift.curriculum.easy_start_updates=0`
   on matched seeds with the same reward. Track first-attempt lifts and table sliding.
 - Compare feedforward and recurrent recovery under identical 10 s training
   budgets. Track loss of sponge visibility and repeated empty closures on

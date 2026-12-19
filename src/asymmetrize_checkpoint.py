@@ -18,7 +18,7 @@ obs_norm constants, and policy_kwargs.actor_obs_dim.
 Usage:
     python -m src.asymmetrize_checkpoint old.zip new.zip env=lift
 then fine-tune:
-    python -m src.train env=lift resume=new.zip dr=light
+    python -m src.bps_train env=lift resume=new.zip dr=light
 """
 
 import argparse
@@ -33,7 +33,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 from src.base_env import priv_dim_for
 from src.bps import validate_checkpoint_bps
 from src.networks import ObsNorm, TakeFirst
-from src.train import (
+from src.bps_train import (
     ALGORITHM_REGISTRY, actor_obs_dim_for, build_fresh_model, obs_norm_for,
     runtime_cfg_from_hydra,
 )
@@ -200,7 +200,7 @@ def main():
     new_model = asymmetrize_model(old_model, cfg)
     new_model.save(args.output)
     print(f"saved asymmetric checkpoint -> {args.output}\n"
-          f"fine-tune with:  python -m src.train env={cfg.env_name} resume={args.output}")
+          f"fine-tune with:  python -m src.bps_train env={cfg.env_name} resume={args.output}")
 
 
 if __name__ == "__main__":

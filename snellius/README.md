@@ -1,4 +1,4 @@
-# Wrist training on Snellius
+# Lift training on Snellius
 
 See the [shell and GPU budget guide](controller.md) for the agent workflow.
 Reserve time before submission and record Slurm usage on the desktop.
@@ -8,7 +8,7 @@ camera settings and reproduction commands.
 
 Use a dedicated clone on the login node. The public GitHub remote needs no
 GitHub credentials on the cluster. Push changes from the desktop and keep
-policies and logs under the ignored `outputs/wrist/` directory.
+policies and logs under the ignored `outputs/policies/` directory.
 
 ## Once per login session
 
@@ -57,7 +57,7 @@ environment fixed while jobs are queued or running.
 
 For an existing wrist environment, run the setup script again before submitting
 TorchRL training jobs. The learner versions are pinned in
-`research/torchrl-requirements.txt`.
+`requirements/torchrl.txt`.
 
 ## Submit an experiment
 
@@ -66,17 +66,17 @@ spending GPU budget. To validate a request without submitting:
 
 ```bash
 git pull --ff-only
-sbatch --test-only snellius/wrist.sbatch "$(git rev-parse HEAD)" wrist.updates=2
+sbatch --test-only snellius/train.sbatch "$(git rev-parse HEAD)" lift.updates=2
 ```
 
 The submit helper pulls the latest changes and passes the exact commit to Slurm.
 The job checks out that revision in a fresh temporary directory on the
 compute node. Leave the login clone in place. Pass absolute paths to any
-previous weights, including --init and wrist.init_decoder. The trainer
+previous weights, including --init and lift.init_decoder. The trainer
 creates a fresh optimizer. Allow time for Warp compilation and evaluation.
 
 ```bash
-bash snellius/submit.sh wrist.updates=2
+bash snellius/submit.sh lift.updates=2
 squeue -u "$USER"
 tail -40 slurm-JOBID.log
 sacct -j JOBID --format=JobID,State,Elapsed,ExitCode
@@ -84,14 +84,14 @@ sacct -j JOBID --format=JobID,State,Elapsed,ExitCode
 
 The default request is one A100 for up to 20 minutes. To override resources
 use Slurm environment variables, for example
-`SBATCH_PARTITION=gpu_h100 SBATCH_TIMELIMIT=01:00:00 bash snellius/submit.sh wrist.seconds=1800`.
+`SBATCH_PARTITION=gpu_h100 SBATCH_TIMELIMIT=01:00:00 bash snellius/submit.sh lift.seconds=1800`.
 Set SBATCH_ACCOUNT if required by the allocation. Each job runs training and
 then evaluates final.pt using policy actions only. Two PPO updates check the pipeline only.
-For a [staged wrist run](../research/wrist32.md#gradual-wrist-curriculum),
-pass `+wrist_recipe=staged wrist.seconds=900` to the same job. Allow extra
+For a [staged lift run](../training.md#gradual-lift-curriculum),
+pass `+recipe=staged lift.seconds=900` to the same job. Allow extra
 allocation time for startup and final evaluation.
 
-Non-test wrist jobs stream flushed PPO updates to the configured W&B project
+Non-test jobs stream flushed PPO updates to the configured W&B project
 under `wrist-snellius-JOBID`. The output folder contains `wandb-url.txt`.
 The logger uses the interpreter from `~/.local/bin/wandb` or the explicit path
 in `WRIST_WANDB_PYTHON`. Sign in with that environment on the login node.
@@ -103,7 +103,7 @@ To backfill a finished job from the login checkout, run the following with
 the W&B interpreter. It resumes the same run ID and skips uploaded updates.
 
 ```bash
-python snellius/wrist_wandb.py outputs/wrist/snellius-JOBID
+python snellius/log_wandb.py outputs/policies/snellius-JOBID
 ```
 
 After a node failure, a cached Warp kernel may be corrupt. If the next job
@@ -127,7 +127,7 @@ simulation and optimization. Report startup separately.
 ## Compare runs and retrieve a policy
 
 ```bash
-run=outputs/wrist/snellius-JOBID
+run=outputs/policies/snellius-JOBID
 cat "$run"/commit.txt
 tail -1 "$run"/train.jsonl
 cat "$run"/eval*/metrics.json
@@ -135,10 +135,10 @@ cat "$run"/eval*/metrics.json
 
 Keep these results on the cluster for follow-up jobs. Use Open OnDemand
 Files to download selected final.pt, config.yaml and train.jsonl into a fresh
-local outputs/wrist/snellius-JOBID directory. Retain the evaluation folder
+local outputs/policies/snellius-JOBID directory. Retain the evaluation folder
 for replay and segmentation.pt for decoder fine-tuning when present.
 With direct SSH access, the whole run can instead be retrieved from the desktop:
 
 ```bash
-rsync -av USER@snellius.surf.nl:so-101-rl/outputs/wrist/snellius-JOBID outputs/wrist/
+rsync -av USER@snellius.surf.nl:so-101-rl/outputs/policies/snellius-JOBID outputs/policies/
 ```

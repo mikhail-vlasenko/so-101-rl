@@ -147,12 +147,12 @@ class Runner:
 
         env = os.environ.copy()
         env["PYTHONUNBUFFERED"] = "1"
-        if spec.id in {"train_wrist", "eval_wrist", "refine_wrist"}:
+        if spec.id in {"train", "eval", "refine"}:
             overlay = REPO_ROOT / "outputs/warp_bench/packages"
             if overlay.is_dir():
                 env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(overlay), env.get("PYTHONPATH"))))
             env["OPENBLAS_NUM_THREADS"] = env["OMP_NUM_THREADS"] = "1"
-        if stream_port is not None or spec.id == "wrist_video":
+        if stream_port is not None or spec.id == "video":
             env["MUJOCO_GL"] = "egl"
 
         self._counter += 1

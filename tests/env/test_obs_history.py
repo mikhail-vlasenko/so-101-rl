@@ -15,11 +15,11 @@ import numpy as np
 import pytest
 from hydra import compose, initialize
 
-from src.lift_env import SO101LiftEnv
+from src.bps_lift_env import SO101LiftEnv
 from src.obs_history import ObsHistory
 from src.bps import BPS_OBS_DIM
 from src.controller_state import CONTROLLER_OBS_DIM
-from src.train import runtime_cfg_from_hydra
+from src.bps_train import runtime_cfg_from_hydra
 
 
 # ---------------------------------------------------------------- class contract

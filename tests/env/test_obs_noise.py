@@ -16,7 +16,7 @@ from hydra import compose, initialize
 from omegaconf import OmegaConf
 
 from src.base_env import RuntimeEnvConfig, markers_visible, obs_dim_for, priv_dim_for, state_dim_for
-from src.lift_env import SO101LiftEnv
+from src.bps_lift_env import SO101LiftEnv
 from src.marker_noise import pos_noise_sigmas
 from src.pickplace_env import SO101PickPlaceEnv
 

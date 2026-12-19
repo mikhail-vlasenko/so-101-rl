@@ -1,4 +1,4 @@
-# Running wrist experiments through Doornode
+# Running experiments through Doornode
 
 The local CLI talks to the authenticated tmux pane described in the
 [login guide](README.md). Run from the repository root in `mujoco_env`.
@@ -66,8 +66,8 @@ with the same time limit as the reservation.
 cd ~/so-101-rl
 git pull --ff-only
 git rev-parse HEAD
-sbatch --test-only -t 10 snellius/wrist.sbatch "$(git rev-parse HEAD)" wrist.updates=2
-sbatch --no-requeue -J TOKEN -t 10 snellius/wrist.sbatch "$(git rev-parse HEAD)" wrist.updates=2
+sbatch --test-only -t 10 snellius/train.sbatch "$(git rev-parse HEAD)" lift.updates=2
+sbatch --no-requeue -J TOKEN -t 10 snellius/train.sbatch "$(git rev-parse HEAD)" lift.updates=2
 ~~~
 
 On the desktop, immediately associate the returned numeric ID with the hold.
@@ -84,7 +84,7 @@ reserve its entire wall limit. Inspect progress directly on Snellius.
 squeue --me
 tail -n 40 slurm-JOBID.log
 sacct -X -j JOBID -o JobIDRaw,JobName%32,State,ElapsedRaw,ExitCode
-tail -n 1 outputs/wrist/snellius-JOBID/train.jsonl
+tail -n 1 outputs/policies/snellius-JOBID/train.jsonl
 ~~~
 
 Verify the job ID and token. Record the observed state and elapsed seconds

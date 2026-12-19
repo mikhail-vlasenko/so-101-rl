@@ -1,6 +1,6 @@
-"""Read wrist artifacts without importing the training stack or loading weights.
+"""Read policy artifacts without importing the training stack or loading weights.
 
-A policy is a direct child of outputs/wrist with a config. The original
+Read outputs/policies and the historical outputs/wrist library by run name. The original
 evaluator saved the history of all checkpoints and replayed final.pt. Newer
 evaluations record their checkpoint explicitly. Only compare paired trials
 within one evaluation, since the eligible subset can differ across seeds.
@@ -17,9 +17,9 @@ import yaml
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import FileResponse
 
-from panel.registry import REPO_ROOT, WRIST_REFINEMENT, ScriptSpec
+from panel.registry import OLD_PROJECT, REPO_ROOT, REFINEMENT, ScriptSpec
 
-ROOT = REPO_ROOT / "outputs/wrist"
+ROOT = REPO_ROOT / ("outputs/wrist" if OLD_PROJECT else "outputs/policies")
 CONDITIONS = ("live", "shift_live", "shift_frozen")
 router = APIRouter()
 
@@ -37,13 +37,31 @@ def checkpoints(folder: Path) -> list[str]:
             if (folder / name).is_file() and not (folder / name).is_symlink()]
 
 
+def policy_folder(name: str) -> Path:
+    """Prefer current runs on name collisions, including unfinished runs."""
+    path = child(ROOT, name)
+    if path.exists() or OLD_PROJECT:
+        return path
+    legacy = ROOT.with_name("wrist")
+    if legacy.is_dir() and not legacy.is_symlink():
+        old = child(legacy, name)
+        if old.is_dir():
+            return old
+    return path
+
+
 def library() -> list[dict]:
     items = []
-    for path in ROOT.glob("*/config.yaml"):
+    legacy = ROOT.with_name("wrist")
+    paths = list(ROOT.glob("*/config.yaml"))
+    if not OLD_PROJECT and not legacy.is_symlink():
+        paths.extend(p for p in legacy.glob("*/config.yaml")
+                     if not (ROOT / p.parent.name).exists() and not (ROOT / p.parent.name).is_symlink())
+    for path in paths:
         folder = path.parent
         if folder.is_symlink() or path.is_symlink() or folder.name.startswith("."):
             continue
-        items.append(dict(name=folder.name, files=checkpoints(folder),
+        items.append(dict(name=folder.name, path=folder.relative_to(REPO_ROOT), files=checkpoints(folder),
                           selected=(folder / "selection.json").is_file(),
                           modified=folder.stat().st_mtime))
     return sorted(items, key=lambda p: (p["selected"], p["modified"]), reverse=True)
@@ -124,14 +142,14 @@ def drive_fits() -> dict[str, str]:
 def dashboard(policy: str | None, checkpoint: str | None, evaluation: str | None,
               latest: bool) -> dict:
     policies = library()
-    context = dict(policies=policies, modern=WRIST_REFINEMENT, root=ROOT,
+    context = dict(policies=policies, modern=REFINEMENT, root=ROOT.relative_to(REPO_ROOT),
                    drive_fits=drive_fits())
     if not policies and policy is None:
         return context
     current = next((p for p in policies if p["name"] == policy), None) if policy else policies[0]
     if not current:
-        raise HTTPException(404, "Unknown wrist policy")
-    folder = ROOT / current["name"]
+        raise HTTPException(404, "Unknown policy")
+    folder = REPO_ROOT / current["path"]
     files = current["files"]
     results = evaluations(folder)
     if evaluation and not checkpoint:
@@ -139,7 +157,7 @@ def dashboard(policy: str | None, checkpoint: str | None, evaluation: str | None
     if checkpoint is None and files:
         checkpoint = files[0]
     if checkpoint is not None and checkpoint not in files:
-        raise HTTPException(404, "Unknown wrist checkpoint")
+        raise HTTPException(404, "Unknown policy checkpoint")
     context.update(current=current, checkpoint=checkpoint)
     try:
         config = yaml.safe_load((folder / "config.yaml").read_text())
@@ -161,57 +179,58 @@ def dashboard(policy: str | None, checkpoint: str | None, evaluation: str | None
 
 
 def check_launch(spec: ScriptSpec, values: dict[str, str]) -> None:
-    """Validate wrist actions from both the library and restart endpoint."""
-    if spec.id == "wrist_video":
+    """Validate policy actions from both the library and restart endpoint."""
+    if spec.id == "video":
         folder = Path(values.get("folder", "").strip())
-        if folder.parent.parent != ROOT.relative_to(REPO_ROOT):
-            raise ValueError("Select an evaluation under outputs/wrist")
-        dest = child(child(ROOT, folder.parent.name), folder.name)
+        policy = policy_folder(folder.parent.name)
+        if folder.parent != policy.relative_to(REPO_ROOT):
+            raise ValueError("Select an evaluation in the policy library")
+        dest = child(policy, folder.name)
         if not folder.name.startswith("eval") or not child(dest, "metrics.json").is_file():
             raise ValueError("Missing evaluation metrics")
         if not all(child(dest, f"{c}.npz").is_file() for c in CONDITIONS):
             raise ValueError("Missing trial data")
         return
     run = Path(values.get("run", "").strip())
-    if run.parent != ROOT.relative_to(REPO_ROOT):
-        raise ValueError("Use a run directory under outputs/wrist")
-    folder = child(ROOT, run.name)
-    fit = values.get("wrist.drive_fit", "").strip()
+    folder = policy_folder(run.name)
+    if run != folder.relative_to(REPO_ROOT):
+        raise ValueError(f"Use a run directory under {ROOT.relative_to(REPO_ROOT)}")
+    fit = values.get("lift.drive_fit", "").strip()
     if fit and fit not in drive_fits():
         raise ValueError("Select a motor fit from a completed session")
-    scale = values.get("wrist.dynamics.scale", "").strip()
+    scale = values.get("lift.dynamics.scale", "").strip()
     if scale and not 0 <= float(scale) <= 1:
         raise ValueError("Dynamics scale must be between 0 and 1")
-    if spec.id == "eval_wrist":
+    if spec.id == "eval":
         if not child(folder, "config.yaml").is_file() or not child(folder, "train.jsonl").is_file():
             raise ValueError("Missing training log")
         files = checkpoints(folder)
-        if WRIST_REFINEMENT:
+        if REFINEMENT:
             if values.get("checkpoint") not in files:
                 raise ValueError("Select an existing checkpoint")
         elif not {"initial.pt", "final.pt"}.issubset(files):
             raise ValueError("The original evaluator requires initial.pt and final.pt")
         return
-    if values.get("wrist.alignment") == "true" and values.get("wrist.start") == "close":
+    if values.get("lift.alignment") == "true" and values.get("lift.start") == "close":
         raise ValueError("The correction network requires workspace starts")
     if folder.exists():
         raise ValueError("Run directory already exists. Choose a new name.")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", run.name):
         raise ValueError("Use letters, numbers, dots, dashes or underscores in the run name")
     init = values.get("init", "").strip()
-    if init or spec.id == "refine_wrist":
+    if init or spec.id == "refine":
         path = Path(init)
-        if (path.parent.parent != ROOT.relative_to(REPO_ROOT)
-                or path.name not in checkpoints(child(ROOT, path.parent.name))):
-            raise ValueError("Select an existing wrist checkpoint")
-    for field in ("wrist.seconds", "wrist.ppo.lr", "wrist.refine.generations", "wrist.bank_size"):
+        source = policy_folder(path.parent.name)
+        if path.parent != source.relative_to(REPO_ROOT) or path.name not in checkpoints(source):
+            raise ValueError("Select an existing policy checkpoint")
+    for field in ("lift.seconds", "lift.ppo.lr", "lift.refine.generations", "lift.bank_size"):
         if values.get(field) and float(values[field]) <= 0:
             raise ValueError(f"{field} must be positive")
 
 
 def artifact(policy: str, evaluation: str, file: str) -> Path:
     try:
-        folder = child(child(ROOT, policy), evaluation)
+        folder = child(policy_folder(policy), evaluation)
         path = child(folder, file)
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc

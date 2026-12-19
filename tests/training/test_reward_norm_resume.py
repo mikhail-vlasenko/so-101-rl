@@ -17,7 +17,7 @@ from src.reward_norm import (
     BestRewardNormCallback, RewardCheckpointCallback, reward_norm_path,
     save_reward_norm, training_reward_env,
 )
-import src.train as train_module
+import src.bps_train as train_module
 
 
 class RewardEnv(gym.Env):

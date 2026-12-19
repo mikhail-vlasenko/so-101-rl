@@ -15,11 +15,13 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
 
 ## Map
 
-- `src/` — envs (`base_env.py` two-layer base; reach/lift/pickplace on top),
-  training (`train.py`, `eval.py`, `distill.py`), obs pipeline (`obs_history.py`,
+- `src/` — default RGB lift pipeline (`lift_env.py`, `train.py`, `eval.py`,
+  `ppo.py`, `curriculum.py`). See [training.md](training.md) for setup.
+  Older SB3 pipeline (`bps_train.py`, `bps_eval.py`, `bps_lift_env.py`,
+  `base_env.py`, `distill.py`), obs pipeline (`obs_history.py`,
   `obs_norm.py`, `camera_sim.py`, `marker_noise.py`), control chain (`units.py`,
   `servo_profile.py`)
-- `conf/` — Hydra config. `config.yaml` owns all hyperparameters; groups: `env`
+- `conf/` — Hydra config. `config.yaml` owns all hyperparameters; groups: `recipe` (lift), `env`
   (reach/lift/pickplace/multitask), `dr` + `shaping` (curriculum stages)
 - `real/` — `vision/` (camera + marker detection/pose primitives), `calib/`
   (calibration stack), `tracking/` (stereo/SAM tracking, shape dataset + dense
@@ -36,7 +38,12 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
 
 ## Contracts and gotchas
 
-- **Observation**: `[state block per history tap | current BPS block | current controller state | privileged tail]`; the tail is
+- **Default lift** uses MuJoCo Warp and TorchRL. The actor sees wrist RGB
+  and motor feedback. Keep simulator truth in the critic and auxiliary labels.
+  Use `lift.*` overrides and `+recipe=staged` for success-based progression.
+  Store the resolved lift block with the run and keep `.pt` weights separate
+  from SB3 `.zip` checkpoints.
+- **BPS observation**: `[state block per history tap | current BPS block | current controller state | privileged tail]`; the tail is
   critic-only and zero-padded on the real arm (layout doc:
   `src/base_env.obs_dim_for` / `priv_dim_for`). The policy sees AprilTag poses for
   the arm markers and the tag-free dual-channel cube obs (live triangulated
@@ -44,7 +51,7 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
   `src/{shape_obs,bps}.py`), never GT state; a hidden tag or channel
   holds its last value while its age channel grows. The sponge's tag id 1 is
   EVAL-ONLY (dataset GT / legacy distillation), never on the obs path.
-- **Checkpoint compatibility**: anything that changes obs dim (`history_taps`,
+- **SB3 checkpoint compatibility**: anything that changes obs dim (`history_taps`,
   `prev_actions_n`, `marker_include_rot`) or the `src/obs_norm.py` constants
   requires adapting checkpoints. Use distillation or explicit observation-space
   surgery that updates actor/critic inputs, normalization and saved spaces
@@ -72,7 +79,7 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
   both sides drive `src/shape_obs.ObjectChannelDriver` and
   `src/bps.BPSObsState` — never fork them
   (pinned by `tests/real/test_object_twin.py`).
-- **Controller interface**: actions integrate from the previous limited command.
+- **BPS controller interface**: actions integrate from the previous limited command.
   The 18 command/profile features are current-only: after BPS in cube tasks,
   after previous actions in reach. Hardware estimates the profile from issued
   commands in policy time, matching simulation.
@@ -83,7 +90,7 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
   flag.
 - New real rollout scripts must build on `ArmLoop` (`real/rollout/rollout_common.py`) —
   never reimplement the per-tick command shaping.
-- **Curriculum** = the `dr`/`shaping` config groups + the crutch flags
+- **SB3 curriculum** = the `dr`/`shaping` config groups + the crutch flags
   (`marker_always_visible`, `cube_smallest_face_only`, `cube_no_flat_spawns`).
   None change obs dim, so
   they can flip across `resume` (which re-applies the composed config's
@@ -99,13 +106,18 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
 All commands run in the `mujoco_env` conda env:
 
 ```bash
-python -m src.train env=lift                     # or pickplace (default), reach, multitask
-python -m src.train env=lift wandb.enabled=false train.total_timesteps=200000
-python -m src.train resume=path/to/ckpt.zip
-python -m src.eval model=best                    # or latest / path/to/model.zip
+# With the Warp and TorchRL dependencies described in training.md
+python -m src.train --run outputs/policies/example +recipe=staged
+python -m src.eval --run outputs/policies/example --checkpoint final.pt --lift policy
+python -m panel
+
+# Older SB3 workflows
+python -m src.bps_train env=lift                     # or pickplace (default), reach, multitask
+python -m src.bps_train env=lift wandb.enabled=false train.total_timesteps=200000
+python -m src.bps_train resume=path/to/ckpt.zip
+python -m src.bps_eval model=best                    # or latest / path/to/model.zip
 python -m src.show_starts                        # visualize spawn positions
 python -m src.distill env=lift distill.teacher=old.zip   # regimes: distill block in config.yaml
-python -m panel
 ```
 
 When launching training from an agent (no interactive shell), use
@@ -134,7 +146,7 @@ as you go so future experiments take fewer manual steps.
 
 ## Stack
 
-Hydra + Stable-Baselines3 (PPO/SAC) + W&B (`mvlasenko/robot-arm`), conda env
+Hydra + MuJoCo Warp + TorchRL (PPO), legacy Stable-Baselines3 (PPO/SAC) + W&B (`mvlasenko/robot-arm`), conda env
 `mujoco_env`. Real-arm extras: `pip install -r requirements.txt`. The twin's
 tkinter needs the conda-forge Xft tk build (default `noxft` tk renders unreadably
 small): `conda install -n mujoco_env -c conda-forge 'tk=8.6.13=xft_*'`.

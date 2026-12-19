@@ -9,7 +9,7 @@ import hydra
 from omegaconf import DictConfig
 
 from src.pickplace_env import SO101PickPlaceEnv
-from src.train import runtime_cfg_from_hydra
+from src.bps_train import runtime_cfg_from_hydra
 
 
 @hydra.main(version_base=None, config_path="../conf", config_name="config")

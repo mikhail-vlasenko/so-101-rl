@@ -7,8 +7,8 @@ import pytest
 from hydra import compose, initialize
 from stable_baselines3.common.vec_env import DummyVecEnv
 
-from src.lift_env import SO101LiftEnv
-from src.train import runtime_cfg_from_hydra
+from src.bps_lift_env import SO101LiftEnv
+from src.bps_train import runtime_cfg_from_hydra
 
 
 def test_vectorized_bps_geometry_path_stays_above_rendering_floor():

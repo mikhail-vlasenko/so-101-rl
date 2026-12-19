@@ -17,11 +17,11 @@ from stable_baselines3 import PPO, SAC
 
 from src.base_env import EE_OBJECT_DELTA_DIM, obs_dim_for, priv_dim_for, state_dim_for
 from src.controller_state import CONTROLLER_OBS_DIM
-from src.lift_env import SO101LiftEnv
+from src.bps_lift_env import SO101LiftEnv
 from src.networks import LayerNormActorCriticPolicy, LayerNormSACPolicy, ObsNorm
 from src.obs_norm import build_obs_norm, build_reach_obs_norm
 from src.pickplace_env import SO101PickPlaceEnv
-from src.train import obs_norm_for, runtime_cfg_from_hydra
+from src.bps_train import obs_norm_for, runtime_cfg_from_hydra
 
 ACTION_SCALE = 0.07
 N_SUBSTEPS = 10

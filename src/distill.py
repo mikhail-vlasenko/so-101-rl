@@ -41,7 +41,7 @@ advantages that wreck the distilled actor in the first fine-tune updates. The
 Gaussian log_std is state-independent, so it is copied, not regressed.
 
 Output is a `resume`-compatible checkpoint. Distillation gets competence;
-*always* follow it with a short PPO fine-tune (`python -m src.train resume=...`)
+*always* follow it with a short PPO fine-tune (`python -m src.bps_train resume=...`)
 to adapt it and close the residual gap in states where the student's obs makes
 the teacher's action only partially inferable.
 
@@ -54,7 +54,7 @@ Usage:
         distill.teacher_obs=pre_ee_delta
     python -m src.distill env=lift distill.teacher=priv.zip distill.teacher_obs=privileged
 then fine-tune (same history_taps override):
-    python -m src.train env=lift resume=distilled.zip
+    python -m src.bps_train env=lift resume=distilled.zip
 """
 
 import os
@@ -79,7 +79,7 @@ from src.teacher_obs import (
     teacher_observation,
     validate_teacher_obs_dim,
 )
-from src.train import (
+from src.bps_train import (
     ALGORITHM_REGISTRY, actor_obs_dim_for, build_fresh_model, env_specs,
     obs_norm_for, runtime_cfg_from_hydra,
 )
@@ -341,7 +341,7 @@ def distill(cfg: DictConfig, orig_dir: str):
         out_path = os.path.join(orig_dir, out_path)
     student.save(out_path)
     print(f"saved distilled student -> {out_path}\n"
-          f"fine-tune with:  python -m src.train env={cfg.env_name} resume={dcfg.out}")
+          f"fine-tune with:  python -m src.bps_train env={cfg.env_name} resume={dcfg.out}")
 
     if run is not None:
         run.finish()

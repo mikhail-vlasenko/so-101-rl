@@ -21,7 +21,7 @@ from src.units import action_to_target
 from real.twin.control import clamp_raw_delta
 from real.calib.calibration import load_calibration, load_compliance
 from src.base_env import RuntimeEnvConfig
-from src.train import ENV_REGISTRY
+from src.bps_train import ENV_REGISTRY
 from hydra import compose, initialize
 
 

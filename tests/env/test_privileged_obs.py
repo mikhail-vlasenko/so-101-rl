@@ -27,7 +27,7 @@ from src.base_env import (
     priv_dim_for,
     state_dim_for,
 )
-from src.lift_env import SO101LiftEnv
+from src.bps_lift_env import SO101LiftEnv
 from src.pickplace_env import SO101PickPlaceEnv
 
 ENCODER = slice(0, 12)          # qpos + qvel — always shared between the views

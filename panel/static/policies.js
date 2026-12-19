@@ -25,17 +25,17 @@ if (method) method.onchange = () => {
   }
 };
 
-for (const form of document.querySelectorAll(".wrist-form")) {
+for (const form of document.querySelectorAll(".lift-form")) {
   form.onsubmit = async event => {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(form));
     const action = form.querySelector("#method")?.value || form.dataset.action;
-    if (action !== "eval_wrist") values.run = "outputs/wrist/" + values.run;
+    if (action !== "eval") values.run = form.dataset.root + "/" + values.run;
     await startJob(action, { values }, form.querySelector("[type=submit]"), form.querySelector(".form-error"));
   };
 }
 const render = document.querySelector("#render");
-if (render) render.onclick = () => startJob("wrist_video", {values: {folder: render.dataset.folder}}, render);
+if (render) render.onclick = () => startJob("video", {values: {folder: render.dataset.folder}}, render);
 
 function replay(view) {
   const sample = view.querySelector("#sample");

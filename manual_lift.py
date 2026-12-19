@@ -26,7 +26,7 @@ import mujoco.viewer
 from hydra import compose, initialize_config_dir
 import os
 
-from src.train import _resolve_env, make_env, runtime_cfg_from_hydra
+from src.bps_train import _resolve_env, make_env, runtime_cfg_from_hydra
 
 
 def build_lift_env():

@@ -14,7 +14,7 @@ revision=${1:?Pass the full Git commit before the trainer arguments}
 shift
 suite=${1:?Choose vision, recurrent, dense, scaling, camera or native128}
 repo=$SLURM_SUBMIT_DIR
-run="$repo/outputs/wrist/snellius-$SLURM_JOB_ID"
+run="$repo/outputs/policies/snellius-$SLURM_JOB_ID"
 work=$(mktemp -d "${TMPDIR:-/tmp}/so101-$SLURM_JOB_ID.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 # A queued job must survive a pull in the login checkout. All objects are
@@ -31,17 +31,17 @@ nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv
 mkdir "$run"
 echo "$revision" > "$run/commit.txt"
 cp "$0" "$run/sweep.sh"
-common=(--dr 1 --latency true wrist.alignment=true
-  wrist.hiwonder.enabled=true
-  wrist.bank_size=2048 wrist.seed=21249
-  wrist.ppo.epochs=3 wrist.ppo.gamma=0.99
-  wrist.ppo.lr=0.00014 wrist.ppo.final_lr=0.00005 wrist.ppo.base_lr_ratio=0.3
-  wrist.hiwonder.wood_probability=0.35 wrist.hiwonder.plain_probability=0.28
-  wrist.hiwonder.blur_max=0.6 wrist.hiwonder.decoy_probability=0.8
-  wrist.hiwonder.raised_probability=0.22 wrist.reward.reach=0.04
-  wrist.reward.grip=0.08 wrist.reward.lift=0.18 wrist.reward.success=10
-  wrist.reward.table=0.35 wrist.reward.slide_per_m=16 wrist.reward.narrow=0.35
-  wrist.reward.table_per_n=0.04)
+common=(--dr 1 --latency true lift.alignment=true
+  lift.hiwonder.enabled=true
+  lift.bank_size=2048 lift.seed=21249
+  lift.ppo.epochs=3 lift.ppo.gamma=0.99
+  lift.ppo.lr=0.00014 lift.ppo.final_lr=0.00005 lift.ppo.base_lr_ratio=0.3
+  lift.hiwonder.wood_probability=0.35 lift.hiwonder.plain_probability=0.28
+  lift.hiwonder.blur_max=0.6 lift.hiwonder.decoy_probability=0.8
+  lift.hiwonder.raised_probability=0.22 lift.reward.reach=0.04
+  lift.reward.grip=0.08 lift.reward.lift=0.18 lift.reward.success=10
+  lift.reward.table=0.35 lift.reward.slide_per_m=16 lift.reward.narrow=0.35
+  lift.reward.table_per_n=0.04)
 
 bench() {
   local id=$1
@@ -50,7 +50,7 @@ bench() {
   nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -lms 200 > "$run/$id.mem" &
   local monitor=$!
   local rc=0
-  python -u -m research.train_wrist --run "$run/$id" "${common[@]}" wrist.worlds="$worlds" wrist.ppo.batch="$batch" wrist.hiwonder.samples="$samples" wrist.size="$side" wrist.workspace.min_pixels=$((side*side/256)) wrist.input_mode="$mode" wrist.gru=true wrist.updates=10 "$@" > "$run/$id.log" 2>&1 || rc=$?
+  python -u -m src.train --run "$run/$id" "${common[@]}" lift.worlds="$worlds" lift.ppo.batch="$batch" lift.hiwonder.samples="$samples" lift.size="$side" lift.workspace.min_pixels=$((side*side/256)) lift.input_mode="$mode" lift.gru=true lift.updates=10 "$@" > "$run/$id.log" 2>&1 || rc=$?
   kill "$monitor"
   echo "END $id rc=$rc MiB=$(sort -nr "$run/$id.mem" | sed -n '1p')"
   if ((rc)); then tail -12 "$run/$id.log"; return "$rc"; fi
@@ -76,52 +76,52 @@ if [[ $suite == camera || $suite == native128 ]]; then
   if [[ $suite == native128 ]]; then
     side=128
     mode=native
-    if bench native-128 wrist.network.channels="$channels"; then exit 0; fi
+    if bench native-128 lift.network.channels="$channels"; then exit 0; fi
     # Compare both modes on a smaller rollout only for a confirmed CUDA OOM.
     grep -Ei 'CUDA out of memory|CUDA error 2: out of memory' "$run/native-128.log"
     worlds=1024
     batch=1536
-    bench native-128-small wrist.network.channels="$channels"
+    bench native-128-small lift.network.channels="$channels"
     mode=area2
-    bench area-128-small wrist.network.channels="$channels"
+    bench area-128-small lift.network.channels="$channels"
     exit 0
   fi
-  bench area-64 wrist.network.channels="$channels"
+  bench area-64 lift.network.channels="$channels"
   mode=native
-  bench native-64 wrist.network.channels="$channels"
+  bench native-64 lift.network.channels="$channels"
   samples=2
-  bench early-128 wrist.network.channels="$channels"
+  bench early-128 lift.network.channels="$channels"
   samples=1
   side=128
   mode=area2
-  bench area-128 wrist.network.channels="$channels"
+  bench area-128 lift.network.channels="$channels"
   exit 0
 fi
 if [[ $suite == scaling ]]; then
   for worlds in 4096 8192; do
-    bench "area2-$worlds" wrist.network.channels=16
+    bench "area2-$worlds" lift.network.channels=16
   done
   side=32
   mode=native
-  bench native-8192 wrist.network.channels=16
+  bench native-8192 lift.network.channels=16
   exit 0
 fi
 bench baseline
 case "$suite" in
   dense)
     for shape in 64 128,128 256,256 512,512 256,256,256,256; do
-      bench "dense-$shape" "wrist.network.actor=[$shape]" "wrist.network.control=[$shape]" "wrist.network.critic=[$shape]"
+      bench "dense-$shape" "lift.network.actor=[$shape]" "lift.network.control=[$shape]" "lift.network.critic=[$shape]"
     done
     ;;
   recurrent)
-    for h in 64 256 512; do bench "gru-$h" wrist.network.hidden="$h"; done
-    for layers in 2 3; do bench "layers-$layers" wrist.network.layers="$layers"; done
-    bench gru-256x2 wrist.network.hidden=256 wrist.network.layers=2
+    for h in 64 256 512; do bench "gru-$h" lift.network.hidden="$h"; done
+    for layers in 2 3; do bench "layers-$layers" lift.network.layers="$layers"; done
+    bench gru-256x2 lift.network.hidden=256 lift.network.layers=2
     ;;
   vision)
-    for c in 16 48 64; do bench "channels-$c" wrist.network.channels="$c"; done
-    for extra in 1 3; do bench "extra-$extra" wrist.network.extra_convs="$extra"; done
-    bench wide-deep wrist.network.channels=64 wrist.network.extra_convs=2
+    for c in 16 48 64; do bench "channels-$c" lift.network.channels="$c"; done
+    for extra in 1 3; do bench "extra-$extra" lift.network.extra_convs="$extra"; done
+    bench wide-deep lift.network.channels=64 lift.network.extra_convs=2
     ;;
   *) echo "Unknown suite $suite" >&2; exit 2 ;;
 esac

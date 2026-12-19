@@ -10,7 +10,7 @@ import pytest
 
 from real.twin.constants import SERVO_ACCEL, SERVO_SPEED, STS3215_STALL_TORQUE_NM
 from real.twin.mapping import JOINT_NAMES
-from research.wrist_table import wrist_scene
+from src.table import lift_scene
 from src.servo_profile import ServoProfile
 from sysid.fitted_drive import load_drive
 from sysid.replay_sim import n_substeps_for, run_one
@@ -46,9 +46,9 @@ def test_payload_separate_from_fitted_drive(tmp_path):
                params=dict(kp=[14., 18., 15., 17., 17., 22.], kv=.7,
                            damping=.4, friction=.2, armature=.004, tau=.006))
     path.write_text(json.dumps(fit))
-    model = wrist_scene(cfg.wrist).compile()
+    model = lift_scene(cfg.lift).compile()
     bare = bare_model()
-    mount = cfg.wrist.mount
+    mount = cfg.lift.mount
     payload = mount.bracket_kg + mount.board_kg + mount.lens_kg
     assert model.body("wrist_payload").mass[0] == pytest.approx(payload)
     assert model.body("gripper").mass[0] == pytest.approx(bare.body("gripper").mass[0])

@@ -18,11 +18,11 @@ from omegaconf import OmegaConf
 from stable_baselines3 import PPO
 
 from src.bps import validate_checkpoint_bps
-from src.lift_env import (
+from src.bps_lift_env import (
     SO101LiftEnv, GRASP_HOLD_REWARD, HEIGHT_PROGRESS_COEFF,
     LIFT_BONUS,
 )
-from src.train import make_lr_schedule, runtime_cfg_from_hydra
+from src.bps_train import make_lr_schedule, runtime_cfg_from_hydra
 
 
 def historical_config():

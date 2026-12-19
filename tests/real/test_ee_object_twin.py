@@ -9,8 +9,8 @@ from hydra import compose, initialize
 
 from real.rollout.rollout_lift import build_state_frame
 from src.base_env import EE_OBJECT_DELTA_DIM
-from src.lift_env import SO101LiftEnv
-from src.train import runtime_cfg_from_hydra
+from src.bps_lift_env import SO101LiftEnv
+from src.bps_train import runtime_cfg_from_hydra
 
 
 @pytest.mark.parametrize("error_source", ["bias", "noise", "passive_play"])

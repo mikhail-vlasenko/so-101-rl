@@ -6,9 +6,9 @@ tree based on 37f9aed with local camera mount edits. The SHA256 of
 `so101/so101.xml` was `efc6df467f37e97820d233ac73c3ab7444dda8cdce70fd2759f6903554b18dbf`.
 
 The rendering benchmark uses the fixed main camera throughout. See the
-[32×32 wrist experiment](wrist32.md) for closed-loop PPO throughput and
+[lift training](../training.md) for closed-loop PPO throughput and
 visual correction trials. The replay timings below predate the change to
-share the live servo driver with the wrist experiment.
+share the live servo driver with the lift trainer.
 
 One step is one 15 Hz control tick in one world, including ten 150 Hz
 physics substeps. All rates are aggregate steps per wall-clock second.
@@ -189,7 +189,7 @@ traces whenever the model, calibration or configuration changes.
 
 ```bash
 conda run -n mujoco_env python -m pip install --only-binary=:all: --no-deps \
-  --require-hashes -r research/warp-requirements.txt --target outputs/warp_bench/packages
+  --require-hashes -r requirements/warp.txt --target outputs/warp_bench/packages
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 conda run --no-capture-output -n mujoco_env \
   python -u -m pytest -sv tests/env/review_warp_cpu.py
 PYTHONPATH="$PWD/outputs/warp_bench/packages" OPENBLAS_NUM_THREADS=1 \

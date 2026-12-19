@@ -9,16 +9,16 @@ def test_registry_validates():
     validate_registry()
 
 
-@pytest.mark.parametrize("name", ["train_wrist", "refine_wrist"])
-def test_wrist_commands(name):
+@pytest.mark.parametrize("name", ["train", "refine"])
+def test_policy_commands(name):
     argv = build_command(get_spec(name), {"run": "new", "init": "last.pt", "dr": "1"})
-    assert argv == ["-m", "research."+name, "--run", "new", "--init", "last.pt", "--dr", "1"]
+    assert argv == ["-m", "src."+name, "--run", "new", "--init", "last.pt", "--dr", "1"]
 
 
-@pytest.mark.parametrize("name", ["train_wrist", "eval_wrist", "refine_wrist"])
-def test_wrist_latency_override(name):
+@pytest.mark.parametrize("name", ["train", "eval", "refine"])
+def test_policy_latency_override(name):
     argv = build_command(get_spec(name), {"run": "new", "latency": "false"})
-    assert argv == ["-m", "research."+name, "--run", "new", "--latency", "false"]
+    assert argv == ["-m", "src."+name, "--run", "new", "--latency", "false"]
 
 
 def test_get_spec_unknown_id_raises():
@@ -32,19 +32,19 @@ def test_every_page_reachable():
 
 
 def test_hydra_command_golden():
-    spec = get_spec("eval")
+    spec = get_spec("bps_eval")
     argv = build_command(spec, {
         "env": "lift",
         "model": "best",
         "episodes": "5",
         "render": "false",
     })
-    assert argv == ["-m", "src.eval", "env=lift", "+model=best",
+    assert argv == ["-m", "src.bps_eval", "env=lift", "+model=best",
                     "+episodes=5", "render=false"]
 
 
 def test_lift_reward_overrides_are_forwarded_without_panel_defaults():
-    spec = get_spec("train")
+    spec = get_spec("bps_train")
     argv = build_command(spec, {
         "env": "lift", "cube_motion_deadzone": "0.001",
         "lift_time_penalty": "-0.02",
@@ -53,7 +53,7 @@ def test_lift_reward_overrides_are_forwarded_without_panel_defaults():
         "lift_env.gripper_close_coeff": "0.0",
         "lift_env.cube_motion_coeff": "-0.2",
     })
-    assert argv == ["-m", "src.train", "env=lift", "cube_motion_deadzone=0.001",
+    assert argv == ["-m", "src.bps_train", "env=lift", "cube_motion_deadzone=0.001",
                     "lift_time_penalty=-0.02",
                     "lift_env.ee_cube_coeff=0.0",
                     "lift_env.jaw_contact_reward=0.0",
@@ -76,9 +76,9 @@ def test_argparse_command_golden_with_flag_and_stream():
 
 
 def test_empty_values_are_omitted():
-    spec = get_spec("train")
+    spec = get_spec("bps_train")
     assert build_command(spec, {"env": "", "seed": "", "resume": ""}) == \
-        ["-m", "src.train"]
+        ["-m", "src.bps_train"]
 
 
 def test_flag_false_is_omitted():
@@ -89,12 +89,12 @@ def test_flag_false_is_omitted():
 
 def test_unknown_field_rejected():
     with pytest.raises(ValueError, match="unknown form fields"):
-        build_command(get_spec("eval"), {"rm_rf": "yes"})
+        build_command(get_spec("bps_eval"), {"rm_rf": "yes"})
 
 
 def test_unparseable_int_rejected():
     with pytest.raises(ValueError):
-        build_command(get_spec("eval"), {"episodes": "ten"})
+        build_command(get_spec("bps_eval"), {"episodes": "ten"})
 
 
 def test_unparseable_float_rejected():
@@ -104,7 +104,7 @@ def test_unparseable_float_rejected():
 
 def test_bad_choice_rejected():
     with pytest.raises(ValueError, match="not in"):
-        build_command(get_spec("train"), {"env": "moonbase"})
+        build_command(get_spec("bps_train"), {"env": "moonbase"})
 
 
 def test_bad_flag_value_rejected():
@@ -118,5 +118,5 @@ def test_stream_port_on_nonstreaming_spec_rejected():
 
 
 def test_hydra_stream_port_form():
-    argv = build_command(get_spec("eval"), {}, stream_port=8802)
-    assert argv == ["-m", "src.eval", "render=false", "stream_port=8802"]
+    argv = build_command(get_spec("bps_eval"), {}, stream_port=8802)
+    assert argv == ["-m", "src.bps_eval", "render=false", "stream_port=8802"]

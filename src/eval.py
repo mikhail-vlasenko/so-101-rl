@@ -1,153 +1,330 @@
-"""Evaluate a trained checkpoint with visual rendering.
+"""Paired evaluations, including a 150 Hz hold audit.
 
-Usage:
-    python eval.py                          # latest checkpoint
-    python eval.py model=best               # best_model from EvalCallback
-    python eval.py model=path/to/model.zip  # specific path
-    python eval.py episodes=20              # override episode count
-    python eval.py algorithm=ppo            # evaluate PPO model
-    python eval.py seed=42                  # fixed seed (incremented per episode)
-    python eval.py env=lift model=old.zip teacher_obs=legacy_tag
+A shift occurs after shift_tick complete control intervals. Exclude a start
+from all four paired conditions if it has touched the arm by the intervention
+or if placing the sponge at its new position would intersect the arm.
 """
+import json
 
-import os
-
-import hydra
 import numpy as np
-from omegaconf import DictConfig
-from stable_baselines3 import PPO, SAC
-from stable_baselines3.common.vec_env import DummyVecEnv
+from omegaconf import OmegaConf
+import torch
+import warp as wp
 
-from src.checkpoints import resolve_model_path
-from src.bps import validate_checkpoint_bps
-from src.base_env import (
-    legacy_tag_actor_dim_for,
-    obs_dim_for,
-    priv_dim_for,
-    state_dim_for,
-)
-from src.teacher_obs import teacher_observation, validate_teacher_obs_dim
-from src.train import _resolve_env, make_env, runtime_cfg_from_hydra
-
-ALGORITHM_CLASSES = {
-    "sac": SAC,
-    "ppo": PPO,
-}
+from src.train import Episode, arguments, policy, policy_rgb, setup
+from src.lift_env import LiftEnv, config
+from src.recovery import Recovery
 
 
-@hydra.main(config_path="../conf", config_name="config", version_base=None)
-def main(cfg: DictConfig):
-    orig_dir = hydra.utils.get_original_cwd()
-    os.chdir(orig_dir)
-    # Multitask evals on pickplace (the harder task), matching training eval
-    eval_env_name = "pickplace" if cfg.env_name == "multitask" else cfg.env_name
-    env_cls, env_cfg, xml_path = _resolve_env(cfg, orig_dir, eval_env_name)
+def sustained(mask, count):
+    return mask.unfold(0, count, 1).all(-1)
 
-    algo_name = cfg.algorithm
-    algo_cls = ALGORITHM_CLASSES[algo_name]
 
-    log_dir = os.path.join(orig_dir, "logs", f"{algo_name}_{cfg.env_name}")
-    model_arg = cfg.get("model", "latest")
-    model_path = resolve_model_path(model_arg, log_dir)
+@torch.no_grad()
+def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False):
+    w = env.w
+    torch.manual_seed(w.eval_seed)
+    if env.dynamics:
+        env.dynamics.seed(w.eval_seed)
+    if env.noise_model:
+        env.noise_model.generator.manual_seed(w.eval_seed)
+    if env.latency:
+        env.latency.seed(w.eval_seed)
+    env.reset()
+    horizon = w.horizon if lift is None else env.lift_steps
+    actor = Episode(net) if w.gru and not reset_memory else net
+    if lift == "recovery":
+        actor = Recovery(actor, env)
+    initial = env.q.clone()
+    initial_ee = env.ee.clone()
+    direction = (torch.arange(env.n, device="cuda") % 2)*2-1
+    frames, controls, qpos = [], [], []
+    observed, hits, grips, heights, floor = [], [], [], [], []
+    peaks, impulses, substep_floor, jaws = [], [], [], []
+    if mode == "constant":
+        fixed = env.rgb[:1].clone().expand_as(env.rgb)
+    for i in range(horizon):
+        if i == w.shift_tick:
+            if mode == "frozen":
+                fixed = env.rgb.clone()
+            if shift:
+                env.xyz[:, 0] += direction*w.shift_m
+                # The already delivered exposure must predate the intervention.
+                if not env.latency:
+                    env.render()
+                    env.capture_image()
+        image = env.rgb
+        if mode == "constant" or (mode == "frozen" and i >= w.shift_tick):
+            image = fixed
+        state, _ = env.observe()
+        if save:
+            view = policy_rgb(image, w.input_mode)
+            frames.append((view*255).round().byte())
+            qpos.append(env.q.clone())
+        env.step(actor.mean(image, state))
+        if save:
+            controls.append(wp.to_torch(env.applied).clone())
+        hit, grip, high = env.substeps()
+        if lift:
+            jaws.append(env.q[:, env.joints[-1:]].squeeze(1))
+        floor.append(env.table_contact)
+        substep_floor.append((wp.to_torch(env.flag_buffer) & 16) != 0)
+        peaks.append(env.table_peak_n)
+        impulses.append(wp.to_torch(env.table_buffer).sum(0)*env.model.opt.timestep)
+        hits.append(hit)
+        grips.append(grip)
+        heights.append(high)
+        observed.append(torch.cat([env.xyz, env.ee, env.grasp[:, None], env.free[:, None]], 1))
+    env.check()
+    obs = torch.stack(observed)
+    hit, grip, high = map(torch.cat, (hits, grips, heights))
+    t = w.shift_tick*env.steps
+    valid = ~hit[:t+1].any(0)
+    held = sustained(high, w.hold_ticks*env.steps)
+    success = held.any(0)
+    # First attempt ends at first release after a loaded pinch lasting a full tick.
+    acquired = sustained(grip, env.steps).cummax(0).values
+    released = (acquired & ~grip[env.steps-1:]).cummax(0).values
+    first = (held & ~released[(w.hold_ticks-1)*env.steps:]).any(0)
+    # Count a drop only after an opposed lift above target. Require loss of
+    # loaded contact for an entire control interval to reject momentary gaps.
+    drops = (sustained(~grip, env.steps) & high.cummax(0).values[env.steps-1:]).any(0)
+    # Horizontal movement while supported, excluding the imposed teleport.
+    xy = obs[:, :, :2]
+    base = initial[:, env.cube_index:env.cube_index+2]
+    delta = torch.diff(xy, dim=0, prepend=base[None])
+    if shift:
+        delta[w.shift_tick, :, 0] -= direction*w.shift_m
+    slide = (delta.norm(dim=2)*(obs[:, :, 7] == 0)).sum(0)
+    contact_ticks = torch.stack(floor)
+    samples = torch.stack(substep_floor)
+    touched_table = contact_ticks.any(0)
+    result = dict(valid=valid, success=success, first=first, drop=drops,
+                  pinch=grip.any(0), sampled=env.success, final=held[-1],
+                  slide_mm=slide*1000, peak_mm=obs[:, :, 2].amax(0)*1000,
+                  floor=touched_table, success_no_floor=success & ~touched_table,
+                  floor_ticks=contact_ticks.sum(0),
+                  floor_before_sponge=(samples.flatten(0, 1) & ~hit.cummax(0).values).any(0),
+                  missed_ticks=(contact_ticks & ~samples[:, -1]).sum(0),
+                  table_peak_n=torch.stack(peaks).amax(0),
+                  table_impulse_ns=torch.stack(impulses).sum(0),
+                  solver_limit=env.overflow != 0)
+    if lift:
+        if w.episode_ticks is not None:
+            if w.episode_ticks > horizon:
+                raise ValueError("Lift audit must cover the training deadline")
+            result["by_deadline"] = held[:(w.episode_ticks-w.hold_ticks)*env.steps+1].any(0)
+        # Audit physical empty closures independently of the optional controller.
+        jaw = torch.stack(jaws)
+        empty = (jaw < w.recovery.empty_rad) & ~grip.view(horizon, env.steps, -1).any(1)
+        ticks = torch.arange(1, horizon+1, device=jaw.device)[:, None]
+        result["empty_tick"] = torch.where(empty, ticks, horizon+1).amin(0)
+        reopened = (ticks > result["empty_tick"]) & (jaw > .1)
+        result["retry_tick"] = torch.where(reopened, ticks, horizon+1).amin(0)
+        result["short"] = held[:(w.horizon-w.hold_ticks)*env.steps+1].any(0)
+        result["floor_short"] = contact_ticks[:w.horizon].any(0)
+        if lift == "recovery":
+            result["reopened"] = actor.attempts > 0
+            result["reopens"] = actor.attempts
+            result["won_without_reopen"] = success & (actor.attempts == 0)
+    first_hold = held.int().argmax(0) + w.hold_ticks*env.steps
+    result["hold_time"] = torch.where(success, first_hold*env.model.opt.timestep, -1.)
+    if save:
+        result.update(q=torch.stack(qpos), rgb=torch.stack(frames),
+                      ctrl=torch.cat(controls), final_q=env.q.clone())
+        if env.lighting:
+            result.update(light_dir=env.lighting.direction, diffuse=env.lighting.diffuse,
+                          table_rgb=env.lighting.table)
+    result.update(initial=initial, initial_ee=initial_ee, half=env.half.clone(), obs=obs, sign=direction)
+    return {name: x.cpu().numpy() for name, x in result.items()}
 
-    episodes = int(cfg.get("episodes", 10))
-    deterministic = bool(cfg.get("deterministic", True))
-    base_seed = cfg.get("seed", None)
 
-    print(f"Loading {algo_name.upper()} model: {model_path}")
-    model = algo_cls.load(model_path)
+def report(result, mask):
+    return {key: round(float(x[mask].mean()), 6)
+            for key, x in result.items()
+            if x.ndim == 1 and key not in {"sign", "hold_time", "empty_tick", "retry_tick"}}
 
-    runtime_cfg = runtime_cfg_from_hydra(cfg)
-    teacher_obs_mode = cfg.teacher_obs
-    if teacher_obs_mode is None and cfg.env_name != "reach":
-        validate_checkpoint_bps(model, runtime_cfg.bps_config)
-    render_mode = "human" if cfg.render else None
-    inner_env = make_env(env_cls, env_cfg, xml_path, render_mode=render_mode,
-                         slow_factor=cfg.slow_factor,
-                         cfg=runtime_cfg)
-    vec_env = DummyVecEnv([lambda: inner_env])
 
-    teacher_dims = None
-    if teacher_obs_mode is not None:
-        assert cfg.env_name != "reach", \
-            "teacher_obs adapters apply only to cube environments"
-        single_actor_dim = obs_dim_for(
-            int(cfg.prev_actions_n), bool(cfg.marker_include_rot))
-        state_dim = state_dim_for(
-            int(cfg.prev_actions_n), bool(cfg.marker_include_rot))
-        priv_dim = priv_dim_for(bool(cfg.marker_include_rot))
-        legacy_actor_dim = legacy_tag_actor_dim_for(
-            int(cfg.prev_actions_n), bool(cfg.marker_include_rot))
-        teacher_obs_dim = model.observation_space.shape[0]
-        validate_teacher_obs_dim(
-            teacher_obs_mode, teacher_obs_dim,
-            inner_env.observation_space.shape[0], single_actor_dim, priv_dim,
-            legacy_actor_dim)
-        if teacher_obs_mode != "legacy_tag":
-            validate_checkpoint_bps(model, runtime_cfg.bps_config)
-        teacher_dims = (state_dim, priv_dim, legacy_actor_dim, teacher_obs_dim)
+def by_start(live, cube_index):
+    xyz = live["initial"][:, cube_index:cube_index+3]
+    height_axis = live["half"] == xyz[:, 2:3]
+    assert (height_axis.sum(1) == 1).all()
+    gap = np.linalg.norm(xyz[:, :2]-live["initial_ee"][:, :2], axis=1)
+    groups = {"tall": height_axis[:, 0], "side": height_axis[:, 1], "flat": height_axis[:, 2],
+              "under_5cm": gap < .05, "5_to_10cm": (gap >= .05) & (gap < .10),
+              "over_10cm": gap >= .10}
+    return {name: dict(n=int(mask.sum()), **report(live, mask))
+            for name, mask in groups.items() if mask.any()}
 
-    publisher = None
-    if cfg.stream_port is not None:
-        from panel.sim_stream import SimStreamPublisher
-        publisher = SimStreamPublisher(inner_env.model, int(cfg.stream_port))
 
-    drag_ratios = []
-    successes = []
-    grasp_ratios = []
-    two_jaw_contact_ratios = []
-    try:
-        for ep in range(episodes):
-            seed = (base_seed + ep) if base_seed is not None else int(np.random.SeedSequence().entropy % (2**31))
-            vec_env.seed(seed)
-            obs = vec_env.reset()
-            total_reward = 0.0
-            done = False
-            info = {}
-            while not done:
-                policy_obs = obs
-                if teacher_dims is not None:
-                    policy_obs = teacher_observation(
-                        vec_env, obs, teacher_obs_mode, *teacher_dims)
-                action, _ = model.predict(policy_obs, deterministic=deterministic)
-                obs, reward, dones, infos = vec_env.step(action)
-                total_reward += float(reward[0])
-                done = bool(dones[0])
-                info = infos[0]
-                if publisher is not None:
-                    publisher.publish(inner_env.data)
-            extras = f"  seed={seed}"
-            if "placed" in info:
-                successes.append(float(info["placed"]))
-                extras += f"  placed={info['placed']}"
-            elif "lift_success" in info:
-                successes.append(float(info["lift_success"]))
-                grasp_ratios.append(info["grasp_ratio"])
-                two_jaw_contact_ratios.append(info["two_jaw_contact_ratio"])
-                extras += f"  lift_success={info['lift_success']}"
-                extras += f"  grasp={info['grasp_ratio']:.3f}"
-                extras += f"  two_jaw={info['two_jaw_contact_ratio']:.3f}"
-            if "max_cube_height" in info:
-                extras += f"  max_height={info['max_cube_height']:.3f}"
-            if "cube_drag_ratio" in info:
-                drag_ratios.append(info["cube_drag_ratio"])
-                extras += f"  drag={info['cube_drag_ratio']:.3f}"
-            print(f"Episode {ep + 1}/{episodes}: return={total_reward:.2f}{extras}")
-        if successes:
-            print(f"\nSuccess rate over {len(successes)} episodes: {np.mean(successes):.3f}")
-        if grasp_ratios:
-            print(f"Mean proper grasp_ratio: {np.mean(grasp_ratios):.3f}")
-            print(f"Mean raw two_jaw_contact_ratio: "
-                  f"{np.mean(two_jaw_contact_ratios):.3f}")
-        if drag_ratios:
-            print(f"Mean cube_drag_ratio over {len(drag_ratios)} episodes: {np.mean(drag_ratios):.3f}")
-    except KeyboardInterrupt:
-        pass
-    finally:
-        if publisher is not None:
-            publisher.close()
-        vec_env.close()
+def compare(trials):
+    ref = trials["live"]
+    eligible = np.logical_and.reduce([x["valid"] for x in trials.values()])
+    assert eligible.any(), "No collision-free pre-contact shifts"
+    for r in trials.values():
+        np.testing.assert_array_equal(r["initial"], ref["initial"])
+        np.testing.assert_array_equal(r["half"], ref["half"])
+    scores = {name: report(x, eligible) for name, x in trials.items()}
+    y = {name: x["success"][eligible].astype(float) for name, x in trials.items()}
+    effect = y["shift_live"] - y["shift_frozen"] - y["live"] + y["frozen"]
+    # Remove the ordinary motion due to freezing, project onto shift direction.
+    x = {name: v["obs"][:, eligible, 3] for name, v in trials.items()}
+    dx = x["shift_live"] - x["shift_frozen"] - x["live"] + x["frozen"]
+    correction = (dx * ref["sign"][eligible]).mean(axis=1)*1000
+    return dict(n=int(eligible.sum()), scores=scores, advantage=float(effect.mean()),
+                paired_se=float(effect.std()/np.sqrt(len(effect))),
+                correction_mm=correction.round(3).tolist()), eligible
+
+
+def saved_config(out):
+    cfg = config()
+    saved = OmegaConf.load(out/"config.yaml")
+    if "dynamics" not in saved:
+        saved.dynamics = cfg.lift.dynamics
+        saved.dynamics.scale = 0.
+    if "total_steps" not in saved:
+        saved.total_steps = None
+    if "curriculum" not in saved:
+        saved.curriculum = cfg.lift.curriculum
+    elif "easy_start_updates" not in saved.curriculum:
+        saved.curriculum.easy_start_updates = 0
+    if "approach_range" not in saved.curriculum:
+        saved.curriculum.approach_range = [0., 1.]
+        saved.curriculum.approach_noise = saved.cube_noise
+    if "init_spread_multiplier" not in saved.ppo:
+        saved.ppo.init_spread_multiplier = cfg.lift.ppo.init_spread_multiplier
+    if "adaptive_spread" not in saved.ppo:
+        # Historical actors used one global spread per motor and independent draws.
+        saved.ppo = OmegaConf.merge(cfg.lift.ppo, saved.ppo)
+        saved.ppo.adaptive_spread = False
+        saved.ppo.noise_rho = 0.
+    if "episode_ticks" not in saved:
+        saved.episode_ticks = None
+    if "reopen_batches" not in saved:
+        saved.reopen_batches = 0
+        saved.reopen_lr = cfg.lift.reopen_lr
+    if "network" not in saved:
+        # Legacy checkpoints used the original fixed encoder, MLPs and single GRU.
+        saved.network = cfg.lift.network
+    if "input_mode" not in saved:
+        saved.input_mode = "native"
+        saved.gru = False
+    if "hiwonder" in saved and "wood_probability" not in saved.hiwonder:
+        saved.hiwonder.wood_probability = 0.
+    if "hiwonder" in saved and "decoy_probability" not in saved.hiwonder:
+        saved.hiwonder.decoy_probability = 0.
+    if "hiwonder" in saved and "raised_probability" not in saved.hiwonder:
+        saved.hiwonder.raised_probability = 0.
+    if "latency" not in saved:
+        saved.latency = cfg.lift.latency
+        saved.latency.enabled = False
+    if "alignment" not in saved:
+        saved.alignment = False
+    if "recovery" not in saved:
+        saved.recovery = cfg.lift.recovery
+    if "narrow" not in saved.reward:
+        saved.reward.narrow = 0.
+    if "table_per_n" not in saved.reward:
+        saved.reward.table_per_n = 0.
+    if "start" not in saved:  # First close-start run predates workspace randomization.
+        saved.start = "close"
+    # Historical acquisition runs had no table contact or sliding costs.
+    if "table" not in saved.reward:
+        saved.reward.table = 0.0
+        saved.reward.slide_per_m = 0.0
+    if "dr" not in saved:
+        saved.dr = OmegaConf.to_container(cfg.lift.dr, resolve=True)
+        saved.dr.scale = 0.0
+    cfg.lift = saved
+    return cfg
+
+
+def evaluate(out, overrides, checkpoint=None, lift=None):
+    cfg = saved_config(out)
+    for item in overrides:
+        key, value = item.split("=", 1)
+        if key == "lift.latency.enabled":
+            cfg.lift.latency.enabled = {"true": True, "false": False}[value]
+            continue
+        floats = {"lift.shift_m", "lift.dr.scale", "lift.dynamics.scale"}
+        if key not in {"lift.shift_tick", "lift.eval_seed", *floats}:
+            raise ValueError(f"Unknown evaluation override {key}")
+        OmegaConf.update(cfg, key, float(value) if key in floats else int(value))
+    w = cfg.lift
+    assert 0 < w.shift_tick < w.horizon and w.shift_m > 0
+    setup(w.eval_seed)
+    env = LiftEnv(cfg, evaluation=True)
+    env.reset()
+    net = policy(env).eval()
+    if (out/"blend.json").is_file():
+        checkpoints = [out/"final.pt"]
+    else:
+        checkpoints = sorted(out.glob("step*.pt"), key=lambda p: int(p.stem[4:]))
+        checkpoints = [out/"initial.pt", *checkpoints, out/"final.pt"]
+    if checkpoint is not None:
+        checkpoints = [path for path in checkpoints if path.name == checkpoint]
+        if not checkpoints:
+            raise ValueError(f"No checkpoint {checkpoint} in {out}")
+    progress = [json.loads(row) for row in (out/"train.jsonl").read_text().splitlines()]
+    history = []
+    for path in checkpoints:
+        net.load_state_dict(torch.load(path, weights_only=True))
+        live = rollout(env, net, "live", False, save=path == checkpoints[-1], lift=lift)
+        if path.stem == "initial":
+            sec = 0
+        else:
+            index = -1 if path.stem == "final" else int(path.stem[4:])-1
+            sec = progress[index]["seconds"]
+        row = dict(seconds=round(sec, 3), **report(live, slice(None)))
+        history.append(row)
+        print(path.stem, row, flush=True)
+    trials = {"live": live,
+              "frozen": rollout(env, net, "frozen", False, lift=lift),
+              "shift_live": rollout(env, net, "live", True, save=True, lift=lift),
+              "shift_frozen": rollout(env, net, "frozen", True, save=True, lift=lift)}
+    paired, eligible = compare(trials)
+    constant = report(rollout(env, net, "constant", False, lift=lift), slice(None))
+    summary = dict(history=history, paired=paired, constant=constant,
+                   successes=int(live["success"].sum()),
+                   checkpoint=checkpoints[-1].name, seed=w.eval_seed, dr_scale=w.dr.scale,
+                   dynamics=OmegaConf.to_container(w.dynamics),
+                   latency=OmegaConf.to_container(w.latency),
+                   lift=lift, horizon=live["q"].shape[0], worlds=env.n,
+                   recovery=OmegaConf.to_container(w.recovery) if lift == "recovery" else None,
+                   by_start=by_start(live, env.cube_index),
+                   shift_tick=w.shift_tick, shift_m=w.shift_m)
+    print(json.dumps(summary["paired"]), "constant", constant)
+    dest = out/f"eval{w.shift_tick}"
+    if w.shift_m != OmegaConf.load(out/"config.yaml").shift_m:
+        dest = out/f"eval{w.shift_tick}_{1000*w.shift_m:g}mm"
+    if checkpoint is not None:
+        dest = out/f"{dest.name}_{checkpoints[-1].stem}_{w.eval_seed}_dr{w.dr.scale:g}"
+    if lift:
+        dest = out/f"{dest.name}_lift_{lift}"
+    if w.latency.enabled:
+        dest = out/f"{dest.name}_latency"
+    if w.dynamics.scale:
+        dest = out/f"{dest.name}_dyn{w.dynamics.scale:g}"
+    dest.mkdir(exist_ok=True)
+    (dest/"metrics.json").write_text(json.dumps(summary, indent=2)+"\n")
+    for name in ("live", "shift_live", "shift_frozen"):
+        trial = trials[name]
+        # Only selected rows need full image sequences on disk.
+        chosen = np.flatnonzero(eligible)[:16]
+        clip = dict(rows=chosen, rgb=trial["rgb"][:, chosen],
+                    q=trial["q"][:, chosen], half=trial["half"][chosen],
+                    success=trial["success"], sign=trial["sign"], hold_time=trial["hold_time"],
+                    eligible=eligible, obs=trial["obs"])
+        if env.lighting:
+            for key in ("light_dir", "diffuse", "table_rgb"):
+                clip[key] = trial[key][chosen]
+        np.savez(dest/f"{name}.npz", **clip)
+    replay_dir = dest if checkpoint is not None or lift or w.dynamics.scale else out
+    np.savez(replay_dir/"replay.npz", q=live["initial"], half=live["half"],
+             ctrl=live["ctrl"], final=live["final_q"],
+             sampled=live["sampled"], success=live["success"], held=live["final"])
 
 
 if __name__ == "__main__":
-    main()
+    args = arguments(evaluation=True)
+    evaluate(args.run, args.overrides, args.checkpoint, args.lift)

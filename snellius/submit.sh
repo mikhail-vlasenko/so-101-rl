@@ -4,4 +4,4 @@ set -euo pipefail
 git pull --ff-only
 revision=$(git rev-parse HEAD)
 echo "Submitting $revision"
-sbatch snellius/wrist.sbatch "$revision" "$@"
+sbatch snellius/train.sbatch "$revision" "$@"

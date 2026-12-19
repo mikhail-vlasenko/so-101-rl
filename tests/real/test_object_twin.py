@@ -15,7 +15,7 @@ from hydra import compose, initialize
 
 from src.base_env import RuntimeEnvConfig, state_dim_for
 from src.bps import BPS_DISTANCE_DIM, BPSObsState
-from src.lift_env import SO101LiftEnv
+from src.bps_lift_env import SO101LiftEnv
 from src.shape_obs import STATIC_DWELL_S, ObjectChannelDriver
 
 # Default layout (marker_include_rot=False): see tests/env/test_cube_channels.py.

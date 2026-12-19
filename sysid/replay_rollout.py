@@ -56,10 +56,10 @@ from src.base_env import (
     state_dim_for,
     tag_cam_model,
 )
-from src.lift_env import SO101LiftEnv
+from src.bps_lift_env import SO101LiftEnv
 from src.obs_history import ObsHistory
 from src.bps import BPS_DISTANCE_DIM, load_bps_config
-from src.train import make_env, runtime_cfg_from_hydra
+from src.bps_train import make_env, runtime_cfg_from_hydra
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LOG_DIR = REPO_ROOT / "logs" / "ppo_lift"

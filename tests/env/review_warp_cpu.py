@@ -18,10 +18,10 @@ from stable_baselines3 import PPO
 
 from src.controller_state import CONTROLLER_OBS_DIM
 from src.base_env import GRASP_MAX_DISTANCE_M
-from src.lift_env import GRASP_HOLD_REWARD, HEIGHT_PROGRESS_COEFF, LIFT_BONUS
+from src.bps_lift_env import GRASP_HOLD_REWARD, HEIGHT_PROGRESS_COEFF, LIFT_BONUS
 from src.reward_norm import training_reward_env
 from src.surface_cloud import transform_box_surface_points_world, visible_surface_mask
-from src.train import env_specs, runtime_cfg_from_hydra
+from src.bps_train import env_specs, runtime_cfg_from_hydra
 
 OUT = Path("outputs/warp_bench")
 SEED = 173

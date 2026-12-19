@@ -6,7 +6,7 @@ same commands. Fit one effective stiffness per axis (a common register P
 does not imply equal joint stiffness), plus shared damping, friction, rotor
 inertia and filter time. Hold out the reach and extended hold. Never change
 link inertias to absorb a missing payload. The camera and bracket are a
-separate welded body added by research.wrist_table for mounted training.
+separate welded body added by src.table for mounted training.
 """
 
 from dataclasses import dataclass
