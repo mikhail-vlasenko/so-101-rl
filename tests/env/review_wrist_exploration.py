@@ -4,7 +4,6 @@ Replay the deterministic prefix to each world's first unloaded closure. The
 first perturbed action is the following tick. Use independent action RNGs so
 the camera, motor errors and delays are paired across rollout conditions.
 """
-import math
 import os
 from pathlib import Path
 
@@ -13,75 +12,9 @@ import pytest
 import torch
 
 from research.eval_wrist import saved_config
-from research.train_wrist import Episode, policy, setup
-from research.wrist import Wrist, hold_progress
+from research.train_wrist import policy, setup
+from research.wrist_replay import ReplayWrist, trial
 from research.wrist_spread import conditions
-
-
-class ReplayWrist(Wrist):
-    def _advance(self):
-        # Enable stable contact ordering and reductions before CUDA graph capture.
-        self.m.opt.deterministic = True
-        super()._advance()
-
-
-def trial(env, net, scale, rho, seed, delayed, *, record_spread=False):
-    w = env.w
-    torch.manual_seed(w.eval_seed)
-    env.noise_model.generator.manual_seed(w.eval_seed)
-    env.latency.seed(w.eval_seed)
-    env.reset()
-    initial = env.q.clone()
-    actor = Episode(net)
-    ticks = w.episode_ticks
-    gen = torch.Generator(device="cuda").manual_seed(seed)
-    draws = torch.randn(ticks, *env.actions.shape, device="cuda", generator=gen)
-    spreads = []
-    streak = torch.zeros_like(env.streak)
-    empty = torch.full_like(streak, ticks+1)
-    retry = empty.clone()
-    hold = empty.clone()
-    peak = torch.zeros_like(env.table_peak_n)
-    z = torch.zeros_like(env.actions)
-    branch = None
-    for t in range(1, ticks+1):
-        state, _ = env.observe()
-        mean, logstd = actor.distribution(env.rgb, state)
-        std = logstd.exp()
-        if record_spread:
-            spreads.append(std)
-        innovation = draws[t-1]
-        ar = rho*z + math.sqrt(1-rho*rho)*innovation
-        if delayed:
-            start = empty+1
-            z = torch.where((start == t)[:, None], innovation, ar)
-            z.masked_fill_((start > t)[:, None], 0.)
-        else:
-            z = innovation if t == 1 else ar
-        env.step(mean+scale*std*z)
-        _, grip, high = env.substeps()
-        streak, won = hold_progress(streak, high, w.hold_ticks*env.steps)
-        peak = torch.where(hold > t, torch.maximum(peak, env.table_peak_n), peak)
-        hold.masked_fill_(won & (hold > t), t)
-        jaw = env.q[:, env.joints[-1:]].squeeze(1)
-        missed = (jaw < w.recovery.empty_rad) & ~grip.any(0) & (hold > t) & (empty > t)
-        empty.masked_fill_(missed, t)
-        retry.masked_fill_((empty < t) & (jaw > .1) & (hold > t) & (retry > t), t)
-        if delayed or (scale == 0 and not record_spread):
-            snapshot = torch.cat((env.q, env.v, env.target, actor.hidden[0]), 1)
-            if branch is None:
-                branch = torch.zeros_like(snapshot)
-            branch = torch.where(missed[:, None], snapshot, branch)
-    env.check()
-    short = hold <= w.horizon
-    ten = hold <= ticks
-    reopened = retry <= ticks
-    row = dict(short=short, ten=ten, empty=empty <= ticks, retry=reopened,
-               recovered=reopened & ten, empty_tick=empty, hold_tick=hold, peak_n=peak,
-               solver_limit=env.overflow != 0)
-    if record_spread:
-        row["spread"] = torch.stack(spreads)
-    return initial, branch, {k: v.cpu().numpy() for k, v in row.items()}
 
 
 @pytest.mark.skipif("WRIST_EXPLORE" not in os.environ, reason="requires original wrist GRU")

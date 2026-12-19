@@ -1,0 +1,43 @@
+name: scratch-lambda
+budget: wrist-scratch-6h
+revision: HEAD
+minutes: 19
+base:
+  wrist.updates: 160
+  wrist.worlds: 512
+  wrist.episode_ticks: 150
+  wrist.bank_size: 2048
+  wrist.eval_seed: 818737
+  wrist.size: 64
+  wrist.input_mode: area2
+  wrist.workspace.min_pixels: 16
+  wrist.alignment: true
+  wrist.gru: true
+  wrist.dr.scale: 1.0
+  wrist.latency.enabled: true
+  wrist.hiwonder.enabled: true
+  wrist.hiwonder.samples: 1
+  wrist.hiwonder.wood_probability: 0.35
+  wrist.hiwonder.plain_probability: 0.28
+  wrist.hiwonder.blur_max: 0.6
+  wrist.hiwonder.decoy_probability: 0.8
+  wrist.hiwonder.raised_probability: 0.22
+  wrist.reward.reach: 0.04
+  wrist.reward.lift: 0.18
+  wrist.reward.success: 20
+  wrist.reward.table: 0.35
+  wrist.reward.table_per_n: 0.04
+  wrist.reward.slide_per_m: 16
+  wrist.reward.narrow: 0.35
+  wrist.ppo.adaptive_spread: true
+  wrist.ppo.noise_rho: 0.9
+  wrist.ppo.gamma: 0.99
+  wrist.ppo.lr: 0.00035
+  wrist.ppo.final_lr: 0.00008
+  wrist.ppo.base_lr_ratio: 1.0
+  wrist.ppo.epochs: 3
+  wrist.ppo.batch: 4800
+sweep:
+  wrist.seed: [31951, 49201, 76853]
+  wrist.ppo.gae_lambda: [0.95, 0.97]
+  wrist.ppo.std: [0.055, 0.32]

@@ -87,7 +87,10 @@ The default request is one A100 for up to 20 minutes. To override resources
 use Slurm environment variables, for example
 `SBATCH_PARTITION=gpu_h100 SBATCH_TIMELIMIT=01:00:00 bash snellius/submit.sh wrist.seconds=1800`.
 Set SBATCH_ACCOUNT if required by the allocation. Each job runs training and
-then evaluates final.pt with recovery. Two PPO updates check the pipeline only.
+then evaluates final.pt without scripted recovery. Recurrent runs with a
+training deadline, latency and observation noise use matched mean-action
+and sampled rollouts through the deadline. Other jobs use the full
+policy-only lift evaluation. Two PPO updates check the pipeline only.
 
 After a node failure, a cached Warp kernel may be corrupt. If the next job
 reports CUDA error 200 and a cached PTX file starts with zero bytes, retry

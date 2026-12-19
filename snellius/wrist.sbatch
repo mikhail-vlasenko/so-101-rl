@@ -9,6 +9,8 @@
 #SBATCH --output=slurm-%j.log
 set -euo pipefail
 umask 077
+export WARP_CACHE_PATH="$HOME/.cache/so101-warp-fresh"
+export CUDA_CACHE_PATH="$HOME/.cache/so101-cuda-fresh"
 revision=${1:?Pass the full Git commit before the trainer arguments}
 shift
 repo=$SLURM_SUBMIT_DIR
@@ -31,5 +33,5 @@ printf '%s\n' "$revision" > "$run/commit.txt"
 printf '%q ' python -m research.train_wrist --run "$run" "$@" > "$run/command.sh"
 printf '\n' >> "$run/command.sh"
 python -m pip freeze > "$run/packages.txt"
-srun python -u -m research.eval_wrist --run "$run" --checkpoint final.pt --lift recovery
+srun python -u -m research.wrist_replay --run "$run"
 echo "Results in $run"
