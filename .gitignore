@@ -6,6 +6,7 @@ rollouts/
 .idea/
 screenshots/
 .codex/
+/.worktrees/
 datasets/
 wandb/
 *.zip

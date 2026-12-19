@@ -53,7 +53,10 @@ NOT let training output flood your context.
 ## Setup
 
 1. **Agree on a run tag**: propose a tag based on today's date (e.g. `jul26`).
-2. **Create the branch**: `git checkout -b autoresearch-lift1-<tag>` from current HEAD.
+2. Follow the [working tree guidelines](AGENTS.md#working-tree). Use a dedicated
+   branch and worktree for the loop, e.g. for the tag `jul26` run
+   `git worktree add -b codex/autoresearch-jul26 .worktrees/autoresearch-jul26 HEAD`
+   and work inside that checkout.
 3. **Read the in-scope files** for full context:
    - `src/base_env.py` — base env: observation assembly, camera/object-channel
      ingestion, contact/grasp detection, spawn sampling, privileged tail
@@ -66,8 +69,8 @@ NOT let training output flood your context.
    - `src/bps_train.py`, `src/callbacks.py` — algorithm setup, metric logging
    - `conf/config.yaml`, `conf/env/lift.yaml`, `conf/dr/none.yaml`,
      `conf/shaping/none.yaml` — the composed stage-1 config
-4. **Initialize results.tsv**: create with just the header row (see *Logging
-   results*). The previous loop's file is archived as
+4. Create `outputs/autoresearch/<tag>/results.tsv` with just the header row
+   (see *Logging results*). The previous loop's file is archived as
    `results_lift_first_try.tsv` — different task, different metric, do not append
    to it.
 5. **Confirm and go.**
@@ -179,7 +182,7 @@ results is a win.
 
 ## Logging results
 
-Log each experiment to `results.tsv` (tab-separated). Do NOT commit this file.
+Log each experiment to the ignored `outputs/autoresearch/<tag>/results.tsv` (tab-separated).
 
 Header and 7 columns:
 
@@ -209,7 +212,7 @@ d4e5f6g	0.000	0.000	0.030	0.0	crash	obs_norm shape mismatch on the sqrtM block
 
 LOOP FOREVER:
 
-1. Check git state (current branch/commit).
+1. Check `git status --short --branch` and record the baseline commit.
 2. Make a change — edit code or config with an experimental idea.
 3. Run `pytest tests/ -q`. If it fails, fix before launching.
 4. `git commit` the change.
@@ -219,7 +222,8 @@ LOOP FOREVER:
 8. If the run beat the baseline on the ladder above → **re-run at `seed=1`** to
    confirm, log that row too, and only then keep the commit and advance the
    branch (the new result becomes the baseline to beat).
-9. Otherwise → `git reset --hard HEAD~1` and move on.
+9. Otherwise, use `git revert --no-edit` with the experiment's commit hash
+   and verify the working tree is clean.
 
 **Crashes**: if it's a typo/easy fix, fix and re-run. If fundamentally broken, log
 as crash, revert, move on.

@@ -13,6 +13,19 @@ when the work is completed, abandoned, or superseded.
 Module docstrings and `conf/*.yaml` comments are the primary documentation. This
 file holds only cross-file contracts, gotchas, and commands — keep it that way.
 
+## Working tree
+
+- Check `git status --short --branch` before editing. A clean checkout is fine
+  to use directly. If there are unrelated changes or another session is editing
+  here, prefer a separate worktree from the intended base, e.g.
+  `git worktree add -b codex/lift-audit .worktrees/lift-audit HEAD`.
+- Commit your own verified changes before finishing unless asked otherwise.
+  Put generated files in ignored directories such as `outputs/` or `logs/`.
+  Add narrow ignore rules for recurring artifacts. Keep source and tests visible.
+- Recheck status before handing off. Leave no pending changes of your own.
+  Preserve other people's work, including untracked files. If anything of yours
+  must stay uncommitted, explain why.
+
 ## Map
 
 - `src/` — default RGB lift pipeline (`lift_env.py`, `train.py`, `eval.py`,
