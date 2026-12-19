@@ -6,7 +6,7 @@ camera stream, which registers itself as an external holder), allocates stream
 ports from a fixed pool, captures each child's merged stdout/stderr into a
 ring buffer plus a log file under `logs/panel/`, and implements the two-stage
 stop: SIGINT to the child's process group first (so the scripts' own handlers
-do torque-off / CSV+PNG saving), SIGKILL only after a grace period.
+can finish cleanup and save results), SIGKILL only after a grace period.
 
 Children run with `start_new_session=True`, so panel-process signals never
 reach them, and with PYTHONUNBUFFERED so log lines arrive as they happen.

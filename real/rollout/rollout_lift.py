@@ -18,7 +18,7 @@ Usage:
 Setup, safety gating, and per-tick command shaping (training-matched
 quantization, raw clamp, sub-target streaming, --slow time dilation) all live
 in real.rollout.rollout_common — this script owns only observation construction,
-termination, and plots. --execute is OFF by default; Ctrl-C disables torque.
+termination, and plots. --execute is OFF by default. Torque stays on after execution.
 In camera-mode ``--interactive``, the process keeps its models and cameras
 open but pauses vision inference at the prompt. It resumes the workers and
 revalidates the stereo placement before every episode, then runs whenever
@@ -27,8 +27,8 @@ the warm prompt, the single keys ``e`` and ``r`` act immediately without
 Enter: ``e`` switches the next episode between execute and dry-run while
 preserving the CLI's initial mode, and ``r`` parks the arm when execute mode is
 selected. A normally completed execute episode also
-gently parks at the folded rest pose before disabling torque. Ctrl-C during an
-episode or rest move stops immediately and disables torque; an interrupted
+gently parks at the folded rest pose. Ctrl-C during an episode or rest move
+holds the measured pose at the next tick boundary. An interrupted
 episode saves its partial log and returns to the warm prompt. Ctrl-C at either
 interactive prompt exits the session.
 """
@@ -88,7 +88,6 @@ from .rollout_common import (
 )
 
 from ..calib.calibration import load_calibration, load_compliance
-from ..twin.constants import FOLDED_REST_QPOS
 from ..twin.mapping import JointMaps, load_joint_maps
 from ..twin.servo_io import ServoBus
 
@@ -441,10 +440,7 @@ class LiftRuntimeConfig:
     cube_high: np.ndarray
     target_height: float
     success_dwell_steps: int
-    rest_qpos: np.ndarray
-    rest_duration_s: float
-    rest_action_scale: float
-    rest_settle_s: float
+    rest: dict
     prev_actions_n: int
     marker_include_rot: bool
     history_taps: tuple[int, ...]
@@ -662,7 +658,7 @@ class LiftRolloutSession:
             return False
         if self.args.interactive:
             self._pause_camera_pipeline()
-            print("\nWarm rollout session ready; torque is disabled.")
+            print("\nWarm rollout session ready. Torque unchanged.")
         return True
 
     def _start_object_source(self) -> bool:
@@ -767,30 +763,11 @@ class LiftRolloutSession:
             return
 
         stopped = install_sigint_flag()
-        booted = False
         try:
             self.loop.boot()
-            booted = True
-            self._return_to_rest(stopped)
+            self.loop.end_episode(self.config.rest, lambda: stopped["flag"])
         finally:
-            if booted:
-                self.loop.end_episode()
             signal.signal(signal.SIGINT, signal.default_int_handler)
-        if stopped["flag"]:
-            print("Rest move interrupted; torque disabled.")
-        else:
-            print("Arm at folded rest; torque disabled.")
-
-    def _return_to_rest(self, stopped: dict) -> bool:
-        if self.loop.execute:
-            print("Returning arm to folded rest pose...")
-        return self.loop.return_to_rest(
-            self.config.rest_qpos,
-            self.config.rest_duration_s,
-            self.config.rest_action_scale,
-            self.config.rest_settle_s,
-            lambda: bool(stopped["flag"]),
-        )
 
     def _prepare_camera_episode(self) -> None:
         assert self.camera_markers is not None
@@ -871,13 +848,8 @@ class LiftRolloutSession:
             completed_normally = True
         finally:
             if booted:
-                try:
-                    if completed_normally and not stopped["flag"]:
-                        self._return_to_rest(stopped)
-                finally:
-                    self.loop.end_episode()
-                if self.args.interactive:
-                    print("Episode finished; torque disabled.")
+                rest = self.config.rest if completed_normally and not viewer_closed else None
+                self.loop.end_episode(rest, lambda: stopped["flag"])
         return EpisodeResult(
             rows=rows,
             interrupted=bool(stopped["flag"]),
@@ -1134,10 +1106,7 @@ def main() -> int:
         cube_high=np.array(lift_cfg["cube_high"], dtype=np.float64),
         target_height=float(lift_cfg["target_height"]),
         success_dwell_steps=int(lift_cfg["success_dwell_steps"]),
-        rest_qpos=np.array(FOLDED_REST_QPOS, dtype=np.float64),
-        rest_duration_s=float(lift_cfg["rest_duration_s"]),
-        rest_action_scale=float(lift_cfg["rest_action_scale"]),
-        rest_settle_s=float(lift_cfg["rest_settle_s"]),
+        rest=lift_cfg["rest"],
         prev_actions_n=prev_actions_n,
         marker_include_rot=marker_include_rot,
         history_taps=history_taps,

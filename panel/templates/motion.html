@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Motion trials · SO-101{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Motion trials</h1>
+  <a href="/page/real">Arm tools &amp; torque release →</a>
+</div>
+<div class="review motion" data-degrees="{{ degrees_per_raw }}"
+     data-elbow="{{ trial_config.elbow_offset }}" data-dwell="{{ trial_config.dwell_s }}">
+  <section class="card">
+    <header class="row"><h2>Next trial</h2><span id="guide-mode" class="badge running">Guided</span></header>
+    <label>Servo settings for this trial
+      <select id="tuning" disabled data-kp="{{ trial_config.lerobot.kp }}" data-accel="{{ trial_config.lerobot.acceleration }}">
+        <option value="lerobot">LeRobot · adjustable pan gain and acceleration</option>
+        <option value="project">Project · per-joint gains</option>
+      </select>
+    </label>
+    <div id="next-move" class="stat"><strong id="next-joint"></strong><span id="next-range"></span></div>
+    <div id="route"></div>
+    <p id="reason" aria-live="polite"></p>
+    <div class="motion-actions">
+      <button id="begin" disabled>{{ icon('play') }} Start trial</button>
+      <button id="halt" disabled>■ &nbsp; Stop &amp; hold</button>
+    </div>
+    <p id="motion-state" role="status">Checking panel…</p>
+    <p class="notice">Torque stays on after motion. Stop or Esc needs a working panel and USB link. Keep clear and stay with the arm.</p>
+    <details id="manual">
+      <summary>Single-joint settings</summary>
+      <form id="trial" onsubmit="return false">
+        <fieldset>
+          <label>Joint &amp; posture<select name="stage">
+            {% for stage in manual_stages %}
+            <option value="{{ stage.joint }}/{{ stage.pose }}">{{ stage.joint|replace('_',' ')|capitalize }} · {{ stage.pose|capitalize }}</option>
+            {% endfor %}
+          </select></label>
+          <label>Path<select name="profile"><option value="triangle">Constant speed</option><option value="smooth">Smooth start &amp; stop</option><option value="soft_stop">Soft stop</option></select></label>
+          <label>Travel each side<select name="sweep-range"></select></label>
+          <label>Peak speed<select name="sweep-raw-per-s"></select></label>
+          <label id="gain-control" hidden>Pan P gain<select name="kp">
+            <option value="">LeRobot · {{ trial_config.lerobot.kp }}</option>
+            {% for gain in pan_gains if gain != trial_config.lerobot.kp %}
+            <option value="{{ gain }}">{{ gain }}</option>
+            {% endfor %}
+          </select></label>
+          <label id="pan-accel-control" hidden>Pan trial acceleration<select name="pan-accel">
+            <option value="{{ trial_config.lerobot.acceleration }}">{{ trial_config.lerobot.acceleration }} · LeRobot</option>
+            <option>{{ trial_config.pan_comparison_accel }}</option>
+          </select></label>
+          <label id="accel-control">Servo acceleration<select name="accel">
+            <option value="{{ accel }}">{{ accel }} · standard</option><option>60</option><option>80</option>
+          </select></label>
+          <button type="button" class="secondary" id="guided">Use recommendation</button>
+        </fieldset>
+      </form>
+    </details>
+    <script type="application/json" id="stages">{{ manual_stages|tojson }}</script>
+    <script type="application/json" id="followup-joints">{{ trial_config.followup_joints|tojson }}</script>
+    <div class="inline"><button id="preview" class="secondary" disabled>Check path without moving</button><a id="open-run" hidden>Run log →</a></div>
+    <details id="diagnostics" hidden><summary>Trial log</summary><pre id="motion-log" class="log"></pre></details>
+  </section>
+  <section class="card">
+    <header class="row"><h2>Last trial</h2><a id="csv" hidden>CSV ↓</a></header>
+    <div id="no-trials" class="empty">{{ icon('runs') }}<h2>No trials yet</h2>After a trial, compare the command with the encoder and rate visible shake.</div>
+    <div id="result" hidden>
+      <p id="last-settings" class="muted"></p>
+      <label id="channel-picker" hidden>Joint trace<select id="channel"></select></label>
+      <svg id="trace" viewBox="0 0 480 178" role="img" aria-label="Angle from the starting pose in degrees over time">
+        <path stroke="var(--edge)" d="M5 89 H475"/>
+        <polyline stroke="var(--warn)" fill="none" stroke-width="2" stroke-dasharray="5 4"/>
+        <polyline stroke="var(--accent)" fill="none" stroke-width="2"/>
+      </svg>
+      <div class="row caption"><span class="notice">– – Command</span><span class="running">━ Encoder</span><span id="seconds"></span></div>
+      <dl><div><dt>Peak encoder speed · 100 ms</dt><dd id="encoder-speed"></dd></div>
+          <div><dt>Tracking error · RMS</dt><dd id="rms"></dd></div>
+          <div><dt>Error at stop</dt><dd id="stop-error"></dd></div>
+          <div><dt>Overshoot past settled angle</dt><dd id="overshoot"></dd></div>
+          <div><dt>Time to settle</dt><dd id="settle"></dd></div>
+          <div><dt>Motion 0.5–0.9 s after stop</dt><dd id="late-motion"></dd></div></dl>
+      <h3>How shaky did it look?</h3>
+      <div id="rate">{% for i in range(1,6) %}<button class="secondary" aria-pressed="false">{{ i }}</button>{% endfor %}</div>
+      <div class="row caption"><span>Still</span><span id="rating-state" role="status"></span><span>Severe</span></div>
+    </div>
+    <p class="caption">Coordinated trials measure the final stop at center. Single-joint trials measure both ends and include center in late motion. Settling means staying within two encoder counts of the final angle.</p>
+  </section>
+</div>
+<section class="card motion-history">
+  <h2>Shake by posture</h2>
+  <p class="caption">Latest score for each matched sweep. Current means the unmodified starting pose. A dash means untested.</p>
+  <div class="scroll"><table><thead><tr><th>Joint</th><th>Travel</th><th>Speed</th><th>Path</th><th>Accel</th><th>Gain</th><th>Current</th>{% for pose in trial_config.postures %}<th>{{ pose|capitalize }}</th>{% endfor %}</tr></thead><tbody id="comparisons"></tbody></table></div>
+</section>
+<section class="card motion-history">
+  <h2>Recent trials</h2>
+  <div class="scroll"><table><thead><tr><th>Time</th><th>Joint &amp; posture</th><th>Path</th><th>Travel</th><th>Target speed</th><th>Peak encoder · 100 ms</th><th>Accel</th><th>Gain</th><th>RMS error</th><th>Range 0.3–0.9 s</th><th>Late motion</th><th>Shake</th></tr></thead><tbody id="history"></tbody></table></div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="/static/motion.js?v={{ static_v }}"></script>{% endblock %}

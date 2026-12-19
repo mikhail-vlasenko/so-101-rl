@@ -37,6 +37,7 @@ from src.units import action_to_target, max_joint_speed_rad_s, max_raw_delta_per
 
 from ..calib.compliance import encoder_raw_to_true, true_to_encoder_raw
 from ..twin.constants import (
+    FOLDED_REST_QPOS,
     INTERP_HZ,
     SERVO_ACCEL,
     SERVO_POSITION_DEADZONE,
@@ -123,7 +124,7 @@ def load_policy(model_arg: str, log_dir: Path, expected_obs: int,
 
 def install_sigint_flag() -> dict:
     """Ctrl-C sets a flag instead of raising, so the control loop exits at a
-    tick boundary and the caller's `finally: bus.close()` disables torque."""
+    tick boundary and can hold the measured pose without parking."""
     stopped = {"flag": False}
 
     def stop(_sig, _frame) -> None:
@@ -260,10 +261,8 @@ class ArmLoop:
         self.last_read_ms = float("nan")
         self.last_window_ms = float("nan")
         if self.execute:
-            self.bus.set_position_kp(SERVO_POSITION_KP)
-            self.bus.set_position_deadzone(SERVO_POSITION_DEADZONE)
-            self.bus.set_torque_limit(SERVO_TORQUE_LIMIT)
-            self.bus.enable_torque_all()
+            self.bus.start_hold(raw0, SERVO_POSITION_KP, SERVO_POSITION_DEADZONE,
+                                SERVO_TORQUE_LIMIT, SERVO_SPEED, SERVO_ACCEL)
         self.prev_raw_target = raw0.copy()
         self.ctrl_target = qpos.copy()
         self.profile.reset(qpos)
@@ -276,18 +275,26 @@ class ArmLoop:
         return controller_state(self.qpos, self.ctrl_target,
                                 self.profile.pos, self.profile.vel)
 
-    def end_episode(self) -> None:
-        """Disable torque without closing the session's serial connection."""
-        if self.execute:
-            self.bus.disable_torque_all()
+    def end_episode(self, rest: dict | None = None,
+                    should_stop: Callable[[], bool] | None = None) -> None:
+        """Park only on normal completion. Interruptions cancel any outstanding
+        target by holding a fresh encoder reading. Disconnect preserves torque."""
+        if not self.execute:
+            return
+        parked = False
+        try:
+            if rest is not None and should_stop is not None and not should_stop():
+                print("Returning arm to folded rest pose...")
+                parked = self.return_to_rest(
+                    np.asarray(FOLDED_REST_QPOS), rest["duration_s"],
+                    rest["action_scale"], rest["settle_s"], should_stop)
+        finally:
+            if not parked:
+                self._write_raw(self.bus.read_all())
+            print("Torque stays ON. Stay with the arm and support it before releasing.")
 
     def set_execute(self, execute: bool) -> None:
-        """Select dry-run or servo execution for the next episode.
-
-        Interactive callers invoke this only at the warm prompt, where torque
-        is already disabled. ``boot`` applies the hardware settings when the
-        newly selected mode is executable.
-        """
+        """Select the next episode's mode without changing the existing hold."""
         self.execute = bool(execute)
 
     def return_to_rest(self, rest_qpos: np.ndarray, duration_s: float,
@@ -299,7 +306,7 @@ class ArmLoop:
         is additionally constrained by a raw-unit delta derived from
         ``rest_action_scale`` and uses the normal sub-target servo stream. The
         final-target loop handles a clamp-limited ramp without stopping short.
-        Torque remains enabled for the caller's subsequent ``end_episode``.
+        Torque remains enabled at the final target.
         Returns false if a stop request aborts the move between streamed ticks.
         """
         if not self.execute:
@@ -364,6 +371,21 @@ class ArmLoop:
         if self.execute:
             self.bus.write_all(raw, SERVO_SPEED, SERVO_ACCEL)
 
+    def limited_target(self, previous_raw: np.ndarray, reference: np.ndarray,
+                       action: np.ndarray) -> np.ndarray:
+        """Shared policy and offline probe command shaping after action filtering."""
+        target_qpos = action_to_target(reference, action, self.action_scale,
+                                       self.xml_low, self.xml_high)
+        return clamp_raw_delta(previous_raw, self._true_to_encoder_raw(target_qpos),
+                               self.max_raw_delta)
+
+    def scripted_target(self, previous_raw: np.ndarray, desired_raw: np.ndarray) -> np.ndarray:
+        """Plan a scripted waypoint as a bounded action without touching the bus."""
+        reference = self._encoder_to_true(previous_raw)
+        desired = self._encoder_to_true(desired_raw)
+        action = np.clip((desired - reference) / self.action_scale, -1.0, 1.0)
+        return self.limited_target(previous_raw, reference, action)
+
     def tick(self, action: np.ndarray) -> np.ndarray:
         """Shape and execute one policy action; paces sub-target streaming to
         an absolute per-tick deadline (start-to-start period = wall tick),
@@ -383,10 +405,7 @@ class ArmLoop:
             self.prev_actions[-1] = action.astype(np.float32)
 
         # Exactly matches training: raw-unit quantization + stiction deadzone.
-        target_qpos = action_to_target(self.ctrl_target, action, self.action_scale,
-                                       self.xml_low, self.xml_high)
-        target_raw = self._true_to_encoder_raw(target_qpos)
-        target_raw = clamp_raw_delta(self.prev_raw_target, target_raw, self.max_raw_delta)
+        target_raw = self.limited_target(self.prev_raw_target, self.ctrl_target, action)
         limited_qpos = self._encoder_to_true(target_raw)
         self.profile.tick(self.ctrl_target, limited_qpos,
                           self.n_substeps, self._profile_dt)

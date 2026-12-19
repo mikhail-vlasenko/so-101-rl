@@ -16,7 +16,7 @@
     <span id="run-status" class="badge {{ 'running' if summary.running else 'done' }}">
       {{ 'running' if summary.running else 'exit ' ~ summary.returncode }}
     </span>
-    <button id="stop-btn" class="danger" {{ 'disabled' if not summary.running }}>Stop</button>
+    <button id="stop-btn" class="danger" {{ 'disabled' if not summary.running }}>{{ 'Stop & hold' if run.spec.id == 'sysid_record' else 'Stop' }}</button>
     {% if summary.policy %}<a href="{{ summary.policy_url }}">View policy →</a>{% endif %}
     {% if run.spec.id not in ('train_wrist', 'refine_wrist') %}
     <button id="restart-btn" {{ 'disabled' if summary.running }}>Restart</button>

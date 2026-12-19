@@ -1,0 +1,186 @@
+{
+  "session": "20261219-230156-123663",
+  "wrist_payload_kg": 0,
+  "joint_order": [
+    "shoulder_pan",
+    "shoulder_lift",
+    "elbow_flex",
+    "wrist_flex",
+    "wrist_roll",
+    "gripper"
+  ],
+  "servo_settings": {
+    "trajectories": [
+      "sweep_shoulder_pan",
+      "sweep_shoulder_lift",
+      "sweep_elbow_flex",
+      "sweep_wrist_flex",
+      "sweep_wrist_roll",
+      "sweep_gripper",
+      "step_shoulder_lift",
+      "step_elbow_flex",
+      "multijoint_reach",
+      "gravity_hold",
+      "chirp_shoulder_pan",
+      "chirp_shoulder_lift",
+      "chirp_elbow_flex",
+      "chirp_wrist_flex",
+      "stretch_sweep_shoulder_pan",
+      "stretch_sweep_shoulder_lift",
+      "stretch_sweep_elbow_flex",
+      "stretch_sweep_wrist_flex",
+      "stretch_step_shoulder_lift",
+      "stretch_step_elbow_flex",
+      "stretch_chirp_shoulder_lift",
+      "stretch_hold",
+      "staircase_shoulder_lift"
+    ],
+    "tuning": "motion",
+    "start_raw": [
+      2139,
+      1150,
+      3130,
+      2293,
+      1982,
+      1684
+    ],
+    "position_kp": [
+      12,
+      16,
+      16,
+      16,
+      16,
+      16
+    ],
+    "accel": 254,
+    "speed": 1500,
+    "torque_limit": 667,
+    "trial_settings": {
+      "kp": 16,
+      "ki": 0,
+      "kd": 32,
+      "acceleration": 254,
+      "gripper_torque": 500,
+      "protection_current": 250,
+      "overload_torque": 25
+    },
+    "hz": 15.0,
+    "n_interp": 7,
+    "raw_limit": 48,
+    "endpoint_margin": 32,
+    "bias": [
+      0.0,
+      0.02451016128989605,
+      0.16271114733643494,
+      -0.04679513242837751,
+      0.02508517595218128,
+      0.0
+    ],
+    "compliance": [
+      0.0,
+      0.1521949919948884,
+      0.1448919154313481,
+      -0.9561772966998301,
+      0.0,
+      0.0
+    ]
+  },
+  "interval_ms_min_median_max": [
+    66.00613900081953,
+    66.53421350165445,
+    67.03203800134361
+  ],
+  "held_out": [
+    "multijoint_reach",
+    "stretch_hold"
+  ],
+  "original": {
+    "train": {
+      "rmse_deg": 1.404928621602246,
+      "per_joint_deg": [
+        1.9018449576928675,
+        1.6748078164449276,
+        1.7909174872740838,
+        1.322299804435163,
+        0.5078884670801164,
+        0.4551243913810107
+      ]
+    },
+    "held_out": {
+      "rmse_deg": 1.1696281172089544,
+      "per_joint_deg": [
+        2.0608731785189547,
+        0.6016316811575099,
+        1.6470446595924038,
+        0.2880868698498944,
+        0.2902508791696337,
+        0.8479533769924131
+      ]
+    }
+  },
+  "matched_profile": {
+    "train": {
+      "rmse_deg": 0.9206957226987154,
+      "per_joint_deg": [
+        0.8190034358132157,
+        1.2633169010931335,
+        1.4856715935804619,
+        0.5862945213888479,
+        0.381590580603677,
+        0.35039226778697224
+      ]
+    },
+    "held_out": {
+      "rmse_deg": 1.042241687739655,
+      "per_joint_deg": [
+        1.1085276840101494,
+        1.1244967310261198,
+        1.7990288426619487,
+        0.3450623078801099,
+        0.45651577659513537,
+        0.6784544659295091
+      ]
+    }
+  },
+  "fitted": {
+    "train": {
+      "rmse_deg": 0.5027567137400346,
+      "per_joint_deg": [
+        0.4025954426721583,
+        0.6693214283846501,
+        0.8479666108935788,
+        0.3299718287684413,
+        0.24636906718973847,
+        0.13373524617595042
+      ]
+    },
+    "held_out": {
+      "rmse_deg": 0.41207197154726116,
+      "per_joint_deg": [
+        0.255203099352597,
+        0.7027912242723201,
+        0.5542456668405896,
+        0.28367852055821385,
+        0.23420960481378364,
+        0.13137667354225377
+      ]
+    }
+  },
+  "params": {
+    "kp": [
+      13.480978557323214,
+      17.481508056027835,
+      14.491366809418055,
+      17.210168188817896,
+      17.297657630069875,
+      21.19711813010083
+    ],
+    "kv": 0.6538029860460793,
+    "damping": 0.45839996439062514,
+    "armature": 0.006396817398351685,
+    "friction": 0.2171591007869508,
+    "tau": 0.005000000000001232
+  },
+  "optimizer": "`ftol` termination condition is satisfied.",
+  "evaluations": 19
+}

@@ -4,7 +4,6 @@ from argparse import Namespace
 import termios
 from types import SimpleNamespace
 
-import numpy as np
 import pytest
 
 from real.rollout.rollout_lift import (
@@ -13,7 +12,6 @@ from real.rollout.rollout_lift import (
     read_prompt_command,
 )
 from real.tracking.sam_seg import SAMPromptNoMatchError
-from real.twin.constants import FOLDED_REST_QPOS
 
 
 class FakeLoop:
@@ -26,14 +24,10 @@ class FakeLoop:
     def boot(self):
         self.boots += 1
 
-    def end_episode(self):
+    def end_episode(self, rest, should_stop):
         self.ends += 1
-
-    def return_to_rest(self, qpos, duration_s, action_scale, settle_s,
-                       should_stop):
-        self.rests.append(
-            (qpos, duration_s, action_scale, settle_s, should_stop()))
-        return True
+        if rest is not None and not should_stop():
+            self.rests.append(rest)
 
     def set_execute(self, execute):
         self.execute = execute
@@ -79,10 +73,11 @@ def test_terminal_prompt_reads_without_enter_and_restores_mode(monkeypatch):
     assert restored == [(7, termios.TCSADRAIN, ["saved"])]
 
 
-def test_interrupted_episode_disables_torque_boundary():
+def test_interrupted_episode_skips_parking():
     session = LiftRolloutSession.__new__(LiftRolloutSession)
     session.args = Namespace(interactive=True, max_steps=10)
-    session.loop = FakeLoop()
+    session.config = SimpleNamespace(rest=object())
+    session.loop = FakeLoop(execute=True)
     session._reset_episode_scene = lambda: None
 
     result = session._run_episode({"flag": True})
@@ -94,16 +89,11 @@ def test_interrupted_episode_disables_torque_boundary():
     assert session.loop.rests == []
 
 
-def test_completed_episode_returns_to_folded_rest_before_torque_off():
+def test_completed_episode_requests_folded_rest():
     session = LiftRolloutSession.__new__(LiftRolloutSession)
     session.args = Namespace(interactive=False, max_steps=0)
     session.loop = FakeLoop(execute=True)
-    session.config = SimpleNamespace(
-        rest_qpos=np.array(FOLDED_REST_QPOS),
-        rest_duration_s=5.0,
-        rest_action_scale=0.025,
-        rest_settle_s=1.0,
-    )
+    session.config = SimpleNamespace(rest=object())
     session._reset_episode_scene = lambda: None
 
     result = session._run_episode({"flag": False})
@@ -112,7 +102,7 @@ def test_completed_episode_returns_to_folded_rest_before_torque_off():
     assert session.loop.boots == 1
     assert session.loop.ends == 1
     assert len(session.loop.rests) == 1
-    np.testing.assert_allclose(session.loop.rests[0][0], session.config.rest_qpos)
+    assert session.loop.rests[0] is session.config.rest
 
 
 def test_execute_mode_toggles_at_interactive_prompt(monkeypatch):
@@ -140,15 +130,10 @@ def test_ctrl_c_exits_interactive_prompt(monkeypatch):
     assert not session._prompt_for_episode(0)
 
 
-def test_rest_command_parks_and_disables_torque_from_execute_prompt(monkeypatch):
+def test_rest_command_parks_from_execute_prompt(monkeypatch):
     session = LiftRolloutSession.__new__(LiftRolloutSession)
     session.loop = FakeLoop(execute=True)
-    session.config = SimpleNamespace(
-        rest_qpos=np.array(FOLDED_REST_QPOS),
-        rest_duration_s=5.0,
-        rest_action_scale=0.025,
-        rest_settle_s=1.0,
-    )
+    session.config = SimpleNamespace(rest=object())
     commands = iter(("r", KeyboardInterrupt))
 
     def prompt(_message):

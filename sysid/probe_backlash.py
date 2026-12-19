@@ -190,7 +190,7 @@ def capture_records(args, jm, direction, steps, max_raw_delta):
             print(f"  step {i + 1}/{len(steps)}: pose {pose_idx} {name} {side}, "
                   f"arm tags {arm_seen or 'NONE'}")
     finally:
-        bus.close()  # torque off
+        bus.close(disable_torque=True)  # torque off
         cam.close()
     return records
 

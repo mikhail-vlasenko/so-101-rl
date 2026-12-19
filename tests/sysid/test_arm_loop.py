@@ -43,6 +43,13 @@ class FakeBus:
         self.writes.append(np.array(raw, dtype=np.int64))
         self.raw = np.array(raw, dtype=np.int64)
 
+    def start_hold(self, raw, kp, deadzone, limit, speed, accel):
+        np.testing.assert_array_equal(raw, self.raw)
+        self.set_position_kp(kp)
+        self.set_position_deadzone(deadzone)
+        self.set_torque_limit(limit)
+        self.enable_torque_all()
+
     def set_position_kp(self, kp) -> None:
         self.kp = tuple(kp)
 
@@ -168,7 +175,7 @@ def test_execute_boot_sets_gains_and_torque(model, jm):
     assert bus.torque_limit == SERVO_TORQUE_LIMIT
 
 
-def test_repeated_boot_resets_episode_state_and_end_disables_torque(model, jm):
+def test_repeated_boot_resets_episode_state_and_end_holds_torque(model, jm):
     bus = FakeBus(_mid_raw(jm))
     loop = _make_loop(model, jm, bus, execute=True, ema_alpha=0.5,
                       prev_actions_n=2)
@@ -179,7 +186,7 @@ def test_repeated_boot_resets_episode_state_and_end_disables_torque(model, jm):
     assert loop._stream_deadline is not None
 
     loop.end_episode()
-    assert not bus.torque_on
+    assert bus.torque_on
 
     loop.boot()
     assert bus.torque_on
@@ -370,3 +377,35 @@ def test_stall_reanchors_without_burst(model, jm):
     t2 = time.monotonic()
     assert len(bus.writes) == n_writes_paced + 1 + loop.n_interp
     np.testing.assert_allclose(t2 - t0, loop.wall_tick, atol=0.010)
+
+
+def test_interrupted_rollout_cancels_pending_motion(model, jm):
+    bus = StalledBus(_mid_raw(jm))
+    loop = _make_loop(model, jm, bus)
+    loop.boot()
+    loop.tick(np.ones(6))
+    assert np.any(bus.writes[-1] != bus.raw)
+    loop.end_episode({}, lambda: True)
+    np.testing.assert_array_equal(bus.writes[-1], bus.raw)
+    assert bus.torque_on
+
+
+@pytest.mark.parametrize("env_name", ["reach", "lift"])
+def test_normal_finish_parks_and_holds(model, jm, env_name):
+    from real.rollout.rollout_common import load_env_cfg
+    from real.twin.constants import FOLDED_REST_QPOS
+
+    cfg, _, _, _ = load_env_cfg(env_name)
+    bus = FakeBus(_mid_raw(jm))
+    loop = _make_loop(model, jm, bus)
+    loop.boot()
+    loop.sub_dt = 0
+    loop.end_episode(cfg["rest"], lambda: False)
+    expected = loop._true_to_encoder_raw(np.asarray(FOLDED_REST_QPOS))
+    np.testing.assert_array_equal(bus.writes[-1], expected)
+    assert bus.torque_on
+    loop.set_execute(False)
+    loop.boot()
+    before = len(bus.writes)
+    loop.end_episode(cfg["rest"], lambda: False)
+    assert len(bus.writes) == before and bus.torque_on

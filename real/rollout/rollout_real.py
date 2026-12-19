@@ -11,7 +11,8 @@ Usage:
 Setup, safety gating, and per-tick command shaping (training-matched
 quantization, raw clamp, sub-target streaming, --slow time dilation) all live
 in real.rollout.rollout_common — this script owns only the reach-specific observation,
-termination, and plots. --execute is OFF by default; Ctrl-C disables torque.
+termination, and plots. --execute is OFF by default. Normal completion parks and holds.
+Ctrl-C holds the measured pose without parking. Both leave torque on.
 """
 
 from __future__ import annotations
@@ -195,8 +196,10 @@ def main() -> int:
     log_ee: list[np.ndarray] = []
     log_dist: list[float] = []
 
+    booted = completed = False
     try:
         loop.boot()
+        booted = True
         while not stopped["flag"] and step < args.max_steps:
             obs = build_obs(model, data, qposadr, ee_site_id, loop.qpos, loop.qvel,
                             args.waypoint, n_waypoints, loop.prev_actions, loop.controller_obs())
@@ -226,10 +229,16 @@ def main() -> int:
         else:
             if not stopped["flag"]:
                 print(f"TIMEOUT at step {step} (dist={dist:.3f})")
+        completed = True
     finally:
-        bus.close()
-        if publisher is not None:
-            publisher.close()
+        try:
+            if booted:
+                loop.end_episode(reach_cfg["rest"] if completed else None,
+                                 lambda: stopped["flag"])
+        finally:
+            bus.close()
+            if publisher is not None:
+                publisher.close()
 
     if log_steps:
         out_dir = REPO_ROOT / "rollouts"

@@ -257,7 +257,7 @@ def main() -> int:
         worker.join(timeout=1.0)
         viewer_thread.join(timeout=1.5)
         with state.bus_lock:
-            bus.close()
+            bus.close(disable_torque=True)
         print_exit_summary(state, jm)
     return 0
 

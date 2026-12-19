@@ -817,7 +817,7 @@ def capture(args, jm, direction, poses, max_raw_delta):
                   f"rig={movement_mm:.2f}mm/{movement_deg:.3f}deg "
                   f"({len(samples)} kept)")
     finally:
-        bus.close()  # torque off
+        bus.close(disable_torque=True)  # torque off
         cams.close()
     return samples, camera_samples, cams.rectification.T_aux_main.copy()
 

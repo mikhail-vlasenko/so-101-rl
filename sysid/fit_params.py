@@ -1,6 +1,10 @@
 """Fit MuJoCo dynamics parameters to minimize real-vs-sim joint RMSE.
 
-Replays every real-arm trajectory through sysid.replay_sim.run_one — which
+Use --session YYYYMMDD-HHMMSS-ffffff for the calibrated bare-arm recorder.
+That mode uses sysid.session_fit and writes the result beside the recordings.
+It does not change the default XML or training settings.
+
+The legacy mode replays every real-arm trajectory through sysid.replay_sim.run_one — which
 includes the per-tick raw-delta clamp and the firmware motion-profile model
 (src/servo_profile.py) — so sim sees the commanded input the bus actually
 executed and the fit no longer has to fake the servo's accel ramp with
@@ -113,11 +117,18 @@ def total_loss(params: np.ndarray, model: mujoco.MjModel, data: mujoco.MjData,
 
 def main() -> int:
     p = argparse.ArgumentParser()
+    p.add_argument("--session", help="Completed bare-wrist folder name under sysid_logs/sessions")
     p.add_argument("--xml", default=str(DEFAULT_XML))
     p.add_argument("--maxiter", type=int, default=25)
     p.add_argument("--popsize", type=int, default=12)
     p.add_argument("--seed", type=int, default=0)
     args = p.parse_args()
+    if args.session:
+        from sysid.session_fit import fit
+        if not args.session.replace("-", "").isdigit() or args.xml != str(DEFAULT_XML):
+            p.error("Session fits require a timestamp folder name and the bare default scene")
+        fit(OUT_DIR / "sessions" / args.session, args.maxiter)
+        return 0
 
     if not OUT_DIR_REAL.exists():
         raise SystemExit(f"no real logs in {OUT_DIR_REAL}; run sysid.record_real first")

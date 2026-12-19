@@ -1,6 +1,6 @@
 """Read and print the SO-101 follower's current joint state (raw / norm / rad).
 
-Torque stays off, so the arm can be posed by hand and queried. Useful for
+Torque is unchanged, including on disconnect. Useful for
 discovering contact-relevant poses (e.g. near the table) to seed calibration.
 
 Usage:
@@ -43,7 +43,7 @@ def main() -> int:
     try:
         raw = bus.read_all()
     finally:
-        bus.close()  # torque stays off
+        bus.close()
 
     norm = raw_to_norm(raw, jm.cal_min(), jm.cal_max(), direction)
     rad = raw_to_rad(raw, jm, direction)

@@ -52,13 +52,15 @@ function showReading(runId) {
   box.querySelector("span").textContent = "Reading…";
 }
 
-function followLog(runId, log, done) {
+function followLog(runId, log, done, onLine) {
   log.textContent = "";
   const source = new EventSource("/api/logs/" + runId);
   source.onmessage = event => {
     if (!log.isConnected) return source.close();
     const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-    log.append(JSON.parse(event.data) + "\n");
+    const line = JSON.parse(event.data);
+    log.append(line + "\n");
+    if (onLine) onLine(line);
     if (atBottom) log.scrollTop = log.scrollHeight;
   };
   source.addEventListener("done", event => {
@@ -143,7 +145,9 @@ async function launchScript(card) {
   };
   if (card.dataset.hardware === "1") {
     const port = body.values.port || card.querySelector('[name="port"]').placeholder;
-    const mode = "execute" in body.values ? (body.values.execute ? "POWERED MOTION" : "Dry run")
+    const mode = specId === "release_torque" && body.values.execute
+      ? "RELEASE TORQUE — all joints will go limp. Is the arm supported?"
+      : "execute" in body.values ? (body.values.execute ? "POWERED MOTION" : "Dry run")
       : card.querySelector(".description").textContent;
     if (!confirm(card.querySelector("h2").textContent + " · " + port + "\n" + mode +
                  "\nThis tool can change servo torque. Continue?")) return;
@@ -155,6 +159,26 @@ async function launchScript(card) {
 }
 
 function initScriptCards() {
+  const record = document.getElementById("sysid-start");
+  if (record) {
+    const preview = document.getElementById("sysid-preview");
+    let starting = false;
+    document.addEventListener("panel-status", event => {
+      preview.disabled = record.disabled = starting || !!event.detail.holders.serial;
+    });
+    for (const button of [preview, record]) {
+      button.onclick = async () => {
+        starting = preview.disabled = record.disabled = true;
+        const values = {all: "on", tuning: "motion", execute: button === record ? "on" : ""};
+        try {
+          await startJob("sysid_record", {values, confirm_hardware: true}, button);
+        } finally {
+          starting = false;
+          await refreshStatus();
+        }
+      };
+    }
+  }
   for (const card of document.querySelectorAll(".script-card")) {
     card.querySelector(".launch-btn").addEventListener("click", () => launchScript(card));
     for (const input of card.querySelectorAll(".ckpt-input")) {
@@ -250,6 +274,7 @@ async function refreshStatus() {
     stop.onclick = () => stopJob(arm.run_id);
   }
   updatePreview(status);
+  document.dispatchEvent(new CustomEvent("panel-status", {detail:status}));
 }
 
 // ---------- run page ----------

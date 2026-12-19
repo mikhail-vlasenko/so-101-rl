@@ -1,0 +1,31 @@
+{
+  "trials": [
+    "probe_coordinated_trial_1797716505",
+    "probe_coordinated_trial_1797716480",
+    "probe_coordinated_trial_1797716461",
+    "probe_coordinated_trial_1797709733",
+    "probe_coordinated_trial_1797709708",
+    "probe_coordinated_trial_1797709688"
+  ],
+  "joints": [
+    "shoulder_pan",
+    "shoulder_lift",
+    "elbow_flex"
+  ],
+  "original": {
+    "rmse_deg": 3.2607989540585565,
+    "per_joint_deg": [
+      5.299342517077801,
+      1.2660598283789954,
+      1.4874444036751713
+    ]
+  },
+  "fitted": {
+    "rmse_deg": 0.4908678953925332,
+    "per_joint_deg": [
+      0.32991775761599396,
+      0.38014564850512117,
+      0.68519882611804
+    ]
+  }
+}

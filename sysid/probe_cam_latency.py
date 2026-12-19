@@ -371,7 +371,7 @@ def main() -> int:
     finally:
         marker_source.stop()
         feed.stop()
-        bus.close()
+        bus.close(disable_torque=args.execute)
 
     assert len(t_enc) > 2 * MIN_CAM_SAMPLES, f"too few encoder samples: {len(t_enc)}"
     t_fk = np.array(t_enc)

@@ -3,10 +3,26 @@
 {% block title %}{{ page_title }} · SO-101{% endblock %}
 {% block content %}
 <h1>{{ page_title }}</h1>
+{% if active == "sysid" %}
+<section class="card" id="motion-record">
+  <h2>Record with motion trial settings</h2>
+  <p>All six joints · about 4 minutes · /dev/ttyACM0</p>
+  <p>Each run gets a new folder under <code>sysid_logs/sessions</code>.
+     Enter the folder name in the fit tool below for a bare-arm recording.</p>
+  <p>Empty the gripper and clear the whole reach, including room for cables.
+     The arm sweeps left and right, extends fully and opens and closes the gripper.
+     Watch throughout. Stop cancels the return and holds position. Torque stays on.</p>
+  <div class="launch-row">
+    <button id="sysid-preview" type="button" disabled>Check path only</button>
+    <button id="sysid-start" type="button" disabled>Start full recording</button>
+  </div>
+</section>
+{% endif %}
 {% if active == "real" %}
+<p><a href="/motion">Open motion trials →</a></p>
 {% include "_camera.html" %}
-<p class="notice">Wrist policies are simulation-only. Lift and reach use SB3 checkpoints. Serial tools can change torque. Stop requests interrupt a panel job and do not cut power.</p>
-{% for group, ids in [('Arm tools', ['read_qpos','read_kp','digital_twin']), ('SB3 rollouts and motion probes', ['rollout_lift','rollout_reach','shake_probe'])] %}
+<p class="notice">Wrist policies are simulation-only. Lift and reach use SB3 checkpoints. Lift and reach park on completion. Stop interrupts motion and holds the arm. Torque stays on after rollouts and shake probes. Stay with the arm and support it before releasing torque or starting the twin.</p>
+{% for group, ids in [('Arm tools', ['read_qpos','read_kp','release_torque','digital_twin']), ('SB3 rollouts and motion probes', ['rollout_lift','rollout_reach','shake_probe'])] %}
 <h2 class="section-title">{{ group }}</h2>
 <div class="cards">
   {% for id in ids %}{{ script_card(specs|selectattr('id','equalto',id)|first) }}{% endfor %}

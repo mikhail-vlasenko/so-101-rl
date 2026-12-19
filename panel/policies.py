@@ -114,10 +114,18 @@ def evaluations(folder: Path) -> list[dict]:
     return sorted(results, key=lambda e: (e.get("video", False), e.get("modified", 0)), reverse=True)
 
 
+def drive_fits() -> dict[str, str]:
+    fits = sorted((REPO_ROOT / "sysid_logs/sessions").glob("*/fit.json"), reverse=True)
+    return {str(f.relative_to(REPO_ROOT)): f.parent.name for f in fits
+            if re.fullmatch(r"[0-9-]+", f.parent.name) and not f.is_symlink()
+            and not f.parent.is_symlink() and (f.parent / "complete").is_file()}
+
+
 def dashboard(policy: str | None, checkpoint: str | None, evaluation: str | None,
               latest: bool) -> dict:
     policies = library()
-    context = dict(policies=policies, modern=WRIST_REFINEMENT, root=ROOT)
+    context = dict(policies=policies, modern=WRIST_REFINEMENT, root=ROOT,
+                   drive_fits=drive_fits())
     if not policies and policy is None:
         return context
     current = next((p for p in policies if p["name"] == policy), None) if policy else policies[0]
@@ -168,6 +176,12 @@ def check_launch(spec: ScriptSpec, values: dict[str, str]) -> None:
     if run.parent != ROOT.relative_to(REPO_ROOT):
         raise ValueError("Use a run directory under outputs/wrist")
     folder = child(ROOT, run.name)
+    fit = values.get("wrist.drive_fit", "").strip()
+    if fit and fit not in drive_fits():
+        raise ValueError("Select a motor fit from a completed session")
+    scale = values.get("wrist.dynamics.scale", "").strip()
+    if scale and not 0 <= float(scale) <= 1:
+        raise ValueError("Dynamics scale must be between 0 and 1")
     if spec.id == "eval_wrist":
         if not child(folder, "config.yaml").is_file() or not child(folder, "train.jsonl").is_file():
             raise ValueError("Missing training log")

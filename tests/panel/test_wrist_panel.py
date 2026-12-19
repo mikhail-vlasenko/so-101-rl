@@ -58,6 +58,26 @@ def test_empty_library_and_tools(project, client):
     assert "Read joint positions" in client.get("/page/real").text
 
 
+def test_dynamics_controls(policy, client):
+    session = policies.REPO_ROOT / "sysid_logs/sessions/20261219-230156-123663"
+    session.mkdir(parents=True)
+    fit = session / "fit.json"
+    fit.touch()
+    assert not policies.drive_fits()
+    (session / "complete").touch()
+    relative = str(fit.relative_to(policies.REPO_ROOT))
+    html = client.get("/").text
+    assert relative in html and 'name="wrist.dynamics.scale"' in html
+    spec = get_spec("train_wrist")
+    values = {"run": "outputs/wrist/new", "wrist.dynamics.scale": "1", "wrist.drive_fit": relative}
+    policies.check_launch(spec, values)
+    assert build_command(spec, values)[-2:] == [f"wrist.drive_fit={relative}", "wrist.dynamics.scale=1"]
+    with pytest.raises(ValueError, match="Dynamics scale"):
+        policies.check_launch(spec, {**values, "wrist.dynamics.scale": "2"})
+    with pytest.raises(ValueError, match="motor fit"):
+        policies.check_launch(spec, {**values, "wrist.drive_fit": "other.json"})
+
+
 def test_checkpoints_match_results_and_partial_training_log(policy, client):
     assert policies.library()[0]["files"] == ["final.pt", "step11.pt", "step2.pt", "initial.pt"]
     assert policies.training(policy)["success"] == .1

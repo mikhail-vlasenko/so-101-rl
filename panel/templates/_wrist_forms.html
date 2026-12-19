@@ -30,7 +30,10 @@
         </select>
       </label>
       {{ delays("saved") }}
-      <label>Randomization scale<input type="number" step="any" min="0" name="wrist.dr.scale" placeholder="Saved setting"></label>
+      <label>Sensor randomization scale<input type="number" step="any" min="0" name="wrist.dr.scale" placeholder="Saved setting"></label>
+      {% if defaults.dynamics is defined %}
+      <label>Dynamics scale (0–1)<input type="number" step="any" min="0" max="1" name="wrist.dynamics.scale" placeholder="Saved setting"></label>
+      {% endif %}
       {% endif %}
       <label>Evaluation seed<input type="number" min="0" name="wrist.eval_seed" placeholder="{{ config.eval_seed }}"></label>
       <p class="muted">Uses CUDA. Repeating an evaluation replaces its metrics and frames in this run. Render the video again after repeating.</p>
@@ -83,8 +86,17 @@
       <div class="pair">
         <label>Training seed<input name="wrist.seed" type="number" min="0" placeholder="{{ defaults.seed }}"></label>
         {% if modern %}
-        <label>Randomization scale<input name="dr" type="number" min="0" step="any" placeholder="{{ defaults.dr.scale }}" value="{{ config.dr.scale if tune and config.dr else '' }}"></label>
+        <label>Sensor randomization scale<input name="dr" type="number" min="0" step="any" placeholder="{{ defaults.dr.scale }}" value="{{ config.dr.scale if tune and config.dr else '' }}"></label>
         {{ delays('project', config.latency if tune else none) }}
+        {% if defaults.dynamics is defined %}
+        <label>Motor fit<select name="wrist.drive_fit">
+          <option value="">Project defaults</option>
+          {% for fit, session in drive_fits.items() %}
+          <option value="{{ fit }}" {{ 'selected' if tune and config.drive_fit == fit }}>{{ session }}</option>
+          {% endfor %}
+        </select></label>
+        <label>Dynamics scale (0–1)<input name="wrist.dynamics.scale" type="number" min="0" max="1" step="any" placeholder="{{ defaults.dynamics.scale }}" value="{{ config.dynamics.scale if tune and config.dynamics else '' }}"></label>
+        {% endif %}
         {% endif %}
       </div>
       <p class="muted">Simulation only · CUDA{% if tune %}. Reuses weights and network shape. Check the prefilled settings. Unspecified fields use project defaults{% endif %}.</p>

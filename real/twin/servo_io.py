@@ -5,6 +5,7 @@ needed by the digital-twin tool. Fail-fast on any COMM error.
 """
 
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -15,7 +16,11 @@ sys.path.insert(0, str(SDK_DIR))
 import scservo_sdk as scs  # noqa: E402
 
 ADDR_TORQUE_ENABLE = 40
+ADDR_MAX_TORQUE = 16
 ADDR_POSITION_KP = 21
+ADDR_PROTECTION_CURRENT = 28
+ADDR_OVERLOAD_TORQUE = 36
+ADDR_MAX_ACCEL = 85
 ADDR_CW_DEADZONE = 26
 ADDR_CCW_DEADZONE = 27
 ADDR_TORQUE_LIMIT = 48
@@ -77,14 +82,66 @@ class ServoBus:
             if not self.sync_read.addParam(sid):
                 raise RuntimeError(f"failed to add servo {sid} to sync read")
 
-    def close(self) -> None:
+    def close(self, *, disable_torque: bool = False) -> None:
+        """Disconnect only. Releasing a supported arm is an explicit operation."""
         if self.port_handler is None:
             return
-        self.disable_torque_all()
-        self.port_handler.closePort()
+        try:
+            if disable_torque:
+                self.disable_torque_all()
+        finally:
+            self.port_handler.closePort()
         self.port_handler = None
         self.packet_handler = None
         self.sync_read = None
+
+    def read_registers(self, sid: int, address: int, size: int) -> list[int]:
+        assert self.packet_handler is not None, "ServoBus not connected"
+        data, result, error = self.packet_handler.readTxRx(sid, address, size)
+        if result != scs.COMM_SUCCESS or error or len(data) != size:
+            raise RuntimeError(
+                f"servo {sid} read at {address} failed: comm={result}, "
+                f"error={error}, received {len(data)}/{size} bytes")
+        return data
+
+    def write_checked(self, sid: int, address: int, data: list[int]) -> None:
+        """A successful packet acknowledgement alone doesn't prove a setting took."""
+        assert self.packet_handler is not None, "ServoBus not connected"
+        result, error = self.packet_handler.writeTxRx(sid, address, len(data), data)
+        if result != scs.COMM_SUCCESS or error:
+            raise RuntimeError(f"servo {sid} write at {address} failed: comm={result}, error={error}")
+        actual = self.read_registers(sid, address, len(data))
+        if actual != data:
+            raise RuntimeError(f"servo {sid} register {address} requested {data}, read {actual}")
+
+    def start_hold(self, raw: np.ndarray, kp, deadzone, limit: int,
+                   speed: int, accel: int,
+                   should_stop: Callable[[], bool] | None = None) -> None:
+        """Stage a measured pose and verify settings before enabling torque.
+
+        A sync write has no per-servo acknowledgement. A stale goal, ignored
+        gain write or wrong operating mode must abort before torque-on.
+        """
+        for sid in self.servo_ids:
+            if self.read_registers(sid, scs.SMS_STS_MODE, 1) != [0]:
+                raise RuntimeError(f"servo {sid} is not in position mode")
+        self.set_position_kp(kp)
+        self.set_position_deadzone(deadzone)
+        self.set_torque_limit(limit)
+        self.write_all(raw, speed, accel)
+        for sid, goal, gain, dz in zip(self.servo_ids, raw, kp, deadzone, strict=True):
+            registers = self.read_registers(sid, ADDR_POSITION_KP, 7)
+            if registers[0] != gain or registers[-2:] != [dz, dz]:
+                raise RuntimeError(
+                    f"servo {sid} gain/deadzone mismatch: read "
+                    f"{registers[0]}/{registers[-2:]}, requested {gain}/{dz}")
+            motion = self.read_registers(sid, scs.SMS_STS_ACC, 9)
+            if (motion[0] != accel or int.from_bytes(motion[1:3], 'little') != goal
+                    or int.from_bytes(motion[5:7], 'little') != speed
+                    or int.from_bytes(motion[7:9], 'little') != limit):
+                raise RuntimeError(f"servo {sid} motion register mismatch: {motion}")
+        if should_stop is None or not should_stop():
+            self.enable_torque_all()
 
     def _set_torque(self, value: int) -> None:
         assert self.packet_handler is not None, "ServoBus not connected"

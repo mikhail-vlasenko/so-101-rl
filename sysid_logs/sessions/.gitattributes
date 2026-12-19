@@ -1,0 +1,2 @@
+# Preserve raw recorder output and keep large sample streams out of code diffs.
+*.csv -text -diff

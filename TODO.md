@@ -31,6 +31,9 @@
 - Weigh the printed wrist bracket and uncabled camera separately. Fit the
   payload inertia and contact boxes to the mounted hardware. Check the lens
   pose and fingertip visibility through closure on the 20 mm board.
+- Once the camera is mounted, recheck clearance and encoder compliance, repeat
+  System ID with the measured payload in the replay scene, and compare the
+  original bare-arm fit plus payload against the new mounted recordings.
 - Measure the real board extent and position relative to the arm. Check
   visibility of the board edges at typical starts against the simulator.
 - Check the wrist-flex setpoint drift on matched CPU and Warp commands near
@@ -47,13 +50,12 @@
 
 ## Real-arm shake
 
-- Compare matched lift and pan scores across upright, mid and extended reaches.
-  Check how much changing acceleration reduces stop error without increasing
-  visible shake before applying a setting to policy rollouts.
+- Check shoulder-lift bias across loaded holds and the reach trajectory before
+  selecting a fitted drive for deployment.
 - If the links visibly wobble while the encoder is quiet, check the base clamp,
   horns and fasteners and repeat the opposite-direction backlash measurement.
 - Verify servo speed units against measured motion before changing the profile
-  model. Refit and replay the selected settings before retraining a policy.
+  model.
 
 ## Before frozen hardware evaluation
 

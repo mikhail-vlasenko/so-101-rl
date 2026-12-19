@@ -61,16 +61,53 @@ real_rest:
 # One supervised sweep per click. Steps increase travel (encoder counts)
 # and peak command speed (counts/s). Two matched 1s can skip easier steps.
 motion_trials:
+  # Installed LeRobot SO follower + Feetech bus defaults. For supervised
+  # comparisons only. Keep the project's arm torque cap and write rate.
+  lerobot:
+    kp: 16
+    ki: 0
+    kd: 32
+    acceleration: 254  # ceiling and default request
+    gripper_torque: 500
+    protection_current: 250
+    overload_torque: 25
+  # Compare pan sweeps at the same peak command speed, travel and P gain.
+  pan_comparison_accel: 120
+  # Soft stops taper velocity only at the end of each leg. Observe the
+  # last stop long enough to see wobble before returning to the boot pose.
+  stop_ramp_s: 0.26
+  center_hold_s: 1.5
   dwell_s: 1.2
   elbow_offset: -200  # legacy manual open-elbow probe
   posture_speed: 250  # peak counts/s during eased setup and return
   posture_tolerance: 45  # max settled encoder error (counts) before sweep
+  # Recording only. Leave room at calibrated endpoints during excitation.
+  # The measured start and the return to it are exempt from the inset.
+  sysid:
+    endpoint_margin: 32  # counts
+    tracking_limit: [180, 120, 125, 125, 125, 125]  # following error in counts
   # Fixed lift, elbow and wrist-flex targets in follower encoder counts.
   # Preserve the measured pan, roll and grip. Check paths from the live start.
   postures:
     mid: [1500, 2550, 2289]
     upright: [1046, 2550, 2289]
     extended: [1900, 2150, 2289]
+  # After pan tuning, alternate these joints at each reach. Use their
+  # final configured step for the fast soft-stop comparison. Wrist
+  # settings remain available in the manual controls.
+  followup_joints: [elbow_flex, shoulder_lift]
+  # Encoder offsets from each named posture, ordered pan / lift / elbow.
+  # The longest axis sets each leg's duration. Other axes move in sync.
+  coordinated:
+    speed: 650
+    tracking_limit: [180, 120, 125]  # abort on excessive following error in counts
+    waypoints:
+      - [220, -80, 140]
+      - [-130, 100, -160]
+      - [100, 25, -40]
+      - [-220, -100, 160]
+      - [150, 90, -110]
+      - [0, 0, 0]
   stages:
     - joint: shoulder_lift
       steps: [[80, 150], [120, 300], [120, 500], [120, 650]]
@@ -403,6 +440,18 @@ ik_capacity:
 
 # Standalone RGB lift experiment (research/train_wrist.py, research/wrist_ppo.py).
 wrist:
+  # Optional sysid_logs/sessions/<timestamp>/fit.json from the bare arm.
+  # This changes the actuator model and profile. mount owns the payload.
+  drive_fit: null
+  # Independent uniform half-ranges around the selected drive, sampled per
+  # world at reset. These are exploratory ranges, not confidence intervals.
+  # The environment multiplies scale by its current randomization level.
+  dynamics:
+    scale: 0.0  # 1.0 uses the full ranges below
+    stiffness: 0.15
+    damping: 0.15  # shared multiplier for actuator and joint damping on each axis
+    friction: 0.25
+    payload: 0.20  # vary welded mass and inertia together when mounted
   seed: 43
   eval_seed: 7849
   seconds: 600

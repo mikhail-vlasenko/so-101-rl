@@ -20,6 +20,8 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 
+from real.diagnostics.trial_config import PROFILES, load_trials, pose_names
+
 PANEL_ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = Path(os.environ["SO101_PANEL_PROJECT"]) if "SO101_PANEL_PROJECT" in os.environ else PANEL_ROOT
 # The initial wrist32 release only accepts --run and positional overrides.
@@ -226,8 +228,18 @@ _COMMANDS: tuple[ScriptSpec, ...] = (
     ScriptSpec(
         id="read_qpos", title="Read joint positions", page="real",
         module="real.diagnostics.read_qpos", arg_style="argparse",
-        description="Read encoders, joint angles and gripper position. Closing the bus disables torque.",
+        description="Read encoders, joint angles and gripper position. Leaves torque unchanged.",
         args=(ArgSpec("--port", "str", "Serial port", default="/dev/ttyACM0"),),
+        resources=(Resource.SERIAL,),
+    ),
+    ScriptSpec(
+        id="release_torque", title="Release torque", page="real",
+        module="real.diagnostics.release_torque", arg_style="argparse",
+        description="Support the arm first. All joints will go limp without parking.",
+        args=(
+            ArgSpec("--execute", "flag", "Arm supported. Release all six joints."),
+            ArgSpec("--port", "str", "Serial port", default="/dev/ttyACM0"),
+        ),
         resources=(Resource.SERIAL,),
     ),
     ScriptSpec(
@@ -271,7 +283,7 @@ _COMMANDS: tuple[ScriptSpec, ...] = (
         id="digital_twin", title="Digital twin", page="real",
         module="real.twin.digital_twin", arg_style="argparse",
         description="MuJoCo viewer + Tk panel mirroring the real arm's encoders "
-                    "(native windows on the host).",
+                    "(native windows on the host). Releases torque on startup.",
         args=(
             ArgSpec("--port", "str", "Serial port", default="/dev/ttyACM0"),
             ArgSpec("--allow-missing", "flag", "Boot even if some servos don't ping"),
@@ -282,20 +294,28 @@ _COMMANDS: tuple[ScriptSpec, ...] = (
     ScriptSpec(
         id="shake_probe", title="Shake probe", page="real",
         module="scripts.shake_probe", arg_style="argparse",
-        description="High-rate single-servo recording to isolate joint chatter: "
-                    "hold (PID limit cycle / tap ring-down) or slow triangle sweep. "
-                    "Torque ON immediately; restores standard gains on exit.",
+        description="Record a single joint or coordinated pan, lift and elbow. Trial returns to the starting target. "
+                    "Check clearance before Execute. Torque remains on after the probe.",
         args=(
+            ArgSpec("--execute", "flag", "Execute on real servos (default dry run)"),
+            ArgSpec("--tuning", "choice", "Trial servo settings", default="project",
+                    choices=("project", "lerobot")),
+            ArgSpec("--pose", "choice", "Trial posture", default="current",
+                    choices=pose_names(load_trials(REPO_ROOT))),
+            ArgSpec("--profile", "choice", "Trial profile", default="triangle",
+                    choices=PROFILES),
+            ArgSpec("--write-hz", "float", "Write rate (Hz)"),
             ArgSpec("--joint", "choice", "Joint", default="shoulder_pan",
                     choices=("shoulder_pan", "shoulder_lift", "elbow_flex",
-                             "wrist_flex", "wrist_roll", "gripper")),
+                             "wrist_flex", "wrist_roll", "gripper", "coordinated")),
             ArgSpec("--mode", "choice", "Mode", default="hold",
-                    choices=("hold", "sweep")),
-            ArgSpec("--watch-joint", "choice", "Record this joint instead (sweep only)",
+                    choices=("hold", "sweep", "trial")),
+            ArgSpec("--watch-joint", "choice", "Record this joint instead (sweep or trial)",
                     choices=("shoulder_pan", "shoulder_lift", "elbow_flex",
                              "wrist_flex", "wrist_roll", "gripper")),
-            ArgSpec("--duration", "float", "Recording length (s)", default="10"),
+            ArgSpec("--duration", "float", "Hold or sweep length (s)", default="10"),
             ArgSpec("--kp", "int", "Probed-servo Kp override"),
+            ArgSpec("--pan-kp", "int", "Pan gain for LeRobot elbow, lift or coordinated trials"),
             ArgSpec("--deadzone", "int", "Probed-servo deadzone override"),
             ArgSpec("--speed", "int", "Servo speed argument"),
             ArgSpec("--accel", "int", "Servo accel argument"),
@@ -309,7 +329,7 @@ _COMMANDS: tuple[ScriptSpec, ...] = (
     ScriptSpec(
         id="read_kp", title="Read servo gains", page="real",
         module="real.diagnostics.read_kp", arg_style="argparse",
-        description="Dump position-loop gains and related registers from every servo.",
+        description="Read gains, torque, supply and temperatures without changing torque.",
         args=(ArgSpec("--port", "str", "Serial port", default="/dev/ttyACM0"),),
         resources=(Resource.SERIAL,),
     ),
@@ -530,9 +550,11 @@ _COMMANDS: tuple[ScriptSpec, ...] = (
     ScriptSpec(
         id="sysid_record", title="Record real trajectories", page="sysid",
         module="sysid.record_real", arg_style="argparse",
-        description="Drive sysid trajectories on the real arm and record encoders. "
-                    "Dry-run unless Execute is checked.",
+        description="Record one trajectory or the full set in a new session. Motion uses the "
+                    "temporary coordinated trial settings. Stop holds position. Torque stays on.",
         args=(
+            ArgSpec("--tuning", "choice", "Servo settings", default="project",
+                    choices=("project", "motion")),
             ArgSpec("--traj", "str", "Trajectory name (omit with All)"),
             ArgSpec("--all", "flag", "Record every trajectory"),
             ArgSpec("--execute", "flag", "Execute on real servos (default: dry-run)"),
@@ -594,8 +616,11 @@ _COMMANDS: tuple[ScriptSpec, ...] = (
     ScriptSpec(
         id="sysid_fit", title="Fit sim parameters", page="sysid",
         module="sysid.fit_params", arg_style="argparse",
-        description="Optimize actuator/friction params to match the recordings (CMA-style search).",
+        description="Enter a completed bare-arm session folder name to fit its recorded settings. "
+                    "Leave blank for the older sysid_logs/real recordings. Population and seed "
+                    "apply only to the older recordings.",
         args=(
+            ArgSpec("--session", "str", "Bare-arm session name (optional)"),
             ArgSpec("--maxiter", "int", "Max iterations", default="25"),
             ArgSpec("--popsize", "int", "Population size", default="12"),
             ArgSpec("--seed", "int", "Seed", default="0"),
@@ -632,9 +657,12 @@ def _project_scripts(refinement: bool) -> tuple[ScriptSpec, ...]:
         ArgSpec("wrist.ppo.lr", "float", "Learning rate"),
     )
     evaluate = (ArgSpec("wrist.eval_seed", "int", "Evaluation seed"),)
+    dynamics = ArgSpec("wrist.dynamics.scale", "float", "Dynamics scale")
+    drive = ArgSpec("wrist.drive_fit", "str", "Motor fit")
     if refinement:
-        evaluate += (ArgSpec("wrist.dr.scale", "float", "Randomization scale"),)
+        evaluate += (ArgSpec("wrist.dr.scale", "float", "Sensor randomization scale"), dynamics)
         train += (
+            drive, dynamics,
             ArgSpec("wrist.ppo.final_lr", "float", "Final learning rate"),
             *network,
             ArgSpec("wrist.start", "choice", "Starts", choices=("close", "workspace")),
@@ -653,7 +681,8 @@ def _project_scripts(refinement: bool) -> tuple[ScriptSpec, ...]:
     overrides = {
         "train_wrist": train,
         "eval_wrist": evaluate,
-        "refine_wrist": (seed, *network, ArgSpec("wrist.refine.generations", "int", "Generations")),
+        "refine_wrist": (seed, *network, drive, dynamics,
+                         ArgSpec("wrist.refine.generations", "int", "Generations")),
     }
     scripts = []
     for spec in _COMMANDS:
@@ -758,7 +787,12 @@ def validate_registry(scripts: tuple[ScriptSpec, ...] = SCRIPTS) -> None:
             if s.arg_style == "argparse":
                 # Wrist CLIs take typed Hydra overrides after argparse options.
                 if a.name.startswith("wrist."):
-                    assert s.module.startswith("research.") and a.kind in ("int", "float", "choice")
+                    assert s.module.startswith("research.")
+                    # Dynamic list of completed session fits, validated by policies.check_launch.
+                    if a.name == "wrist.drive_fit":
+                        assert a.kind == "str"
+                    else:
+                        assert a.kind in ("int", "float", "choice")
                 else:
                     assert a.name.startswith("--"), f"{actx}: argparse args start with --"
             else:

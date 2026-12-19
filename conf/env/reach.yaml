@@ -6,6 +6,7 @@ train:
   time_limit_minutes: 20
 
 reach_env:
+  rest: ${real_rest}
   action_scale: ${action_scale}   # shared across envs, defined in config.yaml
   use_servo_profile: ${use_servo_profile}   # defined in config.yaml
   max_steps: 300          # 300 steps / 15 Hz = 20 s episode

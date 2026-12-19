@@ -7,6 +7,7 @@ including ones that move the real arm. Localhost-only by default.
 from __future__ import annotations
 
 import json
+import math
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -19,8 +20,12 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, StrictBool
 
-from panel import policies
+from panel import motion, policies
 from snellius import ledger
+from real.twin.constants import SERVO_ACCEL
+from panel.trial_plan import CONFIG as TRIAL_CONFIG, MANUAL
+from real.diagnostics.trial_config import pan_gains
+from src.units import raw_units_to_rad
 from panel.camera_service import CameraService, default_settings
 from panel.registry import (
     PAGES,
@@ -116,7 +121,7 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         # On shutdown — including a --reload restart — SIGINT every live run
-        # (so scripts torque-off / save) and release the camera device.
+        # (so scripts can clean up and save) and release the camera device.
         yield
         app.state.runner.shutdown()
         app.state.camera.stop()  # no-op when the stream was never started
@@ -124,6 +129,7 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     app = FastAPI(title="SO-101 panel", lifespan=lifespan)
     app.state.runner = runner if runner is not None else Runner()
     app.include_router(policies.router)
+    app.include_router(motion.router)
     defaults = yaml.safe_load((REPO_ROOT / "conf/config.yaml").read_text())["wrist"]
     rewards = [arg for arg in get_spec("train_wrist").args
                if arg.name.startswith("wrist.reward.") and arg.name.split(".")[-1] in defaults["reward"]]
@@ -187,6 +193,14 @@ def create_app(runner: Runner | None = None) -> FastAPI:
         return templates.TemplateResponse(
             request, "scripts_page.html",
             {**page_ctx(page), "specs": specs, "page_title": PAGE_TITLES[page]})
+
+    @app.get("/motion")
+    def motion_page(request: Request):
+        return templates.TemplateResponse(
+            request, "motion.html",
+            {**page_ctx("motion"), "accel": SERVO_ACCEL, "trial_config": TRIAL_CONFIG, "manual_stages": MANUAL,
+             "pan_gains": pan_gains(TRIAL_CONFIG),
+             "degrees_per_raw": math.degrees(raw_units_to_rad(1))})
 
     @app.get("/camera")
     def camera_page(request: Request):

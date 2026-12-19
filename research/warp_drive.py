@@ -78,7 +78,7 @@ def _profile(encoder: wp.array2d[wp.float64], dof: wp.array[int],
 
 
 class Drive:
-    def __init__(self, model, m, n, scale, steps):
+    def __init__(self, model, m, n, scale, steps, profile=None):
         self.m = m
         self.scale = scale
         self.limiter = limiter = ServoTargetLimiter(model, self.scale)
@@ -93,7 +93,7 @@ class Drive:
         self.dof = wp.array(motor_dofadr(model), dtype=int)
         self.bias = wp.array(limiter.qpos_bias, dtype=wp.float64)
         self.compliance = wp.array(limiter.compliance, dtype=wp.float64)
-        self.profile = ServoProfile(model.nu)
+        self.profile = ServoProfile(model.nu) if profile is None else profile
         self.dt = model.opt.timestep
         self.gravity = mjw.make_data(model, nworld=n, nconmax=0, njmax=0)
         self.actions = wp.zeros((n, model.nu))

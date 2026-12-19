@@ -1,0 +1,76 @@
+{
+  "trajectories": [
+    "sweep_shoulder_pan",
+    "sweep_shoulder_lift",
+    "sweep_elbow_flex",
+    "sweep_wrist_flex",
+    "sweep_wrist_roll",
+    "sweep_gripper",
+    "step_shoulder_lift",
+    "step_elbow_flex",
+    "multijoint_reach",
+    "gravity_hold",
+    "chirp_shoulder_pan",
+    "chirp_shoulder_lift",
+    "chirp_elbow_flex",
+    "chirp_wrist_flex",
+    "stretch_sweep_shoulder_pan",
+    "stretch_sweep_shoulder_lift",
+    "stretch_sweep_elbow_flex",
+    "stretch_sweep_wrist_flex",
+    "stretch_step_shoulder_lift",
+    "stretch_step_elbow_flex",
+    "stretch_chirp_shoulder_lift",
+    "stretch_hold",
+    "staircase_shoulder_lift"
+  ],
+  "tuning": "motion",
+  "start_raw": [
+    2139,
+    1150,
+    3130,
+    2293,
+    1982,
+    1684
+  ],
+  "position_kp": [
+    12,
+    16,
+    16,
+    16,
+    16,
+    16
+  ],
+  "accel": 254,
+  "speed": 1500,
+  "torque_limit": 667,
+  "trial_settings": {
+    "kp": 16,
+    "ki": 0,
+    "kd": 32,
+    "acceleration": 254,
+    "gripper_torque": 500,
+    "protection_current": 250,
+    "overload_torque": 25
+  },
+  "hz": 15.0,
+  "n_interp": 7,
+  "raw_limit": 48,
+  "endpoint_margin": 32,
+  "bias": [
+    0.0,
+    0.02451016128989605,
+    0.16271114733643494,
+    -0.04679513242837751,
+    0.02508517595218128,
+    0.0
+  ],
+  "compliance": [
+    0.0,
+    0.1521949919948884,
+    0.1448919154313481,
+    -0.9561772966998301,
+    0.0,
+    0.0
+  ]
+}
