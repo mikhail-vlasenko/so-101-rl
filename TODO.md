@@ -20,20 +20,37 @@
 - Inspect the highest-force table strikes and peak penetration on missed
   grasps. Test whether slowing the last few centimeters reduces these peaks
   without increasing table sliding, then replay the setpoints on CPU.
-- Test wrist policies that generalize to unseen tables without matching
-  the real surface in simulation. Compare RGB with randomized backgrounds,
-  sponge and jaw segmentation masks alone, and masks plus fingertip height
-  from measured joint angles. Hold out table colors, patterns, lighting and
-  partial 20 mm board coverage. Measure clearance error, sustained lifts,
-  table strikes and peak force. Repeat with predicted masks and their
-  measured latency to check the gap from perfect simulator masks.
-- Verify fingertip and sponge visibility through closure across the wider
-  starts. Select a physically mountable camera pose and field of view.
+- Measure the HiWonder 2 MP intrinsics and distortion at the chosen focus.
+  Compare the 1080-square crop, foam and scrub colors, blur and area reduction
+  with matched stills and moving clips before powered trials.
+- Capture actual desk edges with and without yellow distractors. Compare
+  paired lift rates on those backgrounds and synthetic desk clutter.
+- Separate partial occlusion from color confusion by swapping the raised
+  props' colors in place. Track which failed starts lose sight of the
+  sponge during approach and test whether a short RGB history helps.
+- Weigh the printed wrist bracket and uncabled camera separately. Fit the
+  payload inertia and contact boxes to the mounted hardware. Check the lens
+  pose and fingertip visibility through closure on the 20 mm board.
+- Measure the real board extent and position relative to the arm. Check
+  visibility of the board edges at typical starts against the simulator.
+- Check the wrist-flex setpoint drift on matched CPU and Warp commands near
+  saturation. Isolate gravity precision from the braking law and compare
+  loaded grasp timing on the recorded commands.
 - Resolve the two legacy lift regressions in tests/env/test_review_regressions.py
   for continuous retention and repeated height credit after dropping.
 - Measure end-to-end throughput and learning curves on one A100.
 - Calibrate the wrist mount and encoder noise ranges. Evaluate lighting
   direction, actuation and contact variation before hardware evaluation.
+
+## Real-arm shake
+
+- Compare matched lift and pan scores across upright, mid and extended reaches.
+  Check how much changing acceleration reduces stop error without increasing
+  visible shake before applying a setting to policy rollouts.
+- If the links visibly wobble while the encoder is quiet, check the base clamp,
+  horns and fasteners and repeat the opposite-direction backlash measurement.
+- Verify servo speed units against measured motion before changing the profile
+  model. Refit and replay the selected settings before retraining a policy.
 
 ## Before frozen hardware evaluation
 

@@ -1,3 +1,6 @@
+# Defaults target refinement/deployment. From-scratch lift acquisition uses
+# dr=none shaping=none marker_always_visible=true; advance on deterministic
+# pickup competence, since elapsed time and contact reward can improve without lifts.
 defaults:
   - _self_
   - env: pickplace
@@ -48,6 +51,38 @@ action_scale: 0.07
 # writes accel).
 use_servo_profile: true
 
+# Executed reach and lift rollouts park at FOLDED_REST_QPOS, then hold
+# torque. --slow also stretches this cosine ramp and settling interval.
+real_rest:
+  duration_s: 5.0
+  action_scale: 0.025
+  settle_s: 1.0
+
+# One supervised sweep per click. Steps increase travel (encoder counts)
+# and peak command speed (counts/s). Two matched 1s can skip easier steps.
+motion_trials:
+  dwell_s: 1.2
+  elbow_offset: -200  # legacy manual open-elbow probe
+  posture_speed: 250  # peak counts/s during eased setup and return
+  posture_tolerance: 45  # max settled encoder error (counts) before sweep
+  # Fixed lift, elbow and wrist-flex targets in follower encoder counts.
+  # Preserve the measured pan, roll and grip. Check paths from the live start.
+  postures:
+    mid: [1500, 2550, 2289]
+    upright: [1046, 2550, 2289]
+    extended: [1900, 2150, 2289]
+  stages:
+    - joint: shoulder_lift
+      steps: [[80, 150], [120, 300], [120, 500], [120, 650]]
+    - joint: shoulder_pan
+      steps: [[200, 250], [320, 500], [320, 650], [400, 650]]
+    - joint: elbow_flex
+      steps: [[100, 250], [180, 450], [220, 650]]
+    - joint: wrist_flex
+      steps: [[120, 250], [200, 450], [240, 650]]
+    - joint: wrist_roll
+      steps: [[150, 300], [240, 500], [320, 650]]
+
 cube_motion_deadzone: 0.002  # m/s horizontal cube-table sliding; applied at physics substeps
 lift_time_penalty: -0.01  # per control tick in every shaping stage; allow slower, careful approaches
 
@@ -62,6 +97,10 @@ lift_time_penalty: -0.01  # per control tick in every shaping stage; allow slowe
 # last measured pose while its age channel grows). Leave false (the default) for any
 # policy you'll deploy, where the real camera genuinely loses tags. Doesn't change obs
 # dim, so it's safe to flip between resume stages (e.g. on for stage 1, off when refining).
+# This also serves the true sponge center (plus configured noise/bias), bypasses
+# live-object occlusion and the dense static gate. Turning it off therefore
+# introduces visible-surface centroid bias and held shape observations as well
+# as arm-marker dropout; measure pickup success across that transition.
 marker_always_visible: false
 
 # Simplified-starts crutch for training from scratch: when true, the cube always
@@ -298,6 +337,22 @@ distill:
   buffer_cap: 1_000_000  # max aggregated transitions retained (DAgger dataset, FIFO)
   eval_episodes: 32      # paired teacher/student eval episodes (bug tripwire)
   out: distilled.zip     # student checkpoint path (relative to repo root)
+
+# Sim-only interface ablations (python -m research.interface_ablation).
+# Oracle observations expose exact object/servo state and are intentionally
+# incompatible with deployment checkpoints. No production loader uses this block.
+interface_experiment:
+  observation: oracle       # bps | bps_controller (BPS + 18 command/profile values) | oracle
+  action: current          # current | target (previous-command delta) | cartesian
+  cartesian_translation_m: 0.01
+  cartesian_rotation_rad: 0.07
+  ik_rotation_weight_m: 0.05
+  ik_damping_m: 0.01
+  position_scale_m: 0.10
+  output_dir: outputs/interface_ablation_20261024/oracle_current
+  eval_seed: 734000
+  eval_episodes: 64
+  retention_steps: 30       # diagnostic zero-action hold after first successful lift
 
 # Offline supervised inverse-kinematics capacity experiment. The dataset
 # generator uses MuJoCo only for static kinematics, Jacobians, and terminal-pose
