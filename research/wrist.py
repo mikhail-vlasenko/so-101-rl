@@ -45,6 +45,16 @@ def grasped(loads, distance_squared):
 
 
 SOLVER_LIMITS = mjw.OverflowType.ITERATIONS | mjw.OverflowType.LS_ITERATIONS
+CONSTRAINT_ROWS = 768
+
+
+class ConstraintOverflow(RuntimeError):
+    """At least one world exceeded its per-step constraint allocation."""
+
+    def __init__(self, flags, worlds):
+        self.flags = flags
+        self.worlds = worlds
+        super().__init__(f"Warp constraint overflow in {len(worlds)} worlds (flags {flags})")
 
 
 @wp.kernel
@@ -120,7 +130,7 @@ class Wrist:
             sizes.update(cam_pos=n, cam_quat=n)
         self.m = mjw.put_model(model, batch_sizes=sizes)
         self.m.opt.warn_overflow &= ~SOLVER_LIMITS
-        self.d = d = mjw.make_data(model, nworld=n, nconmax=48, njmax=384)
+        self.d = d = mjw.make_data(model, nworld=n, nconmax=48, njmax=CONSTRAINT_ROWS)
         self.drive = drive = Drive(model, self.m, n, cfg.lift_env.action_scale, self.steps)
         self.latency = Latency(self) if w.latency.enabled else None
         self.applied = self.latency.applied if self.latency else drive.out
@@ -380,8 +390,12 @@ class Wrist:
         return (flags & 8) != 0, grip, high
 
     def check(self):
-        flags = np.bitwise_or.reduce(self.overflow.cpu().numpy())
-        if int(flags) & ~int(SOLVER_LIMITS):
+        per_world = self.overflow.cpu().numpy()
+        flags = int(np.bitwise_or.reduce(per_world))
+        errors = flags & ~int(SOLVER_LIMITS)
+        if errors == int(mjw.OverflowType.NEFC):
+            raise ConstraintOverflow(flags, np.flatnonzero(per_world & errors).tolist())
+        if errors:
             raise RuntimeError(f"Warp overflow {flags}")
         if not self.q.isfinite().all():
             raise FloatingPointError("Non-finite physics state")

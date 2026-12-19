@@ -17,7 +17,7 @@ from omegaconf import OmegaConf
 import torch
 from torch import nn
 
-from research.wrist import ANGLE_SCALE, Wrist, config
+from research.wrist import ANGLE_SCALE, ConstraintOverflow, Wrist, config
 from research.wrist_recovery import reopening
 from research.wrist_desk import add_props, enabled
 from research.wrist_table import wrist_scene
@@ -452,6 +452,8 @@ def train(out, cfg):
     checkpoint = 60
     iteration = 0
     steps = 0
+    skipped = 0
+    level = 0.
     keys = ['return', 'grasp', 'high', 'success', 'peak_z']
     if env.terminate:
         keys.extend(['active_steps', 'short'])
@@ -461,12 +463,30 @@ def train(out, cfg):
             fraction = progress(w, iteration, steps, elapsed, longest)
             if fraction is None:
                 break
-            iteration += 1
+            next_iteration = iteration+1
             if curriculum:
-                level = curriculum.level(iteration)
-                if level != env.randomization:
-                    apply_level(env, w, level)
-            batch, metrics = learner.collect(env)
+                next_level = curriculum.level(next_iteration)
+                if next_level != env.randomization:
+                    apply_level(env, w, next_level)
+            try:
+                batch, metrics = learner.collect(env)
+            except ConstraintOverflow as error:
+                # Discard before GAE and PPO. The next collect resets every
+                # world and draws fresh starts without rewinding the RNG.
+                skipped += 1
+                now = perf_counter()-start
+                event = dict(event="constraint_overflow", action="discard_rollout",
+                             seconds=now, completed_updates=iteration, steps=steps,
+                             skipped_batches=skipped, njmax=env.d.njmax, flags=error.flags,
+                             affected_worlds=len(error.worlds), world_ids=error.worlds)
+                message = json.dumps(event, allow_nan=False)
+                print(message, flush=True)
+                with (out/"overflows.jsonl").open("a") as events:
+                    print(message, file=events)
+                longest = max(longest, now-elapsed)
+                elapsed = now
+                continue
+            iteration = next_iteration
             lr = w.ppo.lr + (w.ppo.final_lr-w.ppo.lr)*fraction
             opt.param_groups[0]["lr"] = lr
             if w.alignment:
@@ -476,6 +496,7 @@ def train(out, cfg):
             values = torch.cat([metrics, stats]).tolist()
             metrics_row = dict(zip(keys, values, strict=True))
             if curriculum:
+                level = next_level
                 metrics_row["curriculum_level"] = level
                 rate = curriculum.observe(iteration, metrics_row["success"])
                 if rate is not None:
@@ -485,7 +506,8 @@ def train(out, cfg):
                           f"with {rate:.2%} training success", flush=True)
             now = perf_counter()-start
             steps += int(metrics_row["active_steps"]) if env.terminate else w.worlds*w.horizon
-            row = dict(iteration=iteration, seconds=now, steps=steps, sps=steps/now, lr=lr)
+            row = dict(iteration=iteration, seconds=now, steps=steps, sps=steps/now, lr=lr,
+                       skipped_batches=skipped)
             row.update(metrics_row)
             record = json.dumps(row, allow_nan=False)
             print(record, file=log, flush=True)
@@ -505,7 +527,10 @@ def train(out, cfg):
                        full_target_reached=level == 1., updates=iteration, steps=steps)
         (out/"curriculum.json").write_text(json.dumps(summary, indent=2)+"\n")
         print("Curriculum", summary, flush=True)
-    print(record, flush=True)
+    if iteration:
+        print(record, flush=True)
+    else:
+        print("Budget expired before a usable rollout. Saved unchanged weights.", flush=True)
 
 
 if __name__ == "__main__":
