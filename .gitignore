@@ -13,3 +13,4 @@ MUJOCO_LOG.TXT
 sysid_logs/sim/
 sysid_logs/plots/
 sysid_logs/report.tsv
+/explainers/
