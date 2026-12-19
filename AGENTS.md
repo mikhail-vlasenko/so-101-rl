@@ -6,9 +6,15 @@ Scene: `so101/scene.xml`, meshes from
 Long-term tasks and known sim-to-real gaps live in `TODO.md` — check it, and add
 follow-ups there instead of inlining them. Every entry must describe unresolved,
 actionable work: a concrete next step, investigation, or decision. Do not use it
-for completed work, measurements, conclusions, or project status; those belong
-in commit history or the relevant module/config documentation. Delete entries
+for completed work, measurements, conclusions, or project status. Delete entries
 when the work is completed, abandoned, or superseded.
+
+When a change meaningfully improves training, evaluation results, reliability,
+or real-arm deployment, update [IMPROVEMENTS.md](IMPROVEMENTS.md) in the same
+change or when the evidence arrives. Record the date, what changed, the
+baseline and outcome, the scope and any trade-offs, and a link to the evidence.
+Keep earlier findings visible if later results qualify them. Routine runs and
+implementation details belong in commit history or module documentation.
 
 Module docstrings and `conf/*.yaml` comments are the primary documentation. This
 file holds only cross-file contracts, gotchas, and commands — keep it that way.
