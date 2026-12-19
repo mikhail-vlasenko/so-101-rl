@@ -24,6 +24,8 @@ def sustained(mask, count):
 def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False):
     w = env.w
     torch.manual_seed(w.eval_seed)
+    if env.dynamics:
+        env.dynamics.seed(w.eval_seed)
     if env.noise_model:
         env.noise_model.generator.manual_seed(w.eval_seed)
     if env.latency:
@@ -177,6 +179,9 @@ def compare(trials):
 def saved_config(out):
     cfg = config()
     saved = OmegaConf.load(out/"config.yaml")
+    if "dynamics" not in saved:
+        saved.dynamics = cfg.wrist.dynamics
+        saved.dynamics.scale = 0.
     if "total_steps" not in saved:
         saved.total_steps = None
     if "curriculum" not in saved:
@@ -238,9 +243,10 @@ def evaluate(out, overrides, checkpoint=None, lift=None):
         if key == "wrist.latency.enabled":
             cfg.wrist.latency.enabled = {"true": True, "false": False}[value]
             continue
-        if key not in {"wrist.shift_tick", "wrist.shift_m", "wrist.eval_seed", "wrist.dr.scale"}:
+        floats = {"wrist.shift_m", "wrist.dr.scale", "wrist.dynamics.scale"}
+        if key not in {"wrist.shift_tick", "wrist.eval_seed", *floats}:
             raise ValueError(f"Unknown evaluation override {key}")
-        OmegaConf.update(cfg, key, float(value) if key in {"wrist.shift_m", "wrist.dr.scale"} else int(value))
+        OmegaConf.update(cfg, key, float(value) if key in floats else int(value))
     w = cfg.wrist
     assert 0 < w.shift_tick < w.horizon and w.shift_m > 0
     setup(w.eval_seed)
@@ -278,6 +284,7 @@ def evaluate(out, overrides, checkpoint=None, lift=None):
     summary = dict(history=history, paired=paired, constant=constant,
                    successes=int(live["success"].sum()),
                    checkpoint=checkpoints[-1].name, seed=w.eval_seed, dr_scale=w.dr.scale,
+                   dynamics=OmegaConf.to_container(w.dynamics),
                    latency=OmegaConf.to_container(w.latency),
                    lift=lift, horizon=live["q"].shape[0], worlds=env.n,
                    recovery=OmegaConf.to_container(w.recovery) if lift == "recovery" else None,
@@ -293,6 +300,8 @@ def evaluate(out, overrides, checkpoint=None, lift=None):
         dest = out/f"{dest.name}_lift_{lift}"
     if w.latency.enabled:
         dest = out/f"{dest.name}_latency"
+    if w.dynamics.scale:
+        dest = out/f"{dest.name}_dyn{w.dynamics.scale:g}"
     dest.mkdir(exist_ok=True)
     (dest/"metrics.json").write_text(json.dumps(summary, indent=2)+"\n")
     for name in ("live", "shift_live", "shift_frozen"):
@@ -307,7 +316,7 @@ def evaluate(out, overrides, checkpoint=None, lift=None):
             for key in ("light_dir", "diffuse", "table_rgb"):
                 clip[key] = trial[key][chosen]
         np.savez(dest/f"{name}.npz", **clip)
-    replay_dir = dest if checkpoint is not None or lift else out
+    replay_dir = dest if checkpoint is not None or lift or w.dynamics.scale else out
     np.savez(replay_dir/"replay.npz", q=live["initial"], half=live["half"],
              ctrl=live["ctrl"], final=live["final_q"],
              sampled=live["sampled"], success=live["success"], held=live["final"])

@@ -15,10 +15,12 @@ from research.warp_drive import Drive
 from research.warp_lift import contacts
 from research.wrist_reset import Workspace
 from research.wrist_dr import SceneLighting, WristNoise
+from research.wrist_dynamics import Dynamics, dynamics_batches
 from research.wrist_desk import Desk, add_props, enabled
 from research.wrist_latency import Latency
 from research.wrist_table import mounted, wrist_scene
 from src.base_env import FIXED_JAW_NAMES, MOVING_JAW_NAMES, GRASP_MAX_DISTANCE_M
+from sysid.fitted_drive import load_drive
 
 ANGLE_SCALE = 4.
 ERROR_SCALE = 10.
@@ -113,6 +115,8 @@ class Wrist:
                 raise ValueError("Invalid raised object probability")
             add_props(scene, visible=True)
         model = self.model = scene.compile()
+        # Older saved wrist configs predate the optional drive fit.
+        profile = load_drive(model, w.drive_fit) if "drive_fit" in w and w.drive_fit else None
         # Warp 4.2 uses primitive box-box contacts with this flag.
         model.opt.disableflags |= int(mujoco.mjtDisableBit.mjDSBL_NATIVECCD)
         assert model.opt.cone == mujoco.mjtCone.mjCONE_ELLIPTIC
@@ -135,10 +139,14 @@ class Wrist:
             raise ValueError("Negative wrist DR scale")
         if w.dr.scale:
             sizes.update(cam_pos=n, cam_quat=n)
+        dynamics = dynamics_batches(w)
+        sizes.update(dynamics)
         self.m = mjw.put_model(model, batch_sizes=sizes)
         self.m.opt.warn_overflow &= ~SOLVER_LIMITS
         self.d = d = mjw.make_data(model, nworld=n, nconmax=48, njmax=CONSTRAINT_ROWS)
-        self.drive = drive = Drive(model, self.m, n, cfg.lift_env.action_scale, self.steps)
+        self.dynamics = Dynamics(self) if dynamics else None
+        controller = self.dynamics.controller if self.dynamics else self.m
+        self.drive = drive = Drive(model, controller, n, cfg.lift_env.action_scale, self.steps, profile)
         self.latency = Latency(self) if w.latency.enabled else None
         self.applied = self.latency.applied if self.latency else drive.out
         side = w.size*w.hiwonder.samples if use_desk else w.size
@@ -288,6 +296,8 @@ class Wrist:
 
     def reset(self):
         mjw.reset_data(self.m, self.d)
+        if self.dynamics:
+            self.dynamics.reset(self, self.randomization)
         if self.desk:
             self.desk.reset(self.randomization)
         if self.lighting:

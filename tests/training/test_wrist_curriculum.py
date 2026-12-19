@@ -14,6 +14,22 @@ from research.wrist_curriculum import Curriculum, apply_level, progress, validat
 from research.wrist_replay import audit
 
 
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA wrist simulation")
+def test_fitted_staged_replay(tmp_path):
+    cfg = config(["+wrist_recipe=staged_drive", "wrist.worlds=16", "wrist.bank_size=256",
+                  "wrist.horizon=8", "wrist.episode_ticks=8", "wrist.ppo.batch=128",
+                  "wrist.ppo.epochs=1", "wrist.updates=2"])
+    w = cfg.wrist
+    assert w.drive_fit and w.dynamics.scale == 1.
+    assert w.curriculum.enabled and w.ppo.adaptive_spread and w.ppo.noise_rho == .9
+    out = tmp_path/"fit"
+    train(out, cfg)
+    audit(out, out/"final.pt")
+    result = json.loads((out/"eval_unassisted/metrics.json").read_text())
+    for mode in ("mean", "nominal"):
+        assert result[mode] == result["reference_"+mode]
+
+
 def staged():
     return config(["+wrist_recipe=staged", "wrist.curriculum.window_updates=2",
                    "wrist.curriculum.ramp_updates=2",

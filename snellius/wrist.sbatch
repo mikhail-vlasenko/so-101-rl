@@ -60,5 +60,9 @@ printf '%s\n' "$revision" > "$run/commit.txt"
 printf '%q ' python -m research.train_wrist --run "$run" "$@" > "$run/command.sh"
 printf '\n' >> "$run/command.sh"
 python -m pip freeze > "$run/packages.txt"
-srun python -u -m research.wrist_replay --run "$run"
+reference=()
+if [[ -n ${WRIST_REFERENCE_JOB:-} ]]; then
+  reference=(--reference "$repo/outputs/wrist/snellius-$WRIST_REFERENCE_JOB/final.pt")
+fi
+srun python -u -m research.wrist_replay --run "$run" "${reference[@]}"
 echo "Results in $run"

@@ -1,0 +1,34 @@
+{
+  "wrist_payload_kg": 0,
+  "joint_order": [
+    "shoulder_pan",
+    "shoulder_lift",
+    "elbow_flex",
+    "wrist_flex",
+    "wrist_roll",
+    "gripper"
+  ],
+  "params": {
+    "kp": [
+      13.480978557323214,
+      17.481508056027835,
+      14.491366809418055,
+      17.210168188817896,
+      17.297657630069875,
+      21.19711813010083
+    ],
+    "kv": 0.6538029860460793,
+    "damping": 0.45839996439062514,
+    "armature": 0.006396817398351685,
+    "friction": 0.2171591007869508,
+    "tau": 0.005000000000001232
+  },
+  "servo_settings": {
+    "speed": 1500,
+    "accel": 254,
+    "torque_limit": 667,
+    "trial_settings": {
+      "gripper_torque": 500
+    }
+  }
+}

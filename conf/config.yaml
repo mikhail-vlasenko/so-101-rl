@@ -403,6 +403,18 @@ ik_capacity:
 
 # Standalone RGB lift experiment (research/train_wrist.py, research/wrist_ppo.py).
 wrist:
+  # Optional sysid_logs/sessions/<timestamp>/fit.json from the bare arm.
+  # This changes the actuator model and profile. mount owns the payload.
+  drive_fit: null
+  # Independent uniform half-ranges around the selected drive, sampled per
+  # world at reset. These are exploratory ranges, not confidence intervals.
+  # The environment multiplies scale by its current randomization level.
+  dynamics:
+    scale: 0.0  # 1.0 uses the full ranges below
+    stiffness: 0.15
+    damping: 0.15  # shared multiplier for actuator and joint damping on each axis
+    friction: 0.25
+    payload: 0.20  # vary welded mass and inertia together when mounted
   seed: 43
   eval_seed: 7849
   seconds: 600

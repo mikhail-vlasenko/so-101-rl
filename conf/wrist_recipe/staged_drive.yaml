@@ -1,0 +1,9 @@
+# @package wrist
+# Same starts and PPO settings as staged. Only the physical plant changes.
+# drive.json contains the simulation inputs from the 20261219 bare-arm fit.
+defaults:
+  - staged
+  - _self_
+drive_fit: snellius/drive.json
+dynamics:
+  scale: 1.0

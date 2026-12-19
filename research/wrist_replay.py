@@ -25,6 +25,8 @@ class ReplayWrist(Wrist):
 def trial(env, net, scale, rho, seed, delayed, *, record_spread=False):
     w = env.w
     torch.manual_seed(w.eval_seed)
+    if env.dynamics:
+        env.dynamics.seed(w.eval_seed)
     env.noise_model.generator.manual_seed(w.eval_seed)
     env.latency.seed(w.eval_seed)
     env.reset()
@@ -98,7 +100,7 @@ def summarize(row):
 
 
 @torch.no_grad()
-def audit(root):
+def audit(root, reference=None):
     cfg = saved_config(root)
     w = cfg.wrist
     if not (w.gru and w.episode_ticks and w.latency.enabled and w.dr.scale):
@@ -116,6 +118,10 @@ def audit(root):
     env = ReplayWrist(cfg, evaluation=True)
     net = policy(env).eval()
     net.load_state_dict(torch.load(root/"final.pt", weights_only=True))
+    if reference is not None:
+        control = policy(env).eval()
+        control.load_state_dict(torch.load(reference, weights_only=True))
+        result["reference_run"] = reference.parent.name
     for mode, scale in (("mean", 0), ("sample", 1)):
         start, _, row = trial(env, net, scale, net.rho, w.eval_seed+w.seed, False, record_spread=True)
         signature = fingerprint([start, env.half])
@@ -127,6 +133,8 @@ def audit(root):
             raise ValueError("Nonfinite exploration scale")
         result[mode] = summarize(row)
         print(mode, "lifts", result[mode]["ten"], "recoveries", result[mode]["recovered"], flush=True)
+        if reference is not None and mode == "mean":
+            result["reference_mean"] = compare_control(env, control, signature)
     if w.curriculum.enabled:
         # A run that never crosses the gate still needs a nominal acquisition score.
         # Suppressing sensor variation may change visibility rejection and the starts.
@@ -135,12 +143,25 @@ def audit(root):
         result["nominal_starts"] = fingerprint([start, env.half])
         result["nominal"] = summarize(row)
         print("nominal lifts", result["nominal"]["ten"], flush=True)
+        if reference is not None:
+            result["reference_nominal"] = compare_control(env, control, result["nominal_starts"])
     out = root/"eval_unassisted"
     out.mkdir()
     (out/"metrics.json").write_text(json.dumps(result, indent=2, allow_nan=False)+"\n")
 
 
+def compare_control(env, net, expected):
+    """Run the previous policy on the same fitted plant and paired starts."""
+    w = env.w
+    start, _, row = trial(env, net, 0, net.rho, w.eval_seed+w.seed, False, record_spread=True)
+    if fingerprint([start, env.half]) != expected:
+        raise ValueError("Reference policy saw different initial states")
+    return summarize(row)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", type=Path, required=True)
-    audit(parser.parse_args().run)
+    parser.add_argument("--reference", type=Path)
+    args = parser.parse_args()
+    audit(args.run, args.reference)
