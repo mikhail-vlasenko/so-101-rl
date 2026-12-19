@@ -124,6 +124,7 @@ N_MARKERS = len(MARKER_SITE_NAMES)
 # it, see TODO.md). MARKER_AGE_CAP_S itself lives in src/shape_obs.py (shared
 # with the real pipeline) and is re-exported here for the marker path.
 CUBE_TAG_SITE_NAME = "cube_tag"
+GRASP_MAX_DISTANCE_M = 0.05
 
 
 def _dominant_loaded_cube_face(
@@ -1392,7 +1393,7 @@ class SO101BaseEnv(SO101ArmEnv):
         ee_pos = self._get_ee_pos()
         cube_pos = self._get_cube_pos()
         dist = np.linalg.norm(ee_pos - cube_pos)
-        return (dist < 0.05
+        return (dist < GRASP_MAX_DISTANCE_M
                 and self._has_opposed_gripper_contact())
 
     def _gripper_closedness(self):

@@ -1,0 +1,4 @@
+# Linux x86_64, CPython 3.12. Install into an isolated target over mujoco_env.
+mujoco-core==4.2.0 --hash=sha256:01a061366563c2222101f8a8cb72d8b6d121fcf050119eec2358b695f8cd1841
+mujoco-warp==4.2.0 --hash=sha256:ec1b8474f070e9f80f89d8ac430bcab2e008bb5c2238b2631a2be7d5e5fb9810
+warp-lang==1.20.1 --hash=sha256:6b04a0f2bdba5a6ec3dac2339a5ed3b54ee5339daf14713d9a56ca667c2b0d72
