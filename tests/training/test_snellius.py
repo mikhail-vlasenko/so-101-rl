@@ -66,3 +66,18 @@ printf '%s\\n' "$@" >> "$6/steps"
     ]
     assert (repo / "version").read_text() == "newer"
     assert not list(tmp_path.glob("so101-42.*"))
+    for name in ("config.yaml", "initial.pt", "final.pt"):
+        (run/name).write_text(name)
+    control = repo / "outputs/wrist/snellius-41"
+    control.mkdir()
+    (control/"final.pt").touch()
+    env["SLURM_JOB_ID"] = "43"
+    subprocess.run(["bash", queued[0], revision, "--compare", "42", "41"],
+                   cwd=repo, env=env, check=True)
+    pair = repo / "outputs/wrist/snellius-43"
+    assert (pair/"steps").read_text().splitlines() == [
+        "python", "-u", "-m", "research.wrist_replay", "--run", str(pair),
+        "--reference", str(control/"final.pt"),
+    ]
+    assert (pair/"paired-jobs.txt").read_text().splitlines() == ["42", "41"]
+    assert (pair/"final.pt").read_text() == "final.pt"

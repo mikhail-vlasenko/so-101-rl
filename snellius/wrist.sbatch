@@ -38,8 +38,29 @@ test "$(git rev-parse HEAD)" = "$revision"
 source snellius/environment.sh
 source "$venv/bin/activate"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
-echo "Training $revision in $run"
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv
+# Pass checkpoint IDs as batch arguments. An unset environment variable
+# must never silently turn a paired evaluation into a single-policy run.
+if [[ ${1:-} == --compare ]]; then
+  [[ $# == 3 && $2 =~ ^[0-9]+$ && $3 =~ ^[0-9]+$ ]]
+  source_run="$repo/outputs/wrist/snellius-$2"
+  control="$repo/outputs/wrist/snellius-$3/final.pt"
+  test -r "$control"
+  mkdir "$run"
+  cp "$source_run"/{config.yaml,initial.pt,final.pt} "$run/"
+  printf '%s\n' "$revision" > "$run/commit.txt"
+  printf '%s\n' "$2" "$3" > "$run/paired-jobs.txt"
+  srun python -u -m research.wrist_replay --run "$run" --reference "$control"
+  echo "Paired evaluation in $run"
+  exit 0
+fi
+echo "Training $revision in $run"
+reference=()
+if [[ ${1:-} == --reference-job ]]; then
+  [[ $2 =~ ^[0-9]+$ ]]
+  reference=(--reference "$repo/outputs/wrist/snellius-$2/final.pt")
+  shift 2
+fi
 # Keep the W&B user environment separate from the pinned CUDA packages.
 if [[ ${WANDB_MODE:-online} != disabled ]]; then
   logger_python=${WRIST_WANDB_PYTHON:-}
@@ -60,9 +81,5 @@ printf '%s\n' "$revision" > "$run/commit.txt"
 printf '%q ' python -m research.train_wrist --run "$run" "$@" > "$run/command.sh"
 printf '\n' >> "$run/command.sh"
 python -m pip freeze > "$run/packages.txt"
-reference=()
-if [[ -n ${WRIST_REFERENCE_JOB:-} ]]; then
-  reference=(--reference "$repo/outputs/wrist/snellius-$WRIST_REFERENCE_JOB/final.pt")
-fi
 srun python -u -m research.wrist_replay --run "$run" "${reference[@]}"
 echo "Results in $run"
