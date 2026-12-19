@@ -205,6 +205,9 @@ class Desk:
         self.evaluation = env.audit
         self.foam, self.scrub = env.workspace.layers
         self.rgba = wp.to_torch(env.m.geom_rgba)
+        self.nominal_foam = self.rgba[0, self.foam, :3].clone()
+        self.nominal_scrub = self.rgba[0, self.scrub, :3].clone()
+        self.neutral = (w.checker.dark+w.checker.light)/2
         self.props = RaisedObjects(env) if not self.evaluation and c.raised_probability else None
 
     def lens(self, scale, fisheye=True):
@@ -212,15 +215,15 @@ class Desk:
         self.tiled.copy_(project(self.uv, angle, fisheye))
         self.rays.copy_(project(self.grid, angle, fisheye))
 
-    def reset(self):
+    def reset(self, strength=1.):
         c = self.cfg
         if self.props:
-            self.props.reset(self.rgba, c.raised_probability)
-        scale = 1. if self.evaluation else 1+(2*torch.rand((), device="cuda")-1)*c.scale_jitter
+            self.props.reset(self.rgba, c.raised_probability*strength)
+        scale = 1. if self.evaluation else 1+(2*torch.rand((), device="cuda")-1)*(c.scale_jitter*strength)
         self.lens(scale)
         p = self.params
         r = torch.rand(len(p), 18, device="cuda")
-        p[:, :2] = self.center+(2*r[:, :2]-1)*c.board_offset_m
+        p[:, :2] = self.center+(2*r[:, :2]-1)*(c.board_offset_m*strength)
         p[:, 2:5] = (0.07+0.69*r[:, 2:3]+0.24*(r[:, 3:6]-0.5)).clamp(0.03, 0.9)
         p[:, 5] = (r[:, 6] >= c.plain_probability)*(0.4+0.6*r[:, 7])
         p[:, 6] = 0.18*r[:, 8]
@@ -230,23 +233,31 @@ class Desk:
             warm = r[:, 3] < c.wood_probability
             p[:, 2:5] = torch.where(warm[:, None], wood, p[:, 2:5])
             p[:, 6] += warm*0.06*r[:, 8]
-        p[:, 7] = (r[:, 9] < c.clutter_probability).float()
+        clutter = c.clutter_probability*strength
+        p[:, 7] = (r[:, 9] < clutter).float()
         p[:, 8] = r[:, 10]
         p[:, 9:13:2] = self.center
         p[:, 10:13:2] = self.clear
         # The style must live in device memory for captured CUDA graphs.
-        p[:, 13] = 4*(r[:, 9] < c.clutter_probability*c.decoy_probability)
+        p[:, 13] = 4*(r[:, 9] < clutter*c.decoy_probability)
         if self.props:
             # Mix in solid, brighter stationery closer to the working area.
             p[:, 10:13:2] *= torch.empty_like(p[:, 10:13:2]).uniform_(.78, 1.05)
-            p[:, 13] += (p[:, 13] == 4) & (r[:, 9] < c.clutter_probability*c.decoy_probability*.7)
-        self.blur = (c.blur_max*r[:, 11]**3)[:, None, None, None]
+            p[:, 13] += (p[:, 13] == 4) & (r[:, 9] < clutter*c.decoy_probability*.7)
+        self.blur = (c.blur_max*strength*r[:, 11]**3)[:, None, None, None]
         # Correlate R and G to retain the pale yellow cue.
         foam = 0.7+0.28*r[:, 12]
         self.rgba[:, self.foam, :3] = torch.stack(
             (foam, foam-0.18*r[:, 13], 0.2+0.46*r[:, 14]), 1)
         self.rgba[:, self.scrub, :3] = torch.stack(
             (0.04+0.16*r[:, 15], 0.18+0.26*r[:, 16], 0.06+0.42*r[:, 17]), 1)
+        if strength < 1:
+            # Move from a centered, full-contrast checker and the mounted sponge colors.
+            p[:, 2:5].sub_(self.neutral).mul_(strength).add_(self.neutral)
+            p[:, 5].sub_(1).mul_(strength).add_(1)
+            p[:, 6].mul_(strength)
+            self.rgba[:, self.foam, :3].lerp_(self.nominal_foam, 1-strength)
+            self.rgba[:, self.scrub, :3].lerp_(self.nominal_scrub, 1-strength)
 
     def resolve(self, env, data):
         mjw.get_rgb(env.rc, 0, self.src)

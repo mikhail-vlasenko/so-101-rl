@@ -83,6 +83,7 @@ class Wrist:
         wp.set_device("cuda:0")
         torch.cuda.set_stream(wp.stream_to_torch(wp.get_stream()))
         w = self.w = cfg.wrist
+        self.randomization = 1.
         assert cfg.lift_env.use_servo_profile
         self.height = cfg.lift_env.target_height
         self.lift_steps = cfg.lift_env.max_steps
@@ -258,9 +259,9 @@ class Wrist:
     def reset(self):
         mjw.reset_data(self.m, self.d)
         if self.desk:
-            self.desk.reset()
+            self.desk.reset(self.randomization)
         if self.lighting:
-            self.lighting.reset()
+            self.lighting.reset(self.randomization)
         if self.noise_model:
             self.noise_model.reset(self)
         if self.workspace:

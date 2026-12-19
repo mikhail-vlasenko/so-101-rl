@@ -1,4 +1,4 @@
-"""Time-limited asymmetric TorchRL PPO from scratch or saved wrist weights.
+"""Budgeted asymmetric TorchRL PPO from scratch or saved wrist weights.
 
 Run from the repository root. Import the learner only for training so that
 evaluation, imitation tools and rollout scripts can load plain PyTorch weights.
@@ -382,14 +382,13 @@ def imitate_reopening(env, net):
 
 
 def train(out, cfg):
+    from research.wrist_curriculum import Curriculum, apply_level, progress, validate
     from research.wrist_ppo import WristPPO
 
-    out.mkdir(parents=True, exist_ok=False)
     w = cfg.wrist
+    validate(w)
     if w.seconds <= 0 or w.size % 8 or not (1 <= w.hold_ticks <= w.horizon):
         raise ValueError("Check training duration, resolution and hold length")
-    if w.updates is not None and (type(w.updates) is not int or w.updates < 1):
-        raise ValueError("wrist.updates must be a positive integer or null")
     if w.episode_ticks is not None and (type(w.episode_ticks) is not int or w.episode_ticks < w.horizon):
         raise ValueError("wrist.episode_ticks must cover the short horizon")
     if type(w.reopen_batches) is not int or w.reopen_batches < 0:
@@ -398,9 +397,12 @@ def train(out, cfg):
         raise ValueError("wrist.checker.transfer_batches must be a nonnegative integer")
     if enabled(w) and w.hiwonder.teacher is not None and not w.checker.transfer_batches:
         raise ValueError("Set wrist.checker.transfer_batches to use the mounted teacher")
+    out.mkdir(parents=True, exist_ok=False)
     OmegaConf.save(w, out / 'config.yaml', resolve=True)
     setup(w.seed)
-    env = Wrist(cfg)
+    env = Wrist(copy.deepcopy(cfg) if w.curriculum.enabled else cfg)
+    if w.curriculum.enabled:
+        apply_level(env, w, 0.)
     env.reset()
     net = policy(env)
     print("policy_parameters", sum(p.numel() for p in net.parameters()))
@@ -440,6 +442,7 @@ def train(out, cfg):
         imitate_reopening(env, net)
     opt = torch.optim.Adam(groups, lr=w.ppo.lr, fused=True)
     learner = WristPPO(net, w.ppo)
+    curriculum = Curriculum(w) if w.curriculum.enabled else None
     torch.save(net.state_dict(), out/'initial.pt')
     torch.cuda.synchronize()
     start = perf_counter()
@@ -455,25 +458,32 @@ def train(out, cfg):
     keys.extend(['loss', 'std', 'kl', 'geometry_loss', 'segmentation_loss'])
     with (out / 'train.jsonl').open('w') as log:
         while True:
-            if w.updates is None:
-                if elapsed + longest >= w.seconds:
-                    break
-                progress = elapsed/w.seconds
-            else:
-                if iteration >= w.updates:
-                    break
-                progress = iteration/max(1, w.updates-1)
+            fraction = progress(w, iteration, steps, elapsed, longest)
+            if fraction is None:
+                break
             iteration += 1
+            if curriculum:
+                level = curriculum.level(iteration)
+                if level != env.randomization:
+                    apply_level(env, w, level)
             batch, metrics = learner.collect(env)
-            lr = w.ppo.lr + (w.ppo.final_lr-w.ppo.lr)*progress
+            lr = w.ppo.lr + (w.ppo.final_lr-w.ppo.lr)*fraction
             opt.param_groups[0]["lr"] = lr
             if w.alignment:
                 opt.param_groups[1]["lr"] = lr*w.ppo.base_lr_ratio
             stats = learner.update(opt, batch, decoder, weight)
             del batch
             values = torch.cat([metrics, stats]).tolist()
-            now = perf_counter()-start
             metrics_row = dict(zip(keys, values, strict=True))
+            if curriculum:
+                metrics_row["curriculum_level"] = level
+                rate = curriculum.observe(iteration, metrics_row["success"])
+                if rate is not None:
+                    metrics_row["rolling_success"] = rate
+                if curriculum.passed_at == iteration:
+                    print(f"Starting curriculum ramp after update {iteration} "
+                          f"with {rate:.2%} training success", flush=True)
+            now = perf_counter()-start
             steps += int(metrics_row["active_steps"]) if env.terminate else w.worlds*w.horizon
             row = dict(iteration=iteration, seconds=now, steps=steps, sps=steps/now, lr=lr)
             row.update(metrics_row)
@@ -481,14 +491,20 @@ def train(out, cfg):
             print(record, file=log, flush=True)
             if iteration <= 3 or iteration % 10 == 0:
                 print(record, flush=True)
-            if now >= checkpoint:
+            if now >= checkpoint or (curriculum and curriculum.passed_at == iteration):
                 torch.save(net.state_dict(), out/f"step{iteration}.pt")
+            if now >= checkpoint:
                 checkpoint += 60
             longest = max(longest, now-elapsed)
             elapsed = now
     torch.save(net.state_dict(), out/'final.pt')
     if weight:
         torch.save(decoder.state_dict(), out/'segmentation.pt')
+    if curriculum:
+        summary = dict(passed_at=curriculum.passed_at, final_level=level,
+                       full_target_reached=level == 1., updates=iteration, steps=steps)
+        (out/"curriculum.json").write_text(json.dumps(summary, indent=2)+"\n")
+        print("Curriculum", summary, flush=True)
     print(record, flush=True)
 
 

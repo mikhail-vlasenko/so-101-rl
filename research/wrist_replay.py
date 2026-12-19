@@ -1,5 +1,6 @@
 """Matched unassisted wrist rollouts with independent action and environment RNGs."""
 import argparse
+import copy
 import hashlib
 import json
 import math
@@ -11,6 +12,7 @@ import torch
 from research.eval_wrist import evaluate, saved_config
 from research.train_wrist import Episode, policy, setup
 from research.wrist import Wrist, hold_progress
+from research.wrist_curriculum import apply_level
 
 
 class ReplayWrist(Wrist):
@@ -108,6 +110,8 @@ def audit(root):
     result = dict(seed=w.seed, eval_seed=w.eval_seed, worlds=w.worlds,
                   initial_std=initial["logstd"].exp().tolist(),
                   initial_weights=fingerprint(initial[k] for k in sorted(initial) if k != "logstd"))
+    result["shared_weights"] = fingerprint(initial[k] for k in sorted(initial)
+                                           if k != "logstd" and not k.startswith("spread."))
     setup(w.eval_seed)
     env = ReplayWrist(cfg, evaluation=True)
     net = policy(env).eval()
@@ -123,6 +127,14 @@ def audit(root):
             raise ValueError("Nonfinite exploration scale")
         result[mode] = summarize(row)
         print(mode, "lifts", result[mode]["ten"], "recoveries", result[mode]["recovered"], flush=True)
+    if w.curriculum.enabled:
+        # A run that never crosses the gate still needs a nominal acquisition score.
+        # Suppressing sensor variation may change visibility rejection and the starts.
+        apply_level(env, copy.deepcopy(w), 0.)
+        start, _, row = trial(env, net, 0, net.rho, w.eval_seed+w.seed, False, record_spread=True)
+        result["nominal_starts"] = fingerprint([start, env.half])
+        result["nominal"] = summarize(row)
+        print("nominal lifts", result["nominal"]["ten"], flush=True)
     out = root/"eval_unassisted"
     out.mkdir()
     (out/"metrics.json").write_text(json.dumps(result, indent=2, allow_nan=False)+"\n")

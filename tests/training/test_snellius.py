@@ -62,8 +62,7 @@ printf '%s\\n' "$@" >> "$6/steps"
     assert (run / "commit.txt").read_text().strip() == revision
     assert (run / "steps").read_text().splitlines() == [
         "python", "-u", "-m", "research.train_wrist", "--run", str(run), "wrist.updates=2",
-        "python", "-u", "-m", "research.eval_wrist", "--run", str(run),
-        "--checkpoint", "final.pt", "--lift", "recovery",
+        "python", "-u", "-m", "research.wrist_replay", "--run", str(run),
     ]
     assert (repo / "version").read_text() == "newer"
     assert not list(tmp_path.glob("so101-42.*"))

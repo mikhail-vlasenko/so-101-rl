@@ -177,6 +177,10 @@ def compare(trials):
 def saved_config(out):
     cfg = config()
     saved = OmegaConf.load(out/"config.yaml")
+    if "total_steps" not in saved:
+        saved.total_steps = None
+    if "curriculum" not in saved:
+        saved.curriculum = cfg.wrist.curriculum
     if "init_spread_multiplier" not in saved.ppo:
         saved.ppo.init_spread_multiplier = cfg.wrist.ppo.init_spread_multiplier
     if "adaptive_spread" not in saved.ppo:
