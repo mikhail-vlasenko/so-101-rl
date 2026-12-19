@@ -12,7 +12,7 @@ umask 077
 export WARP_CACHE_PATH=$HOME/.cache/so101-warp-fresh CUDA_CACHE_PATH=$HOME/.cache/so101-cuda-fresh
 revision=${1:?Pass the full Git commit before the trainer arguments}
 shift
-suite=${1:?Choose vision, recurrent, dense, scaling or camera}
+suite=${1:?Choose vision, recurrent, dense, scaling, camera or native128}
 repo=$SLURM_SUBMIT_DIR
 run="$repo/outputs/wrist/snellius-$SLURM_JOB_ID"
 work=$(mktemp -d "${TMPDIR:-/tmp}/so101-$SLURM_JOB_ID.XXXXXXXX")
@@ -69,10 +69,23 @@ side=64
 mode=area2
 # camera CHANNELS [WORLDS] compares the same 128 rays per axis with
 # reduction in the renderer or after rollout storage in the policy.
-if [[ $suite == camera ]]; then
+if [[ $suite == camera || $suite == native128 ]]; then
   channels=${2:?Pass the encoder width}
   worlds=${3:-$worlds}
   batch=3072
+  if [[ $suite == native128 ]]; then
+    side=128
+    mode=native
+    if bench native-128 wrist.network.channels="$channels"; then exit 0; fi
+    # Compare both modes on a smaller rollout only for a confirmed CUDA OOM.
+    grep -Ei 'CUDA out of memory|CUDA error 2: out of memory' "$run/native-128.log"
+    worlds=1024
+    batch=1536
+    bench native-128-small wrist.network.channels="$channels"
+    mode=area2
+    bench area-128-small wrist.network.channels="$channels"
+    exit 0
+  fi
   bench area-64 wrist.network.channels="$channels"
   mode=native
   bench native-64 wrist.network.channels="$channels"
