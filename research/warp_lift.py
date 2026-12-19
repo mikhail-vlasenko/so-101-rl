@@ -13,7 +13,7 @@ def contacts(count: wp.array[int], ids: wp.array[int], pair: wp.array[wp.vec2i],
               frame: wp.array[wp.mat33], distance: wp.array[float],
               address: wp.array2d[int], force: wp.array2d[float],
               rotation: wp.array2d[wp.quat], jaw: wp.array[int], cube: int, floor: int,
-              flags: wp.array[int], loads: wp.array3d[float]):
+              flags: wp.array[int], loads: wp.array3d[float], table_force: wp.array[float]):
     i = wp.tid()
     if i >= count[0]:
         return
@@ -23,6 +23,12 @@ def contacts(count: wp.array[int], ids: wp.array[int], pair: wp.array[wp.vec2i],
     if a != cube and b != cube:
         if (a == floor or b == floor) and distance[i] <= 0.0:
             wp.atomic_or(flags, w, 16)
+            # Elliptic contacts without adhesion have the normal force in
+            # the first constraint row. Simultaneous contact points add.
+            if table_force:
+                normal_row = address[i, 0]
+                if normal_row >= 0 and normal_row < force.shape[1]:
+                    wp.atomic_add(table_force, w, wp.abs(force[w, normal_row]))
         return
     other = b if a == cube else a
     row = address[i, 0]
@@ -124,7 +130,7 @@ class LiftScore:
         self.loads.zero_()
         wp.launch(contacts, d.naconmax, inputs=[
             d.nacon, c.worldid, c.geom, c.frame, c.dist, c.efc_address, d.efc.force,
-            d.geom_xquat, self.jaw, int(t["cube"]), int(t["floor"]), self.flags, self.loads])
+            d.geom_xquat, self.jaw, int(t["cube"]), int(t["floor"]), self.flags, self.loads, None])
         wp.launch(_score, b.n, inputs=[
             d.qpos, d.site_xpos, int(t["ee"]), self.cube, self.flags, self.loads, self.prev_z,
             float(t["time_cost"]), float(t["tip_coeff"]), float(t["jaw_reward"]),

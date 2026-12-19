@@ -346,11 +346,12 @@ ik_capacity:
     parallel_jobs: 1      # one process owns the single GPU
     threads_per_job: 4
 
-# Standalone close-start lift experiment (research/train_wrist.py).
+# Standalone RGB lift experiment (research/train_wrist.py).
 wrist:
   seed: 43
   eval_seed: 7849
   seconds: 600
+  updates: null   # set for matched PPO experiments instead of a wall-clock budget
   worlds: 1024
   horizon: 48
   hold_ticks: 6
@@ -358,7 +359,56 @@ wrist:
   camera_pos: [0.018, 0.05436, -0.0531]
   camera_axes: [1, 0, 0, 0, 0.77, -0.64]
   fovy: 90
+  # Opt in for the matte 20 mm board. Old RGB policies expect the coarse blue floor.
+  checker:
+    enabled: false
+    square_m: 0.020
+    dark: 0.055
+    light: 0.78
+    transfer_batches: 0  # optional paired renders for adapting a coarse-table checkpoint
+    transfer_lr: 0.001
   bank_size: 512
+  init_checkpoint: null  # optional wrist .pt weights, new optimizer and rollout seed
+  alignment: false  # add an RGB correction network with training-only grasp geometry labels
+  latency:
+    enabled: false
+    camera_ms: [30, 80]   # age of the latest available frame, resampled per tick
+    encoder_ms: [2, 10]   # per read
+    command_ms: [5, 20]   # inference + transport, fixed within each episode
+    drop_probability: 0.02
+  # Optional observation-only recovery for full-length lift trials.
+  recovery:
+    empty_rad: -0.10
+    reopen_ticks: 14
+    reopen_action: [0, -0.07, -0.147, 0.217, -0.6, 1]
+    loaded_error_rad: 0.14
+    hold_height_m: 0.16
+    hold_error_rad: 0.075
+    hold_gain: 0.25
+  dr:
+    scale: 0.0  # 1.0 enables the full wrist-specific ranges below
+    angle_deg: 2.0    # max episode rotation about a random axis
+    position_m: 0.002 # +/- per gripper-local axis
+    exposure: 0.12
+    white_balance: 0.04
+    read_noise: 0.01  # std of RGB in [0,1] per frame
+    encoder_bias: ${obs_bias.qpos_sigma}
+    encoder_noise: ${obs_noise.qpos_sigma}
+  start: workspace  # close reproduces the first wrist experiment
+  workspace:
+    xy_low: ${lift_env.cube_low}
+    xy_high: ${lift_env.cube_high}
+    ee_low: ${ik_capacity.dataset.target_low_m}
+    ee_high: ${ik_capacity.dataset.target_high_m}
+    size_jitter: ${cube_size_jitter}  # full side lengths, as in CPU lift
+    min_pixels: 4   # unoccluded sponge pixels in the actual wrist frame
+    max_attempts: 32
+    # Proposal ranges in motor order. Filter on gripperframe xyz and view direction.
+    joint_low: [-1.25, -1.2, -1.2, 0.3, -2.6, 0.45]
+    joint_high: [1.25, 0.9, 1.45, 1.65, 2.6, 1.1]
+    camera_clearance: 0.01  # m above table and beyond the sponge bounding sphere
+    min_camera_down: 0.35   # cosine with world down
+  # The close-start reference also sets the joint observation origin.
   arm_low: [0, -0.236, 0.587, 1.22, 0, 0.60]
   arm_high: [0, -0.29, 0.47, 1.39, 0, 0.68]
   arm_noise: [0.038, 0.008, 0.008, 0.012, 0.06, 0.055]
@@ -373,9 +423,18 @@ wrist:
     lift: 0.65
     success: 2.0
     effort: 0.006
+    table: 0.0       # once per tick with any arm/table contact across all substeps
+    table_per_n: 0.0 # per N of peak summed normal force during that tick
+    slide_per_m: 0.0 # sponge displacement on ticks ending on the table
+    narrow: 0.0      # favor smaller projected sponge widths during approach
+    span_m: 0.05     # neutral width for the narrow-side reward
   ppo:
     std: 0.32
+    correction_scale: 0.35
+    geometry_weight: 0.35
+    base_lr_ratio: 0.1  # for the original actor during residual training
     lr: 0.0005
+    final_lr: ${wrist.ppo.lr}  # linear schedule over the wall-clock budget
     batch: 4096
     epochs: 4
     gamma: 0.975
@@ -384,3 +443,17 @@ wrist:
     grad_clip: 1.0
     value_weight: 0.5
     entropy: 0.0005
+  # Optional population search around a trained policy (research.refine_wrist).
+  refine:
+    generations: 12
+    population: 14
+    elites: 4
+    gain_start: [0.96, 0.96, 0.96, 0.96, 1.0, 0.75]
+    log_gain_sigma: 0.14
+    bias_sigma: 0.025
+    sigma_floor: 0.2       # fraction of initial search width
+    first: 0.20
+    retained: 0.30
+    drop_cost: 0.25
+    table_cost: 0.10
+    slide_cost_per_m: 2.0

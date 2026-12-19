@@ -136,15 +136,36 @@ SCRIPTS: tuple[ScriptSpec, ...] = (
     ScriptSpec(
         id="train_wrist", title="Train wrist lift", page="train",
         module="research.train_wrist", arg_style="argparse",
-        description="Scratch PPO on CUDA. Requires the MuJoCo Warp overlay and a new directory.",
-        args=(ArgSpec("--run", "str", "New run directory"),),
+        description="Wrist PPO on CUDA. Requires the MuJoCo Warp overlay and a new directory.",
+        args=(
+            ArgSpec("--run", "str", "New run directory"),
+            ArgSpec("--init", "str", "Initial wrist weights (optional)"),
+            ArgSpec("--dr", "float", "Wrist randomization scale"),
+            ArgSpec("--latency", "choice", "Simulate wrist delays", choices=("true", "false")),
+        ),
+    ),
+    ScriptSpec(
+        id="refine_wrist", title="Refine wrist action gains", page="train",
+        module="research.refine_wrist", arg_style="argparse",
+        description="Search motor gains and biases on CUDA. Requires the MuJoCo Warp overlay.",
+        args=(
+            ArgSpec("--run", "str", "New run directory"),
+            ArgSpec("--init", "str", "Initial wrist weights"),
+            ArgSpec("--dr", "float", "Wrist randomization scale"),
+            ArgSpec("--latency", "choice", "Simulate wrist delays", choices=("true", "false")),
+        ),
     ),
     # ---- Sim ----
     ScriptSpec(
         id="eval_wrist", title="Evaluate wrist lift", page="sim",
         module="research.eval_wrist", arg_style="argparse",
         description="Test held-out lifts and visual feedback. Requires the MuJoCo Warp overlay.",
-        args=(ArgSpec("--run", "str", "Wrist run directory"),),
+        args=(
+            ArgSpec("--run", "str", "Wrist run directory"),
+            ArgSpec("--checkpoint", "str", "Single checkpoint filename (optional)"),
+            ArgSpec("--lift", "choice", "Full lift episode (optional)", choices=("policy", "recovery")),
+            ArgSpec("--latency", "choice", "Override saved wrist delays", choices=("true", "false")),
+        ),
     ),
     ScriptSpec(
         id="wrist_video", title="Render wrist trials", page="sim",

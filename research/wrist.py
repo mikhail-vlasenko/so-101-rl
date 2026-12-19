@@ -9,10 +9,18 @@ import mujoco_warp as mjw
 import numpy as np
 import torch
 import warp as wp
+from mujoco_warp._src.math import quat_to_mat
 
 from research.warp_drive import Drive
 from research.warp_lift import contacts
+from research.wrist_reset import Workspace
+from research.wrist_dr import WristNoise
+from research.wrist_latency import Latency
+from research.wrist_table import wrist_scene
 from src.base_env import FIXED_JAW_NAMES, MOVING_JAW_NAMES, GRASP_MAX_DISTANCE_M
+
+ANGLE_SCALE = 4.
+ERROR_SCALE = 10.
 
 
 def config(overrides=()):
@@ -38,6 +46,26 @@ def grasped(loads, distance_squared):
 SOLVER_LIMITS = mjw.OverflowType.ITERATIONS | mjw.OverflowType.LS_ITERATIONS
 
 
+@wp.kernel
+def _alignment(body: wp.array2d[wp.quat], geoms: wp.array2d[wp.quat],
+               sites: wp.array2d[wp.vec3], centers: wp.array2d[wp.vec3],
+               sizes: wp.array2d[wp.vec3], gripper: int, ee: int, cube: int,
+               labels: wp.array2d[float]):
+    """Gripper-local center, box extents and closest face normal to the jaw axis."""
+    i = wp.tid()
+    local = wp.transpose(quat_to_mat(body[i, gripper]))
+    offset = local @ (centers[i, cube]-sites[i, ee])
+    axes = local @ quat_to_mat(geoms[i, cube])
+    side = int(0)
+    for j in range(3):
+        labels[i, j] = wp.clamp(offset[j] / 0.025, -3.0, 3.0)
+        labels[i, j+3] = wp.dot(wp.abs(axes[j]), sizes[i, cube]) / 0.01 - 2.0
+        if wp.abs(axes[0, j]) > wp.abs(axes[0, side]):
+            side = j
+    labels[i, 6] = 2.0 * axes[1, side] * wp.sign(axes[0, side])
+    labels[i, 7] = 2.0 * axes[2, side] * wp.sign(axes[0, side])
+
+
 class Wrist:
     def __init__(self, cfg, evaluation=False):
         wp.set_device("cuda:0")
@@ -45,31 +73,51 @@ class Wrist:
         w = self.w = cfg.wrist
         assert cfg.lift_env.use_servo_profile
         self.height = cfg.lift_env.target_height
+        self.lift_steps = cfg.lift_env.max_steps
         self.n = n = w.worlds
         self.steps = cfg.lift_env.n_substeps
-        spec = mujoco.MjSpec.from_file("so101/scene_lift.xml")
+        spec = wrist_scene(w)
         spec.body("gripper").add_camera(name="wrist", pos=list(w.camera_pos),
                                          xyaxes=list(w.camera_axes), fovy=w.fovy)
         model = self.model = spec.compile()
         # Warp 4.2 uses primitive box-box contacts with this flag.
         model.opt.disableflags |= int(mujoco.mjtDisableBit.mjDSBL_NATIVECCD)
         assert model.opt.cone == mujoco.mjtCone.mjCONE_ELLIPTIC
-        self.m = mjw.put_model(model)
+        if w.start not in ("workspace", "close"):
+            raise ValueError(f"Unknown wrist start mode {w.start}")
+        randomized = w.start == "workspace"
+        if w.alignment and not randomized:
+            raise ValueError("Grasp alignment training needs workspace geometry")
+        if w.reward.narrow and not w.alignment:
+            raise ValueError("Narrow-side shaping requires wrist.alignment")
+        sizes = {"geom_size": n, "geom_aabb": n, "geom_rbound": n, "site_pos": n} if randomized else {}
+        if w.dr.scale < 0:
+            raise ValueError("Negative wrist DR scale")
+        if w.dr.scale:
+            sizes.update(cam_pos=n, cam_quat=n)
+        self.m = mjw.put_model(model, batch_sizes=sizes)
         self.m.opt.warn_overflow &= ~SOLVER_LIMITS
         self.d = d = mjw.make_data(model, nworld=n, nconmax=48, njmax=384)
         self.drive = drive = Drive(model, self.m, n, cfg.lift_env.action_scale, self.steps)
+        self.latency = Latency(self) if w.latency.enabled else None
+        self.applied = self.latency.applied if self.latency else drive.out
         self.rc = mjw.create_render_context(model, n, cam_active=["wrist"],
             cam_res=(w.size, w.size), render_rgb=True, render_depth=False,
-            render_seg=False, enabled_geom_groups=[0, 2])
+            render_seg=randomized, enabled_geom_groups=[0, 2])
         self.image = wp.empty((n, w.size, w.size), dtype=wp.vec3)
-        self.rgb = wp.to_torch(self.image)
-        # Evaluation also audits every intervening physics step.
+        self.rendered = wp.to_torch(self.image)
+        self.noise_model = WristNoise(self) if w.dr.scale else None
+        if w.reward.table < 0 or w.reward.table_per_n < 0:
+            raise ValueError("Table costs must be nonnegative")
+        # Both modes need the full contact history. Only evaluation also
+        # samples distance and height at each physics step for hold scoring.
         self.audit = evaluation
-        count = self.steps if evaluation else 1
-        self.flag_buffer = wp.zeros((count, n), dtype=int)
-        self.load_buffer = wp.zeros((count, n, 2, 6))
-        self.poses = wp.empty((count, n, 2))
+        self.flag_buffer = wp.zeros((self.steps, n), dtype=int)
+        self.load_buffer = wp.zeros((self.steps, n, 2, 6))
+        self.table_buffer = wp.zeros((self.steps, n))
+        self.poses = wp.empty((self.steps, n, 2)) if evaluation else None
         self.ee_id = model.site("gripperframe").id
+        self.gripper_id = model.body("gripper").id
         jaw = np.full(model.ngeom, -1, np.int32)
         for i, names in enumerate([FIXED_JAW_NAMES, MOVING_JAW_NAMES]):
             for name in names:
@@ -77,7 +125,8 @@ class Wrist:
         self.jaw = wp.array(jaw, dtype=int)
         self.obj = model.geom("cube_geom").id
         self.floor = model.geom("floor").id
-        self.base_z = float(model.geom_size[self.obj, 2])
+        self.half = wp.to_torch(self.m.geom_size)[:, self.obj].expand(n, -1)
+        self.base_z = self.half[:, 2]
         self.q = wp.to_torch(d.qpos)
         self.v = wp.to_torch(d.qvel)
         self.ee = wp.to_torch(d.site_xpos)[:, self.ee_id]
@@ -90,88 +139,168 @@ class Wrist:
         self.actions = wp.to_torch(drive.actions)
         self.target = wp.to_torch(drive.target)
         rng = np.random.default_rng(w.eval_seed if evaluation else w.seed)
-        t = rng.uniform(size=(w.bank_size, 1))
-        poses = (1-t)*np.array(w.arm_low) + t*np.array(w.arm_high)
-        poses += rng.uniform(-1, 1, poses.shape)*np.array(w.arm_noise)
+        self.workspace = Workspace(self, rng) if randomized else None
+        if self.workspace:
+            poses = self.workspace.poses
+        else:
+            t = rng.uniform(size=(w.bank_size, 1))
+            poses = (1-t)*np.array(w.arm_low) + t*np.array(w.arm_high)
+            poses += rng.uniform(-1, 1, poses.shape)*np.array(w.arm_noise)
+            self.center = torch.tensor(list(w.cube_xy_yaw), device="cuda")
+            self.noise = torch.tensor(list(w.cube_noise), device="cuda")
         raw = []
         for pose in poses:
             drive.limiter.reset(pose)
             raw.append(drive.limiter.previous_raw)
         self.bank = torch.tensor(np.column_stack([poses, raw]), device="cuda", dtype=torch.float32)
         self.origin = torch.tensor(list(w.arm_low), device="cuda")
-        self.center = torch.tensor(list(w.cube_xy_yaw), device="cuda")
-        self.noise = torch.tensor(list(w.cube_noise), device="cuda")
         self.reset()
         self._advance()
         with wp.ScopedCapture() as capture:
             self._advance()
         self.graph = capture.graph
 
+    @property
+    def rgb(self):
+        return self.delivered if self.noise_model or self.latency else self.rendered
+
     def render(self):
-        mjw.fwd_kinematics(self.m, self.d)
-        mjw.refit_bvh(self.m, self.d, self.rc)
-        mjw.render(self.m, self.d, self.rc)
+        self._render_pose(self.d)
+
+    def _render_pose(self, data):
+        mjw.fwd_kinematics(self.m, data)
+        self._render_geometry(data)
+
+    def _render_geometry(self, data):
+        mjw.refit_bvh(self.m, data, self.rc)
+        mjw.render(self.m, data, self.rc)
         mjw.get_rgb(self.rc, 0, self.image)
+
+    def paired_frame(self, source):
+        """Render an identical exposure in another material, without stepping physics."""
+        if source.tick == 0 and source.workspace:
+            wp.copy(self.m.geom_size, source.m.geom_size)
+            wp.copy(self.m.geom_rbound, source.m.geom_rbound)
+            wp.copy(self.m.geom_aabb, source.m.geom_aabb)
+        delayed = source.latency and source.tick > 0
+        self._render_geometry(source.latency.camera if delayed else source.d)
+        image = source.noise_model.image(self.rendered) if source.noise_model else self.rendered.clone()
+        if delayed:
+            image = torch.where(source.latency.dropped[:, None, None, None], self.delivered, image)
+        self.delivered = image
+        return image
 
     def _advance(self):
         d = self.d
         self.drive.compute()
+        if self.latency:
+            self.latency.begin(self)
         self.flag_buffer.zero_()
         self.load_buffer.zero_()
+        self.table_buffer.zero_()
         for k in range(self.steps):
-            wp.copy(d.ctrl, self.drive.out[k])
+            wp.copy(d.ctrl, self.applied[k])
             mjw.step(self.m, d)
-            if self.audit or k == self.steps-1:
-                c = d.contact
-                i = k if self.audit else 0
-                wp.launch(contacts, d.naconmax, inputs=[
-                    d.nacon, c.worldid, c.geom, c.frame, c.dist, c.efc_address, d.efc.force,
-                    d.geom_xquat, self.jaw, self.obj, self.floor,
-                    self.flag_buffer[i], self.load_buffer[i]])
-                if self.audit:
-                    wp.launch(_snapshot, self.n, inputs=[
-                        d.geom_xpos, d.site_xpos, self.obj, self.ee_id, self.poses[i]])
-        self.render()
+            if self.latency:
+                self.latency.record(self, k)
+            c = d.contact
+            wp.launch(contacts, d.naconmax, inputs=[
+                d.nacon, c.worldid, c.geom, c.frame, c.dist, c.efc_address, d.efc.force,
+                d.geom_xquat, self.jaw, self.obj, self.floor,
+                self.flag_buffer[k], self.load_buffer[k], self.table_buffer[k]])
+            if self.audit:
+                wp.launch(_snapshot, self.n, inputs=[
+                    d.geom_xpos, d.site_xpos, self.obj, self.ee_id, self.poses[k]])
+        if self.latency:
+            mjw.fwd_kinematics(self.m, d)
+            self.latency.expose()
+            self._render_pose(self.latency.camera)
+        else:
+            self.render()
 
     def reset(self):
         mjw.reset_data(self.m, self.d)
-        index = torch.randint(len(self.bank), (self.n,), device="cuda")
-        q, raw = self.bank[index].chunk(2, dim=1)
-        self.q[:, self.joints] = q
+        if self.noise_model:
+            self.noise_model.reset(self)
+        if self.workspace:
+            q, raw = self.workspace.place(self)
+        else:
+            index = torch.randint(len(self.bank), (self.n,), device="cuda")
+            q, raw = self.bank[index].chunk(2, dim=1)
+            self.q[:, self.joints] = q
+            pose = self.center + self.noise*(2*torch.rand(self.n, 3, device="cuda")-1)
+            self.xyz[:, :2] = pose[:, :2]
+            self.xyz[:, 2] = self.base_z
+            self.sponge[:, 3] = (pose[:, 2]*0.5).cos()
+            self.sponge[:, 6] = (pose[:, 2]*0.5).sin()
+            self.render()
         wp.to_torch(self.d.act).copy_(q)
         wp.to_torch(self.d.ctrl).copy_(q)
         self.drive.reset(q, raw)
-        pose = self.center + self.noise*(2*torch.rand(self.n, 3, device="cuda")-1)
-        self.xyz[:, :2] = pose[:, :2]
-        self.xyz[:, 2] = self.base_z
-        self.sponge[:, 3] = (pose[:, 2]*0.5).cos()
-        self.sponge[:, 6] = (pose[:, 2]*0.5).sin()
-        self.render()
+        if self.latency:
+            self.latency.reset(self, q)
+        self.capture_image()
         self.tick = 0
         self.streak = torch.zeros(self.n, device="cuda", dtype=torch.int)
         self.success = self.streak.bool()
         self.grasp = self.streak.bool()
         self.touch = self.streak.bool()
+        self.table_contact = self.streak.bool()
+        self.table_peak_n = torch.zeros_like(self.xyz[:, 2])
         self.free = self.streak.bool()
         self.overflow = self.streak.clone()
 
+    def capture_image(self, *, allow_drop=False):
+        image = self.noise_model.image(self.rendered) if self.noise_model else self.rendered
+        if self.latency and allow_drop:
+            self.delivered = torch.where(self.latency.dropped[:, None, None, None], self.delivered, image)
+        elif self.latency or self.noise_model:
+            self.delivered = image.clone() if self.latency and not self.noise_model else image
+
+    def alignment(self):
+        labels = wp.empty((self.n, 8))
+        wp.launch(_alignment, self.n, inputs=[
+            self.d.xquat, self.d.geom_xquat, self.d.site_xpos, self.d.geom_xpos,
+            self.m.geom_size, self.gripper_id, self.ee_id, self.obj, labels])
+        return wp.to_torch(labels)
+
     def observe(self):
-        q = self.q[:, self.joints]
-        state = torch.cat([(q-self.origin)*4, self.v[:, self.dof]*0.25,
-                           self.actions, (self.target.float()-q)*10], 1)
+        if self.latency:
+            q, velocity = self.latency.read(self)
+        else:
+            q = self.q[:, self.joints]
+            velocity = self.v[:, self.dof]
+        if self.noise_model:
+            q = q + self.noise_model.bias + self.noise_model.error
+            velocity = velocity + self.noise_model.velocity_error
+        state = torch.cat([(q-self.origin)*ANGLE_SCALE, velocity*0.25,
+                           self.actions, (self.target.float()-q)*ERROR_SCALE], 1)
         info = torch.stack([self.grasp, self.touch, self.free, self.success,
                             self.streak/self.w.hold_ticks,
                             torch.full_like(self.streak, self.tick)/self.w.horizon], 1)
         privileged = torch.cat([state, (self.xyz-self.ee)*20, self.xyz*5,
                                 self.sponge[:, 3:], info], 1)
+        if self.w.alignment:
+            privileged = torch.cat([privileged, self.alignment()], 1)
         return state, privileged
 
     def step(self, action):
+        r = self.w.reward
+        if r.slide_per_m:
+            before_xy = self.xyz[:, :2].clone()
         self.actions.copy_(action.clamp(-1, 1))
+        if self.latency:
+            self.latency.sample()
         wp.capture_launch(self.graph)
+        if self.noise_model:
+            self.noise_model.advance()
+        self.capture_image(allow_drop=True)
         self.tick += 1
         self.overflow.bitwise_or_(wp.to_torch(self.d.overflow).int())
-        flags = wp.to_torch(self.flag_buffer)[-1]
+        history = wp.to_torch(self.flag_buffer)
+        self.table_contact = ((history & 16) != 0).any(0)
+        self.table_peak_n = wp.to_torch(self.table_buffer).amax(0)
+        flags = history[-1]
         dist2 = (self.xyz-self.ee).square().sum(1)
         self.touch = (flags & 3) != 0
         self.free = (flags & 4) == 0
@@ -181,11 +310,18 @@ class Wrist:
         self.streak = (self.streak+1)*high
         won = (self.streak >= self.w.hold_ticks) & ~self.success
         self.success = self.success | won
-        r = self.w.reward
         reach = torch.exp(-dist2 / r.reach_width**2)
         lift = ((z-self.base_z)/(self.height-self.base_z)).clamp(0, 1)
-        return (r.reach*reach + r.grip*self.grasp + r.lift*self.grasp*self.free*lift
-                + r.success*won - r.effort*self.actions.square().sum(1))
+        reward = (r.reach*reach + r.grip*self.grasp + r.lift*self.grasp*self.free*lift
+                  + r.success*won - r.effort*self.actions.square().sum(1))
+        reward -= r.table*self.table_contact + r.table_per_n*self.table_peak_n
+        if r.slide_per_m:
+            reward -= r.slide_per_m * (self.xyz[:, :2]-before_xy).norm(dim=1) * ~self.free
+        if r.narrow:
+            # Give the wrist time to rotate before the first finger hits the sponge.
+            width = 2*(self.alignment()[:, 3]+2)*0.01
+            reward += r.narrow * (1-width/r.span_m) * reach.pow(0.25) * ~self.grasp * ~self.success
+        return reward
 
     def substeps(self):
         assert self.audit

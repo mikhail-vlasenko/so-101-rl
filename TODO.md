@@ -5,24 +5,36 @@
 - Isolate remaining jaw-mesh contact and initial sponge-floor differences
   on matched CPU and Warp states. Check whether these change grasp retention
   across harder approaches and sponge orientations.
-- Widen arm and sponge offsets along the grasp axis. Include mid-reach
-  shifts during training and compare matched live, frozen and constant
-  frames on held-out shifts in both directions. Score first-attempt lifts
-  and sliding separately.
-- Penalize or limit jaw-table contact and sponge penetration. Recheck
-  repeated lifts on CPU under the same servo setpoints.
+- Compare workspace-only training with a curriculum mixing close starts
+  and workspace starts. Track first-attempt lifts and table sliding.
+- Train recovery directly on uninterrupted episodes. Compare it with the
+  encoder-triggered reopening rule at both 48 and 300 ticks, including
+  final retention and failures that push the sponge out of view.
+- Include mid-reach shifts during training and compare live, frozen and
+  constant frames on held-out shifts in both directions.
+- Inspect the highest-force table strikes and peak penetration on missed
+  grasps. Test whether slowing the last few centimeters reduces these peaks
+  without increasing table sliding, then replay the setpoints on CPU.
+- Test wrist policies that generalize to unseen tables without matching
+  the real surface in simulation. Compare RGB with randomized backgrounds,
+  sponge and jaw segmentation masks alone, and masks plus fingertip height
+  from measured joint angles. Hold out table colors, patterns, lighting and
+  partial 20 mm board coverage. Measure clearance error, sustained lifts,
+  table strikes and peak force. Repeat with predicted masks and their
+  measured latency to check the gap from perfect simulator masks.
 - Verify fingertip and sponge visibility through closure across the wider
   starts. Select a physically mountable camera pose and field of view.
 - Resolve the two legacy lift regressions in tests/env/test_review_regressions.py
   for continuous retention and repeated height credit after dropping.
 - Measure end-to-end throughput and learning curves on one A100.
-- Test robustness to appearance, mount, latency, actuation and contact
-  variation before choosing a frozen checkpoint for hardware evaluation.
+- Calibrate the wrist mount and encoder noise ranges. Evaluate lighting
+  direction, actuation and contact variation before hardware evaluation.
 
 ## Before frozen hardware evaluation
 
-- Check close focus, distortion, mounting clearance and cable travel. Calibrate
-  the wrist view and verify frame age and encoder timing against simulation.
+- Check close focus, distortion, mounting clearance and cable travel. Record
+  camera timestamps, frame gaps, encoder ages and command arrival times on
+  the target setup. Fit the wrist timing model and check for burst losses.
 - Verify temperature, overload protection and torque limits on each servo,
   check supply headroom and test the stop procedure before powered rollouts.
   Start clear of fixtures and table edges.

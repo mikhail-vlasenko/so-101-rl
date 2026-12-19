@@ -9,6 +9,18 @@ def test_registry_validates():
     validate_registry()
 
 
+@pytest.mark.parametrize("name", ["train_wrist", "refine_wrist"])
+def test_wrist_commands(name):
+    argv = build_command(get_spec(name), {"run": "new", "init": "last.pt", "dr": "1"})
+    assert argv == ["-m", "research."+name, "--run", "new", "--init", "last.pt", "--dr", "1"]
+
+
+@pytest.mark.parametrize("name", ["train_wrist", "eval_wrist", "refine_wrist"])
+def test_wrist_latency_override(name):
+    argv = build_command(get_spec(name), {"run": "new", "latency": "false"})
+    assert argv == ["-m", "research."+name, "--run", "new", "--latency", "false"]
+
+
 def test_get_spec_unknown_id_raises():
     with pytest.raises(KeyError):
         get_spec("nope")

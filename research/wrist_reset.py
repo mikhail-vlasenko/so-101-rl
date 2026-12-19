@@ -1,0 +1,153 @@
+"""Workspace resets for the wrist task.
+
+Build a bank of arm poses and world-to-camera transforms at startup. Draw
+fresh sponge geometry per world on CUDA, propose arms looking at the sponge
+and reject using actual first-hit pixels and contacts. Neither segmentation
+nor reset parameters enter the policy.
+"""
+import math
+
+import mujoco
+import mujoco_warp as mjw
+import numpy as np
+import torch
+import warp as wp
+
+from src.base_env import CUBE_TAG_SITE_NAME, _REST_FACES
+
+
+@wp.kernel
+def _blocked(count: wp.array[int], ids: wp.array[int], pairs: wp.array[wp.vec2i],
+             cube: int, floor: int, blocked: wp.array[int]):
+    i = wp.tid()
+    if i < count[0]:
+        a, b = pairs[i][0], pairs[i][1]
+        if not ((a == cube and b == floor) or (a == floor and b == cube)):
+            wp.atomic_or(blocked, ids[i], 1)
+
+
+def _arm_bank(env, rng):
+    """Sample in joint space and reject poses outside the Cartesian box."""
+    w, model = env.w, env.model
+    cfg = w.workspace
+    data = mujoco.MjData(model)
+    # Keep the sponge out of the way until a particular episode is sampled.
+    data.qpos[env.cube_index:env.cube_index+3] = [1, 1, 1]
+    cam = model.camera("wrist").id
+    maps = env.drive.limiter.jm
+    joints = maps.qposadr()
+    low, high = np.array(cfg.joint_low), np.array(cfg.joint_high)
+    if (low < maps.xml_low()).any() or (high > maps.xml_high()).any() or (low >= high).any():
+        raise ValueError("Invalid wrist start joint ranges")
+    lo, hi = np.array(cfg.ee_low), np.array(cfg.ee_high)
+    poses, transforms = [], []
+    for _ in range(cfg.max_attempts):
+        for q in rng.uniform(low, high, size=(w.bank_size*8, model.nu)):
+            data.qpos[joints] = q
+            mujoco.mj_kinematics(model, data)
+            ee = data.site_xpos[env.ee_id]
+            if (ee < lo).any() or (ee > hi).any():
+                continue
+            mujoco.mj_camlight(model, data)
+            rotation = data.cam_xmat[cam].reshape(3, 3)
+            if rotation[2, 2] < cfg.min_camera_down or data.cam_xpos[cam, 2] < cfg.camera_clearance:
+                continue
+            mujoco.mj_fwdPosition(model, data)
+            if data.ncon:
+                continue
+            poses.append(q)
+            transforms.append(np.vstack([rotation, -data.cam_xpos[cam] @ rotation]))
+            if len(poses) == w.bank_size:
+                return np.array(poses), torch.tensor(np.hstack(transforms), device="cuda",
+                                                      dtype=torch.float32)
+    raise RuntimeError(f"Only {len(poses)}/{w.bank_size} workspace poses found. Check start bounds")
+
+
+class Workspace:
+    def __init__(self, env, rng):
+        self.cfg = cfg = env.w.workspace
+        if not 1 <= cfg.min_pixels <= env.w.size**2:
+            raise ValueError("Invalid minimum visible pixel count")
+        self.nominal = torch.tensor(env.model.geom_size[env.obj], device="cuda", dtype=torch.float32)
+        if not 0 <= cfg.size_jitter < 2*float(self.nominal.min()):
+            raise ValueError("Sponge size jitter would allow non-positive lengths")
+        self.xy_low = torch.tensor(list(cfg.xy_low), device="cuda")
+        self.xy_high = torch.tensor(list(cfg.xy_high), device="cuda")
+        self.poses, self.transforms = _arm_bank(env, rng)
+        self.tangent = math.tan(math.radians(env.w.fovy)/2)
+        tilts, vertical = zip(*_REST_FACES.values())
+        self.tilts = torch.tensor(np.array(tilts), device="cuda", dtype=torch.float32)
+        self.vertical = torch.tensor(vertical, device="cuda")
+        self.blocked = wp.zeros(env.n, dtype=int)
+        self.seg = wp.to_torch(env.rc.seg_data)
+        self.radius = wp.to_torch(env.m.geom_rbound)[:, env.obj]
+        self.tag_z = wp.to_torch(env.m.site_pos)[:, env.model.site(CUBE_TAG_SITE_NAME).id, 2]
+
+    def _sponge(self, env):
+        n = env.n
+        half = self.nominal.expand(n, -1).clone()
+        retry = torch.ones(n, device="cuda", dtype=torch.bool)
+        for _ in range(self.cfg.max_attempts):
+            sample = self.nominal + (torch.rand_like(half)-0.5)*self.cfg.size_jitter
+            half = torch.where(retry[:, None], sample, half)
+            retry = (half[:, 1:] >= half[:, :-1]).any(1)
+            if not retry.any():
+                break
+        else:
+            raise RuntimeError("Failed to draw strictly ordered sponge sides")
+        env.half.copy_(half)
+        self.radius.copy_(half.norm(dim=1))
+        self.tag_z.copy_(half[:, 2])
+        wp.to_torch(env.m.geom_aabb)[:, env.obj, 1] = half
+
+        face = torch.randint(len(self.tilts), (n,), device="cuda")
+        env.base_z = half.gather(1, self.vertical[face, None]).squeeze(1)
+        env.xyz[:, 2] = env.base_z
+        # Compose a uniform world yaw with one of the CPU lift's six rest tilts.
+        angle = (torch.rand(n, device="cuda")-0.5)*math.pi
+        c, s = angle.cos(), angle.sin()
+        w, x, y, z = self.tilts[face].unbind(1)
+        env.sponge[:, 3:] = torch.stack([c*w-s*z, c*x-s*y, c*y+s*x, c*z+s*w], 1)
+
+    def visible_pixels(self, env):
+        return ((self.seg[..., 0] == env.obj) &
+                (self.seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM))).sum(1)
+
+    def place(self, env):
+        self._sponge(env)
+        env.rc.render_seg.fill_(True)
+        retry = torch.ones(env.n, dtype=torch.bool, device="cuda")
+        move = retry
+        index = torch.zeros(env.n, device="cuda", dtype=torch.long)
+        for attempt in range(1, self.cfg.max_attempts+1):
+            # A sponge overlapping the shoulder can be invalid for every arm
+            # pose. Redraw xy on collision, keeping the sampled face and size.
+            xy = self.xy_low + torch.rand_like(env.xyz[:, :2])*(self.xy_high-self.xy_low)
+            env.xyz[:, :2] = torch.where(move[:, None], xy, env.xyz[:, :2])
+            xyz1 = torch.cat([env.xyz, torch.ones_like(env.xyz[:, :1])], 1)
+            local = (xyz1 @ self.transforms).view(env.n, -1, 3)
+            in_view = local[:, :, :2].abs().amax(2) < -local[:, :, 2]*self.tangent
+            in_view &= local.square().sum(2) > (self.radius[:, None]+self.cfg.camera_clearance).square()
+            scores = torch.rand(in_view.shape, device="cuda")
+            proposed = scores.masked_fill(~in_view, -1).argmax(1)
+            index = torch.where(retry, proposed, index)
+            q, raw = env.bank[index].chunk(2, 1)
+            env.q[:, env.joints] = q
+            env.render()
+            mjw.collision(env.m, env.d)
+            self.blocked.zero_()
+            wp.launch(_blocked, env.d.naconmax, inputs=[
+                env.d.nacon, env.d.contact.worldid, env.d.contact.geom,
+                env.obj, env.floor, self.blocked])
+            move = (wp.to_torch(self.blocked) != 0) | ~in_view.any(1)
+            retry = (self.visible_pixels(env) < self.cfg.min_pixels) | move
+            if env.noise_model:
+                eye = wp.to_torch(env.d.cam_xpos)[:, env.noise_model.cam]
+                retry |= (eye[:, 2] < self.cfg.camera_clearance)
+                retry |= (eye-env.xyz).norm(dim=1) < self.radius+self.cfg.camera_clearance
+            if not retry.any():
+                env.rc.render_seg.fill_(False)
+                self.attempts = attempt
+                return q, raw
+        raise RuntimeError(f"{int(retry.sum())} wrist starts still occluded or colliding "
+                           f"after {self.cfg.max_attempts} attempts")

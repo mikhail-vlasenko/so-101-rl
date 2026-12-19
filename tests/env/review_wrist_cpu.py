@@ -7,8 +7,25 @@ import mujoco
 import numpy as np
 import pytest
 
+from research.wrist_table import wrist_scene
 from src.base_env import GRASP_MAX_DISTANCE_M
 from src.train import env_specs, runtime_cfg_from_hydra
+
+
+def test_offline_checker_pitch():
+    with initialize(config_path="../../conf", version_base=None):
+        cfg = compose(config_name="config", overrides=["env=lift", "wrist.checker.enabled=true"])
+    spec = wrist_scene(cfg.wrist)
+    spec.worldbody.add_camera(name="down", pos=[1, 1, 8*cfg.wrist.checker.square_m], fovy=90)
+    model = spec.compile()
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    with mujoco.Renderer(model, height=320, width=320) as renderer:
+        renderer.update_scene(data, camera="down")
+        level = renderer.render().mean(2)
+    white = level > (level.min()+level.max())/2
+    for axis in (0, 1):
+        assert np.median(np.diff(white, axis=axis).sum(axis)) == 15
 
 
 def test_replay():
@@ -23,12 +40,17 @@ def test_replay():
     hold = cfg.wrist.hold_ticks * cfg.lift_env.n_substeps
     with np.load(path) as trace:
         q, ctrl = trace["q"][:128], trace["ctrl"][:, :128]
+        half = trace["half"][:len(q)] if "half" in trace else None
         gpu_final = trace["final"][:len(q)]
         gpu_success = trace["success"][:len(q)]
     high = np.zeros((len(q), len(ctrl)), bool)
     floor = np.zeros_like(high)
     final = np.empty_like(q)
     for i, initial in enumerate(q):
+        if half is not None:
+            env._set_cube_half_extents(half[i])
+            m.geom_rbound[env.cube_geom_id] = np.linalg.norm(half[i])
+            m.geom_aabb[env.cube_geom_id, 3:] = half[i]
         mujoco.mj_resetData(m, d)
         d.qpos[:] = initial
         d.act[:] = initial[env.joint_qposadr]
