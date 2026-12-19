@@ -19,6 +19,7 @@ def path():
 
 
 def test_tuned_full_route(path):
+    assert rec.N_INTERP == 10
     route = path.prepare(START, list(rec.TRAJECTORIES), lambda: False)
     assert len(route) == len(rec.TRAJECTORIES) + 1
     prev = START

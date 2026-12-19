@@ -11,6 +11,7 @@ import torch
 
 from src.lift_env import LiftEnv, config
 from src.servo_profile import ServoProfile
+from src.units import SERVO_DEADZONE_RAW, SERVO_RAW_UNIT_RAD
 
 
 def test_fitted_wrist():
@@ -30,6 +31,34 @@ def test_fitted_wrist():
     assert env.drive.profile.v_max == reference.v_max
     env.step(torch.full_like(env.actions, 0.25))
     assert torch.isfinite(env.q).all()
+
+
+def test_fitted_drive_matches_policy_tick():
+    """Compare the GPU kernels with the real rollout command path before latency."""
+    path = Path(os.environ["DRIVE_FIT"])
+    cfg = config([f"lift.drive_fit={path}", "lift.worlds=8"])
+    env = LiftEnv(cfg, evaluation=True)
+    env.reset()
+    drive = env.drive
+    lim = drive.limiter
+    settings = json.loads(path.read_text())["servo_settings"]
+    profile = ServoProfile(env.model.nu, settings["speed"], settings["accel"])
+    reference = drive.target.numpy()[0].copy()
+    profile.reset(reference)
+    lim.previous_raw = drive.raw.numpy()[0].astype(np.int64)
+    history = np.empty((0, env.model.nu), dtype=np.float32)
+    full_scale = drive.scale / SERVO_RAW_UNIT_RAD
+    edges = [SERVO_DEADZONE_RAW, *np.arange(SERVO_DEADZONE_RAW + .5, full_scale), 2 * full_scale]
+    for edge in edges:
+        a = np.float32(edge * SERVO_RAW_UNIT_RAD / drive.scale)
+        action = np.array([a, -a, a, -a, a, -a])
+        for cmd in (action, -action):
+            _, reference, _ = lim.policy_tick(reference, cmd, history, profile, env.steps)
+            env.actions.copy_(torch.from_numpy(cmd))
+            drive.compute()
+            np.testing.assert_array_equal(drive.raw.numpy()[0], lim.previous_raw,
+                                          err_msg=f"raw edge {edge}")
+            np.testing.assert_allclose(drive.target.numpy()[0], reference, atol=1e-6, rtol=0)
 
 
 def test_episode_dynamics():

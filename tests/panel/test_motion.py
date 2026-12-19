@@ -306,11 +306,13 @@ def test_pan_acceleration_matches_only_poses_with_slight_wobble():
             trial, _ = recommend(history, "lerobot")
             assert trial == Sweep("coordinated", pose, 220, 650, profile, 254, "lerobot", pan_kp=12)
             assert trial.arguments()["dwell-s"] == "0"
+            history.insert(0, Observation(trial, 1, False, 7))
+            assert recommend(history, "lerobot")[0] == trial
             for score, stopped in ((None, False), (1, True), (3, False), (5, False)):
-                assert recommend([Observation(trial, score, stopped), *history], "lerobot")[0] is None
+                assert recommend([Observation(trial, score, stopped, 10), *history], "lerobot")[0] is None
             if profile == "soft_stop" and pose == "extended":
-                assert recommend([Observation(trial, 2, False), *history], "lerobot")[0] is None
-            history.insert(0, Observation(trial, 1, False))
+                assert recommend([Observation(trial, 2, False, 10), *history], "lerobot")[0] is None
+            history.insert(0, Observation(trial, 1, False, 10))
     assert recommend(history, "lerobot")[0] is None
 
 
@@ -335,7 +337,7 @@ def test_three_traces_one_rating_and_final_hold(tmp_path, monkeypatch):
     monkeypatch.setattr(motion, "ROOT", tmp_path)
     path = tmp_path / "probe_coordinated_trial_1000.csv"
     with path.open("w") as f:
-        f.write("# pose=mid tuning=lerobot profile=soft_stop stopped=0 sweep_range=220 "
+        f.write("# pose=mid tuning=lerobot profile=soft_stop stopped=0 sweep_range=220 policy_hz=15 packet_hz=105 "
                 "sweep_raw_per_s=650 kp=16 pan_kp=12 accel=254\n")
         f.write("t_s,pan,lift,elbow,pan_pos,lift_pos,elbow_pos\n")
         for tick in range(250):
@@ -345,6 +347,8 @@ def test_three_traces_one_rating_and_final_hold(tmp_path, monkeypatch):
     with TestClient(create_app()) as client:
         trial, = client.get("/api/motion").json()
         assert trial["joint"] == "coordinated"
+        assert trial["packets_per_tick"] == 7
+        assert np.isclose(trial["sample_hz"], 100) and np.isclose(trial["max_gap_ms"], 10)
         axes = trial["channels"]
         assert axes["shoulder_pan"]["late_motion"] == 0
         assert axes["shoulder_lift"]["late_motion"] > 0.6
@@ -352,3 +356,9 @@ def test_three_traces_one_rating_and_final_hold(tmp_path, monkeypatch):
         assert all(len(axis["trace"]) == 250 for axis in axes.values())
         assert client.post(f"/api/motion/{path.name}/rate", json={"score": 2}).is_success
         assert client.get("/api/motion").json()[0]["score"] == 2
+        new = tmp_path / "probe_coordinated_trial_1001.csv"
+        new.write_text(path.read_text().replace("packet_hz=105", "packet_hz=150"))
+        assert client.post(f"/api/motion/{new.name}/rate", json={"score": 1}).is_success
+        plan = client.get("/api/motion/plan?tuning=lerobot").json()
+        assert (plan["packets_per_tick"], plan["packet_hz"]) == (10, 150)
+        assert {row["packets_per_tick"]: row["scores"]["mid"] for row in plan["comparisons"]} == {7: 2, 10: 1}

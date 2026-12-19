@@ -12,7 +12,6 @@ from src.lift_env import ANGLE_SCALE, ERROR_SCALE, LiftEnv, config, grasped
 from src.ppo import PPO
 from src.recovery import Recovery
 from src.servo_profile import ServoProfile
-from src.units import action_to_target
 
 
 @pytest.fixture(scope="module")
@@ -92,14 +91,13 @@ def test_live_drive(payload_scale):
     matched_profile = ServoProfile(env.model.nu)
     matched_profile.reset(pos)
     previous = pos
+    history = np.empty((0, env.model.nu), dtype=np.float32)
     peak_drift = 0.
     peak_target = 0.
     rng = np.random.default_rng(515)
     for _ in range(12):
         actions = rng.uniform(-1, 1, (env.n, env.model.nu)).astype(np.float32)
-        goal = action_to_target(pos, actions[0], env.drive.scale, lim.jm.xml_low(), lim.jm.xml_high())
-        target = lim.limit(goal)
-        ctrl = profile.tick(pos, target, env.steps, env.model.opt.timestep)
+        _, target, ctrl = lim.policy_tick(pos, actions[0], history, profile, env.steps)
         pos = target
         env.step(torch.as_tensor(actions, device="cuda"))
         np.testing.assert_array_equal(env.drive.raw.numpy()[0], lim.previous_raw)

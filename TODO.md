@@ -59,6 +59,9 @@
   horns and fasteners and repeat the opposite-direction backlash measurement.
 - Verify servo speed units against measured motion before changing the profile
   model.
+- Replay the seven- and ten-packet soft stops against the same bare-arm
+  fit. Compare tracking and settling across postures to decide whether
+  the new packet cadence warrants a refit.
 
 ## Before frozen hardware evaluation
 
@@ -69,8 +72,10 @@
   check supply headroom and test the stop procedure before powered rollouts.
   Start clear of fixtures and table edges.
 - Implement a frozen wrist rollout on ArmLoop with synchronized RGB and
-  encoder inputs. Verify the observation and recovery logic against saved
-  trials in dry-run mode before registering it in the real-arm panel.
+  encoder inputs. Bind the checkpoint to its nominal drive fit and verify
+  gains, speed, acceleration, torque limits, calibration and timing before
+  enabling torque. Replay saved actions against Warp in dry-run mode and
+  check raw packets, observations and recovery before panel registration.
 
 ## After wrist lift
 

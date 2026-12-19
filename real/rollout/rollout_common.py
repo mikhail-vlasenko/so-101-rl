@@ -5,14 +5,14 @@ lives here: Hydra config composition, policy loading with the obs-dim check,
 the common CLI arguments, the boot-time calibration sanity check, and — most
 importantly — the per-tick command shaping in `ArmLoop.tick`:
 
-    clip → EMA → prev-actions buffer → action_to_target (raw-unit quantization
-    + stiction deadzone, exactly matching training) → rad_to_raw → per-tick raw
-    clamp → sub-target streaming across the (possibly --slow-dilated) wall tick
-    → encoder read-back → sim-time qvel.
+    optional EMA → ServoTargetLimiter.policy_tick (the CPU training path)
+    → raw sub-target streaming across the wall tick → encoder read-back
+    → sim-time qvel.
 
 Task scripts (rollout_lift, rollout_real) own only what genuinely differs:
-observation construction, termination, and logging/plots. When a sim-to-real
-shaping fix lands, it lands here once and every rollout gets it.
+observation construction, termination, and logging/plots. ArmLoop owns bus
+pacing and feedback. The firmware runs the physical profile. The shared
+profile estimate is only used for the policy observation on hardware.
 """
 
 from __future__ import annotations
@@ -33,9 +33,9 @@ from src.bps import BPSConfig, validate_checkpoint_bps
 from src.checkpoints import resolve_model_path
 from src.controller_state import controller_state
 from src.servo_profile import ServoProfile
-from src.units import action_to_target, max_joint_speed_rad_s, max_raw_delta_per_step
+from src.servo_target import ServoTargetLimiter
+from src.units import max_joint_speed_rad_s, max_raw_delta_per_step
 
-from ..calib.compliance import encoder_raw_to_true, true_to_encoder_raw
 from ..twin.constants import (
     FOLDED_REST_QPOS,
     INTERP_HZ,
@@ -150,31 +150,15 @@ class ArmLoop:
                  qpos_bias: np.ndarray, compliance: np.ndarray):
         assert 0.0 < ema_alpha <= 1.0, f"ema_alpha must be in (0, 1], got {ema_alpha}"
         assert slow >= 1.0, f"slow must be >= 1, got {slow}"
-        self.jm = jm
         self.bus = bus
         self.n_joints = len(jm.items)
-        self.direction = np.ones(self.n_joints, dtype=np.int8)  # verified via twin: no inversions
-        # Encoder -> true-angle model from real/calib/calibrate_qpos.py (see real/calib/compliance.py):
-        #   theta_true = theta_enc - qpos_bias - compliance * tau_grav(theta_enc - qpos_bias)
-        # The constant bias plus the load-dependent gravity deflection are applied on
-        # every read so the policy sees the true joint angle it trained on (and the same
-        # frame the bias-corrected camera extrinsics assume), and inverted on every
-        # write. The deflection needs the arm's gravity torque, so keep a private
-        # MjData to evaluate qfrc_bias without touching any sim/viewer state.
-        self.qpos_bias = np.asarray(qpos_bias, dtype=np.float64)
-        self.compliance = np.asarray(compliance, dtype=np.float64)
-        assert self.qpos_bias.shape == (self.n_joints,), \
-            f"qpos_bias must be ({self.n_joints},), got {self.qpos_bias.shape}"
-        assert self.compliance.shape == (self.n_joints,), \
-            f"compliance must be ({self.n_joints},), got {self.compliance.shape}"
-        self._model = model
-        self._grav_data = mujoco.MjData(model)
+        self.limiter = ServoTargetLimiter(model, action_scale, jm=jm,
+                                          qpos_bias=qpos_bias, compliance=compliance)
         self.profile = ServoProfile(self.n_joints)
         self.n_substeps = n_substeps
-        self._profile_dt = float(model.opt.timestep)
         self.ctrl_target: np.ndarray | None = None
-        self.xml_low, self.xml_high = jm.xml_low(), jm.xml_high()
-        self.action_scale = action_scale
+        self.xml_low, self.xml_high = self.limiter.low, self.limiter.high
+        self.action_scale = self.limiter.action_scale
         self.execute = execute
         self.ema_alpha = ema_alpha
         self.slow = slow
@@ -185,7 +169,7 @@ class ArmLoop:
         self.control_dt = float(model.opt.timestep) * n_substeps
         self.control_hz = 1.0 / self.control_dt
         self.wall_tick = slow * self.control_dt
-        self.max_raw_delta = max_raw_delta_per_step(action_scale)
+        self.max_raw_delta = self.limiter.max_raw_delta
         # Interpolation spans the (possibly dilated) wall tick at ~interp_hz,
         # so slower rollouts stream proportionally more, smaller sub-targets.
         self.n_interp = max(1, int(round(interp_hz * self.wall_tick)))
@@ -198,10 +182,8 @@ class ArmLoop:
         # realized control rate holds control_hz instead of drifting slow.
         self._stream_deadline: float | None = None
 
-        self._prev_actions_n = int(prev_actions_n)
-        self.prev_actions = np.zeros((self._prev_actions_n, self.n_joints), dtype=np.float32)
+        self.prev_actions = np.zeros((int(prev_actions_n), self.n_joints), dtype=np.float32)
         self._action_ema: np.ndarray | None = None
-        self.prev_raw_target: np.ndarray | None = None
         self.qpos: np.ndarray | None = None
         self.qvel: np.ndarray | None = None
         # Per-tick latency telemetry (ms), set by tick(); NaN until first tick.
@@ -219,24 +201,12 @@ class ArmLoop:
                 f"raw clamp ±{self.max_raw_delta}/tick, "
                 f"torque≤{SERVO_TORQUE_LIMIT / 10:.0f}%stall, "
                 f"{self.n_interp} sub-targets/tick @ {1.0 / self.sub_dt:.0f} Hz, "
-                f"qpos_bias≤{np.degrees(np.abs(self.qpos_bias)).max():.1f}deg, "
-                f"compliance≤{np.degrees(np.abs(self.compliance)).max():.0f}deg/N·m)")
+                f"qpos_bias≤{np.degrees(np.abs(self.limiter.qpos_bias)).max():.1f}deg, "
+                f"compliance≤{np.degrees(np.abs(self.limiter.compliance)).max():.0f}deg/N·m)")
 
-    def _encoder_to_true(self, raw: np.ndarray) -> np.ndarray:
-        """Encoder raw -> true joint angle (rad):
-        theta_true = theta_enc - bias - compliance * tau_grav(theta_enc - bias)."""
-        return encoder_raw_to_true(
-            self._model, self._grav_data, self.jm, self.direction, raw,
-            self.qpos_bias, self.compliance)
-
-    def _true_to_encoder_raw(self, qpos_true: np.ndarray) -> np.ndarray:
-        """True joint target (rad) -> encoder raw. Inverts _encoder_to_true so a hold
-        target round-trips to the present raw: recover the bias-corrected encoder pose
-        whose gravity deflection lands the link at the target, then add the bias and map
-        to raw (rad_to_raw is calibrated against the encoder angle)."""
-        return true_to_encoder_raw(
-            self._model, self._grav_data, self.jm, self.direction, qpos_true,
-            self.qpos_bias, self.compliance)
+    @property
+    def prev_raw_target(self) -> np.ndarray | None:
+        return self.limiter.previous_raw
 
     def boot(self) -> np.ndarray:
         """Begin an episode from the arm's current pose.
@@ -248,7 +218,7 @@ class ArmLoop:
         Returns the boot qpos (rad).
         """
         raw0 = self.bus.read_all()
-        qpos = self._encoder_to_true(raw0)
+        qpos = self.limiter.decode(raw0)
         if not (np.all(qpos >= self.xml_low - INIT_RANGE_SLACK)
                 and np.all(qpos <= self.xml_high + INIT_RANGE_SLACK)):
             raise SystemExit(
@@ -263,7 +233,7 @@ class ArmLoop:
         if self.execute:
             self.bus.start_hold(raw0, SERVO_POSITION_KP, SERVO_POSITION_DEADZONE,
                                 SERVO_TORQUE_LIMIT, SERVO_SPEED, SERVO_ACCEL)
-        self.prev_raw_target = raw0.copy()
+        self.limiter.previous_raw = raw0.copy()
         self.ctrl_target = qpos.copy()
         self.profile.reset(qpos)
         self.qpos = qpos
@@ -329,7 +299,7 @@ class ArmLoop:
             "boot must run before return_to_rest"
 
         start_qpos = self.qpos.copy()
-        final_raw = self._true_to_encoder_raw(rest_qpos)
+        final_raw = self.limiter.encode(rest_qpos)
         max_delta = max_raw_delta_per_step(rest_action_scale)
         n_steps = max(1, int(round(duration_s / self.control_dt)))
         phase = np.linspace(0.0, np.pi, n_steps + 1)[1:]
@@ -341,7 +311,7 @@ class ArmLoop:
             if should_stop():
                 return False
             self._stream_rest_target(
-                self._true_to_encoder_raw(target_qpos), max_delta)
+                self.limiter.encode(target_qpos), max_delta)
         while not np.array_equal(self.prev_raw_target, final_raw):
             if should_stop():
                 return False
@@ -364,52 +334,32 @@ class ArmLoop:
             self.sub_dt,
             self._write_raw,
         )
-        self.prev_raw_target = target_raw
-        self.qpos = self._encoder_to_true(self.bus.read_all())
+        self.limiter.previous_raw = target_raw
+        self.qpos = self.limiter.decode(self.bus.read_all())
 
     def _write_raw(self, raw: np.ndarray) -> None:
         if self.execute:
             self.bus.write_all(raw, SERVO_SPEED, SERVO_ACCEL)
 
-    def limited_target(self, previous_raw: np.ndarray, reference: np.ndarray,
-                       action: np.ndarray) -> np.ndarray:
-        """Shared policy and offline probe command shaping after action filtering."""
-        target_qpos = action_to_target(reference, action, self.action_scale,
-                                       self.xml_low, self.xml_high)
-        return clamp_raw_delta(previous_raw, self._true_to_encoder_raw(target_qpos),
-                               self.max_raw_delta)
-
     def scripted_target(self, previous_raw: np.ndarray, desired_raw: np.ndarray) -> np.ndarray:
         """Plan a scripted waypoint as a bounded action without touching the bus."""
-        reference = self._encoder_to_true(previous_raw)
-        desired = self._encoder_to_true(desired_raw)
-        action = np.clip((desired - reference) / self.action_scale, -1.0, 1.0)
-        return self.limited_target(previous_raw, reference, action)
+        return self.limiter.scripted_target(previous_raw, desired_raw)
 
     def tick(self, action: np.ndarray) -> np.ndarray:
         """Shape and execute one policy action; paces sub-target streaming to
         an absolute per-tick deadline (start-to-start period = wall tick),
         then reads the arm back into qpos/qvel. Returns the (clipped,
         EMA-smoothed) action actually applied — log this one."""
-        action = np.clip(action.astype(np.float64), -1.0, 1.0)
-        if self._action_ema is None:
-            self._action_ema = action.copy()
-        else:
-            self._action_ema = self.ema_alpha * action + (1.0 - self.ema_alpha) * self._action_ema
-        action = self._action_ema
-        # Mirror sim: the (clipped, smoothed) action becomes the most recent
-        # entry in the prev-actions buffer used for the NEXT obs.
-        if self._prev_actions_n > 0:
-            if self._prev_actions_n > 1:
-                self.prev_actions[:-1] = self.prev_actions[1:]
-            self.prev_actions[-1] = action.astype(np.float32)
+        # EMA is an explicit hardware-only override. The default bypasses it.
+        if self.ema_alpha != 1.0:
+            action = np.clip(action.astype(np.float64), -1.0, 1.0)
+            if self._action_ema is not None:
+                action = self.ema_alpha * action + (1.0 - self.ema_alpha) * self._action_ema
+            self._action_ema = action
 
-        # Exactly matches training: raw-unit quantization + stiction deadzone.
-        target_raw = self.limited_target(self.prev_raw_target, self.ctrl_target, action)
-        limited_qpos = self._encoder_to_true(target_raw)
-        self.profile.tick(self.ctrl_target, limited_qpos,
-                          self.n_substeps, self._profile_dt)
-        self.ctrl_target = limited_qpos
+        previous_raw = self.prev_raw_target
+        action, self.ctrl_target, _ = self.limiter.policy_tick(
+            self.ctrl_target, action, self.prev_actions, self.profile, self.n_substeps)
         now = time.monotonic()
         if self._stream_deadline is None:
             # First tick: anchor the schedule; stream over the full wall tick.
@@ -426,17 +376,16 @@ class ArmLoop:
         # n_interp back-to-back bus writes.
         n_interp = self.n_interp if window > 0.0 else 1
         t0 = time.perf_counter()
-        stream_sub_targets(self.prev_raw_target, target_raw, n_interp,
+        stream_sub_targets(previous_raw, self.prev_raw_target, n_interp,
                            window / n_interp, self._write_raw)
         self.last_stream_ms = (time.perf_counter() - t0) * 1e3
         self.last_window_ms = window * 1e3
         self._stream_deadline += self.wall_tick
-        self.prev_raw_target = target_raw
 
         t0 = time.perf_counter()
         raw = self.bus.read_all()
         self.last_read_ms = (time.perf_counter() - t0) * 1e3
-        new_qpos = self._encoder_to_true(raw)
+        new_qpos = self.limiter.decode(raw)
         # Divide by the SIM tick, not the wall tick: under --slow the arm
         # covers the same per-tick delta in more wall time, and sim-time
         # velocities are what the policy saw in training.

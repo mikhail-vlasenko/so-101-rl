@@ -80,17 +80,19 @@ def test_coordinated_policy_path_and_readback(pose, profile):
     packets = route.packets
     check_path(model, jm, raw, 0, 0, center, packets)
     assert route.policy_hz == pytest.approx(15)
-    assert 1 / route.step_s == pytest.approx(105)
+    assert 1 / route.step_s == pytest.approx(150)
+    assert route.step_s == pytest.approx(model.opt.timestep)
+    assert len(packets) % 10 == 0
     assert np.all(packets[:, 3:] == center[3:])
     np.testing.assert_array_equal(packets[-1], center)
     assert np.all(np.abs(packets[:, :3] - center[:3]) <= coordinated_ranges(CONFIG))
-    assert np.max(np.abs(np.diff(np.vstack([center, packets]), axis=0))) <= 7
+    assert np.max(np.abs(np.diff(np.vstack([center, packets]), axis=0))) <= 5
     legs = np.diff([[0, 0, 0], *CONFIG["coordinated"]["waypoints"]], axis=0)
     cruise = np.max(np.abs(legs), axis=1).sum() / CONFIG["coordinated"]["speed"]
     stops = 1 if profile == "direct_turns" else len(legs)
     expected = cruise + stops * CONFIG["stop_ramp_s"] / 2
     assert expected <= len(packets) * route.step_s <= expected + 1 / route.policy_hz
-    assert np.max(np.abs(packets[-8] - center)) <= 2
+    assert np.max(np.abs(packets[-11] - center)) <= 2
     for axis in range(3):
         directions = np.sign(np.diff(packets[:, axis]))
         assert np.count_nonzero(np.diff(directions[directions != 0])) >= 3

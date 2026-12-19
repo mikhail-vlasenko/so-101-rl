@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 
 from panel.registry import REPO_ROOT
 from real.diagnostics.trial_config import coordinated_ranges, load_trials, pan_gains, pose_names
-from real.twin.constants import SERVO_ACCEL, SERVO_POSITION_KP
+from real.twin.constants import PACKETS_PER_TICK, SERVO_ACCEL, SERVO_POSITION_KP
 from real.twin.mapping import JOINT_NAMES
 
 CONFIG = load_trials(REPO_ROOT)
@@ -58,6 +58,7 @@ class Observation:
     sweep: Sweep
     score: int | None
     stopped: bool
+    packets_per_tick: int | None = None
 
 
 def sequence(rated: list[Observation], tuning: str = "project"):
@@ -106,6 +107,10 @@ def arm_comparison(history: list[Observation], pan: Sweep):
     """Keep the tuned pan stationary while alternating elbow and lift."""
     scores = {}
     for o in history:
+        # Retain the single-axis gain selection across rate changes. Only
+        # coordinated routes use the policy's interpolated packet schedule.
+        if o.sweep.joint == "coordinated" and o.packets_per_tick != PACKETS_PER_TICK:
+            continue
         if not o.stopped and o.score is not None:
             scores.setdefault(o.sweep, o.score)
     paused = set()

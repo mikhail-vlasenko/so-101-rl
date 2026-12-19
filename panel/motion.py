@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from panel.registry import REPO_ROOT
 from panel.trial_plan import CONFIG, Observation, Sweep, recommend
 from real.diagnostics.trial_config import COORDINATED, coordinated_ranges
+from real.twin.constants import INTERP_HZ, PACKETS_PER_TICK
 from src.units import raw_units_to_rad
 
 router = APIRouter()
@@ -42,7 +43,10 @@ def observation(path: Path) -> Observation:
         sweep = replace(sweep, pan_kp=int(meta["pan_kp"]))
     rating = path.with_suffix(".rating.json")
     score = Rating.model_validate_json(rating.read_text()).score if rating.exists() else None
-    return Observation(sweep, score, bool(int(meta["stopped"])))
+    packets = None
+    if joint == "coordinated" and "packet_hz" in meta:
+        packets = round(float(meta["packet_hz"]) / float(meta["policy_hz"]))
+    return Observation(sweep, score, bool(int(meta["stopped"])), packets)
 
 
 def review(path: Path, trace: bool) -> dict:
@@ -69,6 +73,11 @@ def review(path: Path, trace: bool) -> dict:
     result = {key: channels["shoulder_pan"][key] for key in
               ("file", "joint", "pose", "profile", "tuning", "pan_kp", "accel", "stopped", "speed", "score")}
     result["channels"] = channels
+    result["packets_per_tick"] = obs.packets_per_tick
+    # One timestamp per completed write + read. Report achieved cadence
+    # separately from the planned packet count, including any USB stalls.
+    result["sample_hz"] = (len(t) - 1) / float(t[-1] - t[0]) if t[-1] > t[0] else None
+    result["max_gap_ms"] = float(np.diff(t).max() * 1000) if len(t) > 1 else None
     return result
 
 
@@ -154,12 +163,15 @@ def plan(tuning: Literal["project", "lerobot"] = "project"):
         if trial.stopped or trial.score is None:
             continue
         s = trial.sweep
-        key = (s.tuning, s.joint, s.amplitude, s.speed, s.profile, s.accel, s.gain, s.pan_kp)
-        row = comparisons.setdefault(key, {"values": s.arguments(), "gain": s.gain, "scores": {}})
+        key = (s.tuning, s.joint, s.amplitude, s.speed, s.profile, s.accel, s.gain, s.pan_kp,
+               trial.packets_per_tick)
+        row = comparisons.setdefault(key, {"values": s.arguments(), "gain": s.gain, "scores": {},
+                                            "packets_per_tick": trial.packets_per_tick})
         row["scores"].setdefault(s.pose, trial.score)
     return {"values": sweep.arguments() if sweep else None, "reason": reason,
             "ranges": coordinated_ranges(CONFIG), "turns": len(CONFIG["coordinated"]["waypoints"]) - 1,
-            "hold_s": CONFIG["center_hold_s"],
+            "hold_s": CONFIG["center_hold_s"], "packets_per_tick": PACKETS_PER_TICK,
+            "packet_hz": INTERP_HZ,
             "comparisons": list(comparisons.values()), "poses": list(CONFIG["postures"])}
 
 

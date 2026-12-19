@@ -4,6 +4,7 @@ training (action_to_target quantization + deadzone), gate all writes on
 execute, and report sim-time velocities regardless of --slow.
 """
 
+import json
 import time
 
 import mujoco
@@ -12,12 +13,16 @@ import pytest
 
 from real.rollout.rollout_common import DEFAULT_CAL, REPO_ROOT, ArmLoop
 from real.twin.constants import (
+    INTERP_HZ,
     SERVO_POSITION_DEADZONE,
     SERVO_POSITION_KP,
     SERVO_TORQUE_LIMIT,
 )
 from real.twin.mapping import load_joint_maps, rad_to_raw, raw_to_rad
-from src.units import action_to_target
+from src.units import (
+    SERVO_ACCEL_UNIT_RAD_S2, SERVO_DEADZONE_RAW, SERVO_RAW_UNIT_RAD,
+    SERVO_SPEED_UNIT_RAD_S, action_to_target,
+)
 from real.twin.control import clamp_raw_delta
 from real.calib.calibration import load_calibration, load_compliance
 from src.base_env import RuntimeEnvConfig
@@ -31,6 +36,7 @@ class FakeBus:
     def __init__(self, raw0: np.ndarray):
         self.raw = np.array(raw0, dtype=np.int64)
         self.writes: list[np.ndarray] = []
+        self.motion_settings = []
         self.torque_on = False
         self.kp = None
         self.deadzone = None
@@ -40,10 +46,12 @@ class FakeBus:
         return self.raw.copy()
 
     def write_all(self, raw: np.ndarray, speed: int, accel: int) -> None:
+        self.motion_settings.append((speed, accel))
         self.writes.append(np.array(raw, dtype=np.int64))
         self.raw = np.array(raw, dtype=np.int64)
 
     def start_hold(self, raw, kp, deadzone, limit, speed, accel):
+        self.motion_settings.append((speed, accel))
         np.testing.assert_array_equal(raw, self.raw)
         self.set_position_kp(kp)
         self.set_position_deadzone(deadzone)
@@ -103,7 +111,7 @@ def test_sim_targets_match_stalled_real_loop(
             np.testing.assert_array_equal(
                 env._target_limiter.previous_raw, loop.prev_raw_target)
             np.testing.assert_array_equal(
-                env._ctrl_target, loop._encoder_to_true(loop.prev_raw_target))
+                env._ctrl_target, loop.limiter.decode(loop.prev_raw_target))
             assert np.all(np.abs(loop.prev_raw_target - previous_raw)
                           <= loop.max_raw_delta)
             np.testing.assert_array_equal(env._prev_actions, loop.prev_actions)
@@ -116,8 +124,42 @@ def test_sim_targets_match_stalled_real_loop(
 
         # Reset must clear limiter history even after a binding command.
         env.reset(seed=1)
-        expected_raw = loop._true_to_encoder_raw(env._get_joint_pos())
+        expected_raw = loop.limiter.encode(env._get_joint_pos())
         np.testing.assert_array_equal(env._target_limiter.previous_raw, expected_raw)
+    finally:
+        loop.end_episode()
+        env.close()
+
+
+def test_policy_rounding_boundaries_match_bus(monkeypatch):
+    """A count lost at a quantization edge also shifts every subsequent target."""
+    with initialize(config_path="../../conf", version_base=None):
+        cfg = compose(config_name="config", overrides=["env=reach"])
+    env = ENV_REGISTRY["reach"](env_cfg=cfg.reach_env, cfg=RuntimeEnvConfig())
+    jm = load_joint_maps(env.model, DEFAULT_CAL)
+    bus = StalledBus(_mid_raw(jm))
+    loop = _make_loop(env.model, jm, bus, qpos_bias=load_calibration(),
+                      compliance=load_compliance(), action_scale=env.action_scale,
+                      prev_actions_n=env.prev_actions_n)
+    monkeypatch.setattr(time, "sleep", lambda dt: None)
+    try:
+        env.reset(seed=0)
+        current = loop.boot()
+        env._reset_control(current)
+        edges = [SERVO_DEADZONE_RAW, *np.arange(SERVO_DEADZONE_RAW + .5,
+                                                env.action_scale / SERVO_RAW_UNIT_RAD)]
+        for edge in edges:
+            a = np.float32(edge * SERVO_RAW_UNIT_RAD / env.action_scale)
+            below, above = np.nextafter(a, np.float32(0)), np.nextafter(a, np.float32(1))
+            action = np.array([a, below, above, -a, -below, -above])
+            for command in (action, -action):
+                applied = loop.tick(command)
+                np.testing.assert_array_equal(env._apply_action(command), applied)
+                np.testing.assert_array_equal(env._target_limiter.previous_raw, bus.writes[-1],
+                                              err_msg=f"raw edge {edge}")
+                np.testing.assert_array_equal(env._ctrl_target, loop.ctrl_target)
+                np.testing.assert_array_equal(env._servo_profile.pos, loop.profile.pos)
+                np.testing.assert_array_equal(env._servo_profile.vel, loop.profile.vel)
     finally:
         loop.end_episode()
         env.close()
@@ -175,6 +217,25 @@ def test_execute_boot_sets_gains_and_torque(model, jm):
     assert bus.torque_limit == SERVO_TORQUE_LIMIT
 
 
+def test_default_rollout_matches_baked_fit(model, jm):
+    """Keep the original XML fit paired with its actual servo registers."""
+    fit = json.loads((REPO_ROOT / "sysid_logs/fit.json").read_text())
+    settings = fit["servo_settings"]
+    bus = FakeBus(_mid_raw(jm))
+    loop = _make_loop(model, jm, bus, interp_hz=INTERP_HZ)
+    loop.boot()
+    loop.tick(np.ones(model.nu))
+    assert len(bus.writes) == loop.n_interp == loop.n_substeps == 10
+    assert bus.motion_settings == [(settings["speed"], settings["accel"])] * (1 + loop.n_interp)
+    assert list(bus.kp) == settings["position_kp"]
+    assert loop.profile.v_max == settings["speed"] * SERVO_SPEED_UNIT_RAD_S
+    assert loop.profile.a_max == settings["accel"] * SERVO_ACCEL_UNIT_RAD_S2
+    # The fitted MuJoCo gains and register values have different units.
+    assert [model.actuator(i).name for i in range(model.nu)] == fit["joint_order"]
+    np.testing.assert_allclose(model.actuator_gainprm[:, 0], fit["absolute"]["kp_per_joint"],
+                               atol=.005, rtol=0)
+
+
 def test_repeated_boot_resets_episode_state_and_end_holds_torque(model, jm):
     bus = FakeBus(_mid_raw(jm))
     loop = _make_loop(model, jm, bus, execute=True, ema_alpha=0.5,
@@ -214,7 +275,7 @@ def test_tick_matches_training_shaping(model, jm):
 
     expected_qpos = action_to_target(qpos0, action, loop.action_scale,
                                      jm.xml_low(), jm.xml_high())
-    expected_raw = clamp_raw_delta(raw0, rad_to_raw(expected_qpos, jm, loop.direction),
+    expected_raw = clamp_raw_delta(raw0, rad_to_raw(expected_qpos, jm, loop.limiter.direction),
                                    loop.max_raw_delta)
     assert np.array_equal(bus.writes[-1], expected_raw)
     assert np.array_equal(loop.prev_raw_target, expected_raw)
@@ -242,7 +303,7 @@ def test_qvel_is_sim_time_regardless_of_slow(model, jm):
         loop = _make_loop(model, jm, bus, execute=True, slow=slow)
         qpos0 = loop.boot()
         loop.tick(action)
-        expected = (raw_to_rad(bus.raw, jm, loop.direction) - qpos0) / loop.control_dt
+        expected = (raw_to_rad(bus.raw, jm, loop.limiter.direction) - qpos0) / loop.control_dt
         np.testing.assert_allclose(loop.qvel, expected)
         qvels.append(loop.qvel.copy())
         profiles.append(np.concatenate([loop.profile.pos, loop.profile.vel]))
@@ -311,7 +372,7 @@ def test_compliance_applied_on_read_and_inverted_on_write(model, jm):
 
     # obs qpos = (encoder angle - bias) - deflection, and the deflection is non-trivial.
     q_bc = raw_to_rad(raw0, jm, direction) - bias
-    defl = gravity_deflection(model, loop._grav_data, jm.qposadr(), q_bc, compliance)
+    defl = gravity_deflection(model, loop.limiter.data, jm.qposadr(), q_bc, compliance)
     np.testing.assert_allclose(qpos0, q_bc - defl)
     assert np.abs(defl[list(COMP_JOINTS)]).max() > np.radians(0.1)   # deflection matters
 
@@ -401,7 +462,7 @@ def test_normal_finish_parks_and_holds(model, jm, env_name):
     loop.boot()
     loop.sub_dt = 0
     loop.end_episode(cfg["rest"], lambda: False)
-    expected = loop._true_to_encoder_raw(np.asarray(FOLDED_REST_QPOS))
+    expected = loop.limiter.encode(np.asarray(FOLDED_REST_QPOS))
     np.testing.assert_array_equal(bus.writes[-1], expected)
     assert bus.torque_on
     loop.set_execute(False)

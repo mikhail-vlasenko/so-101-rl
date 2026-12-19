@@ -30,9 +30,10 @@ margins rather than eyeballing when adding poses.
 
 import numpy as np
 
+from real.twin.constants import POLICY_HZ
 from src.base_env import JOINT_NAMES
 
-SYSID_HZ = 15.0
+SYSID_HZ = POLICY_HZ
 SYSID_DT = 1.0 / SYSID_HZ
 
 # Hold at traj[0] before logging starts: long enough for the servo's slow

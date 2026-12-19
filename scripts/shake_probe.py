@@ -375,7 +375,8 @@ def main() -> int:
         center = center_for_pose(boot_raw, args.pose, config)
         route = plan_route(model, jm, bus, center, config, args.profile) if coordinated else None
         if route is not None:
-            print(f"Coordinated route: {route.policy_hz:.2f} Hz, {len(route.packets)} writes, "
+            print(f"Coordinated route: {route.policy_hz:.2f} Hz policy, "
+                  f"{1 / route.step_s:.2f} Hz packets, {len(route.packets)} writes, "
                   f"{len(route.packets) * route.step_s:.2f}s plus center hold")
         check_path(model, jm, boot_raw, joint_idx, amplitude, center,
                    route.packets if coordinated else None)

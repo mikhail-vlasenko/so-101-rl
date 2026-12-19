@@ -70,9 +70,9 @@
       el("next-joint").textContent = label(values);
       if (values.joint === "coordinated") {
         const [pan, lift, elbow] = plan.ranges.map(n => (n * degrees).toFixed(1) + "°");
-        el("next-range").textContent = "Up to " + speed + "°/s";
+        el("next-range").textContent = plan.packets_per_tick + " packets/tick · " + plan.packet_hz + " Hz";
         el("route").textContent = pose + "Move together through " + plan.turns +
-          " turns without pauses. Pan ±" + pan + ", lift ±" + lift + ", elbow ±" + elbow +
+          " turns at up to " + speed + "°/s. Pan ±" + pan + ", lift ±" + lift + ", elbow ±" + elbow +
           ". " + profileName[values.profile] + " · P " + values["pan-kp"] + "/" + tuning.dataset.kp + "/" + tuning.dataset.kp +
           " · accel " + values.accel + ". Hold center for " + plan.hold_s + " s, then return to start.";
         controls();
@@ -132,9 +132,10 @@
     guided();
     if (!trials.length) return;
     const csv = file => "/files/rollouts/" + encodeURIComponent(file);
-    const path = t => {
+    const path = (t, packets) => {
       const pan = t.pan_kp || t["pan-kp"];
-      if (t.joint === "coordinated") return "Coordinated · " + profileName[t.profile] + (t.stopped ? " · stopped" : "");
+      if (t.joint === "coordinated") return "Coordinated · " + profileName[t.profile] +
+        (packets ? " · " + packets + " packets/tick" : "") + (t.stopped ? " · stopped" : "");
       return (t.tuning === "lerobot" ? "LeRobot" : "Project") + " · " + profileName[t.profile] +
         (pan ? " · holding pan P " + pan : "") + (t.stopped ? " · stopped" : "");
     };
@@ -150,9 +151,11 @@
     function showTrace() {
       const data = latest.channels ? latest.channels[picker.value] : latest;
       const axis = latest.channels ? name(picker.value) + " · " + name(data.pose) : label(data);
-      el("last-settings").textContent = axis + " · " + path(data) + (latest.channels ? " · max " : " · ±") + data.amplitude.toFixed(1) +
+      el("last-settings").textContent = axis + " · " + path(data, latest.packets_per_tick) + (latest.channels ? " · max " : " · ±") + data.amplitude.toFixed(1) +
         "° · " + data.speed.toFixed(1) + (latest.channels ? "°/s route target" : "°/s target") +
-        " · P " + data.kp + " · accel " + data.accel;
+        " · P " + data.kp + " · accel " + data.accel +
+        (latest.sample_hz ? " · " + latest.sample_hz.toFixed(1) + " Hz measured · longest gap " +
+          latest.max_gap_ms.toFixed(1) + " ms" : "");
       el("encoder-speed").textContent = peak(data);
       const points = data.trace;
       const end = points.at(-1)[0];
@@ -170,13 +173,13 @@
     }
     picker.onchange = showTrace;
     showTrace();
-    el("comparisons").replaceChildren(...plan.comparisons.map(({values:v, gain, scores}) => {
+    el("comparisons").replaceChildren(...plan.comparisons.map(({values:v, gain, scores, packets_per_tick}) => {
       const row = document.createElement("tr");
       const combined = v.joint === "coordinated";
       const range = combined ? plan.ranges.map(n => (n * degrees).toFixed(1) + "°").join(" / ")
                              : "±" + (v["sweep-range"]*degrees).toFixed(1) + "°";
       for (const value of [name(v.joint), range,
-                           (v["sweep-raw-per-s"]*degrees).toFixed(1) + "°/s", path(v), v.accel, combined ? [v["pan-kp"], gain, gain].join("/") : gain])
+                           (v["sweep-raw-per-s"]*degrees).toFixed(1) + "°/s", path(v, packets_per_tick), v.accel, combined ? [v["pan-kp"], gain, gain].join("/") : gain])
         row.insertCell().textContent = value;
       for (const pose of ["current", ...plan.poses]) {
         const cell = row.insertCell();
@@ -190,7 +193,7 @@
     }
     el("rating-state").textContent = latest.score ? "Saved · " + latest.score + "/5" : "";
     const recent = trials.flatMap(t => t.channels ?
-      Object.entries(t.channels).map(([joint, channel]) => ({...channel, axis:joint})) : [t]);
+      Object.entries(t.channels).map(([joint, channel]) => ({...channel, axis:joint, packets_per_tick:t.packets_per_tick})) : [t]);
     el("history").replaceChildren(...recent.map(t => {
       const row = document.createElement("tr");
       const link = document.createElement("a");
@@ -198,7 +201,7 @@
       const stamp = Number(t.file.split("_").at(-1).split(".")[0]);
       link.textContent = new Date(stamp * 1000).toLocaleString();
       row.insertCell().append(link);
-      for (const value of [t.axis ? name(t.axis) + " · " + name(t.pose) : label(t), path(t),
+      for (const value of [t.axis ? name(t.axis) + " · " + name(t.pose) : label(t), path(t, t.packets_per_tick),
                             (t.axis ? "max " : "±") + t.amplitude.toFixed(1)+"°", t.speed.toFixed(1)+"°/s",
                             peak(t), t.accel, t.kp, t.error.toFixed(2)+"°", span(t), angle(t.late_motion), t.score || "—"]) {
         row.insertCell().textContent = value;

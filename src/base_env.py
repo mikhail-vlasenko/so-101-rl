@@ -46,7 +46,6 @@ from src.surface_cloud import (
     visible_surface_mask,
     visible_surface_summary,
 )
-from src.units import action_to_target
 from real.marker_spec import ARM_TAG_TO_SITE, TAG_SIZE_MM
 
 EE_OBJECT_DELTA_DIM = 3
@@ -566,34 +565,14 @@ class SO101ArmEnv(gym.Env):
                                 self._servo_profile.pos, self._servo_profile.vel)
 
     def _apply_action(self, action):
-        """Clip the raw policy action, record it in the prev-actions buffer,
-        and drive the sim one control tick: action_to_target quantization,
-        calibrated raw previous-command clamp, optional servo profile, then
-        n_substeps physics steps. Returns the clipped requested action, matching
-        ArmLoop's previous-action observation convention."""
-        action = np.clip(action, -1.0, 1.0).astype(np.float32)
-
-        if self.prev_actions_n > 0:
-            if self.prev_actions_n > 1:
-                self._prev_actions[:-1] = self._prev_actions[1:]
-            self._prev_actions[-1] = action
-
-        target = action_to_target(self._ctrl_target, action, self.action_scale,
-                                  self.joint_low, self.joint_high)
-        target = self._target_limiter.limit(target)
-        if self.use_servo_profile:
-            setpoints = self._servo_profile.tick(self._ctrl_target, target,
-                                                 self.n_substeps, self.model.opt.timestep)
-            for k in range(self.n_substeps):
-                self.data.ctrl[:self.n_joints] = setpoints[k]
-                mujoco.mj_step(self.model, self.data)
-                self._on_substep()
-        else:
-            self.data.ctrl[:self.n_joints] = target
-            for _ in range(self.n_substeps):
-                mujoco.mj_step(self.model, self.data)
-                self._on_substep()
-        self._ctrl_target = target
+        """Advance the shared rollout controller, then run the physical plant."""
+        action, self._ctrl_target, setpoints = self._target_limiter.policy_tick(
+            self._ctrl_target, action, self._prev_actions,
+            self._servo_profile if self.use_servo_profile else None, self.n_substeps)
+        for ctrl in setpoints:
+            self.data.ctrl[:self.n_joints] = ctrl
+            mujoco.mj_step(self.model, self.data)
+            self._on_substep()
         return action
 
     def _render_human(self):

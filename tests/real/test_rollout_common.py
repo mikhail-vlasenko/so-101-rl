@@ -1,6 +1,7 @@
 """Real-rollout arm-loop behavior that does not require arm hardware."""
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import mujoco
 import numpy as np
@@ -38,10 +39,12 @@ def _rest_loop(execute=True):
     loop.sub_dt = 0.0
     loop.qpos = np.array([0.5, -0.5])
     loop.qvel = np.ones(2)
-    loop.prev_raw_target = np.array([50, -50], dtype=np.int64)
+    loop.limiter = SimpleNamespace(
+        previous_raw=np.array([50, -50], dtype=np.int64),
+        encode=lambda qpos: np.rint(qpos * 100).astype(np.int64),
+        decode=lambda raw: raw.astype(np.float64) / 100.0,
+    )
     loop.bus = FakeBus(loop.prev_raw_target)
-    loop._true_to_encoder_raw = lambda qpos: np.rint(qpos * 100).astype(np.int64)
-    loop._encoder_to_true = lambda raw: raw.astype(np.float64) / 100.0
     return loop
 
 

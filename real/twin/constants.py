@@ -25,13 +25,12 @@ FOLDED_REST_QPOS = (
 # leaves headroom so speed is never the binding limit.
 SERVO_SPEED = 1500
 
-# Sub-target interpolation rate (Hz). Between consecutive control ticks the
-# clamped raw target is resampled into waypoints at this rate and streamed to
-# the bus, so the (deliberately slow) SERVO_ACCEL ramp stays in its
-# always-ramping regime instead of restarting from rest each tick. 100 Hz over
-# a 15 Hz control rate gives ~7 waypoints/tick. Shared by the twin's CONTROL
-# mode and the policy rollout.
-INTERP_HZ = 100.0
+# Nominal bus schedule for normal-speed rollouts, coordinated probes and
+# System ID. Keep the packet count aligned with the simulated profile.
+# Explicit --slow and --interp-hz overrides still adjust the wall schedule.
+POLICY_HZ = 15.0
+PACKETS_PER_TICK = 10
+INTERP_HZ = POLICY_HZ * PACKETS_PER_TICK
 
 # SyncWritePosEx acceleration argument. Range 0-254, units 8.7 deg/s^2.
 # 40 -> ~348 deg/s^2 (~6.1 rad/s^2). This ramp is the dominant servo dynamic:
@@ -87,9 +86,9 @@ SERVO_TORQUE_LIMIT = round(1000 * SERVO_TORQUE_LIMIT_FRAC)  # register units
 # visibly during motion (worst with the arm extended). Verified with
 # scripts/shake_probe sweeps up to 500 raw/s: Kp 32 shakes, 16 is near-clean,
 # 8 shows no oscillation at all. Cost: ~4x the tracking error per unit of
-# acceleration demand — harmless on an unloaded axis driven closed-loop, but
-# note the sim actuator gain (so101.xml sts3215 class) was sysid-fit at 32;
-# see TODO.md.
+# acceleration demand. The baked XML uses the fit for these register gains
+# (sysid_logs/fit.json). A wrist drive_fit may use different registers and
+# must be matched separately when deploying that policy.
 #
 # gripper also runs at 8: it needs no positioning stiffness, and since grip
 # force scales with Kp · position error, a soft loop squeezes the cube (and
