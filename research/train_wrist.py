@@ -174,7 +174,9 @@ class Policy(nn.Module):
     def mean(self, rgb, state):
         return self.predict(rgb, state)[0]
 
-    def initialize(self, weights):
+    def initialize(self, weights, *, spread_multiplier=1.):
+        if not math.isfinite(spread_multiplier) or spread_multiplier <= 0:
+            raise ValueError("Expected a finite, positive initial spread multiplier")
         if self.spread is not None and "spread.0.weight" not in weights:
             for name, value in self.spread.state_dict().items():
                 weights["spread."+name] = value
@@ -190,6 +192,11 @@ class Policy(nn.Module):
             for name, value in self.correction.state_dict().items():
                 weights["correction."+name] = value
         self.load_state_dict(weights)
+        if spread_multiplier != 1.:
+            # Scale only imported exploration parameters. Loading trained weights
+            # for evaluation uses load_state_dict directly and never scales again.
+            with torch.no_grad():
+                self.logstd.add_(math.log(spread_multiplier))
 
 
 def policy(env):
@@ -379,7 +386,10 @@ def train(out, cfg):
     if env.desk and (not w.alignment or w.hiwonder.segmentation_weight < 0):
         raise ValueError("Desk training needs alignment and nonnegative mask weight")
     if w.init_checkpoint is not None:
-        net.initialize(torch.load(w.init_checkpoint, weights_only=True))
+        net.initialize(torch.load(w.init_checkpoint, weights_only=True),
+                       spread_multiplier=w.ppo.init_spread_multiplier)
+    elif w.ppo.init_spread_multiplier != 1.:
+        raise ValueError("init_spread_multiplier requires a wrist checkpoint")
     weight = w.hiwonder.segmentation_weight if env.desk else 0.
     # Initialize even for zero weight to match the ablation RNG stream.
     decoder = Segmentation(net).cuda().to(memory_format=torch.channels_last) if env.desk else None

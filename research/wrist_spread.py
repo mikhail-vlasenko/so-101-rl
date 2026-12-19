@@ -6,11 +6,16 @@ from research.eval_wrist import saved_config
 from research.train_wrist import train
 
 
-def conditions(rho):
+def conditions(rho, multipliers=()):
     if not 0 < rho < 1:
         raise ValueError("Supply the nonzero AR coefficient for the persistent arms")
-    return {"adaptive": (True, 0.), "adaptive-ar": (True, rho),
-            "global": (False, 0.), "global-ar": (False, rho)}
+    if multipliers:
+        if min(multipliers) < 1 or len(set(multipliers)) != len(multipliers):
+            raise ValueError("Specify distinct positive integer spread multipliers")
+        return {f"{kind}-ar-{m}x": (kind == "adaptive", rho, m)
+                for m in multipliers for kind in ("adaptive", "global")}
+    return {"adaptive": (True, 0., 1), "adaptive-ar": (True, rho, 1),
+            "global": (False, 0., 1), "global-ar": (False, rho, 1)}
 
 
 if __name__ == "__main__":
@@ -21,6 +26,8 @@ if __name__ == "__main__":
     parser.add_argument("--worlds", type=int, required=True)
     parser.add_argument("--updates", type=int, required=True)
     parser.add_argument("--rho", type=float, required=True)
+    parser.add_argument("--initial-spreads", type=int, nargs="+", default=(),
+                        help="Compare persistent training at these initial spread multipliers")
     args = parser.parse_args()
     cfg = saved_config(args.parent)
     w = cfg.wrist
@@ -31,9 +38,10 @@ if __name__ == "__main__":
     w.updates = args.updates
     for seed in args.seeds:
         w.seed = seed
-        for name, (adaptive, rho) in conditions(args.rho).items():
+        for name, (adaptive, rho, multiplier) in conditions(args.rho, args.initial_spreads).items():
             w.ppo.adaptive_spread = adaptive
             w.ppo.noise_rho = rho
+            w.ppo.init_spread_multiplier = multiplier
             run = args.out/str(seed)/name
             print("Training", run, flush=True)
             train(run, cfg)

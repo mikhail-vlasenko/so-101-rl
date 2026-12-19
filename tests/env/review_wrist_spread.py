@@ -3,9 +3,30 @@ import pytest
 import torch
 from torchrl.modules import IndependentNormal
 
-from research.train_wrist import policy, setup
+from research.train_wrist import Policy, policy, setup
 from research.wrist import Wrist, config
 from research.wrist_ppo import WristPPO, action_params
+
+
+@pytest.mark.parametrize("adaptive", [False, True])
+@pytest.mark.parametrize("multiplier", [1, 3, 6])
+def test_initial_spread(adaptive, multiplier):
+    w = config(["wrist.gru=true", "wrist.alignment=true"]).wrist
+    parent = Policy(w, 24, 48)
+    with torch.no_grad():
+        parent.logstd.copy_(torch.linspace(.04, .09, 6).log())
+    w.ppo.adaptive_spread = adaptive
+    net = Policy(w, 24, 48)
+    net.initialize(parent.state_dict(), spread_multiplier=multiplier)
+    reloaded = Policy(w, 24, 48)
+    reloaded.load_state_dict(net.state_dict())
+    x = torch.rand(4, w.size, w.size, 3)
+    state = torch.randn(4, 24)
+    mean, _, _, _, logstd = reloaded(x, state, steps=2)
+    torch.testing.assert_close(mean, parent(x, state, steps=2)[0])
+    torch.testing.assert_close(logstd.exp(), multiplier*parent.logstd.exp().expand_as(mean))
+    with pytest.raises(ValueError, match="multiplier"):
+        net.initialize(parent.state_dict(), spread_multiplier=0)
 
 
 @pytest.mark.parametrize("rho", [0., .9])

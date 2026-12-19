@@ -137,10 +137,12 @@ def test_spread_audit():
     seeds = [int(s) for s in os.environ["WRIST_SEEDS"].split(",")]
     eval_seed = int(os.environ["WRIST_EVAL_SEED"])
     assert eval_seed not in seeds
-    cfg = saved_config(root/str(seeds[0])/"global")
+    multipliers = [int(s) for s in os.environ.get("WRIST_INITIAL_SPREADS", "").split()]
+    ref_name = f"global-ar-{multipliers[0]}x" if multipliers else "global-ar"
+    cfg = saved_config(root/str(seeds[0])/ref_name)
     w = cfg.wrist
     assert w.gru and not w.reopen_batches and not w.checker.transfer_batches
-    rho = saved_config(root/str(seeds[0])/"global-ar").wrist.ppo.noise_rho
+    rho = w.ppo.noise_rho
     w.eval_seed = eval_seed
     w.worlds = 1024
     setup(eval_seed)
@@ -155,16 +157,22 @@ def test_spread_audit():
     np.savez(out/"parent.npz", **base)
     print("parent", base["ten"].sum(), base["recovered"].sum(), flush=True)
     for seed in seeds:
-        for name, (adaptive, corr) in conditions(rho).items():
+        for name, (adaptive, corr, multiplier) in conditions(rho, multipliers).items():
             run = root/str(seed)/name
             saved = saved_config(run).wrist
             w.seed = seed
             w.ppo.adaptive_spread = adaptive
             w.ppo.noise_rho = corr
+            w.ppo.init_spread_multiplier = multiplier
             saved.worlds, saved.eval_seed = w.worlds, eval_seed
             assert saved == w
             before = torch.load(run/"initial.pt", weights_only=True)
-            assert all(torch.equal(value, before[key]) for key, value in parent.items())
+            assert all(torch.equal(value, before[key]) for key, value in parent.items() if key != "logstd")
+            torch.testing.assert_close(before["logstd"].exp(), parent["logstd"].exp()*multiplier)
+            if adaptive:
+                assert before["spread.2.weight"].count_nonzero() == before["spread.2.bias"].count_nonzero() == 0
+                assert before["logstd"].exp().min() >= w.ppo.spread_min
+                assert before["logstd"].exp().max() <= w.ppo.spread_max
             net = policy(env).eval()
             net.load_state_dict(torch.load(run/"final.pt", weights_only=True))
             if adaptive:
@@ -176,3 +184,28 @@ def test_spread_audit():
                 tag = f"{seed}-{name}-{mode}"
                 np.savez(out/(tag+".npz"), **row)
                 print(tag, "lifts", row["ten"].sum(), "recovered", row["recovered"].sum(), flush=True)
+
+
+@pytest.mark.skipif("WRIST_REFERENCE" not in os.environ, reason="requires a completed spread audit")
+@torch.no_grad()
+def test_spread_reference():
+    """Compare a separate GRU checkpoint under the exact same mean-action audit."""
+    reference = Path(os.environ["WRIST_REFERENCE"])
+    cfg = saved_config(reference.parent)
+    w = cfg.wrist
+    w.eval_seed = int(os.environ["WRIST_EVAL_SEED"])
+    out = Path(os.environ["WRIST_SPREAD"])/f"audit_{w.eval_seed}"
+    with np.load(out/"parent.npz") as parent:
+        w.worlds = len(parent["ten"])
+        setup(w.eval_seed)
+        env = ReplayWrist(cfg, evaluation=True)
+        net = policy(env).eval()
+        net.load_state_dict(torch.load(w.init_checkpoint, weights_only=True))
+        ref, _, check = trial(env, net, 0, 0, 0, False, record_spread=True)
+        for key in ("short", "ten", "empty_tick", "hold_tick", "retry", "recovered"):
+            np.testing.assert_array_equal(check[key], parent[key])
+    net.load_state_dict(torch.load(reference, weights_only=True))
+    start, _, row = trial(env, net, 0, 0, 0, False, record_spread=True)
+    assert torch.equal(start, ref)
+    np.savez(out/f"{reference.parent.name}-{reference.stem}.npz", **row)
+    print(reference, "lifts", row["ten"].sum(), "recovered", row["recovered"].sum())

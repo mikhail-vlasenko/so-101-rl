@@ -251,6 +251,66 @@ Even the largest single paired one-second gripper increase was below 5%.
 These are short continuations from a low-noise parent. The comparison
 does not establish what would happen with larger initial spreads.
 
+### Wider initial exploration
+
+`wrist.ppo.init_spread_multiplier` scales the six checkpoint standard
+deviations once at initialization, before creating the optimizer. In the
+adaptive case the new head starts with zero residual. The imported means
+and GRU weights are unchanged. The multiplier is independent of gripper
+state and is never reapplied during inference. Use the same TorchRL
+environment as above for the 1× controls and both wider settings.
+
+```bash
+root=outputs/wrist/wider
+python -m research.wrist_spread outputs/wrist/gru-ten "$root" \
+  --seeds 31951 49201 76853 --worlds 320 --updates 32 --rho 0.9 --initial-spreads 3 6 1
+WRIST_SPREAD="$root" WRIST_EVAL_SEED=519869 WRIST_SEEDS=31951,49201,76853 \
+  WRIST_INITIAL_SPREADS="1 3 6" python -m pytest -sv tests/env/review_wrist_exploration.py -k spread_audit
+WRIST_SPREAD="$root" WRIST_EVAL_SEED=519869 WRIST_REFERENCE=outputs/wrist/gru-reopen/final.pt \
+  python -m pytest -sv tests/env/review_wrist_exploration.py -k spread_reference
+python -m research.summarize_wrist_spread "$root" --audit 519869 \
+  --seeds 31951 49201 76853 --initial-spreads 1 3 6
+```
+
+Each checkpoint receives a deterministic rollout and one stochastic
+rollout per start with no interventions. For starts where the parent
+closed empty and failed, count lifts with no empty closure separately
+from lifts following an empty closure and reopening. The trajectories
+can diverge before the first grasp. These counts describe the same
+starting conditions. Each policy generates its own trajectory.
+
+The 18 runs used 16,999,283 active steps on the RTX 4090. Each row averages
+three training seeds on the same 1,024 held-out starts. The sampled and
+mean-action rollouts start with independent GRU states reset to zero.
+Recovery counts require an empty closure, reopening and a confirmed lift
+within 10 seconds. Table contact counts positive force through first
+success or timeout in the mean-action evaluation.
+
+| Initial spread | Active steps/run | Sampled lifts | Sampled recoveries | Mean-action lifts | Mean-action recoveries | Table contact |
+|---|---:|---:|---:|---:|---:|---:|
+| Global 1× | 896k | 62.60% | 4.3 | 63.77% | 8.7 | 18.91% |
+| Adaptive 1× | 897k | 62.92% | 6.3 | 63.35% | 8.7 | 19.17% |
+| Global 3× | 924k | 66.34% | 25.0 | 68.07% | 10.7 | 18.46% |
+| Adaptive 3× | 924k | 65.85% | 22.0 | 68.68% | 12.0 | 17.22% |
+| Global 6× | 1,026k | 69.73% | 60.3 | 76.99% | 30.0 | 16.93% |
+| Adaptive 6× | 1,000k | 71.22% | 60.0 | 78.39% | 31.3 | 17.64% |
+
+With adaptive spread the mean-action lift gain at 6× over 1× was 15.04
+percentage points (paired approximate 95% interval +12.74 to +17.34
+over starts, holding the three training seeds fixed). At 6× the adaptive
+head added 1.40 points relative to global spread. Each run used the same
+episode and update budgets. Early termination gave the 6× adaptive runs
+about 11% more active steps than the 1× adaptive runs.
+
+The parent lifted 629 sponges and failed after closing empty on 300 starts.
+On those 300, the 6× adaptive policies averaged 162 lifts without closing
+empty and 19 after reopening. Their gripper spread increased by 2.5% on
+average across the one-second windows around empty closure. Of their 60
+sampled recoveries per run, 47 of those starts also yielded a mean-action
+lift, with only 3.3 recovering in both trajectories. The demonstration
+checkpoint lifted 772 sponges and recovered 89 times across all 1,024
+starts. It used a different training budget and is a reference only.
+
 ## Matched resolution and memory experiments
 
 The four continuations use `desk-mid` weights, its mask decoder and the same

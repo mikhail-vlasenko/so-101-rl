@@ -177,6 +177,8 @@ def compare(trials):
 def saved_config(out):
     cfg = config()
     saved = OmegaConf.load(out/"config.yaml")
+    if "init_spread_multiplier" not in saved.ppo:
+        saved.ppo.init_spread_multiplier = cfg.wrist.ppo.init_spread_multiplier
     if "adaptive_spread" not in saved.ppo:
         # Historical actors used one global spread per motor and independent draws.
         saved.ppo = OmegaConf.merge(cfg.wrist.ppo, saved.ppo)

@@ -2,10 +2,10 @@
 
 ## Wrist-only lift
 
-- Test a larger initial spread for persistent PPO training from the original
-  wrist GRU. Keep the start multiplier independent of gripper state, compare
-  adaptive and global spreads, and measure whether sampled recoveries persist
-  in the mean policy on fresh starts.
+- Match active steps for the 1× and 6× wrist GRU runs and compare independent
+  and persistent noise at 6×. Evaluate on held-out clutter and matched
+  disturbances that force a retry. Track empty closures separately from
+  completed recoveries.
 - Isolate remaining jaw-mesh contact and initial sponge-floor differences
   on matched CPU and Warp states. Check whether these change grasp retention
   across harder approaches and sponge orientations.
