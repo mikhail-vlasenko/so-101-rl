@@ -60,3 +60,32 @@ class WristNoise:
 
     def image(self, rgb):
         return (rgb*self.gain + self.readout).clamp_(0, 1)
+
+
+class SceneLighting:
+    """Episode-constant per-world illumination and neutral checker tint on GPU."""
+
+    def __init__(self, env):
+        self.cfg = env.w.mount
+        self.n = env.n
+        self.direction = wp.to_torch(env.m.light_dir)[:, 0]
+        self.diffuse = wp.to_torch(env.m.light_diffuse)[:, 0]
+        self.nominal = self.diffuse.clone()
+        self.table = wp.to_torch(env.m.mat_rgba)[:, env.model.material("groundplane").id, :3]
+        if not (0 <= self.cfg.light_tilt_deg < 90):
+            raise ValueError("Invalid light tilt")
+
+    def _gain(self, limits, tint):
+        low, high = limits
+        if not (0 < low <= high and 0 <= tint < 1):
+            raise ValueError("Invalid scene light or tabletop variation")
+        brightness = torch.empty(self.n, 1, device="cuda").uniform_(low, high)
+        warmth = torch.empty_like(brightness).uniform_(-tint, tint)
+        return torch.cat((1+warmth, torch.ones_like(warmth), 1-warmth), 1)*brightness
+
+    def reset(self):
+        tilt = torch.rand(self.n, device="cuda")*math.radians(self.cfg.light_tilt_deg)
+        az = torch.rand_like(tilt)*(2*math.pi)
+        self.direction.copy_(torch.stack((tilt.sin()*az.cos(), tilt.sin()*az.sin(), -tilt.cos()), 1))
+        self.diffuse.copy_(self.nominal*self._gain(self.cfg.light_gain, self.cfg.light_tint))
+        self.table.copy_(self._gain(self.cfg.board_gain, self.cfg.board_tint).clamp_max_(1))

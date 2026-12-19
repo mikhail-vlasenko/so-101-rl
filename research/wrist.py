@@ -14,9 +14,10 @@ from mujoco_warp._src.math import quat_to_mat
 from research.warp_drive import Drive
 from research.warp_lift import contacts
 from research.wrist_reset import Workspace
-from research.wrist_dr import WristNoise
+from research.wrist_dr import SceneLighting, WristNoise
+from research.wrist_desk import Desk, add_props, enabled
 from research.wrist_latency import Latency
-from research.wrist_table import wrist_scene
+from research.wrist_table import mounted, wrist_scene
 from src.base_env import FIXED_JAW_NAMES, MOVING_JAW_NAMES, GRASP_MAX_DISTANCE_M
 
 ANGLE_SCALE = 4.
@@ -67,7 +68,7 @@ def _alignment(body: wp.array2d[wp.quat], geoms: wp.array2d[wp.quat],
 
 
 class Wrist:
-    def __init__(self, cfg, evaluation=False):
+    def __init__(self, cfg, evaluation=False, *, render_depth=False, scene=None):
         wp.set_device("cuda:0")
         torch.cuda.set_stream(wp.stream_to_torch(wp.get_stream()))
         w = self.w = cfg.wrist
@@ -76,21 +77,31 @@ class Wrist:
         self.lift_steps = cfg.lift_env.max_steps
         self.n = n = w.worlds
         self.steps = cfg.lift_env.n_substeps
-        spec = wrist_scene(w)
-        spec.body("gripper").add_camera(name="wrist", pos=list(w.camera_pos),
-                                         xyaxes=list(w.camera_axes), fovy=w.fovy)
-        model = self.model = spec.compile()
+        if scene is None:
+            scene = wrist_scene(w)
+        if not evaluation and enabled(w) and w.hiwonder.raised_probability:
+            if not 0 < w.hiwonder.raised_probability <= 1:
+                raise ValueError("Invalid raised object probability")
+            add_props(scene, visible=True)
+        model = self.model = scene.compile()
         # Warp 4.2 uses primitive box-box contacts with this flag.
         model.opt.disableflags |= int(mujoco.mjtDisableBit.mjDSBL_NATIVECCD)
         assert model.opt.cone == mujoco.mjtCone.mjCONE_ELLIPTIC
         if w.start not in ("workspace", "close"):
             raise ValueError(f"Unknown wrist start mode {w.start}")
         randomized = w.start == "workspace"
+        use_desk = enabled(w)
+        if use_desk and not (randomized and mounted(w) and w.checker.enabled and w.hiwonder.samples >= 1):
+            raise ValueError("HiWonder needs the mounted workspace, checker and positive sampling rate")
         if w.alignment and not randomized:
             raise ValueError("Grasp alignment training needs workspace geometry")
         if w.reward.narrow and not w.alignment:
             raise ValueError("Narrow-side shaping requires wrist.alignment")
         sizes = {"geom_size": n, "geom_aabb": n, "geom_rbound": n, "site_pos": n} if randomized else {}
+        if mounted(w):
+            sizes.update(geom_pos=n, mat_rgba=n, light_dir=n, light_diffuse=n)
+        if use_desk:
+            sizes.update(geom_rgba=n)
         if w.dr.scale < 0:
             raise ValueError("Negative wrist DR scale")
         if w.dr.scale:
@@ -101,12 +112,14 @@ class Wrist:
         self.drive = drive = Drive(model, self.m, n, cfg.lift_env.action_scale, self.steps)
         self.latency = Latency(self) if w.latency.enabled else None
         self.applied = self.latency.applied if self.latency else drive.out
+        side = w.size*w.hiwonder.samples if use_desk else w.size
         self.rc = mjw.create_render_context(model, n, cam_active=["wrist"],
-            cam_res=(w.size, w.size), render_rgb=True, render_depth=False,
+            cam_res=(side, side), render_rgb=True, render_depth=render_depth,
             render_seg=randomized, enabled_geom_groups=[0, 2])
         self.image = wp.empty((n, w.size, w.size), dtype=wp.vec3)
         self.rendered = wp.to_torch(self.image)
         self.noise_model = WristNoise(self) if w.dr.scale else None
+        self.lighting = SceneLighting(self) if mounted(w) else None
         if w.reward.table < 0 or w.reward.table_per_n < 0:
             raise ValueError("Table costs must be nonnegative")
         # Both modes need the full contact history. Only evaluation also
@@ -140,6 +153,7 @@ class Wrist:
         self.target = wp.to_torch(drive.target)
         rng = np.random.default_rng(w.eval_seed if evaluation else w.seed)
         self.workspace = Workspace(self, rng) if randomized else None
+        self.desk = Desk(self) if use_desk else None
         if self.workspace:
             poses = self.workspace.poses
         else:
@@ -174,16 +188,27 @@ class Wrist:
     def _render_geometry(self, data):
         mjw.refit_bvh(self.m, data, self.rc)
         mjw.render(self.m, data, self.rc)
-        mjw.get_rgb(self.rc, 0, self.image)
+        if self.desk:
+            self.desk.resolve(self, data)
+        else:
+            mjw.get_rgb(self.rc, 0, self.image)
 
     def paired_frame(self, source):
-        """Render an identical exposure in another material, without stepping physics."""
+        """Render the same exposure, including when the teacher has a different camera."""
+        same_mount = mounted(self.w) == mounted(source.w)
         if source.tick == 0 and source.workspace:
-            wp.copy(self.m.geom_size, source.m.geom_size)
-            wp.copy(self.m.geom_rbound, source.m.geom_rbound)
-            wp.copy(self.m.geom_aabb, source.m.geom_aabb)
+            self.half.copy_(source.half)
+            self.workspace.resize(self)
+            if same_mount and self.lighting:
+                wp.copy(self.m.light_diffuse, source.m.light_diffuse)
+                wp.copy(self.m.mat_rgba, source.m.mat_rgba)
         delayed = source.latency and source.tick > 0
-        self._render_geometry(source.latency.camera if delayed else source.d)
+        exposed = source.latency.camera if delayed else source.d
+        if same_mount:
+            self._render_geometry(exposed)
+        else:
+            wp.copy(self.d.qpos, exposed.qpos)
+            self.render()
         image = source.noise_model.image(self.rendered) if source.noise_model else self.rendered.clone()
         if delayed:
             image = torch.where(source.latency.dropped[:, None, None, None], self.delivered, image)
@@ -220,6 +245,10 @@ class Wrist:
 
     def reset(self):
         mjw.reset_data(self.m, self.d)
+        if self.desk:
+            self.desk.reset()
+        if self.lighting:
+            self.lighting.reset()
         if self.noise_model:
             self.noise_model.reset(self)
         if self.workspace:
@@ -251,6 +280,8 @@ class Wrist:
         self.overflow = self.streak.clone()
 
     def capture_image(self, *, allow_drop=False):
+        if self.desk:
+            self.desk.expose(self, self.latency.dropped if allow_drop and self.latency else None)
         image = self.noise_model.image(self.rendered) if self.noise_model else self.rendered
         if self.latency and allow_drop:
             self.delivered = torch.where(self.latency.dropped[:, None, None, None], self.delivered, image)

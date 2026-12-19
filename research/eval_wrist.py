@@ -11,7 +11,7 @@ from omegaconf import OmegaConf
 import torch
 import warp as wp
 
-from research.train_wrist import arguments, policy, setup
+from research.train_wrist import Episode, arguments, policy, policy_rgb, setup
 from research.wrist import Wrist, config
 from research.wrist_recovery import Recovery
 
@@ -21,7 +21,7 @@ def sustained(mask, count):
 
 
 @torch.no_grad()
-def rollout(env, net, mode, shift, save=False, lift=None):
+def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False):
     w = env.w
     torch.manual_seed(w.eval_seed)
     if env.noise_model:
@@ -30,7 +30,9 @@ def rollout(env, net, mode, shift, save=False, lift=None):
         env.latency.seed(w.eval_seed)
     env.reset()
     horizon = w.horizon if lift is None else env.lift_steps
-    actor = Recovery(net, env) if lift == "recovery" else net
+    actor = Episode(net) if w.gru and not reset_memory else net
+    if lift == "recovery":
+        actor = Recovery(actor, env)
     initial = env.q.clone()
     initial_ee = env.ee.clone()
     direction = (torch.arange(env.n, device="cuda") % 2)*2-1
@@ -54,7 +56,8 @@ def rollout(env, net, mode, shift, save=False, lift=None):
             image = fixed
         state, _ = env.observe()
         if save:
-            frames.append((image*255).round().byte())
+            view = policy_rgb(image, w.input_mode)
+            frames.append((view*255).round().byte())
             qpos.append(env.q.clone())
         env.step(actor.mean(image, state))
         if save:
@@ -114,6 +117,9 @@ def rollout(env, net, mode, shift, save=False, lift=None):
     if save:
         result.update(q=torch.stack(qpos), rgb=torch.stack(frames),
                       ctrl=torch.cat(controls), final_q=env.q.clone())
+        if env.lighting:
+            result.update(light_dir=env.lighting.direction, diffuse=env.lighting.diffuse,
+                          table_rgb=env.lighting.table)
     result.update(initial=initial, initial_ee=initial_ee, half=env.half.clone(), obs=obs, sign=direction)
     return {name: x.cpu().numpy() for name, x in result.items()}
 
@@ -157,6 +163,15 @@ def compare(trials):
 def saved_config(out):
     cfg = config()
     saved = OmegaConf.load(out/"config.yaml")
+    if "input_mode" not in saved:
+        saved.input_mode = "native"
+        saved.gru = False
+    if "hiwonder" in saved and "wood_probability" not in saved.hiwonder:
+        saved.hiwonder.wood_probability = 0.
+    if "hiwonder" in saved and "decoy_probability" not in saved.hiwonder:
+        saved.hiwonder.decoy_probability = 0.
+    if "hiwonder" in saved and "raised_probability" not in saved.hiwonder:
+        saved.hiwonder.raised_probability = 0.
     if "latency" not in saved:
         saved.latency = cfg.wrist.latency
         saved.latency.enabled = False
@@ -197,8 +212,11 @@ def evaluate(out, overrides, checkpoint=None, lift=None):
     env = Wrist(cfg, evaluation=True)
     env.reset()
     net = policy(env).eval()
-    checkpoints = sorted(out.glob("step*.pt"), key=lambda p: int(p.stem[4:]))
-    checkpoints = [out/"initial.pt", *checkpoints, out/"final.pt"]
+    if (out/"blend.json").is_file():
+        checkpoints = [out/"final.pt"]
+    else:
+        checkpoints = sorted(out.glob("step*.pt"), key=lambda p: int(p.stem[4:]))
+        checkpoints = [out/"initial.pt", *checkpoints, out/"final.pt"]
     if checkpoint is not None:
         checkpoints = [path for path in checkpoints if path.name == checkpoint]
         if not checkpoints:
@@ -246,10 +264,14 @@ def evaluate(out, overrides, checkpoint=None, lift=None):
         trial = trials[name]
         # Only selected rows need full image sequences on disk.
         chosen = np.flatnonzero(eligible)[:16]
-        np.savez(dest/f"{name}.npz", rows=chosen, rgb=trial["rgb"][:, chosen],
-                 q=trial["q"][:, chosen], half=trial["half"][chosen],
-                 success=trial["success"], sign=trial["sign"], hold_time=trial["hold_time"],
-                 eligible=eligible, obs=trial["obs"])
+        clip = dict(rows=chosen, rgb=trial["rgb"][:, chosen],
+                    q=trial["q"][:, chosen], half=trial["half"][chosen],
+                    success=trial["success"], sign=trial["sign"], hold_time=trial["hold_time"],
+                    eligible=eligible, obs=trial["obs"])
+        if env.lighting:
+            for key in ("light_dir", "diffuse", "table_rgb"):
+                clip[key] = trial[key][chosen]
+        np.savez(dest/f"{name}.npz", **clip)
     replay_dir = dest if checkpoint is not None or lift else out
     np.savez(replay_dir/"replay.npz", q=live["initial"], half=live["half"],
              ctrl=live["ctrl"], final=live["final_q"],

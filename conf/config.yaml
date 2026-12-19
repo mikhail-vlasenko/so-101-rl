@@ -356,12 +356,52 @@ wrist:
   horizon: 48
   hold_ticks: 6
   size: 32
+  # For matched experiments, both modes use the same 64² sensor. Area2 averages
+  # each 2×2 block. Detail2 packs all four RGB samples into independent channels.
+  input_mode: native  # native, area2 or detail2
+  gru: false         # 128 units, trained on whole episodes
+  init_decoder: null
+  # Earlier virtual camera, used for paired supervision and legacy runs.
   camera_pos: [0.018, 0.05436, -0.0531]
   camera_axes: [1, 0, 0, 0, 0.77, -0.64]
-  fovy: 90
-  # Opt in for the matte 20 mm board. Old RGB policies expect the coarse blue floor.
+  fovy: 90  # square pinhole vertical angle, pending camera calibration
+  hiwonder:
+    enabled: false  # opt in to the 2 MP square crop and tabletop randomization
+    horizontal_deg: 125
+    aspect: 1.7777777777777777  # 1920 / 1080
+    scale_jitter: 0.10   # one lens per parallel batch, appearance per world
+    samples: 2           # per axis before area reduction
+    plain_probability: 0.22
+    wood_probability: 0.0  # fraction with a warm wood base under/around the board
+    clutter_probability: 0.85
+    decoy_probability: 0.0  # fraction of cluttered desks with yellow distractors
+    raised_probability: 0.0  # per peripheral object, training only
+    board_cells: [8, 10]  # 20 mm pitch, longer side along table Y
+    board_offset_m: 0.025
+    blur_max: 0.45        # maximum blend with a 3x3 box filter
+    segmentation_weight: 0.12
+    transfer_masks: false  # also supervise the encoder during paired transfer
+    teacher: null  # original mounted weights when continuing paired transfer
+  mount:
+    enabled: true  # SO-101 wrist assembly, white jaws and layered sponge
+    camera_pos: [-0.00296, 0.05436, -0.05310]
+    camera_quat: [0.958280, -0.285792, -0.001556, 0.004547]
+    bracket_kg: 0.012  # Menagerie bracket
+    board_kg: 0.018    # provisional 30 g camera split, weigh actual module before rollout
+    lens_kg: 0.012
+    white: 0.86
+    foam_rgb: [0.84, 0.76, 0.46]
+    scrub_rgb: [0.12, 0.35, 0.17]
+    scrub_fraction: 0.20  # along local Z of the sponge
+    # Independent of the encoder and camera noise preset. Fixed per episode.
+    light_tilt_deg: 30
+    light_gain: [0.65, 1.15]
+    light_tint: 0.20
+    board_gain: [0.68, 1.0]
+    board_tint: 0.10
+  # Keep the physical pitch fixed. Disable to fine-tune on the original floor.
   checker:
-    enabled: false
+    enabled: true
     square_m: 0.020
     dark: 0.055
     light: 0.78

@@ -1,5 +1,353 @@
 # Wrist-only lift on the RTX 4090
 
+## Matched resolution and memory experiments
+
+The four continuations use `desk-mid` weights, its mask decoder and the same
+64 × 64 raw sensor. Lens, field of view, latency, reward and training scenes
+are shared. The minimum visible area is 16 sensor pixels, equivalent to
+four pixels after reduction. Blur and read noise are applied on the common
+sensor before reducing to 32 × 32. Previous runs applied them after area
+reduction, so use the new control for comparisons.
+
+* `area2` averages each 2 × 2 block before the first convolution.
+* `detail2` packs all four RGB samples per block into 12 channels without
+  discarding samples. Replicated first-layer weights and a factor of 1/4
+  preserve the original predictions at initialization. The four weights
+  can then diverge. Subsequent feature maps and the 16 × 16 auxiliary
+  segmentation targets have the same size for both resolutions.
+* `gru=true` adds a 128-unit GRU to the actor. It consumes both RGB feature
+  vectors and the 24 motor features. Its zero-initialized action projection
+  preserves the parent policy. Each episode starts with zero hidden state,
+  which persists during reopening. The critic has no GRU.
+
+All four use the same time-ordered PPO minibatches of 64 whole episodes
+with 48 ticks each. Backpropagation covers all 48 steps. Evaluation keeps
+the existing 300-tick motor-based recovery wrapper. For the memory control,
+the same trained GRU gets zero hidden state every tick and recovery still
+operates. For the resolution control, averaging each group of four learned
+input kernels removes within-block differences from the 64 × 64 models.
+Each evaluation start is independently sampled from the workspace
+and reused across conditions. The summary checks identical starting pose,
+sponge dimensions, motor observations and raw image hashes across policies.
+Paired intervals use the start as the sampling unit, averaging the repeated
+views within each start first. These runs share one training seed.
+
+Run in `mujoco_env` with the Warp overlay. Use fresh training directories.
+
+```bash
+export PYTHONPATH="$PWD/outputs/warp_bench/packages"
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+root=outputs/wrist
+common=(--init "$root/desk-mid/final.pt" --dr 1 --latency true
+  wrist.init_decoder="$root/desk-mid/segmentation.pt" wrist.alignment=true
+  wrist.hiwonder.enabled=true wrist.size=64 wrist.hiwonder.samples=1
+  wrist.workspace.min_pixels=16 wrist.bank_size=2048 wrist.seed=21249
+  wrist.updates=64 wrist.ppo.batch=3072 wrist.ppo.epochs=3 wrist.ppo.gamma=0.99
+  wrist.ppo.lr=0.00014 wrist.ppo.final_lr=0.00005 wrist.ppo.base_lr_ratio=0.3
+  wrist.hiwonder.wood_probability=0.35 wrist.hiwonder.plain_probability=0.28
+  wrist.hiwonder.blur_max=0.6 wrist.hiwonder.decoy_probability=0.8
+  wrist.hiwonder.raised_probability=0.22 wrist.reward.reach=0.04
+  wrist.reward.grip=0.08 wrist.reward.lift=0.18 wrist.reward.success=10
+  wrist.reward.table=0.35 wrist.reward.slide_per_m=16 wrist.reward.narrow=0.35
+  wrist.reward.table_per_n=0.04)
+for variant in 32 64 32-gru 64-gru; do
+  mode=area2
+  gru=false
+  if [[ $variant == 64* ]]; then mode=detail2; fi
+  if [[ $variant == *-gru ]]; then gru=true; fi
+  python -m research.train_wrist --run "$root/factor-$variant" "${common[@]}" \
+    wrist.input_mode="$mode" wrist.gru="$gru"
+done
+WRIST_FACTOR_ROOT="$root" WRIST_FACTOR_SEED=206401 \
+  python -m pytest -sv tests/env/review_wrist_factorial.py -k random_desks
+for variant in 32 64 32-gru 64-gru; do
+  WRIST_RUN="$root/factor-$variant" WRIST_VISION_SEED=204817 WRIST_VISION_WORLDS=512 \
+    python -m pytest -sv tests/env/review_wrist_vision.py -k vision_benchmark
+done
+for variant in 32-gru 64-gru; do
+  WRIST_GRU_RUN="$root/factor-$variant" WRIST_VISION_SEED=204817 WRIST_VISION_WORLDS=512 \
+    python -m pytest -sv tests/env/review_wrist_vision.py -k clutter_memory
+done
+python -m research.summarize_wrist_factorial "$root" --audit 206401 --vision 204817 --worlds 512
+```
+
+## HiWonder 2 MP and randomized desks
+
+Use the center 1080 × 1080 of the 1920 × 1080 image and area-resize to
+32 × 32 RGB. The [HiWonder specifications](https://www.hiwonder.com/products/2-megapixel-usb-wide-angle-camera)
+give 125° horizontally and 160° overall. The equidistant approximation gives
+70.31° across the square. A 94° pinhole square is an alternative projection
+stress test. Both the lens curve and the 30 g camera mass need measurement.
+The bracket, alignment, loaded contact criterion and recovery controller
+are carried over from the mounted runs below.
+
+The training renderer uses four GPU rays per output pixel. Lens scale varies
+by up to 10% per rollout batch. World-fixed patterns, exposure, blur, light,
+white balance, encoder errors, mount offsets and timing vary independently
+across environments. The board spans 8 × 10 squares of 20 mm. It moves by
+up to 25 mm relative to the workspace center, fades in contrast or disappears.
+Grain and flat colored stationery remain fixed in table coordinates. The last
+stage randomly fills eight slots around three edges with colored cylinders
+and boxes, including yellows close to the foam. These props only affect
+rendering. The benchmark uses its own fixed arrangement of raised objects.
+Every benchmark condition reuses the same starts, even if an object or a
+different lens subsequently hides the sponge.
+
+The actor uses RGB and motor feedback. A separate decoder learns the visible
+coverage of the sponge and jaws at 16 × 16 from early layers of both encoders.
+Labels come from the same delayed subrays as the image and survive a dropped
+frame with it. Dice and binary cross-entropy train the decoder and shared
+features. Only training and the mask diagnostic load the decoder. Rollout
+uses `final.pt` and the saved config. The evaluation includes the motor-based
+reopening and holding rule. Success requires opposed loaded contact at or
+above 100 mm for 0.4 continuous seconds within 20 s.
+
+On 256 validation starts (seed 72331), adding masks during 96 PPO updates
+changed success from 78.1% to 78.9% on randomized desks, 80.9% to 81.6%
+on keyboards, 50.8% to 51.6% on notes, 56.6% to 55.1% on tan and 39.5%
+to 41.0% on busy oak. A single training pair gives little evidence of a
+lift benefit from the extra loss.
+
+For the clutter comparison we evaluated the flat-distractor policy, its
+raised-object fine-tune and the midpoint of their weights on seven matched
+conditions (seed 76991, 256 starts). We selected the midpoint by mean lift
+rate across conditions. It runs one network. The diagnostic decoder, saved
+config and training log in `desk-mid` are from `desk-raised`. See `blend.json`
+for the two policy sources. The diagnostic uses the interpolated encoders.
+
+### Selected policy
+
+On seed 98287 the frozen midpoint lifted 846 of 1,024 sponges (82.6%)
+with timing and sensor noise enabled. It scored 57.4% by 3.2 s, and 77.8%
+held through the end. Table contact occurred in 30.0% of episodes, with
+7.6% touching the table before the sponge. Solver iteration limits occurred
+in 6.25% and those trials count. Of 970 eligible starts, 83.4% lifted with
+live images versus 2.3% with the frame frozen from tick three. The 16 × 16
+diagnostic had 0.588 sponge IoU and 0.813 jaw IoU on 1,024 unseen reset
+images (seed 78181, 50% coverage threshold).
+
+On 512 separate matched starts (99457) the clear board gave 84.2% lift,
+the keyboard 80.9%, tan grain 83.0%, notes and rings 69.7% and raised
+objects 65.2%. Changing only note color from cyan to yellow lost 79 lifts
+and gained 34. A 94° pinhole gave 54.3% even though 99.6% of starts still
+met the visible area threshold. These synthetic tests measure sensitivity
+to the image model. Hardware performance remains unknown.
+
+### Reproduction
+
+Run in `mujoco_env` from the repository root with the mounted teacher from
+the following section. Training creates fresh output directories. For the
+ablation, reuse the exact initial weights after transfer. The two PPO runs
+have equal update budgets and different sampled trajectories. The stage
+with decoys also trains the decoder during transfer. It sees foam-colored
+pens, discs and ruled cards. Keyboards, notes and rings and the particular
+stacked books, cups and boxes layout are reserved for evaluation. Validation
+results informed the choice of decoys, so the final test uses fresh starts with known stress
+categories.
+
+```bash
+export PYTHONPATH="$PWD/outputs/warp_bench/packages"
+export WRIST_RUN=outputs/wrist/desk-decoys
+teacher=outputs/wrist/lift-mounted-30g/final.pt
+common=(--dr 1 --latency true wrist.alignment=true wrist.hiwonder.enabled=true
+  wrist.bank_size=2048 wrist.ppo.gamma=0.99 wrist.ppo.epochs=3
+  wrist.reward.reach=0.04 wrist.reward.grip=0.08 wrist.reward.lift=0.18
+  wrist.reward.success=10 wrist.reward.table=0.35 wrist.reward.slide_per_m=16
+  wrist.reward.narrow=0.35 wrist.reward.table_per_n=0.04)
+first=(wrist.seed=10803 wrist.updates=96 wrist.ppo.lr=0.00022
+  wrist.ppo.final_lr=0.00008 wrist.ppo.base_lr_ratio=0.35)
+python -m research.train_wrist --run outputs/wrist/desk-aux --init "$teacher" \
+  "${common[@]}" "${first[@]}" wrist.checker.transfer_batches=56
+python -m research.train_wrist --run outputs/wrist/desk-control \
+  --init outputs/wrist/desk-aux/initial.pt "${common[@]}" "${first[@]}" \
+  wrist.hiwonder.segmentation_weight=0
+WRIST_RUN=outputs/wrist/desk-aux WRIST_VISION_SEED=72331 WRIST_VISION_WORLDS=256 \
+  WRIST_COMPARE=outputs/wrist/desk-aux/final.pt,outputs/wrist/desk-control/final.pt \
+  WRIST_CASES='trained,keyboard,notes and rings,plain tan,busy oak' \
+  python -m pytest -sv tests/env/review_wrist_vision.py -k desk_comparison
+warm=(wrist.hiwonder.teacher="$teacher" wrist.hiwonder.wood_probability=0.35
+  wrist.hiwonder.blur_max=0.6)
+python -m research.train_wrist --run outputs/wrist/desk-robust \
+  --init outputs/wrist/desk-aux/final.pt "${common[@]}" "${warm[@]}" \
+  wrist.seed=11749 wrist.updates=132 wrist.checker.transfer_batches=144 \
+  wrist.checker.transfer_lr=0.00055 wrist.hiwonder.plain_probability=0.32 \
+  wrist.ppo.lr=0.00018 wrist.ppo.final_lr=0.00006 wrist.ppo.base_lr_ratio=0.25
+python -m research.train_wrist --run "$WRIST_RUN" \
+  --init outputs/wrist/desk-robust/final.pt "${common[@]}" "${warm[@]}" \
+  wrist.seed=13267 wrist.updates=64 wrist.checker.transfer_batches=128 \
+  wrist.checker.transfer_lr=0.0007 wrist.hiwonder.plain_probability=0.28 \
+  wrist.hiwonder.decoy_probability=0.70 wrist.hiwonder.transfer_masks=true \
+  wrist.ppo.lr=0.00014 wrist.ppo.final_lr=0.00005 wrist.ppo.base_lr_ratio=0.3
+python -m research.train_wrist --run outputs/wrist/desk-raised \
+  --init "$WRIST_RUN/final.pt" "${common[@]}" "${warm[@]}" \
+  wrist.seed=17123 wrist.updates=48 wrist.checker.transfer_batches=96 \
+  wrist.checker.transfer_lr=0.0006 wrist.hiwonder.plain_probability=0.28 \
+  wrist.hiwonder.decoy_probability=0.85 wrist.hiwonder.transfer_masks=true \
+  wrist.hiwonder.raised_probability=0.46 wrist.ppo.lr=0.00014 \
+  wrist.ppo.final_lr=0.00005 wrist.ppo.base_lr_ratio=0.3
+export WRIST_RUN=outputs/wrist/desk-mid
+python -m research.blend_wrist --run outputs/wrist/desk-raised --out "$WRIST_RUN" --fraction 0.5
+WRIST_VISION_SEED=76991 WRIST_VISION_WORLDS=256 \
+  WRIST_COMPARE=outputs/wrist/desk-decoys/final.pt,outputs/wrist/desk-raised/final.pt,outputs/wrist/desk-mid/final.pt \
+  WRIST_CASES='trained,clear board,keyboard,notes and rings,boxes and cups,busy oak,plain tan' \
+  python -m pytest -sv tests/env/review_wrist_vision.py -k desk_comparison
+WRIST_MASK_RUN="$WRIST_RUN" python -m pytest -sv tests/env/review_wrist_desk.py -k decoder
+WRIST_VISION_SEED=99457 WRIST_VISION_WORLDS=512 \
+  python -m pytest -sv tests/env/review_wrist_vision.py -k vision_benchmark
+python -m research.eval_wrist --run "$WRIST_RUN" --checkpoint final.pt \
+  --lift recovery wrist.eval_seed=98287
+```
+
+## Mounted wrist on the 20 mm board
+
+New wrist runs use the [Menagerie SO-101 camera pose and bracket](https://github.com/google-deepmind/mujoco_menagerie/blob/main/robotstudio_so101/so101.xml).
+The bracket STL and camera form a welded payload on the fitted gripper.
+The print contributes 12 g. The [FIT0892 listing](https://www.dfrobot.com/product-2537.html/)
+gives about 30 g without specifying cable inclusion. The simulation assigns
+18 g to a 32 mm board and 12 g to the lens barrel, with approximate collision
+boxes and no cable. The 90° vertical pinhole view is provisional. The
+advertised 140° has no specified axis or calibrated distortion model.
+
+The white jaws and the two sponge layers follow their physical geometry.
+Green scrub covers one face and occupies 20% of the sponge's local thickness
+in every orientation. The original single contact box and inertia remain.
+Each episode samples the light direction, brightness, color balance and
+table tint independently of the sensor noise preset. The checker pitch stays
+at 20 mm. As before, the actor receives only 32 × 32 RGB and motor feedback.
+
+With delays, sensor randomization and recovery enabled, the frozen second
+stage scored as follows on the same 2,048 starts across two seeds. Each lift
+requires opposed loaded contact at or above 100 mm for 0.4 continuous seconds.
+The last column counts holds through the final 0.4 s of the 20 s episode.
+
+| Camera + bracket | Surface | Lift by 3.2 s | Lift by 20 s | Held at end |
+|---|---|---:|---:|---:|
+| 30 + 12 g | Checker | 70.2% | 1,939 (94.7%) | 91.1% |
+| 15 + 12 g | Checker | 70.4% | 1,946 (95.0%) | 91.7% |
+| 30 + 12 g | Uniform mean shade | 4.9% | 328 (16.0%) | 14.1% |
+
+With the nominal payload and board, 30.0% touched the table and 5.6% hit
+a solver iteration limit at least once. These trials count in the score.
+The contrast test measures reliance on the pattern. It cannot establish
+whether the policy uses square size to infer depth.
+
+The saved rollout on seed 93217 scored 955/1,024 on Warp. A separate
+open-loop audit replayed the first 128 recorded setpoint streams in CPU
+MuJoCo 3.5.0. Warp scored 117 and CPU scored 104 with 17 disagreements.
+The CPU replay cannot react to diverging contacts. In the 12-tick drive
+test all raw bus commands matched on both payloads. Given identical targets
+the profiles agreed to 1e-6 rad. With independently computed gravity terms,
+the largest target difference was 1.23e-7 rad and the largest accumulated
+profile difference was 0.00197 rad. This drive discrepancy cannot explain
+the replay discrepancy since the replay bypasses the controller.
+
+On a separate 1,024 starts (94159), baseline success was 94.3%. Warm and
+cool light gave 94.2% and 93.0%. Cream foam gave 80.5% and blue scrub 66.4%.
+Changing only the vertical angle to 61°, 75° or 110° gave 33.7%, 82.8% and
+80.9%. Averaging a 3 × 3 neighborhood **at policy resolution** gave 14.6%.
+This is a severe blur stress test, not a measured physical camera response.
+
+Training used an original blue-floor teacher for 48 paired batches, 160
+PPO updates with a 15 g module, then 64 with the 30 g estimate. Use fresh
+output paths for retraining. The two evaluation tests write separate JSON
+summaries into the run directory.
+
+```bash
+export PYTHONPATH="$PWD/outputs/warp_bench/packages"
+export WRIST_LIGHT_RUN=outputs/wrist/lift-mounted
+export WRIST_RUN=outputs/wrist/lift-mounted-30g
+common=(--dr 1 --latency true wrist.alignment=true wrist.bank_size=2048
+  wrist.ppo.gamma=0.99 wrist.reward.reach=0.04 wrist.reward.grip=0.08
+  wrist.reward.lift=0.18 wrist.reward.success=10 wrist.reward.table=0.35
+  wrist.reward.slide_per_m=16 wrist.reward.narrow=0.35 wrist.reward.table_per_n=0.04)
+python -m research.train_wrist --run "$WRIST_LIGHT_RUN" --init outputs/wrist/lift-force/final.pt \
+  "${common[@]}" wrist.seed=6209 wrist.updates=160 wrist.ppo.lr=0.0002 wrist.ppo.final_lr=0.00007 \
+  wrist.checker.transfer_batches=48 wrist.mount.board_kg=0.009 wrist.mount.lens_kg=0.006
+python -m research.train_wrist --run "$WRIST_RUN" --init "$WRIST_LIGHT_RUN/final.pt" \
+  "${common[@]}" wrist.seed=7327 wrist.updates=64 wrist.ppo.lr=0.00012 wrist.ppo.final_lr=0.00005
+python -m research.eval_wrist --run "$WRIST_RUN" --checkpoint final.pt --lift recovery wrist.eval_seed=93217
+python -m pytest -sv tests/env/review_wrist_payload.py
+WRIST_VISION_SEED=94159 python -m pytest -sv tests/env/review_wrist_vision.py -k benchmark
+```
+
+The experiments below used the earlier bare arm. Saved checkpoints without
+a mount section retain that scene. To reproduce the older training commands
+add `wrist.mount.enabled=false` and, for blue-floor runs, `wrist.checker.enabled=false`.
+
+## Wide lens preview
+
+Use the mounted checkpoint for both passes. Run the first command in the Warp
+overlay and the second in the regular MuJoCo environment. The second pass
+draws the arm poses alongside the initial RGB frames in `framing.png`.
+
+```bash
+WRIST_RUN=outputs/wrist/lift-mounted-30g PYTHONPATH="$PWD/outputs/warp_bench/packages" \
+  python -m pytest -sv tests/env/review_wrist_wide.py
+WRIST_WIDE=outputs/wrist/lift-mounted-30g/wide_97333 MUJOCO_GL=egl \
+  python -m pytest -sv tests/env/review_wrist_wide_preview.py
+```
+
+Treat the [2 MP](https://www.hiwonder.com/products/2-megapixel-usb-wide-angle-camera)
+and [5 MP](https://www.hiwonder.com/products/5-megapixel-usb-wide-angle-camera)
+horizontal angles as scenarios. Both pages quote 160° overall. Neither gives
+calibrated lens parameters. Equidistant rays assume 125° across 16:9 or
+86° across 4:3. A rectilinear 125° trial checks sensitivity to that assumption.
+Each full frame is letterboxed. The crop uses the central square at full
+sensor height. The policy sees 32 × 32 RGB averaged from nine rays per pixel.
+Pixel area counts only rays hitting foam or scrub, divided by nine.
+The matched control applies this same averaging to the training optics.
+The trained control keeps the original one-ray sampler.
+
+Starts come from the training camera's visibility filter. Far means the
+most distant tenth by lens-to-sponge range. Preview rows use the median
+distance, median far 2 MP full-frame area, and maximum distance. The
+simulation keeps the same mount and payload for all comparisons and omits
+real focus, exposure timing differences between models and sensor artifacts.
+
+## Frozen visual benchmark
+
+On seed 83893 the frozen `lift-force` policy made 973/1,024 sustained lifts
+on its original floor. White jaws alone gave 895 lifts, pale foam gave 951
+and pale foam with a dark green scrub layer gave 769. Plain tan gave zero
+and adding grain to tan gave three. Changing only to the Menagerie camera
+pose at 90° vertical left at least four sponge pixels in 96.0% of starts,
+yet only 331 trials succeeded. These are simulated transfer failures of
+one specific checkpoint. They do not predict the performance of a camera
+or a policy trained at the new pose.
+
+Run in `mujoco_env` with the Warp packages and a delayed workspace checkpoint.
+Each case uses the same reset seed, motor observations at reset, sponge sizes,
+poses and latency draws. The original training camera accepts or rejects
+starts **before** the test camera moves. Losing sight of the target counts.
+The benchmark runs the 20 s recovery controller and checks the 0.4 s lift
+criterion on every physics sample. It does not update the policy.
+
+```bash
+export PYTHONPATH="$PWD/outputs/warp_bench/packages"
+WRIST_RUN=outputs/wrist/lift-force WRIST_VISION_SEED=83893 \
+  python -m pytest -sv tests/env/review_wrist_vision.py
+```
+
+In `$WRIST_RUN/vision_83893/`, `views.png` shows the first eight starts
+across conditions, `metrics.json` contains aggregate scores and the NPZs
+contain per-episode outcomes. `visible` requires at least four sponge pixels
+at reset for this checkpoint. `action_rms` averages the per-start RMS change
+in the six initial actor outputs relative to the original view.
+
+The white material applies to the two jaw meshes. Warm and cool cases
+change the scene's directional light. The scrub layer tints the top 20%
+of the pale foam in sponge-local coordinates at the exposure timestamp.
+The tan grain is a world-fixed procedural pattern. Soft focus uses a
+3 × 3 pixel box filter. Combined uses white jaws, two-tone foam and tan
+grain together. These are exploratory stimuli. Neither masks nor depth
+enter the actor, and the collision model is unchanged.
+
+The mount cases use the [Menagerie SO-101 wrist camera](https://github.com/google-deepmind/mujoco_menagerie/blob/main/robotstudio_so101/so101.xml)
+pose with the same mount jitter as the original camera. The lens center
+shifts 20.96 mm along the gripper's negative X axis and the view rotates.
+All angles are vertical pinhole fields of view on square images. These
+trials do not model a specific lens, housing occlusion, payload or cable.
+
 ## 20 mm checkerboard
 
 The 20 mm board improved a supervised height estimate. It did **not**
@@ -36,7 +384,7 @@ renderers passed a pitch check with a downward-looking 90° camera at
 The calibration file specifies 7 × 9 inner corners. A single 8 × 10
 board of this size covers only 160 × 200 mm, smaller than the 200 × 200 mm
 sponge-center region even before allowing for the camera's wider view.
-The coarse blue floor remains the default for checkpoint compatibility.
+Disabling the checker restores the coarse blue floor.
 
 ### Can the wrist view measure height?
 

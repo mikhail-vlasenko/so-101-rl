@@ -14,6 +14,7 @@ import torch
 import warp as wp
 
 from src.base_env import CUBE_TAG_SITE_NAME, _REST_FACES
+from research.wrist_table import LAYERS, layer_shapes, mounted
 
 
 @wp.kernel
@@ -82,6 +83,23 @@ class Workspace:
         self.seg = wp.to_torch(env.rc.seg_data)
         self.radius = wp.to_torch(env.m.geom_rbound)[:, env.obj]
         self.tag_z = wp.to_torch(env.m.site_pos)[:, env.model.site(CUBE_TAG_SITE_NAME).id, 2]
+        self.layers = [env.model.geom(name).id for name in LAYERS] if mounted(env.w) else []
+
+    def resize(self, env):
+        half = env.half
+        self.radius.copy_(half.norm(dim=1))
+        self.tag_z.copy_(half[:, 2])
+        bounds = wp.to_torch(env.m.geom_aabb)
+        bounds[:, env.obj, 1] = half
+        if self.layers:
+            shapes = layer_shapes(half[:, 2], env.w.mount.scrub_fraction)
+            for geom, (height, center) in zip(self.layers, shapes, strict=True):
+                size = wp.to_torch(env.m.geom_size)[:, geom]
+                size[:, :2].copy_(half[:, :2])
+                size[:, 2].copy_(height)
+                wp.to_torch(env.m.geom_pos)[:, geom, 2].copy_(center)
+                bounds[:, geom, 1] = size
+                wp.to_torch(env.m.geom_rbound)[:, geom].copy_(size.norm(dim=1))
 
     def _sponge(self, env):
         n = env.n
@@ -96,9 +114,7 @@ class Workspace:
         else:
             raise RuntimeError("Failed to draw strictly ordered sponge sides")
         env.half.copy_(half)
-        self.radius.copy_(half.norm(dim=1))
-        self.tag_z.copy_(half[:, 2])
-        wp.to_torch(env.m.geom_aabb)[:, env.obj, 1] = half
+        self.resize(env)
 
         face = torch.randint(len(self.tilts), (n,), device="cuda")
         env.base_z = half.gather(1, self.vertical[face, None]).squeeze(1)
@@ -109,9 +125,15 @@ class Workspace:
         w, x, y, z = self.tilts[face].unbind(1)
         env.sponge[:, 3:] = torch.stack([c*w-s*z, c*x-s*y, c*y+s*x, c*z+s*w], 1)
 
+    def sponge_pixels(self, env):
+        ids = self.seg[..., 0]
+        sponge = ((ids == self.layers[0]) | (ids == self.layers[1])) if self.layers else ids == env.obj
+        return sponge & (self.seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM))
+
     def visible_pixels(self, env):
-        return ((self.seg[..., 0] == env.obj) &
-                (self.seg[..., 1] == int(mujoco.mjtObj.mjOBJ_GEOM))).sum(1)
+        if env.desk:
+            return env.desk.masks[..., 0].sum((1, 2))
+        return self.sponge_pixels(env).sum(1)
 
     def place(self, env):
         self._sponge(env)
@@ -140,13 +162,15 @@ class Workspace:
                 env.d.nacon, env.d.contact.worldid, env.d.contact.geom,
                 env.obj, env.floor, self.blocked])
             move = (wp.to_torch(self.blocked) != 0) | ~in_view.any(1)
-            retry = (self.visible_pixels(env) < self.cfg.min_pixels) | move
+            pixels = self.visible_pixels(env)
+            retry = (pixels < self.cfg.min_pixels) | move
             if env.noise_model:
                 eye = wp.to_torch(env.d.cam_xpos)[:, env.noise_model.cam]
                 retry |= (eye[:, 2] < self.cfg.camera_clearance)
                 retry |= (eye-env.xyz).norm(dim=1) < self.radius+self.cfg.camera_clearance
             if not retry.any():
-                env.rc.render_seg.fill_(False)
+                if not env.desk:
+                    env.rc.render_seg.fill_(False)
                 self.attempts = attempt
                 return q, raw
         raise RuntimeError(f"{int(retry.sum())} wrist starts still occluded or colliding "

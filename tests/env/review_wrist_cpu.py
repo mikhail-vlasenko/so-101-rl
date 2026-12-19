@@ -5,11 +5,13 @@ import os
 from hydra import compose, initialize
 import mujoco
 import numpy as np
+from omegaconf import OmegaConf
 import pytest
 
-from research.wrist_table import wrist_scene
+from research.wrist_table import LAYERS, resize_sponge, wrist_scene
 from src.base_env import GRASP_MAX_DISTANCE_M
-from src.train import env_specs, runtime_cfg_from_hydra
+from src.lift_env import SO101LiftEnv
+from src.train import runtime_cfg_from_hydra
 
 
 def test_offline_checker_pitch():
@@ -28,16 +30,52 @@ def test_offline_checker_pitch():
         assert np.median(np.diff(white, axis=axis).sum(axis)) == 15
 
 
-def test_replay():
+def _replay_env(cfg, w, tmp_path):
+    spec = wrist_scene(w)
+    spec.meshdir = str(Path("so101/assets").resolve())
+    xml = tmp_path/"replay.xml"
+    xml.write_text(spec.to_xml())
+    return SO101LiftEnv(env_cfg=cfg.lift_env, cfg=runtime_cfg_from_hydra(cfg), xml_path=str(xml))
+
+
+def test_payload_and_layers(tmp_path):
+    with initialize(config_path="../../conf", version_base=None):
+        cfg = compose(config_name="config", overrides=["env=lift", "dr=none", "shaping=none"])
+    w = cfg.wrist
+    mass = w.mount.bracket_kg + w.mount.board_kg + w.mount.lens_kg
+    env = _replay_env(cfg, w, tmp_path)
+    m = env.model
+    bare = mujoco.MjModel.from_xml_path("so101/scene_lift.xml")
+    assert m.nq == bare.nq and m.nv == bare.nv
+    assert m.body("wrist_payload").mass[0] == pytest.approx(mass)
+    assert m.body_mass.sum() - bare.body_mass.sum() == pytest.approx(mass)
+    assert m.body("gripper").mass[0] == bare.body("gripper").mass[0]
+    np.testing.assert_allclose(m.body("cube").inertia, bare.body("cube").inertia, rtol=1e-5)
+    assert (m.body("wrist_payload").inertia > 0).all()
+    np.testing.assert_allclose(m.camera("wrist").pos, w.mount.camera_pos)
+    half = np.array([.032, .018, .013])
+    resize_sponge(m, w, half)
+    foam, scrub = [m.geom(name) for name in LAYERS]
+    assert foam.pos[2]+foam.size[2] == pytest.approx(scrub.pos[2]-scrub.size[2])
+    assert foam.pos[2]-foam.size[2] == pytest.approx(-half[2])
+    assert scrub.pos[2]+scrub.size[2] == pytest.approx(half[2])
+    assert scrub.size[2] == pytest.approx(half[2]*w.mount.scrub_fraction)
+    assert not foam.contype[0] and not scrub.contype[0]
+    env.close()
+
+
+def test_replay(tmp_path):
     out = Path(os.environ["WRIST_RUN"])
     path = out / "replay.npz"
     if not path.exists():
         pytest.skip("Run research.eval_wrist first")
     with initialize(config_path="../../conf", version_base=None):
         cfg = compose(config_name="config", overrides=["env=lift", "dr=none", "shaping=none"])
-    _, env, _ = env_specs(cfg, str(Path.cwd()), runtime_cfg_from_hydra(cfg), cfg.train.n_envs)
+    folder = out if (out/"config.yaml").exists() else out.parent
+    w = OmegaConf.load(folder/"config.yaml")
+    env = _replay_env(cfg, w, tmp_path)
     m, d = env.model, env.data
-    hold = cfg.wrist.hold_ticks * cfg.lift_env.n_substeps
+    hold = w.hold_ticks * cfg.lift_env.n_substeps
     with np.load(path) as trace:
         q, ctrl = trace["q"][:128], trace["ctrl"][:, :128]
         half = trace["half"][:len(q)] if "half" in trace else None
@@ -49,8 +87,7 @@ def test_replay():
     for i, initial in enumerate(q):
         if half is not None:
             env._set_cube_half_extents(half[i])
-            m.geom_rbound[env.cube_geom_id] = np.linalg.norm(half[i])
-            m.geom_aabb[env.cube_geom_id, 3:] = half[i]
+            resize_sponge(m, w, half[i])
         mujoco.mj_resetData(m, d)
         d.qpos[:] = initial
         d.act[:] = initial[env.joint_qposadr]

@@ -13,6 +13,41 @@ import torch
 from torch import nn
 
 from research.wrist import Wrist, config
+from research.wrist_desk import add_props, enabled
+from research.wrist_table import wrist_scene
+
+
+def policy_rgb(rgb, mode):
+    """Effective HWC policy input before the lossless channel packing."""
+    if mode == "area2":
+        return nn.functional.avg_pool2d(rgb.permute(0, 3, 1, 2), 2).permute(0, 2, 3, 1)
+    return rgb
+
+
+class Segmentation(nn.Module):
+    """Train both RGB encoders to predict visible sponge and jaw coverage.
+
+    The decoder is separate from Policy and never required by a rollout.
+    """
+    def __init__(self, net):
+        super().__init__()
+        channels = net.image[0].out_channels + net.correction.encoder[0].out_channels
+        self.decoder = nn.Sequential(nn.Conv2d(channels, 32, 3, padding=1), nn.SiLU(),
+                                     nn.Conv2d(32, 2, 1))
+
+    def forward(self, net, rgb):
+        pixels = net.pixels(rgb)
+        first = net.image[1](net.image[0](pixels))
+        enc = net.correction.encoder
+        second = enc[3](enc[2](enc[1](enc[0](pixels))))
+        return self.decoder(torch.cat((first, second), 1))
+
+    def loss(self, net, rgb, labels):
+        logits = self(net, rgb)
+        prob = logits.sigmoid()
+        dims = (0, 2, 3)
+        dice = (2*(prob*labels).sum(dims)+1)/((prob+labels).sum(dims)+1)
+        return 1-dice.mean()+nn.functional.binary_cross_entropy_with_logits(logits, labels)
 
 
 class Correction(nn.Module):
@@ -21,10 +56,10 @@ class Correction(nn.Module):
     The auxiliary branch predicts geometry from the shared features. Its
     labels never enter either actor and inference skips the prediction.
     """
-    def __init__(self, size, state_dim):
+    def __init__(self, size, state_dim, channels):
         super().__init__()
         self.encoder = nn.Sequential(
-            nn.Conv2d(3, 32, 3, 2, 1), nn.SiLU(),
+            nn.Conv2d(channels, 32, 3, 2, 1), nn.SiLU(),
             nn.Conv2d(32, 32, 3, 1, 1), nn.SiLU(),
             nn.Conv2d(32, 32, 3, 2, 1), nn.SiLU(),
             nn.Flatten(), nn.Linear(32*(size//4)**2, 128), nn.LayerNorm(128), nn.SiLU())
@@ -36,10 +71,19 @@ class Correction(nn.Module):
 
 
 class Policy(nn.Module):
-    def __init__(self, size, state_dim, critic_dim, p, alignment):
+    def __init__(self, w, state_dim, critic_dim):
         super().__init__()
+        p = w.ppo
+        self.mode = w.input_mode
+        if self.mode not in ("native", "area2", "detail2"):
+            raise ValueError(f"Unknown wrist input mode {self.mode}")
+        size = w.size if self.mode == "native" else w.size//2
+        if size % 8 or (w.gru and not w.alignment):
+            raise ValueError("Encoder size must be divisible by 8 and GRU requires alignment")
+        channels = 12 if self.mode == "detail2" else 3
+        self.sequence = w.horizon if w.gru or self.mode != "native" else 1
         self.image = nn.Sequential(
-            nn.Conv2d(3, 16, 5, 2, 2), nn.SiLU(),
+            nn.Conv2d(channels, 16, 5, 2, 2), nn.SiLU(),
             nn.Conv2d(16, 32, 3, 2, 1), nn.SiLU(),
             nn.Conv2d(32, 32, 3, 2, 1), nn.SiLU(),
             nn.Flatten(), nn.Linear(32*(size//8)**2, 64), nn.Tanh())
@@ -50,23 +94,49 @@ class Policy(nn.Module):
         self.logstd = nn.Parameter(torch.full((6,), p.std).log())
         nn.init.orthogonal_(self.actor[-2].weight, gain=0.01)
         nn.init.zeros_(self.actor[-2].bias)
-        self.correction = Correction(size, state_dim) if alignment else None
-        self.scale = p.correction_scale if alignment else 0.
+        self.correction = Correction(size, state_dim, channels) if w.alignment else None
+        self.scale = p.correction_scale if w.alignment else 0.
+        self.gru = nn.GRU(64+128+state_dim, 128) if w.gru else None
+        if w.gru:
+            self.readout = nn.Linear(128, 6)
+            nn.init.zeros_(self.readout.weight)
+            nn.init.zeros_(self.readout.bias)
+
+    def pixels(self, rgb):
+        x = policy_rgb(rgb, self.mode).permute(0, 3, 1, 2)
+        x = (x-.5)*2
+        if self.mode == "detail2":
+            # Replicated kernels then compute the original 2x2 average at init.
+            x = nn.functional.pixel_unshuffle(x, 2)*.25
+        return x
 
     def predict(self, rgb, state):
-        pixels = (rgb.permute(0, 3, 1, 2)-0.5)*2
+        return self.forward(rgb, state)[:3]
+
+    def forward(self, rgb, state, hidden=None, steps=1):
+        pixels = self.pixels(rgb)
         visual = self.image(pixels)
         base = self.actor(torch.cat([visual, state], 1))
         if self.correction is None:
-            return base, None, visual
+            return base, None, visual, None
         features = self.correction.encoder(pixels)
         delta = self.correction.control(torch.cat([features, state, base], 1))
-        return (base+self.scale*delta).clamp(-1, 1), features, visual
+        if self.gru is not None:
+            inputs = torch.cat((visual, features, state), 1)
+            seq, hidden = self.gru(inputs.view(steps, -1, inputs.size(1)), hidden)
+            delta = delta + self.readout(seq.flatten(0, 1))
+        return (base+self.scale*delta).clamp(-1, 1), features, visual, hidden
 
     def mean(self, rgb, state):
         return self.predict(rgb, state)[0]
 
     def initialize(self, weights):
+        if self.mode == "detail2" and weights["image.0.weight"].shape[1] == 3:
+            for key in ("image.0.weight", "correction.encoder.0.weight"):
+                if key in weights:
+                    weights[key] = weights[key].repeat_interleave(4, dim=1)
+        if self.gru is not None and "gru.weight_ih_l0" not in weights:
+            weights.update({k: v for k, v in self.state_dict().items() if k.startswith(("gru.", "readout."))})
         if self.correction is not None and "correction.encoder.0.weight" not in weights:
             # Preserve the old value function exactly until PPO fits the new features.
             weights["critic.0.weight"] = nn.functional.pad(weights["critic.0.weight"], (0, 8))
@@ -82,8 +152,19 @@ class Policy(nn.Module):
 def policy(env):
     state, critic = env.observe()
     w = env.w
-    return Policy(w.size, state.size(1), critic.size(1), w.ppo, w.alignment).cuda().to(
+    return Policy(w, state.size(1), critic.size(1)).cuda().to(
         memory_format=torch.channels_last)
+
+
+class Episode:
+    """Keep recurrent state private to one rollout, including during recovery."""
+    def __init__(self, net):
+        self.net = net
+        self.hidden = None
+
+    def mean(self, rgb, state):
+        action, _, _, self.hidden = self.net(rgb, state, self.hidden)
+        return action
 
 
 @torch.no_grad()
@@ -92,10 +173,14 @@ def collect(env, net):
     w, p = env.w, env.w.ppo
     images = torch.empty((w.horizon, env.n, w.size, w.size, 3), device="cuda")
     data = []
+    labels = []
+    actor = Episode(net)
     for frame in images:
         frame.copy_(env.rgb)
+        if env.desk and w.hiwonder.segmentation_weight:
+            labels.append(env.desk.labels)
         state, critic = env.observe()
-        mean = net.mean(frame, state)
+        mean = actor.mean(frame, state)
         act = mean + torch.randn_like(mean)*net.logstd.exp()
         logp = net.logp(mean, act)
         val = net.critic(critic).squeeze(1)
@@ -118,17 +203,24 @@ def collect(env, net):
                            ((z >= env.height) & grip).any(0).float().mean(),
                            won[-1].float().mean(), z.amax(0).mean()])
     batch = [x.flatten(0, 1) for x in (images, state, critic, act, logp, returns, advantages)]
+    if labels:
+        batch.append(torch.cat(labels))
     return batch, metrics
 
 
-def update(net, opt, batch, p):
+def update(net, opt, batch, p, decoder=None, weight=0.):
     count = batch[0].size(0)
-    assert count % p.batch == 0
+    steps = net.sequence
+    if count % p.batch or p.batch % steps:
+        raise ValueError("PPO batches must partition the rollout and contain complete sequences")
+    offsets = torch.arange(steps, device="cuda")[:, None]*(count//steps)
     stats = []
     for _ in range(p.epochs):
-        for index in torch.randperm(count, device="cuda").split(p.batch):
-            rgb, state, critic, act, old, target, adv = (x[index] for x in batch)
-            mean, features, _ = net.predict(rgb, state)
+        worlds = torch.randperm(count//steps, device="cuda")
+        for selected in worlds.split(p.batch//steps):
+            index = (offsets+selected).flatten()
+            rgb, state, critic, act, old, target, adv = (x[index] for x in batch[:7])
+            mean, features, _, _ = net(rgb, state, steps=steps)
             logp = net.logp(mean, act)
             ratio = (logp-old).exp()
             surrogate = torch.minimum(ratio*adv, ratio.clamp(1-p.clip, 1+p.clip)*adv)
@@ -139,9 +231,13 @@ def update(net, opt, batch, p):
                 estimate = net.correction.geometry(features)
                 geometry_loss = (estimate-critic[:, -8:]).square().mean()
                 loss = loss + p.geometry_weight*geometry_loss
+            segmentation_loss = loss.new_zeros(())
+            if weight:
+                segmentation_loss = decoder.loss(net, rgb, batch[7][index])
+                loss = loss + weight*segmentation_loss
             with torch.no_grad():
                 kl = (ratio-1-(logp-old)).mean()
-                stats.append(torch.stack([loss, net.logstd.exp().mean(), kl, geometry_loss]))
+                stats.append(torch.stack([loss, net.logstd.exp().mean(), kl, geometry_loss, segmentation_loss]))
             opt.zero_grad(set_to_none=True)
             loss.backward()
             nn.utils.clip_grad_norm_(net.parameters(), p.grad_clip)
@@ -178,16 +274,28 @@ def arguments(*, evaluation=False):
     return args
 
 
-def transfer_checker(cfg, env, net):
+def transfer_checker(cfg, env, net, decoder=None):
     """Fit the two visual encoders to the original policy on paired wrist images."""
     w = cfg.wrist
     if not w.checker.enabled or not w.init_checkpoint or not w.alignment:
         raise ValueError("Checker transfer needs a coarse-table alignment checkpoint and a checker")
     coarse = copy.deepcopy(cfg)
-    coarse.wrist.checker.enabled = False
-    reference = Wrist(coarse)
+    if enabled(w):
+        # The mounted 90 degree teacher sees the same pose and exposure.
+        coarse.wrist.hiwonder.enabled = False
+    else:
+        coarse.wrist.checker.enabled = False
+        coarse.wrist.mount.enabled = False
+    scene = wrist_scene(coarse.wrist)
+    if env.desk and env.desk.props:
+        add_props(scene, visible=False)
+    reference = Wrist(coarse, scene=scene)
     teacher = copy.deepcopy(net).eval().requires_grad_(False)
+    if enabled(w) and w.hiwonder.teacher is not None:
+        teacher.load_state_dict(torch.load(w.hiwonder.teacher, weights_only=True))
     params = [*net.image.parameters(), *net.correction.encoder.parameters()]
+    if decoder is not None:
+        params.extend(decoder.parameters())
     opt = torch.optim.Adam(params, lr=w.checker.transfer_lr, fused=True)
     for batch in range(w.checker.transfer_batches):
         rows = []
@@ -199,7 +307,10 @@ def transfer_checker(cfg, env, net):
                 state, _ = env.observe()
                 rgb = reference.paired_frame(env)
                 action, features, base = teacher.predict(rgb, state)
-                rows.append((env.rgb.clone(), state, action, base, features))
+                row = (env.rgb.clone(), state, action, base, features)
+                if decoder is not None:
+                    row += (env.desk.labels,)
+                rows.append(row)
                 mean = torch.where(student[:, None], net.mean(env.rgb, state), action)
                 env.step(mean + torch.randn_like(mean)*net.logstd.exp())
             env.check()
@@ -207,10 +318,12 @@ def transfer_checker(cfg, env, net):
         for _ in range(w.ppo.epochs):
             errors = []
             for idx in torch.randperm(len(data[0]), device="cuda").split(w.ppo.batch):
-                rgb, state, action, base, features = [x[idx] for x in data]
+                rgb, state, action, base, features = [x[idx] for x in data[:5]]
                 pred, hidden, visual = net.predict(rgb, state)
                 error = (action-pred).square().mean()
                 loss = error + (visual-base).square().mean() + (hidden-features).square().mean()
+                if decoder is not None:
+                    loss = loss + w.hiwonder.segmentation_weight*decoder.loss(net, rgb, data[5][idx])
                 opt.zero_grad(set_to_none=True)
                 loss.backward(inputs=params)
                 opt.step()
@@ -227,20 +340,40 @@ def train(out, cfg):
         raise ValueError("wrist.updates must be a positive integer or null")
     if type(w.checker.transfer_batches) is not int or w.checker.transfer_batches < 0:
         raise ValueError("wrist.checker.transfer_batches must be a nonnegative integer")
+    if enabled(w) and w.hiwonder.teacher is not None and not w.checker.transfer_batches:
+        raise ValueError("Set wrist.checker.transfer_batches to use the mounted teacher")
     OmegaConf.save(w, out / 'config.yaml', resolve=True)
     setup(w.seed)
     env = Wrist(cfg)
     env.reset()
     net = policy(env)
+    if env.desk and (not w.alignment or w.hiwonder.segmentation_weight < 0):
+        raise ValueError("Desk training needs alignment and nonnegative mask weight")
     if w.init_checkpoint is not None:
         net.initialize(torch.load(w.init_checkpoint, weights_only=True))
+    weight = w.hiwonder.segmentation_weight if env.desk else 0.
+    # Initialize even for zero weight to match the ablation RNG stream.
+    decoder = Segmentation(net).cuda().to(memory_format=torch.channels_last) if env.desk else None
+    transfer_masks = env.desk is not None and w.hiwonder.transfer_masks
+    if transfer_masks and not (weight and w.checker.transfer_batches):
+        raise ValueError("Mask transfer needs a positive segmentation weight and paired batches")
     if w.checker.transfer_batches:
-        transfer_checker(cfg, env, net)
+        if net.sequence != 1:
+            raise ValueError("Paired teacher transfer is supported only for native feedforward policies")
+        transfer_checker(cfg, env, net, decoder if transfer_masks else None)
     if w.alignment:
         groups = [dict(params=[*net.critic.parameters(), *net.correction.parameters(), net.logstd]),
                   dict(params=[*net.image.parameters(), *net.actor.parameters()])]
     else:
         groups = [dict(params=net.parameters())]
+    if weight:
+        groups[0]["params"].extend(decoder.parameters())
+    if w.init_decoder is not None:
+        if not weight:
+            raise ValueError("Loading a mask decoder requires segmentation supervision")
+        decoder.load_state_dict(torch.load(w.init_decoder, weights_only=True))
+    if w.gru:
+        groups[0]["params"].extend([*net.gru.parameters(), *net.readout.parameters()])
     opt = torch.optim.Adam(groups, lr=w.ppo.lr, fused=True)
     torch.save(net.state_dict(), out/'initial.pt')
     torch.cuda.synchronize()
@@ -266,14 +399,14 @@ def train(out, cfg):
             opt.param_groups[0]["lr"] = lr
             if w.alignment:
                 opt.param_groups[1]["lr"] = lr*w.ppo.base_lr_ratio
-            stats = update(net, opt, batch, w.ppo)
+            stats = update(net, opt, batch, w.ppo, decoder, weight)
             del batch
             values = torch.cat([metrics, stats]).tolist()
             now = perf_counter()-start
             steps = w.worlds*w.horizon*iteration
             row = dict(iteration=iteration, seconds=now, steps=steps, sps=steps/now, lr=lr)
             row.update(zip(['return', 'grasp', 'high', 'success', 'peak_z', 'loss', 'std',
-                            'kl', 'geometry_loss'], values, strict=True))
+                            'kl', 'geometry_loss', 'segmentation_loss'], values, strict=True))
             record = json.dumps(row, allow_nan=False)
             print(record, file=log, flush=True)
             if iteration <= 3 or iteration % 10 == 0:
@@ -284,6 +417,8 @@ def train(out, cfg):
             longest = max(longest, now-elapsed)
             elapsed = now
     torch.save(net.state_dict(), out/'final.pt')
+    if weight:
+        torch.save(decoder.state_dict(), out/'segmentation.pt')
     print(record, flush=True)
 
 

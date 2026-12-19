@@ -55,10 +55,12 @@ def test_paired_renderer():
 def test_transfer_only_updates_vision(tmp_path):
     cfg = config(["wrist.worlds=32", "wrist.horizon=8", "wrist.updates=1", "wrist.ppo.epochs=1",
                   "wrist.ppo.batch=128", "wrist.alignment=true", "wrist.latency.enabled=true",
-                  "wrist.dr.scale=1", "wrist.checker.transfer_batches=1"])
+                  "wrist.dr.scale=1", "wrist.checker.transfer_batches=1",
+                  "wrist.mount.enabled=false", "wrist.checker.enabled=false"])
     net = policy(Wrist(cfg))
     cfg.wrist.init_checkpoint = str(tmp_path/"coarse.pt")
     torch.save(net.state_dict(), cfg.wrist.init_checkpoint)
+    cfg.wrist.mount.enabled = True
     cfg.wrist.checker.enabled = True
     train(tmp_path/"board", cfg)
     adapted = torch.load(tmp_path/"board"/"initial.pt", weights_only=True)

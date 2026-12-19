@@ -61,7 +61,7 @@ def test_wrist_observation(env):
     before = env.rgb.clone()
     # Remove the sponge from view and verify it actually changes policy RGB
     # at the pixels Warp labeled, even for partially occluded starts.
-    mask = (env.workspace.seg[..., 0] == env.obj).reshape(before.shape[:3])
+    mask = env.workspace.sponge_pixels(env).reshape(before.shape[:3])
     env.xyz[:, 2] = -1
     env.render()
     after, extra = env.observe()
@@ -73,13 +73,26 @@ def test_wrist_observation(env):
     assert not env.v.any()
 
 
-def test_live_drive(env):
+@pytest.mark.parametrize("payload_scale", [0, .5, 1])
+def test_live_drive(payload_scale):
+    cfg = config(["wrist.worlds=64"])
+    cfg.wrist.mount.enabled = cfg.wrist.checker.enabled = bool(payload_scale)
+    if payload_scale:
+        cfg.wrist.mount.board_kg *= payload_scale
+        cfg.wrist.mount.lens_kg *= payload_scale
+    setup(cfg.wrist.seed)
+    env = Wrist(cfg, evaluation=True)
     env.reset()
     lim = env.drive.limiter
     pos = env.q[0, env.joints].cpu().double().numpy()
     lim.reset(pos)
     profile = ServoProfile(env.model.nu)
     profile.reset(pos)
+    matched_profile = ServoProfile(env.model.nu)
+    matched_profile.reset(pos)
+    previous = pos
+    peak_drift = 0.
+    peak_target = 0.
     rng = np.random.default_rng(515)
     for _ in range(12):
         actions = rng.uniform(-1, 1, (env.n, env.model.nu)).astype(np.float32)
@@ -89,10 +102,23 @@ def test_live_drive(env):
         pos = target
         env.step(torch.as_tensor(actions, device="cuda"))
         np.testing.assert_array_equal(env.drive.raw.numpy()[0], lim.previous_raw)
-        np.testing.assert_allclose(env.drive.out.numpy()[:, 0], ctrl, atol=1e-6)
+        # Isolate gravity compensation (Warp uses float32 bias forces) from the
+        # profile's square-root braking law near zero remaining distance.
+        applied = env.drive.target.numpy()[0].copy()
+        np.testing.assert_allclose(applied, target, atol=1e-6, rtol=0)
+        matched = matched_profile.tick(previous, applied, env.steps, env.model.opt.timestep)
+        previous = applied
+        actual = env.drive.out.numpy()[:, 0]
+        np.testing.assert_allclose(actual, matched, atol=1e-6, rtol=0)
+        peak_target = max(peak_target, np.abs(applied-target).max())
+        peak_drift = max(peak_drift, np.abs(actual-ctrl).max())
+        if not payload_scale:
+            # Retain the original end-to-end regression on the bare arm.
+            np.testing.assert_allclose(actual, ctrl, atol=1e-6, rtol=0)
         _, grip, high = env.substeps()
         assert high.shape == (env.steps, env.n)
         assert not (high & ~grip).any()
+    print(f"{payload_scale=} max target gap {peak_target:.3g} rad, profile drift {peak_drift:.3g} rad")
     env.check()
     env.reset()
     assert not wp.to_torch(env.drive.vel).any()
@@ -326,3 +352,34 @@ def test_wrist_dr():
     torch.testing.assert_close(dr.velocity_error, (dr.error-noise)/dr.interval)
     env.reset()
     assert not torch.equal(dr.bias, offset)
+
+
+def test_mounted_workspace(env):
+    cfg = env.w.mount
+    env.reset()
+    assert env.model.body("wrist_payload").mass[0] == pytest.approx(
+        cfg.bracket_kg + cfg.board_kg + cfg.lens_kg)
+    assert env.model.geom("cube_geom").group[0] == 3
+    assert env.w.checker.enabled
+    foam, scrub = env.workspace.layers
+    sizes = wp.to_torch(env.m.geom_size)
+    centers = wp.to_torch(env.m.geom_pos)
+    torch.testing.assert_close(sizes[:, foam, :2], env.half[:, :2])
+    torch.testing.assert_close(sizes[:, scrub, :2], env.half[:, :2])
+    torch.testing.assert_close(sizes[:, foam, 2]+sizes[:, scrub, 2], env.half[:, 2])
+    torch.testing.assert_close(centers[:, foam, 2]-sizes[:, foam, 2], -env.half[:, 2])
+    torch.testing.assert_close(centers[:, scrub, 2]+sizes[:, scrub, 2], env.half[:, 2])
+    for layer in (foam, scrub):
+        assert (env.workspace.seg[..., 0] == layer).any()
+    light = env.lighting
+    assert light.direction[:, 0].std() > 0
+    assert light.diffuse[:, 0].std() > 0
+    assert light.table[:, 0].std() > 0
+    assert (light.direction[:, 2] < 0).all()
+    torch.testing.assert_close(wp.to_torch(env.d.light_xdir)[:, 0], light.direction)
+    first = env.rgb.clone()
+    env.render()
+    torch.testing.assert_close(env.rgb, first)
+    light.reset()
+    env.render()
+    assert (env.rgb-first).abs().mean() > 0.001

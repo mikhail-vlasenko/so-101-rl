@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from omegaconf import OmegaConf
 
-from research.wrist_table import wrist_scene
+from research.wrist_table import mounted, resize_sponge, wrist_scene
 
 
 def render(folder):
@@ -28,7 +28,6 @@ def render(folder):
     grid.save(folder/"starts.png")
     m = wrist_scene(w).compile()
     data = mujoco.MjData(m)
-    cube = m.geom("cube_geom").id
     z_index = m.joint("cube_joint").qposadr[0]+2
     cam = mujoco.MjvCamera()
     cam.lookat[:] = [0.21, 0, 0.102]
@@ -36,12 +35,13 @@ def render(folder):
     if "start" in w and w.start == "workspace":
         cam.distance = 0.55
     opt = mujoco.MjvOption()
-    opt.geomgroup[:] = [1, 0, 1, 0, 0, 0]
+    opt.geomgroup[:] = [1, 0, 1, 0, 0, 1]
     opt.sitegroup[:] = 0
     font = ImageFont.load_default(size=20)
     title = ImageFont.load_default(size=25)
     muted, ink, accent = "#a9bed1", "#f5f7fb", "#69e3bf"
     labels = ["Original   /   live", "Shift   /   live", "Shift   /   frozen"]
+    overview = "Pose overview, simplified desk" if "hiwonder" in w and w.hiwonder.enabled else "Wrist lift"
     # Show the first eligible start in each direction without filtering by outcome.
     signs = ref["sign"][ref["rows"]]
     selected = [np.flatnonzero(signs == sign)[0] for sign in np.unique(signs)]
@@ -55,19 +55,23 @@ def render(folder):
     with mujoco.Renderer(m, height=352, width=352) as renderer, subprocess.Popen(
             cmd, stdin=subprocess.PIPE) as video:
         for index in selected:
+            if "half" in ref:
+                resize_sponge(m, w, ref["half"][index])
+            if mounted(w):
+                m.light_dir[0] = ref["light_dir"][index]
+                m.light_diffuse[0] = ref["diffuse"][index]
+                m.mat_rgba[m.material("groundplane").id, :3] = ref["table_rgb"][index]
             row = ref["rows"][index]
             mm = 1000*metrics["shift_m"]*signs[index]
             for t in range(horizon):
                 canvas = Image.new("RGB", (width, height), "#101922")
                 draw = ImageDraw.Draw(canvas)
-                draw.text((16, 12), f"SO-101    /    Wrist lift     |     trial {row}", ink, font=title)
+                draw.text((16, 12), f"SO-101    /    {overview}     |     trial {row}", ink, font=title)
                 draw.text((735, 16), f"t = {t/15:.2f} s     |     {speed}     |     {mm:+.0f} mm", muted, font=font)
                 for col, rec in enumerate(records):
                     x = col*384+16
                     draw.text((x, 59), labels[col], accent if col == 1 else ink, font=title)
                     q = rec["q"][t, index]
-                    if "half" in rec:
-                        m.geom_size[cube] = rec["half"][index]
                     data.qpos[:] = q
                     mujoco.mj_forward(m, data)
                     renderer.update_scene(data, camera=cam, scene_option=opt)
@@ -79,7 +83,7 @@ def render(folder):
                         draw.text((x+227, 461), "Lift scored", accent, font=font)
                     rgb = Image.fromarray(rec["rgb"][t, index])
                     canvas.paste(rgb.resize((256, 256), Image.Resampling.NEAREST), (x+48, 499))
-                    draw.text((x+48, 764), "Policy input   /   32 x 32", muted, font=font)
+                    draw.text((x+48, 764), f"Policy input   /   {rgb.width} x {rgb.height}", muted, font=font)
                 video.stdin.write(canvas.tobytes())
                 if index == selected[0] and t in (0, metrics["shift_tick"], 10, w.horizon-1, horizon-1):
                     canvas.save(folder/f"frame{t}.png")
