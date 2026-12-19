@@ -222,3 +222,17 @@ def test_manual_release_requires_no_matching_job(tmp_path):
     assert ledger.balance(db, "trial")["reserved"] == 1200
     ledger.release_unsubmitted(db, Fake(), token)
     assert ledger.balance(db, "trial")["reserved"] == 600
+
+
+def test_panel_displays_synced_case_without_a_ledger(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from panel.app import create_app
+
+    monkeypatch.setattr(ledger, "STATE", tmp_path)
+    folder = tmp_path / "results/42/area-128"
+    folder.mkdir(parents=True)
+    (folder / "train.jsonl").write_text('{"seconds":2,"steps":100,"sps":50,"success":0.25}\n')
+    with TestClient(create_app()) as client:
+        page = client.get("/cluster")
+        assert "42/area-128" in page.text and "25.0%" in page.text
+        assert "<polyline" in page.text

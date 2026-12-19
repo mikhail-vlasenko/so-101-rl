@@ -31,7 +31,6 @@
 {% for arg in j.args %}<code>{{ arg }}</code><br>{% endfor %}
 {% if j.info.checkpoints %}<p>Checkpoints · {{ j.info.checkpoints|join(', ') }}</p>{% endif %}
 {% if j.info.evaluations %}<p>Evaluations · {{ j.info.evaluations|join(', ') }}</p>{% endif %}
-{% if j.progress %}{% with progress=j.progress %}{% include "_progress.html" %}{% endwith %}{% endif %}
 </details></td>
 <td><span class="badge {{ 'running' if j.state == 'RUNNING' }}">{{ j.state }}</span>
 {% if j.node %}<small>{{ j.node }} · {{ j.code }}</small>{% endif %}</td>
@@ -45,5 +44,14 @@
 {% endfor %}
 </tbody></table>
 </section>
+{% endif %}
+{% if synced %}
+<h2 class="section-title">Downloaded training histories</h2>
+{% for name, progress in synced %}
+<details class="card section-title">
+  <summary>{{ name }}{% if progress %} · {{ "{:,}".format(progress.last.steps) }} steps · {{ "%.1f%%"|format(100*progress.success) }} success{% endif %}</summary>
+  {% include "_progress.html" %}
+</details>
+{% endfor %}
 {% endif %}
 {% endblock %}

@@ -170,13 +170,14 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     @app.get("/cluster")
     def cluster(request: Request):
         data = ledger.snapshot(ledger.STATE)
-        for job in data["jobs"]:
-            if job["job"]:
-                folder = ledger.STATE / "results" / job["job"]
-                if folder.is_dir():
-                    job["progress"] = policies.training(folder)
+        root = ledger.STATE / "results"
+        # A manually launched job may have many named cases and no ledger entry.
+        histories = sorted([*root.glob("*/train.jsonl"), *root.glob("*/*/train.jsonl")],
+                           key=lambda path: path.stat().st_mtime, reverse=True)
+        synced = [(path.parent.relative_to(root), policies.training(path.parent))
+                  for path in histories if not path.is_symlink() and path.resolve().is_relative_to(root.resolve())]
         return templates.TemplateResponse(
-            request, "cluster.html", {**page_ctx("cluster"), **data})
+            request, "cluster.html", {**page_ctx("cluster"), **data, "synced": synced})
 
     @app.get("/page/{page}")
     def scripts_page(request: Request, page: str):

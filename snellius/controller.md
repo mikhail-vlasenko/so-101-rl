@@ -81,7 +81,8 @@ Submit creates an immutable experiment and fills free slots. With
 Ctrl+C stops the watcher. Existing jobs keep running. Refresh records
 status only. Resume dispatches outstanding cases at the original commit.
 Open Tools → Snellius cluster in the panel for a read-only local snapshot.
-After sync, expand a controller job to see its training curve. Reload the
+After sync, expand a downloaded history to see its curve. This also works
+for manually submitted jobs and named benchmark cases. Reload the
 page after a refresh or sync. The web server never accesses the gateway.
 
 ## Operator decisions
