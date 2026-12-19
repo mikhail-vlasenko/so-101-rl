@@ -1,0 +1,4 @@
+# Wrist learner for the PyTorch 2.10 environment. Install separately from
+# the hash-locked MuJoCo Warp overlay so pip resolves Python dependencies.
+torchrl==0.11.1
+tensordict==0.11.0

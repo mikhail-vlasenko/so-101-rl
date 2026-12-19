@@ -6,9 +6,10 @@ import torch
 import warp as wp
 
 from research.eval_wrist import compare, sustained
-from research.train_wrist import collect, policy, setup, update
+from research.train_wrist import policy, setup
 from research.warp_lift import contacts
 from research.wrist import ANGLE_SCALE, ERROR_SCALE, Wrist, config, grasped
+from research.wrist_ppo import WristPPO
 from research.wrist_recovery import Recovery
 from src.servo_profile import ServoProfile
 from src.units import action_to_target
@@ -130,8 +131,9 @@ def test_one_update(cfg):
     net = policy(sim)
     opt = torch.optim.Adam(net.parameters(), lr=cfg.wrist.ppo.lr)
     before = net.image[0].weight.detach().clone()
-    batch, metrics = collect(sim, net)
-    stats = update(net, opt, batch, cfg.wrist.ppo)
+    learner = WristPPO(net, cfg.wrist.ppo)
+    batch, metrics = learner.collect(sim)
+    stats = learner.update(opt, batch)
     assert torch.isfinite(metrics).all() and torch.isfinite(stats).all()
     assert not torch.equal(before, net.image[0].weight)
 
@@ -160,8 +162,9 @@ def test_alignment_transfer_and_labels(env):
                          2*axis[1:]*np.sign(axis[0])]
         np.testing.assert_allclose(labels, expected, atol=3e-5)
     opt = torch.optim.Adam(net.parameters(), lr=cfg.wrist.ppo.lr)
-    batch, metrics = collect(sim, net)
-    stats = update(net, opt, batch, cfg.wrist.ppo)
+    learner = WristPPO(net, cfg.wrist.ppo)
+    batch, metrics = learner.collect(sim)
+    stats = learner.update(opt, batch)
     assert torch.isfinite(metrics).all() and torch.isfinite(stats).all()
     assert net.correction.control[-1].weight.abs().max() > 0
 

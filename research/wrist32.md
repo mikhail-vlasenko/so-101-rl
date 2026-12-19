@@ -1,5 +1,34 @@
 # Wrist-only lift on the RTX 4090
 
+## TorchRL training
+
+Use the [MuJoCo Warp overlay](warp-bench.md#reproduce) and PyTorch 2.10
+from `mujoco_env`. From the repository root, install the learner once in an
+isolated environment and activate it for wrist training.
+
+```bash
+conda activate mujoco_env
+python -m venv --system-site-packages outputs/torchrl
+source outputs/torchrl/bin/activate
+python -m pip install -r research/torchrl-requirements.txt
+export PYTHONPATH="$PWD/outputs/warp_bench/packages"
+python -m pytest -v tests/training/test_wrist_ppo.py tests/env/review_wrist_long.py
+python -m research.train_wrist --run outputs/wrist/torchrl-example wrist.updates=2
+```
+
+`research/wrist_ppo.py` uses TorchRL for GAE, Gaussian log probabilities,
+clipped policy loss, entropy and squared critic error. It keeps whole GRU
+episodes together and removes padding before evaluating the losses.
+The actor sees RGB and motor feedback. Simulator state enters the value
+operator and training labels only. The optional correlated policy scores
+each raw action conditional on the previous standardized residual.
+
+Existing `.pt` weights load unchanged. Evaluation needs only the original
+environment. The logged loss now includes the Gaussian entropy constants
+(including the fixed correlation factor when enabled), so its absolute
+value shifts relative to older runs. The policy gradients are unchanged by
+these constants. The `kl` metric retains the previous nonnegative estimator.
+
 ## Ten-second recurrent training
 
 Set `wrist.episode_ticks=150` to allow ten seconds at 15 Hz. The first

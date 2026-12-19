@@ -40,10 +40,14 @@ sinfo -s
 bash -l snellius/setup.sh
 ```
 
-This creates a dedicated Python 3.12 environment for MuJoCo Warp and CUDA
+This creates a dedicated Python 3.12 environment for MuJoCo Warp, TorchRL and CUDA
 PyTorch, separate from SB3. It needs pip download access during installation.
 Check the modules with `module spider Python` if setup fails. Keep this
 environment fixed while jobs are queued or running.
+
+For an existing wrist environment, run the setup script again before submitting
+TorchRL training jobs. The learner versions are pinned in
+`research/torchrl-requirements.txt`.
 
 ## Submit an experiment
 

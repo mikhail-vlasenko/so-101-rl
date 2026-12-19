@@ -1,4 +1,8 @@
-"""Time-limited asymmetric PPO from scratch or saved wrist weights. Run from repository root."""
+"""Time-limited asymmetric TorchRL PPO from scratch or saved wrist weights.
+
+Run from the repository root. Import the learner only for training so that
+evaluation, imitation tools and rollout scripts can load plain PyTorch weights.
+"""
 from time import perf_counter
 
 START = perf_counter()
@@ -120,6 +124,9 @@ class Policy(nn.Module):
             nn.init.zeros_(self.spread[-1].weight)
             nn.init.zeros_(self.spread[-1].bias)
 
+    def episode(self):
+        return Episode(self)
+
     def pixels(self, rgb):
         x = policy_rgb(rgb, self.mode).permute(0, 3, 1, 2)
         x = (x-.5)*2
@@ -185,27 +192,6 @@ class Policy(nn.Module):
         self.load_state_dict(weights)
 
 
-def action_logp(mean, logstd, action, rho, worlds, positions=None):
-    """Conditional log density of raw actions in time-major order, up to a constant.
-
-    Reconstruct the preceding residual under the policy being scored. Prefix
-    padding never precedes a live action within the same world.
-    """
-    z = (action-mean) / logstd.exp()
-    normalizer = logstd.sum(-1)
-    if rho:
-        if positions is None:
-            previous = nn.functional.pad(z[:-worlds], (0, 0, worlds, 0))
-        else:
-            live, total = positions
-            full = z.new_zeros(total, z.size(1)).index_copy(0, live, z)
-            previous = nn.functional.pad(full[:-worlds], (0, 0, worlds, 0))[live]
-        # All worlds have a live initial action with unit innovation variance.
-        z = torch.cat((z[:worlds], (z[worlds:]-rho*previous[worlds:])/math.sqrt(1-rho*rho)))
-        normalizer = torch.cat((normalizer[:worlds], normalizer[worlds:]+z.size(1)*.5*math.log1p(-rho*rho)))
-    return -0.5*z.square().sum(-1)-normalizer
-
-
 def policy(env):
     state, critic = env.observe()
     w = env.w
@@ -225,116 +211,6 @@ class Episode:
     def distribution(self, rgb, state):
         action, _, _, self.hidden, logstd = self.net(rgb, state, self.hidden)
         return action, logstd
-
-
-def targets(rew, val, valid, p):
-    """Zero the padded suffix before GAE, including the first post-hold value."""
-    if valid is not None:
-        rew = rew.masked_fill(~valid, 0)
-        val = val.masked_fill(~valid, 0)
-    advantages = torch.empty_like(val)
-    gae = next_value = 0.
-    for i in reversed(range(len(val))):
-        delta = rew[i] + p.gamma*next_value - val[i]
-        gae = delta + p.gamma*p.gae_lambda*gae
-        advantages[i] = gae
-        next_value = val[i]
-    returns = val + advantages
-    samples = advantages if valid is None else advantages[valid]
-    advantages = (advantages-samples.mean())/(samples.std()+1e-8)
-    return returns, advantages
-
-
-@torch.no_grad()
-def collect(env, net):
-    env.reset()
-    w, p = env.w, env.w.ppo
-    images = torch.empty((env.limit, env.n, w.size, w.size, 3), device="cuda")
-    data = []
-    labels = []
-    actor = Episode(net)
-    noise = None
-    for frame in images:
-        frame.copy_(env.rgb)
-        if env.desk and w.hiwonder.segmentation_weight:
-            labels.append(env.desk.labels)
-        state, critic = env.observe()
-        mean, logstd = actor.distribution(frame, state)
-        innovation = torch.randn_like(mean)
-        if net.rho and noise is not None:
-            noise = net.rho*noise + math.sqrt(1-net.rho**2)*innovation
-        else:
-            noise = innovation
-        act = mean + noise*logstd.exp()
-        val = net.critic(critic).squeeze(1)
-        reward = env.step(act.masked_fill(env.success[:, None], 0) if env.terminate else act)
-        data.append((state, critic, act, mean, logstd, val, reward, env.grasp,
-                     env.xyz[:, 2].clone(), env.success))
-    env.check()
-    state, critic, act, mean, logstd, val, rew, grip, z, won = map(torch.stack, zip(*data))
-    logp = action_logp(mean.flatten(0, 1), logstd.flatten(0, 1), act.flatten(0, 1),
-                       net.rho, env.n).view_as(rew)
-    valid = None
-    if env.terminate:
-        valid = torch.cat([torch.ones_like(won[:1]), ~won[:-1]])
-        grip &= valid
-        z.masked_fill_(~valid, 0)
-        rew.masked_fill_(~valid, 0)
-    returns, advantages = targets(rew, val, valid, p)
-    metrics = torch.stack([rew.sum(0).mean(), grip.any(0).float().mean(),
-                           ((z >= env.height) & grip).any(0).float().mean(),
-                           won[-1].float().mean(), z.amax(0).mean()])
-    batch = [x.flatten(0, 1) for x in (images, state, critic, act, logp, returns, advantages)]
-    if labels:
-        batch.append(torch.cat(labels))
-    if env.terminate:
-        batch.append(valid.flatten())
-        metrics = torch.cat([metrics, torch.stack([valid.sum(), won[w.horizon-1].float().mean()])])
-    return batch, metrics
-
-
-def update(net, opt, batch, p, decoder=None, weight=0.):
-    count = batch[0].size(0)
-    steps = net.sequence
-    if count % p.batch or p.batch % steps:
-        raise ValueError("PPO batches must partition the rollout and contain complete sequences")
-    offsets = torch.arange(steps, device="cuda")[:, None]*(count//steps)
-    valid = batch[-1] if net.terminate else None
-    stats = []
-    for _ in range(p.epochs):
-        worlds = torch.randperm(count//steps, device="cuda")
-        for selected in worlds.split(p.batch//steps):
-            index = (offsets+selected).flatten()
-            positions = None
-            if valid is not None:
-                live = valid[index].nonzero().flatten()
-                positions = live, index.numel()
-                index = index[live]
-            rgb, state, critic, act, old, target, adv = (x[index] for x in batch[:7])
-            mean, features, _, _, logstd = net(rgb, state, steps=steps, positions=positions)
-            logp = action_logp(mean, logstd, act, net.rho, len(selected), positions)
-            ratio = (logp-old).exp()
-            surrogate = torch.minimum(ratio*adv, ratio.clamp(1-p.clip, 1+p.clip)*adv)
-            value_loss = (net.critic(critic).squeeze(1)-target).square().mean()
-            # Fixed correlation adds a policy-independent constant to entropy.
-            loss = -surrogate.mean()+p.value_weight*value_loss-p.entropy*logstd.sum(-1).mean()
-            geometry_loss = loss.new_zeros(())
-            if net.correction is not None:
-                estimate = net.correction.geometry(features)
-                geometry_loss = (estimate-critic[:, -8:]).square().mean()
-                loss = loss + p.geometry_weight*geometry_loss
-            segmentation_loss = loss.new_zeros(())
-            if weight:
-                segmentation_loss = decoder.loss(net, rgb, batch[7][index])
-                loss = loss + weight*segmentation_loss
-            with torch.no_grad():
-                kl = (ratio-1-(logp-old)).mean()
-                stats.append(torch.stack([loss, logstd.exp().mean(), kl, geometry_loss, segmentation_loss]))
-            opt.zero_grad(set_to_none=True)
-            loss.backward()
-            nn.utils.clip_grad_norm_(net.parameters(), p.grad_clip)
-            opt.step()
-    return torch.stack(stats).mean(0)
 
 
 def setup(seed):
@@ -479,6 +355,8 @@ def imitate_reopening(env, net):
 
 
 def train(out, cfg):
+    from research.wrist_ppo import WristPPO
+
     out.mkdir(parents=True, exist_ok=False)
     w = cfg.wrist
     if w.seconds <= 0 or w.size % 8 or not (1 <= w.hold_ticks <= w.horizon):
@@ -530,6 +408,7 @@ def train(out, cfg):
     if w.reopen_batches:
         imitate_reopening(env, net)
     opt = torch.optim.Adam(groups, lr=w.ppo.lr, fused=True)
+    learner = WristPPO(net, w.ppo)
     torch.save(net.state_dict(), out/'initial.pt')
     torch.cuda.synchronize()
     start = perf_counter()
@@ -554,12 +433,12 @@ def train(out, cfg):
                     break
                 progress = iteration/max(1, w.updates-1)
             iteration += 1
-            batch, metrics = collect(env, net)
+            batch, metrics = learner.collect(env)
             lr = w.ppo.lr + (w.ppo.final_lr-w.ppo.lr)*progress
             opt.param_groups[0]["lr"] = lr
             if w.alignment:
                 opt.param_groups[1]["lr"] = lr*w.ppo.base_lr_ratio
-            stats = update(net, opt, batch, w.ppo, decoder, weight)
+            stats = learner.update(opt, batch, decoder, weight)
             del batch
             values = torch.cat([metrics, stats]).tolist()
             now = perf_counter()-start

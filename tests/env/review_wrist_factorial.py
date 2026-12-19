@@ -8,8 +8,9 @@ import pytest
 import torch
 
 from research.eval_wrist import report, rollout, saved_config
-from research.train_wrist import Episode, Policy, Segmentation, collect, policy, setup, update
+from research.train_wrist import Episode, Policy, Segmentation, policy, setup
 from research.wrist import Wrist, config
+from research.wrist_ppo import WristPPO
 
 
 @pytest.mark.parametrize("mode", ["area2", "detail2"])
@@ -35,15 +36,16 @@ def test_continuation(mode, gru):
     torch.testing.assert_close(net.mean(rgb, state), base.mean(small, state), atol=2e-4, rtol=.002)
     decoder = Segmentation(net).cuda()
     assert decoder(net, rgb).shape == env.desk.labels.shape == (32, 2, 16, 16)
-    batch, _ = collect(env, net)
+    learner = WristPPO(net, cfg.wrist.ppo)
+    batch, _ = learner.collect(env)
     opt = torch.optim.Adam([*net.parameters(), *decoder.parameters()], lr=.001)
-    stats = update(net, opt, batch, cfg.wrist.ppo, decoder, .12)
+    stats = learner.update(opt, batch, decoder, .12)
     assert torch.isfinite(stats).all() and stats[-1] > 0
     if mode == "detail2":
         assert not torch.equal(net.image[0].weight[:, 0], net.image[0].weight[:, 1])
     if gru:
         assert net.gru.weight_hh_l0.grad.norm() > 0
-        x, s = batch[:2]
+        x, s = batch["rgb"], batch["state"]
         seq = net(x, s, steps=env.w.horizon)[0]
         actor = Episode(net)
         serial = torch.cat([actor.mean(a, b) for a, b in zip(x.split(env.n), s.split(env.n), strict=True)])

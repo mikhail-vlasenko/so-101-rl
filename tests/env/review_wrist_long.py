@@ -8,9 +8,9 @@ import pytest
 import torch
 
 from research.eval_wrist import rollout, saved_config
-from research.train_wrist import (Segmentation, collect, imitate_reopening, policy,
-                                  setup, targets, update)
+from research.train_wrist import Segmentation, imitate_reopening, policy, setup
 from research.wrist import Wrist, config, hold_progress
+from research.wrist_ppo import WristPPO, targets
 
 
 @pytest.mark.skipif("WRIST_LONG" not in os.environ, reason="requires trained checkpoints")
@@ -105,17 +105,18 @@ def test_padding_and_recurrent_update(long_cfg):
     torch.nn.init.normal_(net.readout.weight, std=.1)
     decoder = Segmentation(net).cuda()
     p = env.w.ppo
-    batch, metrics = collect(env, net)
-    assert metrics[5] == batch[-1].sum()
+    learner = WristPPO(net, p)
+    batch, metrics = learner.collect(env)
+    assert metrics[5] == batch["valid"].sum()
     assert net.sequence == env.tick == 16
-    valid = batch[-1].view(16, 32)
+    valid = batch["valid"].view(16, 32)
     cutoff = env.w.hold_ticks
     assert valid[:cutoff].all() and valid[:, 1::2].all()
     assert not valid[cutoff:, ::2].any()
     assert metrics[3] == metrics[6] == .5
     assert (env.actions[::2] == 0).all()
     live = valid.flatten().nonzero().flatten()
-    rgb, state = batch[:2]
+    rgb, state = batch["rgb"], batch["state"]
     with torch.no_grad():
         full = net(rgb, state, steps=16)[0]
         compact = net(rgb[live], state[live], steps=16, positions=(live, len(rgb)))[0]
@@ -126,10 +127,10 @@ def test_padding_and_recurrent_update(long_cfg):
     torch.testing.assert_close(ret[cutoff-1, ::2], rew[cutoff-1, ::2])
     torch.testing.assert_close(adv[valid].mean(), torch.tensor(0., device=adv.device))
     assert torch.isfinite(adv).all()
-    for x in batch[:-1]:
+    for x in batch.exclude("valid").values():
         x[~valid.flatten()] = torch.nan
     opt = torch.optim.Adam([*net.parameters(), *decoder.parameters()], lr=.0001)
-    stats = update(net, opt, batch, p, decoder, .12)
+    stats = learner.update(opt, batch, decoder, .12)
     assert torch.isfinite(stats).all() and stats[-1] > 0
     assert net.gru.weight_hh_l0.grad.norm() > 0
 
