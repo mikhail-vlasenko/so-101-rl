@@ -112,10 +112,10 @@ def scorecard(summary, path):
     def line(x, y, msg, size=19, color=white, anchor="lm"):
         draw.text((x, y), msg, font=ImageFont.load_default(size=size), fill=color, anchor=anchor)
     line(24, 35, "SO-101    /    Wrist camera resolution and memory", 32)
-    line(24, 74, f"{rows[0]['steps']:,} steps per policy   •   15 Hz control   •   simulated delays and recovery", 20, muted)
+    line(24, 74, f"{rows[0]['steps']:,} steps per policy   /   15 Hz control   /   simulated delays and recovery", 20, muted)
     line(24, 116, "RGB input", 20)
     line(24, 149, "Training steps per second", 18, muted)
-    for j, name in enumerate(("32 × 32", "64 × 64", "32 × 32 + GRU", "64 × 64 + GRU")):
+    for j, name in enumerate(("32 x 32", "64 x 64", "32 x 32 + GRU", "64 x 64 + GRU")):
         x = 385+176*j
         line(x, 116, name, 20, white, "mm")
         line(x, 149, f"{rows[j]['sps']:,.0f}", 19, muted, "mm")

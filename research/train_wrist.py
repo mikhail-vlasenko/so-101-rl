@@ -5,6 +5,7 @@ START = perf_counter()
 
 import copy
 import json
+import math
 from pathlib import Path
 import argparse
 
@@ -12,7 +13,8 @@ from omegaconf import OmegaConf
 import torch
 from torch import nn
 
-from research.wrist import Wrist, config
+from research.wrist import ANGLE_SCALE, Wrist, config
+from research.wrist_recovery import reopening
 from research.wrist_desk import add_props, enabled
 from research.wrist_table import wrist_scene
 
@@ -75,13 +77,15 @@ class Policy(nn.Module):
         super().__init__()
         p = w.ppo
         self.mode = w.input_mode
+        self.terminate = w.episode_ticks is not None
         if self.mode not in ("native", "area2", "detail2"):
             raise ValueError(f"Unknown wrist input mode {self.mode}")
         size = w.size if self.mode == "native" else w.size//2
         if size % 8 or (w.gru and not w.alignment):
             raise ValueError("Encoder size must be divisible by 8 and GRU requires alignment")
         channels = 12 if self.mode == "detail2" else 3
-        self.sequence = w.horizon if w.gru or self.mode != "native" else 1
+        length = w.horizon if w.episode_ticks is None else w.episode_ticks
+        self.sequence = length if self.terminate or w.gru or self.mode != "native" else 1
         self.image = nn.Sequential(
             nn.Conv2d(channels, 16, 5, 2, 2), nn.SiLU(),
             nn.Conv2d(16, 32, 3, 2, 1), nn.SiLU(),
@@ -97,10 +101,24 @@ class Policy(nn.Module):
         self.correction = Correction(size, state_dim, channels) if w.alignment else None
         self.scale = p.correction_scale if w.alignment else 0.
         self.gru = nn.GRU(64+128+state_dim, 128) if w.gru else None
+        self.rho = p.noise_rho
+        if not 0 <= self.rho < 1 or ((self.rho or p.adaptive_spread) and not w.gru):
+            raise ValueError("Exploration requires a GRU and 0 <= noise_rho < 1")
+        self.spread = None
         if w.gru:
             self.readout = nn.Linear(128, 6)
             nn.init.zeros_(self.readout.weight)
             nn.init.zeros_(self.readout.bias)
+        if p.adaptive_spread:
+            if not 0 < p.spread_min < p.spread_max:
+                raise ValueError("Expected 0 < spread_min < spread_max")
+            self.bounds = math.log(p.spread_min), math.log(p.spread_max)
+            # Keep paired runs' decoder initialization and RNG streams aligned.
+            with torch.random.fork_rng(devices=[]):
+                self.spread = nn.Sequential(nn.Linear(self.gru.input_size+self.gru.hidden_size, 64),
+                                            nn.SiLU(), nn.Linear(64, 6))
+            nn.init.zeros_(self.spread[-1].weight)
+            nn.init.zeros_(self.spread[-1].bias)
 
     def pixels(self, rgb):
         x = policy_rgb(rgb, self.mode).permute(0, 3, 1, 2)
@@ -113,7 +131,7 @@ class Policy(nn.Module):
     def predict(self, rgb, state):
         return self.forward(rgb, state)[:3]
 
-    def forward(self, rgb, state, hidden=None, steps=1):
+    def encode(self, rgb, state):
         pixels = self.pixels(rgb)
         visual = self.image(pixels)
         base = self.actor(torch.cat([visual, state], 1))
@@ -121,16 +139,38 @@ class Policy(nn.Module):
             return base, None, visual, None
         features = self.correction.encoder(pixels)
         delta = self.correction.control(torch.cat([features, state, base], 1))
+        return base, features, visual, delta
+
+    def forward(self, rgb, state, hidden=None, steps=1, *, positions=None):
+        base, features, visual, delta = self.encode(rgb, state)
+        logstd = self.logstd.expand_as(base)
+        if delta is None:
+            return base, None, visual, None, logstd
         if self.gru is not None:
-            inputs = torch.cat((visual, features, state), 1)
+            current = torch.cat((visual, features, state), 1)
+            inputs = current
+            if positions is not None:
+                # Only the GRU needs a rectangular time-major batch. Each
+                # column has a valid prefix, so padding cannot affect it.
+                index, total = positions
+                inputs = inputs.new_zeros(total, inputs.size(1)).index_copy(0, index, inputs)
             seq, hidden = self.gru(inputs.view(steps, -1, inputs.size(1)), hidden)
-            delta = delta + self.readout(seq.flatten(0, 1))
-        return (base+self.scale*delta).clamp(-1, 1), features, visual, hidden
+            outputs = seq.flatten(0, 1)
+            if positions is not None:
+                outputs = outputs[index]
+            delta = delta + self.readout(outputs)
+            if self.spread is not None:
+                offset = self.spread(torch.cat((current, outputs), 1))
+                logstd = (logstd+offset).clamp(*self.bounds)
+        return (base+self.scale*delta).clamp(-1, 1), features, visual, hidden, logstd
 
     def mean(self, rgb, state):
         return self.predict(rgb, state)[0]
 
     def initialize(self, weights):
+        if self.spread is not None and "spread.0.weight" not in weights:
+            for name, value in self.spread.state_dict().items():
+                weights["spread."+name] = value
         if self.mode == "detail2" and weights["image.0.weight"].shape[1] == 3:
             for key in ("image.0.weight", "correction.encoder.0.weight"):
                 if key in weights:
@@ -144,9 +184,26 @@ class Policy(nn.Module):
                 weights["correction."+name] = value
         self.load_state_dict(weights)
 
-    def logp(self, mean, action):
-        z = (action-mean) / self.logstd.exp()
-        return -0.5*z.square().sum(-1)-self.logstd.sum()
+
+def action_logp(mean, logstd, action, rho, worlds, positions=None):
+    """Conditional log density of raw actions in time-major order, up to a constant.
+
+    Reconstruct the preceding residual under the policy being scored. Prefix
+    padding never precedes a live action within the same world.
+    """
+    z = (action-mean) / logstd.exp()
+    normalizer = logstd.sum(-1)
+    if rho:
+        if positions is None:
+            previous = nn.functional.pad(z[:-worlds], (0, 0, worlds, 0))
+        else:
+            live, total = positions
+            full = z.new_zeros(total, z.size(1)).index_copy(0, live, z)
+            previous = nn.functional.pad(full[:-worlds], (0, 0, worlds, 0))[live]
+        # All worlds have a live initial action with unit innovation variance.
+        z = torch.cat((z[:worlds], (z[worlds:]-rho*previous[worlds:])/math.sqrt(1-rho*rho)))
+        normalizer = torch.cat((normalizer[:worlds], normalizer[worlds:]+z.size(1)*.5*math.log1p(-rho*rho)))
+    return -0.5*z.square().sum(-1)-normalizer
 
 
 def policy(env):
@@ -163,48 +220,76 @@ class Episode:
         self.hidden = None
 
     def mean(self, rgb, state):
-        action, _, _, self.hidden = self.net(rgb, state, self.hidden)
-        return action
+        return self.distribution(rgb, state)[0]
+
+    def distribution(self, rgb, state):
+        action, _, _, self.hidden, logstd = self.net(rgb, state, self.hidden)
+        return action, logstd
+
+
+def targets(rew, val, valid, p):
+    """Zero the padded suffix before GAE, including the first post-hold value."""
+    if valid is not None:
+        rew = rew.masked_fill(~valid, 0)
+        val = val.masked_fill(~valid, 0)
+    advantages = torch.empty_like(val)
+    gae = next_value = 0.
+    for i in reversed(range(len(val))):
+        delta = rew[i] + p.gamma*next_value - val[i]
+        gae = delta + p.gamma*p.gae_lambda*gae
+        advantages[i] = gae
+        next_value = val[i]
+    returns = val + advantages
+    samples = advantages if valid is None else advantages[valid]
+    advantages = (advantages-samples.mean())/(samples.std()+1e-8)
+    return returns, advantages
 
 
 @torch.no_grad()
 def collect(env, net):
     env.reset()
     w, p = env.w, env.w.ppo
-    images = torch.empty((w.horizon, env.n, w.size, w.size, 3), device="cuda")
+    images = torch.empty((env.limit, env.n, w.size, w.size, 3), device="cuda")
     data = []
     labels = []
     actor = Episode(net)
+    noise = None
     for frame in images:
         frame.copy_(env.rgb)
         if env.desk and w.hiwonder.segmentation_weight:
             labels.append(env.desk.labels)
         state, critic = env.observe()
-        mean = actor.mean(frame, state)
-        act = mean + torch.randn_like(mean)*net.logstd.exp()
-        logp = net.logp(mean, act)
+        mean, logstd = actor.distribution(frame, state)
+        innovation = torch.randn_like(mean)
+        if net.rho and noise is not None:
+            noise = net.rho*noise + math.sqrt(1-net.rho**2)*innovation
+        else:
+            noise = innovation
+        act = mean + noise*logstd.exp()
         val = net.critic(critic).squeeze(1)
-        reward = env.step(act)
-        data.append((state, critic, act, logp, val, reward, env.grasp,
+        reward = env.step(act.masked_fill(env.success[:, None], 0) if env.terminate else act)
+        data.append((state, critic, act, mean, logstd, val, reward, env.grasp,
                      env.xyz[:, 2].clone(), env.success))
     env.check()
-    state, critic, act, logp, val, rew, grip, z, won = map(torch.stack, zip(*data))
-    # Every rollout ends at a true episode boundary.
-    advantages = torch.empty_like(val)
-    gae = next_value = 0.
-    for i in reversed(range(w.horizon)):
-        delta = rew[i] + p.gamma*next_value - val[i]
-        gae = delta + p.gamma*p.gae_lambda*gae
-        advantages[i] = gae
-        next_value = val[i]
-    returns = val + advantages
-    advantages = (advantages-advantages.mean())/(advantages.std()+1e-8)
+    state, critic, act, mean, logstd, val, rew, grip, z, won = map(torch.stack, zip(*data))
+    logp = action_logp(mean.flatten(0, 1), logstd.flatten(0, 1), act.flatten(0, 1),
+                       net.rho, env.n).view_as(rew)
+    valid = None
+    if env.terminate:
+        valid = torch.cat([torch.ones_like(won[:1]), ~won[:-1]])
+        grip &= valid
+        z.masked_fill_(~valid, 0)
+        rew.masked_fill_(~valid, 0)
+    returns, advantages = targets(rew, val, valid, p)
     metrics = torch.stack([rew.sum(0).mean(), grip.any(0).float().mean(),
                            ((z >= env.height) & grip).any(0).float().mean(),
                            won[-1].float().mean(), z.amax(0).mean()])
     batch = [x.flatten(0, 1) for x in (images, state, critic, act, logp, returns, advantages)]
     if labels:
         batch.append(torch.cat(labels))
+    if env.terminate:
+        batch.append(valid.flatten())
+        metrics = torch.cat([metrics, torch.stack([valid.sum(), won[w.horizon-1].float().mean()])])
     return batch, metrics
 
 
@@ -214,18 +299,25 @@ def update(net, opt, batch, p, decoder=None, weight=0.):
     if count % p.batch or p.batch % steps:
         raise ValueError("PPO batches must partition the rollout and contain complete sequences")
     offsets = torch.arange(steps, device="cuda")[:, None]*(count//steps)
+    valid = batch[-1] if net.terminate else None
     stats = []
     for _ in range(p.epochs):
         worlds = torch.randperm(count//steps, device="cuda")
         for selected in worlds.split(p.batch//steps):
             index = (offsets+selected).flatten()
+            positions = None
+            if valid is not None:
+                live = valid[index].nonzero().flatten()
+                positions = live, index.numel()
+                index = index[live]
             rgb, state, critic, act, old, target, adv = (x[index] for x in batch[:7])
-            mean, features, _, _ = net(rgb, state, steps=steps)
-            logp = net.logp(mean, act)
+            mean, features, _, _, logstd = net(rgb, state, steps=steps, positions=positions)
+            logp = action_logp(mean, logstd, act, net.rho, len(selected), positions)
             ratio = (logp-old).exp()
             surrogate = torch.minimum(ratio*adv, ratio.clamp(1-p.clip, 1+p.clip)*adv)
             value_loss = (net.critic(critic).squeeze(1)-target).square().mean()
-            loss = -surrogate.mean()+p.value_weight*value_loss-p.entropy*net.logstd.sum()
+            # Fixed correlation adds a policy-independent constant to entropy.
+            loss = -surrogate.mean()+p.value_weight*value_loss-p.entropy*logstd.sum(-1).mean()
             geometry_loss = loss.new_zeros(())
             if net.correction is not None:
                 estimate = net.correction.geometry(features)
@@ -237,7 +329,7 @@ def update(net, opt, batch, p, decoder=None, weight=0.):
                 loss = loss + weight*segmentation_loss
             with torch.no_grad():
                 kl = (ratio-1-(logp-old)).mean()
-                stats.append(torch.stack([loss, net.logstd.exp().mean(), kl, geometry_loss, segmentation_loss]))
+                stats.append(torch.stack([loss, logstd.exp().mean(), kl, geometry_loss, segmentation_loss]))
             opt.zero_grad(set_to_none=True)
             loss.backward()
             nn.utils.clip_grad_norm_(net.parameters(), p.grad_clip)
@@ -331,6 +423,61 @@ def transfer_checker(cfg, env, net, decoder=None):
         print("checker transfer", batch+1, "action RMSE", torch.stack(errors).mean().sqrt().item(), flush=True)
 
 
+def imitate_reopening(env, net):
+    """Distill just the opening rule. Only the recurrent residual is updated.
+
+    Mix in student trajectories to expose the teacher to off-course attempts.
+    Match the original residual on all other frames to preserve approaches.
+    """
+    w, p = env.w, env.w.ppo
+    if not (w.gru and env.terminate and w.init_checkpoint and p.batch % env.limit == 0):
+        raise ValueError("Reopening needs a trained GRU and whole long episodes")
+    teacher_gru = copy.deepcopy(net.gru)
+    teacher_gru.flatten_parameters()
+    teacher_readout = copy.deepcopy(net.readout)
+    params = [*net.gru.parameters(), *net.readout.parameters()]
+    opt = torch.optim.Adam(params, lr=w.reopen_lr, fused=True)
+    reopen = env.origin.new_tensor(list(w.recovery.reopen_action))
+    for batch in range(w.reopen_batches):
+        rows = []
+        with torch.no_grad():
+            env.reset()
+            teacher_h = student_h = None
+            remaining = torch.zeros_like(env.streak)
+            student = torch.arange(env.n, device="cuda") < env.n*batch/w.reopen_batches
+            for _ in range(env.limit):
+                state, _ = env.observe()
+                base, features, visual, delta = net.encode(env.rgb, state)
+                inputs = torch.cat((visual, features, state), 1)
+                _, teacher_h = teacher_gru(inputs[None], teacher_h)
+                _, student_h = net.gru(inputs[None], student_h)
+                angles = state[:, :6]/ANGLE_SCALE + env.origin
+                opening, remaining, _ = reopening(angles, remaining, w.recovery)
+                # Fit the pre-clamp correction even when the student saturates
+                # closed. A clamped motor loss would have zero gradient there.
+                target = torch.where(opening[:, None], (reopen-base)/net.scale-delta,
+                                     teacher_readout(teacher_h[0]))
+                rows.append((inputs, target, ~env.success))
+                residual = torch.where(student[:, None], net.readout(student_h[0]), target)
+                action = base + net.scale*(delta+residual)
+                env.step(action.masked_fill(env.success[:, None], 0))
+            env.check()
+            x, y, valid = map(torch.stack, zip(*rows, strict=True))
+        losses = []
+        for _ in range(p.epochs):
+            for idx in torch.randperm(env.n, device="cuda").split(p.batch//env.limit):
+                seq, _ = net.gru(x[:, idx])
+                error = net.scale*(net.readout(seq)-y[:, idx])
+                mask = valid[:, idx]
+                loss = (error.square().mean(2)*mask).sum()/mask.sum()
+                opt.zero_grad(set_to_none=True)
+                loss.backward()
+                nn.utils.clip_grad_norm_(params, p.grad_clip)
+                opt.step()
+                losses.append(loss.detach())
+        print("reopen", batch+1, "RMSE", torch.stack(losses).mean().sqrt().item(), flush=True)
+
+
 def train(out, cfg):
     out.mkdir(parents=True, exist_ok=False)
     w = cfg.wrist
@@ -338,6 +485,10 @@ def train(out, cfg):
         raise ValueError("Check training duration, resolution and hold length")
     if w.updates is not None and (type(w.updates) is not int or w.updates < 1):
         raise ValueError("wrist.updates must be a positive integer or null")
+    if w.episode_ticks is not None and (type(w.episode_ticks) is not int or w.episode_ticks < w.horizon):
+        raise ValueError("wrist.episode_ticks must cover the short horizon")
+    if type(w.reopen_batches) is not int or w.reopen_batches < 0:
+        raise ValueError("wrist.reopen_batches must be a nonnegative integer")
     if type(w.checker.transfer_batches) is not int or w.checker.transfer_batches < 0:
         raise ValueError("wrist.checker.transfer_batches must be a nonnegative integer")
     if enabled(w) and w.hiwonder.teacher is not None and not w.checker.transfer_batches:
@@ -374,6 +525,10 @@ def train(out, cfg):
         decoder.load_state_dict(torch.load(w.init_decoder, weights_only=True))
     if w.gru:
         groups[0]["params"].extend([*net.gru.parameters(), *net.readout.parameters()])
+    if net.spread is not None:
+        groups[0]["params"].extend(net.spread.parameters())
+    if w.reopen_batches:
+        imitate_reopening(env, net)
     opt = torch.optim.Adam(groups, lr=w.ppo.lr, fused=True)
     torch.save(net.state_dict(), out/'initial.pt')
     torch.cuda.synchronize()
@@ -383,6 +538,11 @@ def train(out, cfg):
     longest = 0.
     checkpoint = 60
     iteration = 0
+    steps = 0
+    keys = ['return', 'grasp', 'high', 'success', 'peak_z']
+    if env.terminate:
+        keys.extend(['active_steps', 'short'])
+    keys.extend(['loss', 'std', 'kl', 'geometry_loss', 'segmentation_loss'])
     with (out / 'train.jsonl').open('w') as log:
         while True:
             if w.updates is None:
@@ -403,10 +563,10 @@ def train(out, cfg):
             del batch
             values = torch.cat([metrics, stats]).tolist()
             now = perf_counter()-start
-            steps = w.worlds*w.horizon*iteration
+            metrics_row = dict(zip(keys, values, strict=True))
+            steps += int(metrics_row["active_steps"]) if env.terminate else w.worlds*w.horizon
             row = dict(iteration=iteration, seconds=now, steps=steps, sps=steps/now, lr=lr)
-            row.update(zip(['return', 'grasp', 'high', 'success', 'peak_z', 'loss', 'std',
-                            'kl', 'geometry_loss', 'segmentation_loss'], values, strict=True))
+            row.update(metrics_row)
             record = json.dumps(row, allow_nan=False)
             print(record, file=log, flush=True)
             if iteration <= 3 or iteration % 10 == 0:

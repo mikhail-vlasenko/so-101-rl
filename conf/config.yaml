@@ -354,6 +354,12 @@ wrist:
   updates: null   # set for matched PPO experiments instead of a wall-clock budget
   worlds: 1024
   horizon: 48
+  # Override training length and terminate on the first physics-audited hold.
+  # Keep horizon as the short evaluation window for historical comparisons.
+  episode_ticks: null
+  # Optional imitation warm-up for empty closures before unassisted PPO.
+  reopen_batches: 0
+  reopen_lr: 0.003
   hold_ticks: 6
   size: 32
   # For matched experiments, both modes use the same 64² sensor. Area2 averages
@@ -470,6 +476,10 @@ wrist:
     span_m: 0.05     # neutral width for the narrow-side reward
   ppo:
     std: 0.32
+    adaptive_spread: false  # residual log standard deviations from RGB, motors and GRU output
+    spread_min: 0.01
+    spread_max: 0.6
+    noise_rho: 0.0          # AR(1) correlation of standardized training noise
     correction_scale: 0.35
     geometry_weight: 0.35
     base_lr_ratio: 0.1  # for the original actor during residual training

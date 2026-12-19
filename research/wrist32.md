@@ -1,5 +1,204 @@
 # Wrist-only lift on the RTX 4090
 
+## Ten-second recurrent training
+
+Set `wrist.episode_ticks=150` to allow ten seconds at 15 Hz. The first
+continuous 60-sample hold at 150 Hz ends the episode on that control tick.
+Losing contact after completing the hold within the same tick still counts.
+A timeout is terminal. The short evaluation window remains 48 ticks.
+With the override unset, older runs retain their original fixed horizons and
+sampled training rewards.
+
+The Warp batch advances in lockstep. Completed worlds receive zero command
+deltas until the next synchronized reset. Only the valid prefix through
+the terminal action enters the returns, advantage normalization, training
+metrics, PPO and auxiliary losses. The GRU starts at zero on every reset.
+It replays complete prefixes in order. The logged step count excludes
+padding, though padding still costs physics and rendering time.
+
+Both experiments continue `factor-32-gru` and its segmentation decoder with
+the same 32 × 32 RGB observations, latency and appearance randomization.
+The lift bonus increases to 20 because termination removes post-lift
+shaping. Each batch contains 640 episodes, with 32 per PPO minibatch.
+
+* `gru-ten` uses 64 updates of unassisted PPO.
+* `gru-reopen` first fits the GRU and its action projection to 16 batches
+  of 10-second trajectories. The teacher follows the original GRU and
+  demonstrates the existing 14-tick opening motion on an empty closure.
+  The student controls an increasing fraction of the trajectories.
+  The teacher never demonstrates the high-grasp stop. The resulting
+  `initial.pt` is followed by 32 unassisted PPO updates.
+
+The paired audit runs for 20 seconds to check retention, including after
+the training cutoff. The retry diagnostic uses simulated jaw angle only for
+scoring. It requires an empty closure below the recovery threshold with
+no opposed pinch that tick, then reopening past 0.1 rad before the first
+successful hold and before 10 seconds. A late lift alone can also be a slow
+first grasp.
+
+### Matched outcomes
+
+The audit used the same 1,024 random starts (302257) for all rows. Scripted
+recovery combines the empty-gripper reopening and high-grasp stop. Each
+unassisted row uses only RGB, motor observations and the policy's own state.
+
+| Controller | Lift by 3.2 s | By 10 s | By 20 s | Held at 20 s |
+|---|---:|---:|---:|---:|
+| Original GRU | 60.3% | 65.0% | 65.6% | 59.3% |
+| Longer PPO | 60.6% | 64.7% | 65.2% | 58.8% |
+| Reopening imitation | 59.2% | 74.5% | 81.6% | 75.7% |
+| Reopening imitation + PPO | 60.3% | 76.0% | 82.3% | 76.0% |
+| Same weights, memory cleared every tick | 59.0% | 69.1% | 71.5% | 66.4% |
+| Original GRU with script | 60.2% | 77.5% | 83.3% | 79.7% |
+| Reopening imitation + PPO with script | 60.2% | 78.1% | 83.8% | 77.9% |
+
+Unassisted success at ten seconds rose by 10.94 percentage points after
+imitation and PPO (approximate paired 95% interval +8.49 to +13.39).
+Of 231 early empty closures, 223 reopened and 90 resulted in a confirmed
+lift by ten seconds. The original had 288 empty closures, 111 reopenings
+and 7 such lifts. Any arm/table contact over the full 20 seconds increased
+from 19.2% to 26.3%. These intervals describe variation over starts for
+fixed checkpoints. The two continuations used different PPO schedules.
+
+On the five-view unassisted check (512 matched starts, 204817), ten-second
+success rose from 62.9% to 77.1% on a clear board and from 64.1% to 77.1%
+on plain tan. Across notes and rings, boxes and cups, and busy oak the
+mean rose from 48.8% to 60.5%. The corresponding 3.2-second clutter scores
+were 44.4% and 44.5%.
+
+### Reproduction
+
+Use the Warp environment from the resolution experiment
+below, with `factor-32-gru` already trained. Use fresh output directories.
+
+```bash
+root=outputs/wrist
+parent="$root/factor-32-gru"
+long=(--init "$parent/final.pt" --dr 1 --latency true
+  wrist.init_decoder="$parent/segmentation.pt" wrist.alignment=true
+  wrist.hiwonder.enabled=true wrist.size=64 wrist.hiwonder.samples=1
+  wrist.input_mode=area2 wrist.gru=true wrist.episode_ticks=150
+  wrist.workspace.min_pixels=16 wrist.bank_size=2048 wrist.seed=31951
+  wrist.worlds=640 wrist.ppo.batch=4800 wrist.ppo.epochs=3 wrist.ppo.gamma=0.99
+  wrist.ppo.base_lr_ratio=0.3 wrist.hiwonder.wood_probability=0.35
+  wrist.hiwonder.plain_probability=0.28 wrist.hiwonder.blur_max=0.6
+  wrist.hiwonder.decoy_probability=0.8 wrist.hiwonder.raised_probability=0.22
+  wrist.reward.reach=0.04 wrist.reward.grip=0.08 wrist.reward.lift=0.18
+  wrist.reward.success=20 wrist.reward.table=0.35 wrist.reward.slide_per_m=16
+  wrist.reward.narrow=0.35 wrist.reward.table_per_n=0.04)
+python -m research.train_wrist --run "$root/gru-ten" "${long[@]}" \
+  wrist.updates=64 wrist.ppo.lr=0.000085 wrist.ppo.final_lr=0.00003
+python -m research.train_wrist --run "$root/gru-reopen" "${long[@]}" \
+  wrist.reopen_batches=16 wrist.updates=32 wrist.ppo.lr=0.00005 wrist.ppo.final_lr=0.00002
+for run in gru-ten gru-reopen; do
+  WRIST_LONG="$root/$run" WRIST_LONG_SEED=302257 WRIST_LONG_WEIGHTS=initial,final \
+    python -m pytest -sv tests/env/review_wrist_long.py -k recovery_audit
+done
+python -m research.summarize_wrist_long "$root" --seed 302257
+WRIST_RUN="$root/gru-reopen" WRIST_COMPARE_LIFT=policy \
+  WRIST_COMPARE="$parent/final.pt,$root/gru-reopen/final.pt" \
+  WRIST_CASES='clear board,plain tan,notes and rings,boxes and cups,busy oak' \
+  WRIST_VISION_SEED=204817 WRIST_VISION_WORLDS=512 \
+  python -m pytest -sv tests/env/review_wrist_vision.py -k desk_comparison
+```
+
+## Frozen GRU exploration audit
+
+Use the unassisted pre-demonstration `gru-ten/initial.pt` and the saved
+302257 audit above. This diagnostic enables MuJoCo Warp deterministic
+reductions and contact ordering before graph capture. The starting poses
+and dimensions match the older audit exactly. Recompute the mean-action
+baseline in this mode since contact trajectories can change.
+
+```bash
+export PYTHONPATH="$PWD/outputs/warp_bench/packages"
+WRIST_EXPLORE=outputs/wrist/gru-ten python -m pytest -sv tests/env/review_wrist_exploration.py
+python -m research.summarize_wrist_exploration outputs/wrist/gru-ten/noise_302257
+```
+
+Each motor gets noise in units of its checkpoint standard deviation, before
+the normal command clamp. The first active draw is standard normal. Later
+draws use `z[t] = ρ z[t-1] + sqrt(1-ρ²) ε[t]` with fresh independent
+standard normal innovations. Each spread and persistence setting uses the
+same underlying draws. The action generator is separate from sensor noise,
+lighting, start and latency randomization.
+
+* **Full episodes** use four draws per start. Measure lift success within
+  3.2 and 10 seconds, including damage to previously successful approaches.
+* **After a miss** use ten draws per start. Replay the mean policy up to the
+  first unloaded closure and start perturbing the next command. Assert that
+  the closure tick, positions, velocities, motor targets and GRU state agree
+  exactly with the reference. The 10-second deadline stays fixed. The
+  simulated contact signal selects the intervention time for this diagnostic
+  only. The network receives its usual RGB and motor inputs.
+
+Count a new recovery only on a start with an empty closure and no lift
+in the mean-action reference. A distinct recovery counts that start once
+if any draw succeeds. Overall success includes losses on starts that
+previously succeeded. Force summaries include the first successful tick
+and exclude subsequent ticks. Solver iteration flags cover the full run.
+Paired intervals average over draws within each start before estimating
+variation across starts.
+
+On the RTX 4090, the deterministic reference lifted 665 of 1,024 starts.
+Of 291 empty closures, 284 ended without a lift. All 60 post-miss batches
+matched the replay checks. At six times the checkpoint spread, independent
+noise rescued 49 of 2,840 failed continuations and persistent noise
+(ρ = 0.9) rescued 191. The paired difference was 5.0 ± 1.1 percentage
+points (approximate 95% interval). Across ten draws, persistent noise
+found at least one lift on 116 of the 284 starts. In a single rollout
+the mean overall lift rate with this trigger was 66.2%, including losses
+on previously successful starts. Applying it throughout reduced success
+to 51.8%. These results measure discovery with frozen weights. They do
+not measure whether PPO learns the successful continuations.
+
+## Learning the exploration spread
+
+`wrist.ppo.adaptive_spread=true` adds a 64-unit SiLU layer and a zero-initialized
+six-output projection. It reads the 216 current features (both image encoders
+and motor observations) plus the 128 current GRU outputs. Its residual is
+added to the learned per-motor log standard deviation and bounded using
+`spread_min` and `spread_max` in standard deviation units. This preserves
+the initial distribution for parent spreads within the bounds. The actor
+gets no extra inputs. There is no recovery controller or miss signal in
+training. Both spread variants keep learning the global parameters.
+
+`wrist.ppo.noise_rho` selects persistence independently of the spread
+architecture. At each episode start draw fresh unit Gaussian noise. With
+nonzero ρ the next standardized residual has conditional mean ρ times
+the previous residual, and conditional variance 1−ρ². PPO reconstructs
+that previous residual from the recorded raw action and the candidate
+policy's own mean and spread. This preserves the gradient through the
+preceding prediction. Replay uses contiguous prefixes with padding removed.
+The entropy term omits the constant for fixed ρ. Deterministic inference
+uses only the mean command.
+
+Use the Warp environment and the saved ten-second run above. Each run
+continues its initial checkpoint and original segmentation decoder.
+The four conditions differ only in adaptive spread and persistence within
+each training seed. The comparison fixes episodes and optimizer updates,
+so successful early termination can change the active step count.
+
+```bash
+export PYTHONPATH="$PWD/outputs/warp_bench/packages"
+python -m pytest -v tests/env/review_wrist_spread.py
+root=outputs/wrist/spread
+python -m research.wrist_spread outputs/wrist/gru-ten "$root" \
+  --seeds 31951 49201 76853 --worlds 320 --updates 32 --rho 0.9
+WRIST_SPREAD="$root" WRIST_EVAL_SEED=481633 WRIST_SEEDS=31951,49201,76853 \
+  python -m pytest -sv tests/env/review_wrist_exploration.py -k spread_audit
+python -m research.summarize_wrist_spread "$root" --audit 481633 --seeds 31951 49201 76853
+```
+
+The audit compares final checkpoints without best-checkpoint selection.
+The primary measure is the mean-action lift rate at 10 seconds on fresh
+starts. A second rollout samples each model's training distribution from
+the first tick. Miss labels are diagnostics only. For each unloaded closure
+with complete one-second windows, divide each motor's average predicted
+spread after the first closure by its average over the preceding second.
+Only the first such closure in each episode contributes. Exclude windows
+that would extend beyond the first lift or deadline.
+
 ## Matched resolution and memory experiments
 
 The four continuations use `desk-mid` weights, its mask decoder and the same
@@ -31,6 +230,31 @@ and reused across conditions. The summary checks identical starting pose,
 sponge dimensions, motor observations and raw image hashes across policies.
 Paired intervals use the start as the sampling unit, averaging the repeated
 views within each start first. These runs share one training seed.
+
+### Results
+
+Each run received 3,145,728 steps. The parent scored 82.6% on the 1,024
+randomized audit starts (206401). The 23 visual conditions reuse 512
+other starts (204817). Clutter averages the yellow notes, raised objects
+and busy oak conditions. Rates include solver iteration limits.
+
+| Input | Steps/s | Lift by 3.2 s | Lift by 20 s | Held at end | Visual mean | Clutter |
+|---|---:|---:|---:|---:|---:|---:|
+| 32 × 32 | 24,893 | 58.8% | 84.8% | 80.4% | 76.2% | 67.4% |
+| 64 × 64 | 20,379 | 59.1% | 82.5% | 77.6% | 76.5% | 68.4% |
+| 32 × 32 GRU | 25,888 | 58.0% | 83.5% | 79.2% | 76.2% | 68.0% |
+| 64 × 64 GRU | 21,131 | 57.8% | 85.2% | 80.0% | 76.6% | 69.9% |
+
+Relative to 32 × 32 feedforward, the 64 × 64 GRU gained 0.39 percentage
+points on the audit (approximate paired 95% interval −1.49 to +2.27) and
+2.54 points on clutter (+0.59 to +4.49). Resetting its memory every tick
+gave 84.8% on the audit and 68.8% on clutter. Pooling away its fine detail
+gave 83.7% on the audit. On clutter, at least two reopenings without any
+loaded pinch occurred in 19.5% of baseline episodes and 19.7% for the
+64 × 64 GRU. The small differences apply to short continuations from a
+32 × 32 parent with the same 48-tick training horizon.
+
+### Reproduction
 
 Run in `mujoco_env` with the Warp overlay. Use fresh training directories.
 

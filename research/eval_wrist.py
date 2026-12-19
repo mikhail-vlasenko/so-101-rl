@@ -38,7 +38,7 @@ def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False)
     direction = (torch.arange(env.n, device="cuda") % 2)*2-1
     frames, controls, qpos = [], [], []
     observed, hits, grips, heights, floor = [], [], [], [], []
-    peaks, impulses, substep_floor = [], [], []
+    peaks, impulses, substep_floor, jaws = [], [], [], []
     if mode == "constant":
         fixed = env.rgb[:1].clone().expand_as(env.rgb)
     for i in range(horizon):
@@ -63,6 +63,8 @@ def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False)
         if save:
             controls.append(wp.to_torch(env.applied).clone())
         hit, grip, high = env.substeps()
+        if lift:
+            jaws.append(env.q[:, env.joints[-1:]].squeeze(1))
         floor.append(env.table_contact)
         substep_floor.append((wp.to_torch(env.flag_buffer) & 16) != 0)
         peaks.append(env.table_peak_n)
@@ -106,6 +108,17 @@ def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False)
                   table_impulse_ns=torch.stack(impulses).sum(0),
                   solver_limit=env.overflow != 0)
     if lift:
+        if w.episode_ticks is not None:
+            if w.episode_ticks > horizon:
+                raise ValueError("Lift audit must cover the training deadline")
+            result["by_deadline"] = held[:(w.episode_ticks-w.hold_ticks)*env.steps+1].any(0)
+        # Audit physical empty closures independently of the optional controller.
+        jaw = torch.stack(jaws)
+        empty = (jaw < w.recovery.empty_rad) & ~grip.view(horizon, env.steps, -1).any(1)
+        ticks = torch.arange(1, horizon+1, device=jaw.device)[:, None]
+        result["empty_tick"] = torch.where(empty, ticks, horizon+1).amin(0)
+        reopened = (ticks > result["empty_tick"]) & (jaw > .1)
+        result["retry_tick"] = torch.where(reopened, ticks, horizon+1).amin(0)
         result["short"] = held[:(w.horizon-w.hold_ticks)*env.steps+1].any(0)
         result["floor_short"] = contact_ticks[:w.horizon].any(0)
         if lift == "recovery":
@@ -126,7 +139,8 @@ def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False)
 
 def report(result, mask):
     return {key: round(float(x[mask].mean()), 6)
-            for key, x in result.items() if x.ndim == 1 and key not in {"sign", "hold_time"}}
+            for key, x in result.items()
+            if x.ndim == 1 and key not in {"sign", "hold_time", "empty_tick", "retry_tick"}}
 
 
 def by_start(live, cube_index):
@@ -163,6 +177,16 @@ def compare(trials):
 def saved_config(out):
     cfg = config()
     saved = OmegaConf.load(out/"config.yaml")
+    if "adaptive_spread" not in saved.ppo:
+        # Historical actors used one global spread per motor and independent draws.
+        saved.ppo = OmegaConf.merge(cfg.wrist.ppo, saved.ppo)
+        saved.ppo.adaptive_spread = False
+        saved.ppo.noise_rho = 0.
+    if "episode_ticks" not in saved:
+        saved.episode_ticks = None
+    if "reopen_batches" not in saved:
+        saved.reopen_batches = 0
+        saved.reopen_lr = cfg.wrist.reopen_lr
     if "input_mode" not in saved:
         saved.input_mode = "native"
         saved.gru = False

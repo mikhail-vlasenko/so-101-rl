@@ -358,7 +358,10 @@ def test_desk_comparison():
     assert enabled(w)
     w.eval_seed = int(os.environ["WRIST_VISION_SEED"])
     w.worlds = int(os.environ["WRIST_VISION_WORLDS"])
-    dest = run/f"compare_{w.eval_seed}_{w.worlds}"
+    lift = os.environ.get("WRIST_COMPARE_LIFT", "recovery")
+    assert lift in ("policy", "recovery")
+    prefix = "compare" if lift == "recovery" else "compare_policy"
+    dest = run/f"{prefix}_{w.eval_seed}_{w.worlds}"
     dest.mkdir(exist_ok=True)
     setup(w.eval_seed)
     env = Trials(cfg)
@@ -374,7 +377,7 @@ def test_desk_comparison():
         scores[path] = {}
         for name in os.environ["WRIST_CASES"].split(","):
             env.view = cases[name]
-            result = rollout(env, net, "live", False, lift="recovery")
+            result = rollout(env, net, "live", False, lift=lift)
             inputs = (result["initial"], result["half"], env.initial_rgb.cpu().numpy())
             if name in reference:
                 for a, b in zip(inputs, reference[name], strict=True):

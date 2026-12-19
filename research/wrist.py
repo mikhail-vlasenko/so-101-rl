@@ -67,6 +67,17 @@ def _alignment(body: wp.array2d[wp.quat], geoms: wp.array2d[wp.quat],
     labels[i, 7] = 2.0 * axes[2, side] * wp.sign(axes[0, side])
 
 
+def hold_progress(streak, high, required):
+    """Include holds completed mid-tick, even if contact breaks before the end."""
+    steps = high.size(0)
+    if required < steps:
+        raise ValueError("A hold must last at least one control interval")
+    prefix = high.int().cumprod(0, dtype=torch.int).sum(0, dtype=torch.int)
+    won = streak + prefix >= required
+    suffix = high.flip(0).int().cumprod(0, dtype=torch.int).sum(0, dtype=torch.int)
+    return torch.where(prefix == steps, streak + steps, suffix), won
+
+
 class Wrist:
     def __init__(self, cfg, evaluation=False, *, render_depth=False, scene=None):
         wp.set_device("cuda:0")
@@ -122,13 +133,14 @@ class Wrist:
         self.lighting = SceneLighting(self) if mounted(w) else None
         if w.reward.table < 0 or w.reward.table_per_n < 0:
             raise ValueError("Table costs must be nonnegative")
-        # Both modes need the full contact history. Only evaluation also
-        # samples distance and height at each physics step for hold scoring.
         self.audit = evaluation
+        self.terminate = not evaluation and w.episode_ticks is not None
+        self.limit = w.episode_ticks if self.terminate else w.horizon
+        self.required = w.hold_ticks * (self.steps if self.terminate else 1)
         self.flag_buffer = wp.zeros((self.steps, n), dtype=int)
         self.load_buffer = wp.zeros((self.steps, n, 2, 6))
         self.table_buffer = wp.zeros((self.steps, n))
-        self.poses = wp.empty((self.steps, n, 2)) if evaluation else None
+        self.poses = wp.empty((self.steps, n, 2)) if evaluation or self.terminate else None
         self.ee_id = model.site("gripperframe").id
         self.gripper_id = model.body("gripper").id
         jaw = np.full(model.ngeom, -1, np.int32)
@@ -233,7 +245,7 @@ class Wrist:
                 d.nacon, c.worldid, c.geom, c.frame, c.dist, c.efc_address, d.efc.force,
                 d.geom_xquat, self.jaw, self.obj, self.floor,
                 self.flag_buffer[k], self.load_buffer[k], self.table_buffer[k]])
-            if self.audit:
+            if self.poses is not None:
                 wp.launch(_snapshot, self.n, inputs=[
                     d.geom_xpos, d.site_xpos, self.obj, self.ee_id, self.poses[k]])
         if self.latency:
@@ -307,8 +319,8 @@ class Wrist:
         state = torch.cat([(q-self.origin)*ANGLE_SCALE, velocity*0.25,
                            self.actions, (self.target.float()-q)*ERROR_SCALE], 1)
         info = torch.stack([self.grasp, self.touch, self.free, self.success,
-                            self.streak/self.w.hold_ticks,
-                            torch.full_like(self.streak, self.tick)/self.w.horizon], 1)
+                            self.streak/self.required,
+                            torch.full_like(self.streak, self.tick)/self.limit], 1)
         privileged = torch.cat([state, (self.xyz-self.ee)*20, self.xyz*5,
                                 self.sponge[:, 3:], info], 1)
         if self.w.alignment:
@@ -337,9 +349,13 @@ class Wrist:
         self.free = (flags & 4) == 0
         self.grasp = grasped(wp.to_torch(self.load_buffer)[-1], dist2)
         z = self.xyz[:, 2]
-        high = self.grasp & self.free & (z >= self.height)
-        self.streak = (self.streak+1)*high
-        won = (self.streak >= self.w.hold_ticks) & ~self.success
+        if self.terminate:
+            self.streak, held = hold_progress(self.streak, self.substeps()[2], self.required)
+        else:
+            high = self.grasp & self.free & (z >= self.height)
+            self.streak = (self.streak+1)*high
+            held = self.streak >= self.required
+        won = held & ~self.success
         self.success = self.success | won
         reach = torch.exp(-dist2 / r.reach_width**2)
         lift = ((z-self.base_z)/(self.height-self.base_z)).clamp(0, 1)
@@ -355,7 +371,7 @@ class Wrist:
         return reward
 
     def substeps(self):
-        assert self.audit
+        assert self.poses is not None
         flags = wp.to_torch(self.flag_buffer)
         dist2, z = wp.to_torch(self.poses).unbind(-1)
         grip = grasped(wp.to_torch(self.load_buffer), dist2)

@@ -12,6 +12,13 @@ import warp as wp
 from research.wrist import ANGLE_SCALE, ERROR_SCALE
 
 
+def reopening(angles, remaining, cfg):
+    """The same encoder-only demonstration is used in evaluation and imitation."""
+    retry = (angles[:, -1] < cfg.empty_rad) & (remaining == 0)
+    remaining = torch.where(retry, cfg.reopen_ticks, remaining)
+    return remaining > 0, (remaining-1).clamp_min(0), retry
+
+
 class Recovery:
     def __init__(self, net, env):
         self.net = net
@@ -33,11 +40,8 @@ class Recovery:
     def mean(self, rgb, state):
         act = self.net.mean(rgb, state)
         angles = state[:, :6]/ANGLE_SCALE+self.origin
-        retry = (angles[:, -1] < self.cfg.empty_rad) & (self.remaining == 0)
+        opening, self.remaining, retry = reopening(angles, self.remaining, self.cfg)
         self.attempts += retry
-        self.remaining = torch.where(retry, self.cfg.reopen_ticks, self.remaining)
-        opening = self.remaining > 0
-        self.remaining = (self.remaining-1).clamp_min(0)
         wp.to_torch(self.fk.qpos)[:, self.joints] = angles
         mjw.fwd_kinematics(self.model, self.fk)
         height = wp.to_torch(self.fk.site_xpos)[:, self.ee_id, 2]
