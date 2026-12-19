@@ -43,10 +43,18 @@ the clean login checkout and verify the revision before invoking the file.
 
 ## Account for GPU time locally
 
-The shell has no submission guard. Only launch with explicit permission.
-Use one budget name per grant across all agent sessions. The local ledger
-shares reservations and parallel limits across linked worktrees. It cannot
-see jobs started elsewhere. Include those jobs in the allowance.
+The shell has no submission guard. A direct request for specific experiments
+authorizes those runs, including routine startup and evaluation. Use the
+requested duration or the one established in context. Record a separate
+ledger entry covering their wall limits without asking for a budget.
+For example, three 30-minute training jobs with 38-minute wall limits
+use a tracking entry of 114 minutes and three parallel slots. Leave other
+allowances intact unless the user explicitly includes these runs in one.
+
+For open-ended exploration, agree on a GPU allowance before choosing how
+many jobs to launch. Use one budget name per grant across all agent sessions.
+The local ledger shares reservations and parallel limits across linked
+worktrees. Include any jobs from the same grant submitted outside the ledger.
 
 Example for an authorized 20 GPU-minute grant with two parallel slots,
 reserving ten minutes for one single-GPU job. Inspect existing budgets

@@ -1,7 +1,8 @@
 # Lift training on Snellius
 
 See the [shell and GPU budget guide](controller.md) for the agent workflow.
-Reserve time before submission and record Slurm usage on the desktop.
+Track requested jobs separately from open-ended sweep budgets and record
+Slurm usage on the desktop.
 
 See [A100 wrist benchmarks](a100.md) for measured training speeds, memory,
 camera settings and reproduction commands.

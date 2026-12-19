@@ -7,16 +7,25 @@ Run from the main desktop checkout in mujoco_env, including for branch
 experiments. Read snellius/controller.md for examples and snellius/README.md
 for setup. Leave login and MFA to the user.
 
-1. Check local allowances with `python -m snellius status`. For authorized
+1. Check existing jobs with `python -m snellius status`. For authorized
    live access use `python -m snellius shell 'squeue --me'` or the interactive
    shell. Type short ordinary commands. Inspect the pane after a timeout.
 2. Reuse committed scripts. Write and test new scripts locally, even for
    one-offs. Commit and push, fetch the revision and verify it before running.
    Put long arguments in a committed config. Never paste code or encoded data.
-3. Require explicit permission and a known GPU budget before launching.
-   Share one budget name per grant across sessions. Reserve each single-GPU
-   job locally before sbatch. Use its token as the Slurm job name, set the
-   matching wall limit and disable requeue. Record the returned ID immediately.
+3. A direct request to run specific experiments authorizes those jobs.
+   Use the count, settings and duration from the request and conversation.
+   Allow routine startup and evaluation time. Do not ask for a GPU budget
+   or charge these jobs against a previous sweep unless the user says so.
+   For example, launch three requested 30-minute runs even if an earlier
+   exploration allowance is exhausted. Honor any explicit limits.
+   For open-ended exploration where you choose how much to run, agree on
+   a GPU budget first and share one budget name per grant across sessions.
+   For tracking a fixed request, create a separate ledger entry sized to
+   the requested jobs' wall limits without asking for confirmation.
+   Reserve each single-GPU job under the appropriate entry before sbatch.
+   Use its token as the Slurm job name, set the matching wall limit and
+   disable requeue. Record the returned ID immediately.
 4. Read squeue, sacct, logs and result files directly. Check progress yourself.
    Verify job identity and final ElapsedRaw before updating the ledger. Hold
    uncertain reservations. No automatic retries, repairs or cancellations.

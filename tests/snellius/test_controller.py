@@ -176,8 +176,9 @@ def test_timeout_never_resends_or_reads_an_old_reply(monkeypatch):
     monkeypatch.setattr(gateway, "tmux", lambda *args, stdin=None: calls.append((args, stdin)))
     with pytest.raises(TimeoutError):
         gateway.execute("%1", "pwd", timeout=0.01)
-    assert [line for _, line in calls if line] == ["pwd"]
-    assert sum(args[-1] == "Enter" for args, _ in calls) == 1
+    assert [line for _, line in calls if line] == ["pwd", "\r"]
+    assert [args[1] for args, _ in calls if args[0] == "paste-buffer"] == ["-dp", "-d"]
+    assert all(args[0] != "send-keys" for args, _ in calls)
 
 
 def test_shell_cli(local_pane, tmp_path, monkeypatch, capsys):

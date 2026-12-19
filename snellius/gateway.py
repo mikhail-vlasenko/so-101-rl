@@ -38,7 +38,10 @@ def execute(pane, line, timeout=110):
     # Paste literally, including shell quoting and tmux command separators.
     tmux("load-buffer", "-b", "snellius-command", "-", stdin=line)
     tmux("paste-buffer", "-dp", "-b", "snellius-command", "-t", pane)
-    tmux("send-keys", "-t", pane, "Enter")
+    # send-keys can inherit the attached viewer's read-only flag on tmux 3.8.
+    # Paste Return separately, outside bracketed paste, so the shell submits it.
+    tmux("load-buffer", "-b", "snellius-enter", "-", stdin="\r")
+    tmux("paste-buffer", "-d", "-b", "snellius-enter", "-t", pane)
     deadline = time.monotonic() + timeout
     echo = re.compile(re.escape(prompt[0]) + " *" + re.escape(line.rstrip()) + r" *\n")
     while time.monotonic() < deadline:
