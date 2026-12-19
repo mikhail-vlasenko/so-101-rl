@@ -86,7 +86,25 @@ The default request is one A100 for up to 20 minutes. To override resources
 use Slurm environment variables, for example
 `SBATCH_PARTITION=gpu_h100 SBATCH_TIMELIMIT=01:00:00 bash snellius/submit.sh wrist.seconds=1800`.
 Set SBATCH_ACCOUNT if required by the allocation. Each job runs training and
-then evaluates final.pt with recovery. Two PPO updates check the pipeline only.
+then evaluates final.pt using policy actions only. Two PPO updates check the pipeline only.
+For a [staged wrist run](../research/wrist32.md#gradual-wrist-curriculum),
+pass `+wrist_recipe=staged wrist.seconds=900` to the same job. Allow extra
+allocation time for startup and final evaluation.
+
+Non-test wrist jobs stream flushed PPO updates to the configured W&B project
+under `wrist-snellius-JOBID`. The output folder contains `wandb-url.txt`.
+The logger uses the interpreter from `~/.local/bin/wandb` or the explicit path
+in `WRIST_WANDB_PYTHON`. Sign in with that environment on the login node.
+Runs with at most two requested updates skip logging. Set `WANDB_MODE=disabled`
+to skip it for longer jobs. The trainer and evaluator keep writing local files
+even if W&B is unreachable.
+
+To backfill a finished job from the login checkout, run the following with
+the W&B interpreter. It resumes the same run ID and skips uploaded updates.
+
+```bash
+python snellius/wrist_wandb.py outputs/wrist/snellius-JOBID
+```
 
 After a node failure, a cached Warp kernel may be corrupt. If the next job
 reports CUDA error 200 and a cached PTX file starts with zero bytes, retry

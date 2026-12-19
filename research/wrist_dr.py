@@ -83,9 +83,12 @@ class SceneLighting:
         warmth = torch.empty_like(brightness).uniform_(-tint, tint)
         return torch.cat((1+warmth, torch.ones_like(warmth), 1-warmth), 1)*brightness
 
-    def reset(self):
-        tilt = torch.rand(self.n, device="cuda")*math.radians(self.cfg.light_tilt_deg)
+    def reset(self, strength=1.):
+        tilt = torch.rand(self.n, device="cuda")*math.radians(self.cfg.light_tilt_deg*strength)
         az = torch.rand_like(tilt)*(2*math.pi)
         self.direction.copy_(torch.stack((tilt.sin()*az.cos(), tilt.sin()*az.sin(), -tilt.cos()), 1))
         self.diffuse.copy_(self.nominal*self._gain(self.cfg.light_gain, self.cfg.light_tint))
         self.table.copy_(self._gain(self.cfg.board_gain, self.cfg.board_tint).clamp_max_(1))
+        if strength < 1:
+            self.diffuse.lerp_(self.nominal, 1-strength)
+            self.table.sub_(1).mul_(strength).add_(1)

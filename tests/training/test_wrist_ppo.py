@@ -37,6 +37,20 @@ def test_single_live_tick_cannot_estimate_variance():
         targets(torch.ones(2, 1), torch.zeros(2, 1), torch.tensor([[True], [False]]), p)
 
 
+@pytest.mark.parametrize("gamma", [.99, .995])
+@pytest.mark.parametrize("gae_lambda", [.95, .99])
+def test_delayed_reward_credit(gamma, gae_lambda):
+    """Isolate a single reward three seconds later at the 15 Hz wrist rate."""
+    p = SimpleNamespace(gamma=gamma, gae_lambda=gae_lambda)
+    rewards = torch.zeros(46, 2)
+    rewards[-1] = 1.
+    valid = torch.ones_like(rewards, dtype=torch.bool)
+    valid[-1, 1] = False
+    ret, _ = targets(rewards, torch.zeros_like(rewards), valid, p)
+    assert ret[0, 0].item() == pytest.approx((gamma*gae_lambda)**45, rel=5e-6)
+    assert not ret[:, 1].any()
+
+
 def test_clipped_objective_critic_and_entropy_gradients():
     p = SimpleNamespace(clip=.2, entropy=.01, value_weight=.5)
     critic = torch.nn.Linear(1, 1, bias=False)

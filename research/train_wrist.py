@@ -1,4 +1,4 @@
-"""Time-limited asymmetric TorchRL PPO from scratch or saved wrist weights.
+"""Budgeted asymmetric TorchRL PPO from scratch or saved wrist weights.
 
 Run from the repository root. Import the learner only for training so that
 evaluation, imitation tools and rollout scripts can load plain PyTorch weights.
@@ -17,7 +17,7 @@ from omegaconf import OmegaConf
 import torch
 from torch import nn
 
-from research.wrist import ANGLE_SCALE, Wrist, config
+from research.wrist import ANGLE_SCALE, ConstraintOverflow, Wrist, config
 from research.wrist_recovery import reopening
 from research.wrist_desk import add_props, enabled
 from research.wrist_table import wrist_scene
@@ -382,14 +382,13 @@ def imitate_reopening(env, net):
 
 
 def train(out, cfg):
+    from research.wrist_curriculum import Curriculum, apply_level, progress, validate
     from research.wrist_ppo import WristPPO
 
-    out.mkdir(parents=True, exist_ok=False)
     w = cfg.wrist
+    validate(w)
     if w.seconds <= 0 or w.size % 8 or not (1 <= w.hold_ticks <= w.horizon):
         raise ValueError("Check training duration, resolution and hold length")
-    if w.updates is not None and (type(w.updates) is not int or w.updates < 1):
-        raise ValueError("wrist.updates must be a positive integer or null")
     if w.episode_ticks is not None and (type(w.episode_ticks) is not int or w.episode_ticks < w.horizon):
         raise ValueError("wrist.episode_ticks must cover the short horizon")
     if type(w.reopen_batches) is not int or w.reopen_batches < 0:
@@ -398,9 +397,12 @@ def train(out, cfg):
         raise ValueError("wrist.checker.transfer_batches must be a nonnegative integer")
     if enabled(w) and w.hiwonder.teacher is not None and not w.checker.transfer_batches:
         raise ValueError("Set wrist.checker.transfer_batches to use the mounted teacher")
+    out.mkdir(parents=True, exist_ok=False)
     OmegaConf.save(w, out / 'config.yaml', resolve=True)
     setup(w.seed)
-    env = Wrist(cfg)
+    env = Wrist(copy.deepcopy(cfg) if w.curriculum.enabled else cfg)
+    if w.curriculum.enabled:
+        apply_level(env, w, 0.)
     env.reset()
     net = policy(env)
     print("policy_parameters", sum(p.numel() for p in net.parameters()))
@@ -440,6 +442,7 @@ def train(out, cfg):
         imitate_reopening(env, net)
     opt = torch.optim.Adam(groups, lr=w.ppo.lr, fused=True)
     learner = WristPPO(net, w.ppo)
+    curriculum = Curriculum(w) if w.curriculum.enabled else None
     torch.save(net.state_dict(), out/'initial.pt')
     torch.cuda.synchronize()
     start = perf_counter()
@@ -449,47 +452,97 @@ def train(out, cfg):
     checkpoint = 60
     iteration = 0
     steps = 0
+    skipped = 0
+    level = 0.
+    easy_fraction = None
     keys = ['return', 'grasp', 'high', 'success', 'peak_z']
     if env.terminate:
         keys.extend(['active_steps', 'short'])
     keys.extend(['loss', 'std', 'kl', 'geometry_loss', 'segmentation_loss'])
     with (out / 'train.jsonl').open('w') as log:
         while True:
-            if w.updates is None:
-                if elapsed + longest >= w.seconds:
-                    break
-                progress = elapsed/w.seconds
-            else:
-                if iteration >= w.updates:
-                    break
-                progress = iteration/max(1, w.updates-1)
-            iteration += 1
-            batch, metrics = learner.collect(env)
-            lr = w.ppo.lr + (w.ppo.final_lr-w.ppo.lr)*progress
+            fraction = progress(w, iteration, steps, elapsed, longest)
+            if fraction is None:
+                break
+            next_iteration = iteration+1
+            if curriculum:
+                env.easy_count = curriculum.easy_count(next_iteration)
+                next_level = curriculum.level(next_iteration)
+                if next_level != env.randomization:
+                    apply_level(env, w, next_level)
+            try:
+                batch, metrics = learner.collect(env)
+            except ConstraintOverflow as error:
+                # Discard before GAE and PPO. The next collect resets every
+                # world and draws fresh starts without rewinding the RNG.
+                skipped += 1
+                now = perf_counter()-start
+                event = dict(event="constraint_overflow", action="discard_rollout",
+                             seconds=now, completed_updates=iteration, steps=steps,
+                             skipped_batches=skipped, njmax=env.d.njmax, flags=error.flags,
+                             affected_worlds=len(error.worlds), world_ids=error.worlds)
+                message = json.dumps(event, allow_nan=False)
+                print(message, flush=True)
+                with (out/"overflows.jsonl").open("a") as events:
+                    print(message, file=events)
+                longest = max(longest, now-elapsed)
+                elapsed = now
+                continue
+            iteration = next_iteration
+            lr = w.ppo.lr + (w.ppo.final_lr-w.ppo.lr)*fraction
             opt.param_groups[0]["lr"] = lr
             if w.alignment:
                 opt.param_groups[1]["lr"] = lr*w.ppo.base_lr_ratio
             stats = learner.update(opt, batch, decoder, weight)
             del batch
             values = torch.cat([metrics, stats]).tolist()
-            now = perf_counter()-start
             metrics_row = dict(zip(keys, values, strict=True))
+            if curriculum:
+                level = next_level
+                k = env.easy_count
+                easy_fraction = k/w.worlds
+                metrics_row["easy_fraction"] = easy_fraction
+                if k:
+                    metrics_row["easy_success"] = env.success[:k].float().mean().item()
+                if k < w.worlds:
+                    metrics_row["workspace_success"] = env.success[k:].float().mean().item()
+                metrics_row["curriculum_level"] = level
+                rate = curriculum.observe(iteration, metrics_row["success"])
+                if rate is not None:
+                    metrics_row["rolling_success"] = rate
+                promoted = iteration in (curriculum.easy_passed_at, curriculum.passed_at)
+                if promoted:
+                    ramp = "workspace starts" if env.easy_count else "reward and DR"
+                    print(f"Ramping {ramp} after update {iteration} "
+                          f"with {rate:.2%} training success", flush=True)
+            now = perf_counter()-start
             steps += int(metrics_row["active_steps"]) if env.terminate else w.worlds*w.horizon
-            row = dict(iteration=iteration, seconds=now, steps=steps, sps=steps/now, lr=lr)
+            row = dict(iteration=iteration, seconds=now, steps=steps, sps=steps/now, lr=lr,
+                       skipped_batches=skipped)
             row.update(metrics_row)
             record = json.dumps(row, allow_nan=False)
             print(record, file=log, flush=True)
             if iteration <= 3 or iteration % 10 == 0:
                 print(record, flush=True)
-            if now >= checkpoint:
+            if now >= checkpoint or (curriculum and promoted):
                 torch.save(net.state_dict(), out/f"step{iteration}.pt")
+            if now >= checkpoint:
                 checkpoint += 60
             longest = max(longest, now-elapsed)
             elapsed = now
     torch.save(net.state_dict(), out/'final.pt')
     if weight:
         torch.save(decoder.state_dict(), out/'segmentation.pt')
-    print(record, flush=True)
+    if curriculum:
+        summary = dict(easy_passed_at=curriculum.easy_passed_at, final_easy_fraction=easy_fraction,
+                       passed_at=curriculum.passed_at, final_level=level,
+                       full_target_reached=level == 1., updates=iteration, steps=steps)
+        (out/"curriculum.json").write_text(json.dumps(summary, indent=2)+"\n")
+        print("Curriculum", summary, flush=True)
+    if iteration:
+        print(record, flush=True)
+    else:
+        print("Budget expired before a usable rollout. Saved unchanged weights.", flush=True)
 
 
 if __name__ == "__main__":

@@ -456,9 +456,28 @@ wrist:
   eval_seed: 7849
   seconds: 600
   updates: null   # set for matched PPO experiments instead of a wall-clock budget
+  total_steps: null  # alternative to updates or seconds, counts live PPO transitions
+  curriculum:
+    enabled: false
+    threshold: 0.90  # fraction of training episodes with a successful hold
+    window_updates: 10  # require one complete rolling window before ramping
+    easy_start_updates: 25  # fade close starts after passing. Set 0 to start across the workspace.
+    # Sample farther along the arm_low to arm_high approach. [0, 1] and
+    # ${wrist.cube_noise} reproduce the first above-sponge curriculum.
+    approach_range: [0.65, 2.2]
+    approach_noise: [0.020, 0.024, 0.30]  # sponge x, y (m) and yaw (rad) half-ranges
+    ramp_updates: 100  # after passing, linearly approach the configured reward and DR
+    basic: &wrist_basic
+      reach: 0.08
+      grip: 0.08
+      lift: 0.65
+      success: 2.0
+      effort: 0.006
   worlds: 1024
   horizon: 48
   # Override training length and terminate on the first physics-audited hold.
+  # With early termination, subtract the dense reward ceiling on live ticks
+  # so continued near-lifts cannot earn more by postponing the hold.
   # Keep horizon as the short evaluation window for historical comparisons.
   episode_ticks: null
   # Optional imitation warm-up for empty closures before unassisted PPO.
@@ -576,12 +595,8 @@ wrist:
   shift_m: 0.014
   shift_tick: 3
   reward:
+    <<: *wrist_basic
     reach_width: 0.035
-    reach: 0.08
-    grip: 0.08
-    lift: 0.65
-    success: 2.0
-    effort: 0.006
     table: 0.0       # once per tick with any arm/table contact across all substeps
     table_per_n: 0.0 # per N of peak summed normal force during that tick
     slide_per_m: 0.0 # sponge displacement on ticks ending on the table

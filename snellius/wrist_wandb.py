@@ -1,0 +1,101 @@
+"""Log Snellius wrist runs independently of the GPU trainer.
+
+Use the existing W&B Python environment. Read complete JSON lines as the
+trainer flushes them. Pass a job directory alone to backfill a finished run.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+import time
+
+import yaml
+
+
+def history(path, done):
+    """Leave a partial final write for the next poll."""
+    with path.open() as stream:
+        while True:
+            finished = done is None or done.exists()
+            pos = stream.tell()
+            line = stream.readline()
+            if line.endswith("\n"):
+                yield json.loads(line)
+            elif finished:
+                if line:
+                    raise ValueError(f"Incomplete final record in {path}")
+                return
+            else:
+                stream.seek(pos)
+                time.sleep(2)
+
+
+def evaluation(folder):
+    replay = folder/"eval_unassisted/metrics.json"
+    if replay.is_file():
+        data = json.loads(replay.read_text())
+        for mode in ("mean", "nominal", "sample"):
+            if mode in data:
+                for key in ("ten", "short", "empty", "retry", "recovered", "table", "solver_limit"):
+                    yield f"eval/{mode}/{key}", data[mode][key]/data["worlds"]
+    else:
+        for path in folder.glob("eval*_final_*_lift_policy*/metrics.json"):
+            data = json.loads(path.read_text())
+            for key, value in data["history"][-1].items():
+                if isinstance(value, (int, float)):
+                    yield "eval/policy/"+key, value
+
+
+def publish(folder, done, revision):
+    path = folder/"train.jsonl"
+    while not path.exists():
+        if done is None or done.exists():
+            raise FileNotFoundError(path)
+        time.sleep(2)
+    cfg = yaml.safe_load((folder/"config.yaml").read_text())
+    settings = yaml.safe_load((Path(__file__).resolve().parents[1]/"conf/config.yaml").read_text())["wandb"]
+    if not settings["enabled"] or (cfg["updates"] is not None and cfg["updates"] <= 2):
+        return
+    import wandb
+
+    job = folder.name.removeprefix("snellius-")
+    if not job.isdecimal():
+        raise ValueError("Expected a snellius-JOBID output folder")
+    ppo = cfg["ppo"]
+    kind = "adaptive" if ppo["adaptive_spread"] else "global"
+    name = f"wrist-{kind}-std{ppo['std']}-rho{ppo['noise_rho']}-s{cfg['seed']}-{job}"
+    if revision is None:
+        revision = (folder/"commit.txt").read_text().strip()
+    # Do not publish local paths to teacher or parent weights.
+    for key in ("init_checkpoint", "init_decoder"):
+        cfg[key] = cfg[key] is not None
+    cfg["hiwonder"]["teacher"] = cfg["hiwonder"]["teacher"] is not None
+    cfg.update(slurm_job=job, revision=revision)
+    run = wandb.init(entity=settings["entity"], project=settings["project"], name=name,
+                     id="wrist-snellius-"+job, resume="allow", mode="online", dir=str(folder),
+                     config=cfg, tags=["snellius", "wrist", kind], save_code=False,
+                     settings=wandb.Settings(console="off", disable_git=True, init_timeout=35))
+    try:
+        print("W&B", run.url, flush=True)
+        (folder/"wandb-url.txt").write_text(run.url+"\n")
+        first = run.step
+        for row in history(path, done):
+            if row["iteration"] >= first:
+                run.log(row, step=row["iteration"])
+        for key, value in evaluation(folder):
+            run.summary[key] = value
+        if done is not None and int(done.read_text()) != 0:
+            raise RuntimeError(f"Slurm training or evaluation failed for {job}")
+    finally:
+        run.finish(exit_code=int(sys.exc_info()[0] is not None))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--done", type=Path, help="Watch until Slurm writes its exit status")
+    parser.add_argument("--revision")
+    args = parser.parse_args()
+    if os.environ.get("WANDB_MODE") != "disabled":
+        publish(args.folder.resolve(), args.done, args.revision)

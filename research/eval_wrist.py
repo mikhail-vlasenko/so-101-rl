@@ -182,6 +182,15 @@ def saved_config(out):
     if "dynamics" not in saved:
         saved.dynamics = cfg.wrist.dynamics
         saved.dynamics.scale = 0.
+    if "total_steps" not in saved:
+        saved.total_steps = None
+    if "curriculum" not in saved:
+        saved.curriculum = cfg.wrist.curriculum
+    elif "easy_start_updates" not in saved.curriculum:
+        saved.curriculum.easy_start_updates = 0
+    if "approach_range" not in saved.curriculum:
+        saved.curriculum.approach_range = [0., 1.]
+        saved.curriculum.approach_noise = saved.cube_noise
     if "init_spread_multiplier" not in saved.ppo:
         saved.ppo.init_spread_multiplier = cfg.wrist.ppo.init_spread_multiplier
     if "adaptive_spread" not in saved.ppo:

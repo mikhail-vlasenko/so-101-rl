@@ -4,6 +4,7 @@ Replay the deterministic prefix to each world's first unloaded closure. The
 first perturbed action is the following tick. Use independent action RNGs so
 the camera, motor errors and delays are paired across rollout conditions.
 """
+import json
 import math
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ import torch
 from research.eval_wrist import saved_config
 from research.train_wrist import Episode, policy, setup
 from research.wrist import Wrist, hold_progress
+from research.wrist_credit import run_dir
 from research.wrist_spread import conditions
 
 
@@ -209,3 +211,54 @@ def test_spread_reference():
     assert torch.equal(start, ref)
     np.savez(out/f"{reference.parent.name}-{reference.stem}.npz", **row)
     print(reference, "lifts", row["ten"].sum(), "recovered", row["recovered"].sum())
+
+
+@pytest.mark.skipif("WRIST_CREDIT" not in os.environ, reason="requires paired credit assignment runs")
+@torch.no_grad()
+def test_credit_audit():
+    """Compare final policies on paired mean-action and sampled rollouts."""
+    root = Path(os.environ["WRIST_CREDIT"])
+    grid = json.loads((root/"grid.json").read_text())
+    baseline = Path(grid["baseline"])
+    eval_seed = int(os.environ["WRIST_EVAL_SEED"])
+    assert eval_seed not in grid["seeds"]
+    cfg = saved_config(run_dir(root, baseline, grid["seeds"][0], "baseline"))
+    w = cfg.wrist
+    for seed in grid["seeds"]:
+        before = None
+        w.seed = seed
+        for name, (gamma, lam) in grid["settings"].items():
+            path = run_dir(root, baseline, seed, name)
+            w.ppo.gamma, w.ppo.gae_lambda = gamma, lam
+            assert w == saved_config(path).wrist
+            initial = torch.load(path/"initial.pt", weights_only=True, map_location="cpu")
+            if before is None:
+                before = initial
+            torch.testing.assert_close(initial, before, atol=0, rtol=0)
+
+    w.eval_seed = eval_seed
+    w.worlds = 1024
+    setup(eval_seed)
+    env = ReplayWrist(cfg, evaluation=True)
+    net = policy(env).eval()
+    out = root/f"audit_{eval_seed}"
+    out.mkdir(exist_ok=True)
+    ref = None
+    previous = baseline/out.name
+    for seed in grid["seeds"]:
+        for name in grid["settings"]:
+            run = run_dir(root, baseline, seed, name)
+            net.load_state_dict(torch.load(run/"final.pt", weights_only=True))
+            for mode, scale in (("mean", 0), ("sample", 1)):
+                start, _, row = trial(env, net, scale, net.rho, eval_seed+seed, False, record_spread=True)
+                if ref is None:
+                    ref, half = start, env.half.clone()
+                assert torch.equal(ref, start) and torch.equal(half, env.half)
+                assert np.isfinite(row["spread"]).all()
+                if name == "baseline" and previous.exists():
+                    with np.load(previous/f"{seed}-{run.name}-{mode}.npz") as prior:
+                        for key in ("ten", "short", "empty_tick", "hold_tick", "recovered"):
+                            np.testing.assert_array_equal(row[key], prior[key])
+                tag = f"{seed}-{name}-{mode}"
+                np.savez(out/(tag+".npz"), **row)
+                print(tag, "lifts", row["ten"].sum(), "recovered", row["recovered"].sum(), flush=True)

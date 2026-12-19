@@ -2,6 +2,9 @@
 
 ## Wrist-only lift
 
+- Repeat the paired GRU exploration comparison with the corrected terminal
+  reward and above-sponge starts. Compare time to each curriculum threshold,
+  held-out lifts and retries without demonstrations or scripted actions.
 - Match active steps for the 1× and 6× wrist GRU runs and compare independent
   and persistent noise at 6×. Evaluate on held-out clutter and matched
   disturbances that force a retry. Track empty closures separately from
@@ -9,8 +12,8 @@
 - Isolate remaining jaw-mesh contact and initial sponge-floor differences
   on matched CPU and Warp states. Check whether these change grasp retention
   across harder approaches and sponge orientations.
-- Compare workspace-only training with a curriculum mixing close starts
-  and workspace starts. Track first-attempt lifts and table sliding.
+- Isolate the benefit of close starts by setting `wrist.curriculum.easy_start_updates=0`
+  on matched seeds with the same reward. Track first-attempt lifts and table sliding.
 - Compare feedforward and recurrent recovery under identical 10 s training
   budgets. Track loss of sponge visibility and repeated empty closures on
   cluttered desks. Test whether a shorter demonstration improves recovery

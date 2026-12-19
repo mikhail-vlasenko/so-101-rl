@@ -47,6 +47,16 @@ def grasped(loads, distance_squared):
 
 
 SOLVER_LIMITS = mjw.OverflowType.ITERATIONS | mjw.OverflowType.LS_ITERATIONS
+CONSTRAINT_ROWS = 768
+
+
+class ConstraintOverflow(RuntimeError):
+    """At least one world exceeded its per-step constraint allocation."""
+
+    def __init__(self, flags, worlds):
+        self.flags = flags
+        self.worlds = worlds
+        super().__init__(f"Warp constraint overflow in {len(worlds)} worlds (flags {flags})")
 
 
 @wp.kernel
@@ -78,6 +88,13 @@ def hold_progress(streak, high, required):
     won = streak + prefix >= required
     suffix = high.flip(0).int().cumprod(0, dtype=torch.int).sum(0, dtype=torch.int)
     return torch.where(prefix == steps, streak + steps, suffix), won
+
+
+def dense_ceiling(r):
+    """Alignment pays only before grasping. Grip and lift can pay together."""
+    if min(r.reach, r.grip, r.lift, r.narrow, r.effort, r.slide_per_m) < 0 or r.span_m <= 0:
+        raise ValueError("Early termination requires nonnegative weights and a positive jaw span")
+    return r.reach + max(r.grip+r.lift, r.narrow)
 
 
 class Wrist:
@@ -126,7 +143,7 @@ class Wrist:
         sizes.update(dynamics)
         self.m = mjw.put_model(model, batch_sizes=sizes)
         self.m.opt.warn_overflow &= ~SOLVER_LIMITS
-        self.d = d = mjw.make_data(model, nworld=n, nconmax=48, njmax=384)
+        self.d = d = mjw.make_data(model, nworld=n, nconmax=48, njmax=CONSTRAINT_ROWS)
         self.dynamics = Dynamics(self) if dynamics else None
         controller = self.dynamics.controller if self.dynamics else self.m
         self.drive = drive = Drive(model, controller, n, cfg.lift_env.action_scale, self.steps, profile)
@@ -144,6 +161,7 @@ class Wrist:
             raise ValueError("Table costs must be nonnegative")
         self.audit = evaluation
         self.terminate = not evaluation and w.episode_ticks is not None
+        self.tick_cost = dense_ceiling(w.reward) if self.terminate else 0.
         self.limit = w.episode_ticks if self.terminate else w.horizon
         self.required = w.hold_ticks * (self.steps if self.terminate else 1)
         self.flag_buffer = wp.zeros((self.steps, n), dtype=int)
@@ -175,25 +193,44 @@ class Wrist:
         rng = np.random.default_rng(w.eval_seed if evaluation else w.seed)
         self.workspace = Workspace(self, rng) if randomized else None
         self.desk = Desk(self) if use_desk else None
+        self.easy_count = 0
         if self.workspace:
-            poses = self.workspace.poses
-        else:
-            t = rng.uniform(size=(w.bank_size, 1))
+            self.bank = self._pose_bank(self.workspace.poses)
+        if not self.workspace or (not evaluation and w.curriculum.enabled and w.curriculum.easy_start_updates):
+            low, high = w.curriculum.approach_range if self.workspace else (0., 1.)
+            noise = w.curriculum.approach_noise if self.workspace else w.cube_noise
+            if not 0 <= low < high or len(noise) != 3 or min(noise) < 0:
+                raise ValueError("Invalid wrist approach range or sponge jitter")
+            t = rng.uniform(low, high, size=(w.bank_size, 1))
             poses = (1-t)*np.array(w.arm_low) + t*np.array(w.arm_high)
             poses += rng.uniform(-1, 1, poses.shape)*np.array(w.arm_noise)
+            maps = drive.limiter.jm
+            if (poses < maps.xml_low()).any() or (poses > maps.xml_high()).any():
+                raise ValueError("Wrist approach leaves the motor joint range")
             self.center = torch.tensor(list(w.cube_xy_yaw), device="cuda")
-            self.noise = torch.tensor(list(w.cube_noise), device="cuda")
-        raw = []
-        for pose in poses:
-            drive.limiter.reset(pose)
-            raw.append(drive.limiter.previous_raw)
-        self.bank = torch.tensor(np.column_stack([poses, raw]), device="cuda", dtype=torch.float32)
+            self.noise = torch.tensor(list(noise), device="cuda")
+            self.close_bank = self._pose_bank(poses)
         self.origin = torch.tensor(list(w.arm_low), device="cuda")
         self.reset()
         self._advance()
         with wp.ScopedCapture() as capture:
             self._advance()
         self.graph = capture.graph
+
+    def _pose_bank(self, poses):
+        raw = []
+        for pose in poses:
+            self.drive.limiter.reset(pose)
+            raw.append(self.drive.limiter.previous_raw)
+        return torch.tensor(np.column_stack([poses, raw]), device="cuda", dtype=torch.float32)
+
+    def close_starts(self, n):
+        index = torch.randint(len(self.close_bank), (n,), device="cuda")
+        pose = self.center + self.noise*(2*torch.rand(n, 3, device="cuda")-1)
+        yaw = pose[:, 2]*0.5
+        zero = torch.zeros_like(yaw)
+        quaternion = torch.stack([yaw.cos(), zero, zero, yaw.sin()], 1)
+        return self.close_bank[index], pose[:, :2], quaternion
 
     @property
     def rgb(self):
@@ -269,22 +306,20 @@ class Wrist:
         if self.dynamics:
             self.dynamics.reset(self, self.randomization)
         if self.desk:
-            self.desk.reset()
+            self.desk.reset(self.randomization)
         if self.lighting:
-            self.lighting.reset()
+            self.lighting.reset(self.randomization)
         if self.noise_model:
             self.noise_model.reset(self)
         if self.workspace:
             q, raw = self.workspace.place(self)
         else:
-            index = torch.randint(len(self.bank), (self.n,), device="cuda")
-            q, raw = self.bank[index].chunk(2, dim=1)
+            starts, xy, quaternion = self.close_starts(self.n)
+            q, raw = starts.chunk(2, dim=1)
             self.q[:, self.joints] = q
-            pose = self.center + self.noise*(2*torch.rand(self.n, 3, device="cuda")-1)
-            self.xyz[:, :2] = pose[:, :2]
+            self.xyz[:, :2] = xy
             self.xyz[:, 2] = self.base_z
-            self.sponge[:, 3] = (pose[:, 2]*0.5).cos()
-            self.sponge[:, 6] = (pose[:, 2]*0.5).sin()
+            self.sponge[:, 3:] = quaternion
             self.render()
         wp.to_torch(self.d.act).copy_(q)
         wp.to_torch(self.d.ctrl).copy_(q)
@@ -379,7 +414,9 @@ class Wrist:
             # Give the wrist time to rotate before the first finger hits the sponge.
             width = 2*(self.alignment()[:, 3]+2)*0.01
             reward += r.narrow * (1-width/r.span_m) * reach.pow(0.25) * ~self.grasp * ~self.success
-        return reward
+        # A completed episode has no more live ticks. Continuing even an
+        # ideal grasp must not earn extra return by delaying the terminal bonus.
+        return reward - self.tick_cost if self.terminate else reward
 
     def substeps(self):
         assert self.poses is not None
@@ -390,8 +427,12 @@ class Wrist:
         return (flags & 8) != 0, grip, high
 
     def check(self):
-        flags = np.bitwise_or.reduce(self.overflow.cpu().numpy())
-        if int(flags) & ~int(SOLVER_LIMITS):
+        per_world = self.overflow.cpu().numpy()
+        flags = int(np.bitwise_or.reduce(per_world))
+        errors = flags & ~int(SOLVER_LIMITS)
+        if errors == int(mjw.OverflowType.NEFC):
+            raise ConstraintOverflow(flags, np.flatnonzero(per_world & errors).tolist())
+        if errors:
             raise RuntimeError(f"Warp overflow {flags}")
         if not self.q.isfinite().all():
             raise FloatingPointError("Non-finite physics state")

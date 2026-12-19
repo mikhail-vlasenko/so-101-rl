@@ -29,6 +29,137 @@ environment. The logged loss now includes the Gaussian entropy constants
 value shifts relative to older runs. The policy gradients are unchanged by
 these constants. The `kl` metric retains the previous nonnegative estimator.
 
+## Gradual wrist curriculum
+
+Run one of these commands with the TorchRL environment above. Both train
+the 32 × 32 HiWonder GRU from scratch. The [staged preset](../conf/wrist_recipe/staged.yaml)
+sets the final reward, randomization, camera and exploration parameters.
+Override individual values on the same command line.
+
+```bash
+python -m research.train_wrist --run outputs/wrist/staged-time \
+  +wrist_recipe=staged wrist.seconds=1800
+python -m research.train_wrist --run outputs/wrist/staged-steps \
+  +wrist_recipe=staged wrist.total_steps=40000000 \
+  wrist.curriculum.threshold=0.90 wrist.curriculum.ramp_updates=100 \
+  wrist.reward.table=0.1 wrist.dr.scale=0.8
+```
+
+For a custom run use `wrist.curriculum.enabled=true` with the desired
+target settings. Existing runs default to a fixed environment. The wrist
+trainer has its own reward and DR settings, independent of the SB3 stages.
+
+1. Start just above a flat, nominal-size sponge. Jitter the arm, sponge
+   position and yaw using the curriculum ranges in `config.yaml`. Keep the
+   workspace camera, real pixel visibility and contact rejection checks.
+   Use the basic reach, grip, lift, success and effort weights in
+   `wrist.curriculum.basic`. Lighting and sensors are nominal. Delay,
+   clutter, table, sliding and alignment terms are off.
+2. At 90% lift success, linearly replace close starts with random workspace
+   starts over 25 updates. Each batch contains a fixed count of each kind,
+   rounded to the nearest world. Set `wrist.curriculum.easy_start_updates=0`
+   to begin directly with workspace starts.
+3. Begin a fresh success window on the first fully random workspace batch.
+   Once that window reaches 90%, blend the reward weights and increase
+   noise, delays and visual variation together over 100 updates. Both ramps
+   are one-way and keep the optimizer, LR schedule and exploration parameters.
+
+Both gates count lifts across the last 10 complete training batches,
+with one episode per world even if a lift ends early. The preset therefore
+requires 4,608 lifts in 5,120 episodes at each gate. A lift requires a
+continuous 0.4 s hold by the deadline. Mixed batches contribute to PPO
+only. Each promotion saves `stepN.pt`. The gates reuse noisy rollouts
+without extra evaluation, demonstrations or scripted actions.
+
+The clock starts after setup. Alternatively,
+`wrist.total_steps` counts active training transitions, excluding padding
+after success. It stops at the first complete rollout meeting
+the target, so it can exceed the target by less than one rollout.
+`wrist.updates` is a separate fixed-update option. Either count overrides
+the time budget. No budget is restarted or extended to finish the ramp.
+
+`train.jsonl` records `easy_fraction`, `easy_success` and `workspace_success`
+for the groups present, the applied reward and DR fraction as
+`curriculum_level`, and `rolling_success` once a window fills.
+`curriculum.json` records `easy_passed_at`, `passed_at` for the workspace
+gate, and the final fractions. The saved `config.yaml` describes the target
+environment. Evaluation uses workspace starts even before either gate opens.
+
+### Reward on early termination
+
+When `wrist.episode_ticks` is set, the first completed hold earns its
+bonus once, then the rest of the episode is masked out of PPO. Previously,
+an agent could earn 0.60 per tick with a secure grasp at 80% of the lift
+distance, even ignoring reach. At γ = 0.99, fifteen ticks like that paid
+8.40 before effort. Finishing in six ideal ticks paid just 6.64 including
+the bonus of 2.
+
+Subtract `reach + max(grip + lift, narrow)` each live tick, including the
+winning tick. Alignment pays only before grasping. This bounds all
+nonterminal rewards at zero. At the basic weights the cost is 0.81,
+and at the preset target it is 0.39. Recompute it as the weights change.
+For paths of equal length this shifts all returns equally. Delaying an
+otherwise identical finish now incurs extra costs and discounts the bonus.
+Rewards for the original fixed-horizon setup stay unchanged.
+
+### Varying the initial approach
+
+The staged trainer draws a coefficient from `wrist.curriculum.approach_range`
+along the line between the two legacy arm poses, with the original joint
+jitter. Coefficients above one extend the approach past `arm_high`.
+`wrist.curriculum.approach_noise` gives the half-ranges for x, y and yaw.
+The first recipe on Snellius (`4a1b799`) is reproduced by adding
+`wrist.curriculum.approach_range=[0,1] wrist.curriculum.approach_noise=[0.007,0.014,0.08]`.
+The separate historical `wrist.start=close` mode is unchanged.
+
+Two ten-minute RTX 4090 pilots used the staged recipe, seed 31951, the
+same initial weights and 512 worlds per update. The measured gripper
+height is relative to the sponge center. Each workspace rate is the
+trailing ten updates at the indicated number of workspace-only batches.
+
+| Start | Easy gate | First 10 | After 30 | After 50 | After 100 | Final nominal | Final full DR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Original, 19–42 mm | 23 | 3.34% | 8.87% | 24.98% | 63.93% | 395/512 | 36/512 |
+| Farther, 34–69 mm | 31 | 5.53% | 23.52% | 43.81% | 64.20% | 391/512 | 51/512 |
+
+The farther start took 95 s to pass the first gate versus 72 s originally.
+It gave more early workspace lifts. The gap had largely closed after
+100 workspace updates. Neither pilot reached the second gate. Final
+evaluation used mean actions for ten seconds on matched held-out starts
+(seed 918731) in each condition. The farther start yielded more nominal
+recoveries (46 versus 13) and more empty closures (129 versus 54).
+This one seed cannot establish an improvement in final success.
+
+### Constraint capacity during wrist training
+
+Warp reserves 768 constraint rows per world. An active six-dimensional
+jaw contact consumes six rows. A world can exceed its row limit even
+when the shared contact array still has room. If the NEFC flag occurs
+alone or with solver iteration warnings during PPO collection, discard
+the whole rollout before computing advantages. The next collection starts
+from a fresh reset. Keep the optimizer, update index, active step count
+and curriculum window unchanged. The elapsed time still counts against
+the wall-clock budget.
+
+Each discarded batch prints a JSON event and appends it to
+`overflows.jsonl`, including the flag bits, world indices, allocation,
+elapsed time and completed updates. `train.jsonl` contains only completed
+updates and includes the cumulative `skipped_batches` count. Evaluation
+still rejects constraint overflows. Unexpected overflow flags remain fatal.
+
+On a local RTX 4090, the median paired change in rollout time was +0.3%
+for 512 rows and +0.2% for 768 relative to 384, within the variation of
+six matched batches. Rotate the test order after each batch, exclude one
+warm-up per size, and use 1,024 worlds × 150 ticks with the same frozen
+GRU and nominal environment. Timing includes inference, rendering and
+physics, excluding resets and PPO optimization. Reproduce in the Warp
+environment with a compatible checkpoint.
+
+```bash
+WRIST_CAPACITY_POLICY=outputs/wrist/wider/31951/adaptive-ar-6x/final.pt \
+  python -m pytest -sv tests/env/review_wrist_capacity.py
+```
+
 ## Ten-second recurrent training
 
 Set `wrist.episode_ticks=150` to allow ten seconds at 15 Hz. The first
@@ -310,6 +441,151 @@ sampled recoveries per run, 47 of those starts also yielded a mean-action
 lift, with only 3.3 recovering in both trajectories. The demonstration
 checkpoint lifted 772 sponges and recovered 89 times across all 1,024
 starts. It used a different training budget and is a reference only.
+
+### Longer credit assignment
+
+The four settings cross the discount γ (0.99 or 0.995) with GAE λ
+(0.95 or 0.99). At 15 Hz the direct weight of a TD error three seconds
+later is `(γλ)^45`. Raising λ alone increases that weight from 6.3% to
+40.5%. Raising γ alone gives 7.9%, and raising both gives 50.8%.
+These weights describe one term of GAE. The critic can also predict
+future rewards at earlier ticks. Changing γ changes the discounted
+objective as well.
+
+Reuse the three adaptive 6× runs above as controls. Start each of the
+nine new continuations from the same pre-demonstration GRU as its control,
+with ρ = 0.9, 32 updates of 320 episodes and early termination on success.
+Score final checkpoints on 1,024 fresh starts (651719), then repeat on
+the previous 1,024 (519869). Each set pairs the starts across all runs
+and the action noise across settings within each training seed. The audit
+checks identical initial weights within each seed and replays the archived
+control outcomes when available.
+
+```bash
+root=outputs/wrist/credit
+python -m research.wrist_credit outputs/wrist/wider "$root" \
+  --seeds 31951 49201 76853 --gamma 0.995 --gae-lambda 0.99
+for seed in 651719 519869; do
+  WRIST_CREDIT="$root" WRIST_EVAL_SEED="$seed" \
+    python -m pytest -sv tests/env/review_wrist_exploration.py -k credit_audit
+done
+python -m research.summarize_wrist_credit "$root" --fresh 651719 --previous 519869
+```
+
+The nine new runs used 9,167,810 active steps on the RTX 4090. Each row
+averages three training seeds. All lift rates use mean actions except
+the sampled column. Counts refer to fresh starts per 1,024. A recovery
+requires an empty closure, reopening and a confirmed lift within 10 s.
+The archived control outcomes matched on every previous start.
+
+| γ | λ | Fresh 3.2 s | Fresh 10 s | Previous 10 s | Fresh sampled 10 s | Empty closures | Reopenings | Recoveries |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.990 | 0.95 | 56.80% | 76.92% | 78.39% | 71.03% | 110.0 | 100.3 | 29.0 |
+| 0.995 | 0.95 | 55.57% | 76.11% | 79.30% | 70.48% | 100.3 | 93.0 | 27.3 |
+| 0.990 | 0.99 | 57.03% | 73.08% | 75.10% | 66.34% | 122.7 | 110.3 | 24.7 |
+| 0.995 | 0.99 | 55.73% | 72.07% | 74.25% | 65.63% | 138.0 | 121.3 | 29.0 |
+
+Raising both reduced fresh lift success by 4.85 percentage points
+(paired approximate 95% interval −6.38 to −3.32 over starts, holding
+the three training seeds fixed). The loss came mostly from lifts without
+an empty closure, down from 758 to 709 per 1,024. Table contact fell from
+17.09% to 14.81%. Higher λ alone lost 3.84 points, with almost all
+the difference appearing after 3.2 s. Higher γ alone changed the two
+10 s results in opposite directions.
+
+Warp reached an iteration or line-search limit in 3.7–5.0% of fresh
+mean-action rollouts, counting all ten seconds including time after a
+successful hold. On the 2,625 start and training-seed pairs where none of
+the four policies hit either limit, the fresh lift rates were 79.39%,
+78.21%, 76.04% and 74.67% in table order. This subset depends on
+the policies' trajectories, so the primary comparison uses all starts.
+
+The intermediate λ check used the same controls and seeds, with
+`root=outputs/wrist/credit97` and `--gae-lambda 0.97` in place of
+`--gamma 0.995 --gae-lambda 0.99`. This keeps γ at 0.99. The direct
+three-second weight is 16.2%. Fresh lifts fell from 787/791/785 to
+772/767/757 per 1,024 starts (74.74%, paired change −2.18 points,
+approximate 95% interval −3.54 to −0.82 conditional on these seeds).
+The previous set also declined in all three seeds, averaging 76.40%.
+On fresh starts the short test scored 57.16%, sampled actions scored
+69.21% by 10 s, and mean actions recovered 30.7 lifts per 1,024.
+These are continuations from the pre-demonstration GRU.
+
+### Starting with the final reward and full randomization
+
+Snellius revision `220813057727d11c575da52001201600b0bc9767` used
+`snellius/scratch.yaml`, with no policy or decoder loaded, no reopening
+demonstrations and no scripted actions at evaluation. For the entropy arm,
+fix initial std at 0.32 and set `wrist.ppo.entropy=0.005`. The two λ values
+were 0.95 and 0.97, with γ = 0.99 and ρ = 0.9 throughout. At each seed,
+initial policy weights excluding logstd matched. All 16 completed runs
+shared the same 512 held-out starts (818737). Each used 160 updates of
+512 episodes, up to 150 ticks each, averaging 22,589 active steps/s
+between updates 2 and 160 on one A100.
+
+| Initial std | Entropy coefficient | Completed | Training episodes with grip | Training lifts | Final average std |
+|---:|---:|---:|---:|---:|---:|
+| 0.055 | 0.0005 | 6 | 3 | 0 | 0.035 |
+| 0.32 | 0.0005 | 6 | 37 | 12 | 0.089 |
+| 0.32 | 0.005 | 4 | 25 | 6 | 0.162 |
+
+Both wider groups stopped grasping after update 3, while average spread
+was still above 0.31. All final policies had zero lifts, empty closures
+and table contacts with either mean or sampled actions. These outcomes
+cannot distinguish the exploration methods for learning recovery.
+The early workspace recipe below used simpler rewards and nominal sensors.
+A separate 64-update RTX 4090 pilot (31951, λ = 0.95, std = 0.32)
+kept full DR and zeroed table, force, sliding and narrow-side terms.
+Its mean actions closed empty 450 times and contacted the table on
+479 of 512 starts, with zero lifts. It used a shorter LR schedule and
+different starts, so it cannot isolate any individual penalty.
+
+Slurm jobs 30747956, 30747957, 30747960, 30747961, 30747963–30747970
+and 30747975–30747978 completed. Jobs 30747980 and 30747981 (strong
+entropy, seed 76853) were cancelled after 573 and 523 s and excluded.
+Including the 81 s smoke job 30747937, elapsed time totaled 10,641
+of 21,600 A100 seconds.
+
+### Workspace-only acquisition before the termination fix
+
+These are historical runs. They used the original positive per-tick reward
+and never reached the 90% gate. A used global spread initialized at 0.16
+and independent noise. B used state-dependent spread initialized at
+0.32 and correlated noise (ρ = 0.9). Each ran from scratch for 30 minutes
+on one A100 with 1,024 worlds, 150 ticks, minibatches of 4,800 transitions,
+γ = 0.99 and λ = 0.95. Shared initial weights matched by seed.
+
+Grip and lift rates below cover the last ten training updates. Final
+evaluation used mean actions on 1,024 held-out workspaces per condition,
+seed 918731, with a ten-second deadline. All four policies shared the same
+starts within each condition. No scripted actions or demonstrations were used.
+
+| Job | Arm | Seed | Updates | Grip | Lift | Nominal lifts | Full DR lifts | Active steps/s |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 30748649 | A | 31951 | 234 | 95.59% | 7.25% | 38 | 3 | 19,568 |
+| 30748651 | A | 49201 | 234 | 94.83% | 5.92% | 17 | 0 | 19,595 |
+| 30748650 | B | 31951 | 213 | 98.89% | 4.25% | 31 | 27 | 17,845 |
+| 30748946 | B | 49201 | 211 | 97.96% | 8.96% | 21 | 29 | 17,567 |
+
+Across the first 211 updates, success rates were 7.92% and 8.38% for
+A versus 6.58% and 7.64% for B. Short windows varied more, especially
+for B. Both A seeds peaked near 17% rolling success and both B seeds
+below 14%. B reopened after empty closure on 227 and 225 full DR
+episodes but completed only four and one of those retries. Two seeds
+and three simultaneous exploration changes cannot isolate spread learning.
+
+Throughput above excludes updates 1–2 and padding. In the shorter
+updates 3–24 benchmark window A averaged 21,803 active steps/s and B
+19,260. These were 31.5% and 39.5% below the earlier 31,835 steps/s
+with 4,096 worlds and 48 ticks. The old 6,144-transition minibatch
+cannot hold a whole number of 150-tick sequences. Sequence length,
+masking, training trajectories and batch sizes all changed.
+
+The first three completed jobs ran revision `82fffc0`. Job 30748652
+failed after 63 s on the 384-row constraint limit. Its replacement
+30748946 used `cf131af` with 768 rows and skipped zero batches.
+Total elapsed GPU time including the failure was 7,531 s. Combined
+with the earlier scratch runs this used 18,172 of 21,600 A100 seconds.
 
 ## Matched resolution and memory experiments
 
