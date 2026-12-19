@@ -1,0 +1,79 @@
+#!/bin/bash -l
+#SBATCH --job-name=wrist-net
+#SBATCH --partition=gpu_a100
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --gpus-per-node=1
+#SBATCH --cpus-per-task=4
+#SBATCH --time=00:18:00
+#SBATCH --output=slurm-%j.log
+set -euo pipefail
+umask 077
+export WARP_CACHE_PATH=$HOME/.cache/so101-warp-fresh CUDA_CACHE_PATH=$HOME/.cache/so101-cuda-fresh
+revision=${1:?Pass the full Git commit before the trainer arguments}
+shift
+suite=${1:?Choose vision or recurrent}
+repo=$SLURM_SUBMIT_DIR
+run="$repo/outputs/wrist/snellius-$SLURM_JOB_ID"
+work=$(mktemp -d "${TMPDIR:-/tmp}/so101-$SLURM_JOB_ID.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+# A queued job must survive a pull in the login checkout. All objects are
+# already available in the shared clone, even without internet on the GPU node.
+git clone -q --shared --no-checkout "$repo" "$work/code"
+cd "$work/code"
+git checkout -q --detach "$revision"
+test "$(git rev-parse HEAD)" = "$revision"
+source snellius/environment.sh
+source "$venv/bin/activate"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+echo "Training $revision in $run"
+nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv
+mkdir "$run"
+echo "$revision" > "$run/commit.txt"
+cp "$0" "$run/sweep.sh"
+common=(--dr 1 --latency true wrist.alignment=true
+  wrist.hiwonder.enabled=true wrist.hiwonder.samples=1
+  wrist.bank_size=2048 wrist.seed=21249
+  wrist.ppo.epochs=3 wrist.ppo.gamma=0.99
+  wrist.ppo.lr=0.00014 wrist.ppo.final_lr=0.00005 wrist.ppo.base_lr_ratio=0.3
+  wrist.hiwonder.wood_probability=0.35 wrist.hiwonder.plain_probability=0.28
+  wrist.hiwonder.blur_max=0.6 wrist.hiwonder.decoy_probability=0.8
+  wrist.hiwonder.raised_probability=0.22 wrist.reward.reach=0.04
+  wrist.reward.grip=0.08 wrist.reward.lift=0.18 wrist.reward.success=10
+  wrist.reward.table=0.35 wrist.reward.slide_per_m=16 wrist.reward.narrow=0.35
+  wrist.reward.table_per_n=0.04)
+
+bench() {
+  local id=$1
+  shift
+  echo "BEGIN $id $(date -Is)"
+  nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -lms 200 > "$run/$id.mem" &
+  local monitor=$!
+  local rc=0
+  python -u -m research.train_wrist --run "$run/$id" "${common[@]}" wrist.worlds=2048 wrist.ppo.batch=6144 wrist.size=64 wrist.workspace.min_pixels=16 wrist.input_mode=area2 wrist.gru=true wrist.updates=10 "$@" > "$run/$id.log" 2>&1 || rc=$?
+  kill "$monitor"
+  echo "END $id rc=$rc MiB=$(sort -nr "$run/$id.mem" | sed -n '1p')"
+  if ((rc)); then tail -12 "$run/$id.log"; return "$rc"; fi
+  grep '^policy_parameters' "$run/$id.log"
+  python - "$run/$id/train.jsonl" <<'PY'
+import sys,json
+rows=list(map(json.loads,open(sys.argv[1])))
+a,b=rows[1],rows[-1]
+print(round((b["steps"]-a["steps"])/(b["seconds"]-a["seconds"])), "SPS")
+PY
+}
+bench baseline
+case "$suite" in
+  recurrent)
+    for h in 64 256 512; do bench "gru-$h" wrist.network.hidden="$h"; done
+    for layers in 2 3; do bench "layers-$layers" wrist.network.layers="$layers"; done
+    bench gru-256x2 wrist.network.hidden=256 wrist.network.layers=2
+    ;;
+  vision)
+    for c in 16 48 64; do bench "channels-$c" wrist.network.channels="$c"; done
+    for extra in 1 3; do bench "extra-$extra" wrist.network.extra_convs="$extra"; done
+    bench wide-deep wrist.network.channels=64 wrist.network.extra_convs=2
+    ;;
+  *) echo "Unknown suite $suite" >&2; exit 2 ;;
+esac
+bench repeat

@@ -50,19 +50,27 @@ class Segmentation(nn.Module):
         return 1-dice.mean()+nn.functional.binary_cross_entropy_with_logits(logits, labels)
 
 
+def extra_convs(width, count):
+    for _ in range(count):
+        yield nn.Conv2d(width, width, 3, padding=1)
+        yield nn.SiLU()
+
+
 class Correction(nn.Module):
     """Learn a residual action from wrist RGB, joint feedback and the base action.
 
     The auxiliary branch predicts geometry from the shared features. Its
     labels never enter either actor and inference skips the prediction.
     """
-    def __init__(self, size, state_dim, channels):
+    def __init__(self, size, state_dim, channels, network):
         super().__init__()
+        c = network.channels
         self.encoder = nn.Sequential(
-            nn.Conv2d(channels, 32, 3, 2, 1), nn.SiLU(),
-            nn.Conv2d(32, 32, 3, 1, 1), nn.SiLU(),
-            nn.Conv2d(32, 32, 3, 2, 1), nn.SiLU(),
-            nn.Flatten(), nn.Linear(32*(size//4)**2, 128), nn.LayerNorm(128), nn.SiLU())
+            nn.Conv2d(channels, c, 3, 2, 1), nn.SiLU(),
+            nn.Conv2d(c, c, 3, 1, 1), nn.SiLU(),
+            nn.Conv2d(c, c, 3, 2, 1), nn.SiLU(),
+            *extra_convs(c, network.extra_convs),
+            nn.Flatten(), nn.Linear(c*(size//4)**2, 128), nn.LayerNorm(128), nn.SiLU())
         self.control = nn.Sequential(nn.Linear(128+state_dim+6, 256), nn.SiLU(),
                                      nn.Linear(256, 128), nn.SiLU(), nn.Linear(128, 6))
         self.geometry = nn.Sequential(nn.Linear(128, 128), nn.SiLU(), nn.Linear(128, 8))
@@ -82,11 +90,14 @@ class Policy(nn.Module):
             raise ValueError("Encoder size must be divisible by 8 and GRU requires alignment")
         channels = 12 if self.mode == "detail2" else 3
         self.sequence = w.horizon if w.gru or self.mode != "native" else 1
+        network = w.network
+        c = network.channels
         self.image = nn.Sequential(
-            nn.Conv2d(channels, 16, 5, 2, 2), nn.SiLU(),
-            nn.Conv2d(16, 32, 3, 2, 1), nn.SiLU(),
-            nn.Conv2d(32, 32, 3, 2, 1), nn.SiLU(),
-            nn.Flatten(), nn.Linear(32*(size//8)**2, 64), nn.Tanh())
+            nn.Conv2d(channels, c//2, 5, 2, 2), nn.SiLU(),
+            nn.Conv2d(c//2, c, 3, 2, 1), nn.SiLU(),
+            nn.Conv2d(c, c, 3, 2, 1), nn.SiLU(),
+            *extra_convs(c, network.extra_convs),
+            nn.Flatten(), nn.Linear(c*(size//8)**2, 64), nn.Tanh())
         self.actor = nn.Sequential(nn.Linear(64+state_dim, 128), nn.ELU(),
                                    nn.Linear(128, 128), nn.ELU(), nn.Linear(128, 6), nn.Tanh())
         self.critic = nn.Sequential(nn.Linear(critic_dim, 256), nn.ELU(),
@@ -94,11 +105,11 @@ class Policy(nn.Module):
         self.logstd = nn.Parameter(torch.full((6,), p.std).log())
         nn.init.orthogonal_(self.actor[-2].weight, gain=0.01)
         nn.init.zeros_(self.actor[-2].bias)
-        self.correction = Correction(size, state_dim, channels) if w.alignment else None
+        self.correction = Correction(size, state_dim, channels, network) if w.alignment else None
         self.scale = p.correction_scale if w.alignment else 0.
-        self.gru = nn.GRU(64+128+state_dim, 128) if w.gru else None
+        self.gru = nn.GRU(64+128+state_dim, network.hidden, network.layers) if w.gru else None
         if w.gru:
-            self.readout = nn.Linear(128, 6)
+            self.readout = nn.Linear(network.hidden, 6)
             nn.init.zeros_(self.readout.weight)
             nn.init.zeros_(self.readout.bias)
 
@@ -347,6 +358,7 @@ def train(out, cfg):
     env = Wrist(cfg)
     env.reset()
     net = policy(env)
+    print("policy_parameters", sum(p.numel() for p in net.parameters()))
     if env.desk and (not w.alignment or w.hiwonder.segmentation_weight < 0):
         raise ValueError("Desk training needs alignment and nonnegative mask weight")
     if w.init_checkpoint is not None:

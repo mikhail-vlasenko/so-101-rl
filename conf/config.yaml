@@ -359,7 +359,12 @@ wrist:
   # For matched experiments, both modes use the same 64² sensor. Area2 averages
   # each 2×2 block. Detail2 packs all four RGB samples into independent channels.
   input_mode: native  # native, area2 or detail2
-  gru: false         # 128 units, trained on whole episodes
+  gru: false
+  network:
+    channels: 32  # half this many in the first base convolution
+    extra_convs: 0  # 3x3 layers per encoder after the last stride
+    hidden: 128
+    layers: 1
   init_decoder: null
   # Earlier virtual camera, used for paired supervision and legacy runs.
   camera_pos: [0.018, 0.05436, -0.0531]
