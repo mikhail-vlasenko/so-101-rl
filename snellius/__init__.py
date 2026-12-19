@@ -1,1 +1,1 @@
-"""Doornode controller for the SO-101 wrist trainer."""
+"""Plain Doornode shell and shared GPU budgets."""

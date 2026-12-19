@@ -2,9 +2,9 @@
 
 The local CLI talks to the authenticated tmux pane described in the
 [login guide](README.md). Run from the repository root in `mujoco_env`.
-Sign in yourself and reserve the single SSH pane for the controller.
+Sign in yourself and reserve the single SSH pane for the shell bridge.
 It expects the Snellius login prompt on intN with an empty ❯ line.
-Manual commands in that pane bypass the controller lock.
+Manual commands in that pane bypass the pane lock.
 
 ## Use the shell
 
@@ -23,15 +23,13 @@ so variables and pipes reach the remote shell unchanged.
 Each command appears verbatim in the SSH pane. The local client reads
 the visible output up to the next prompt. Standard output and errors
 appear together. The local exit code describes the bridge. Run `echo $?`
-as the next command to see the last remote exit code. The controller also
-uses this for Git fetch, Slurm validation and cancellation.
+as the next command to see the last remote exit code.
 
 Use short, noninteractive commands (one printable line up to 1024 bytes).
 Use `head` or `tail` to fit output within 800 scrollback rows. Avoid pagers,
 passwords, full-screen programs and follow mode. If the prompt fails to
 return within 110 seconds or the command scrolls away, inspect the pane.
-The client leaves the remote command alone. Manual submissions through
-the shell bypass the budget ledger.
+The client leaves the remote command alone.
 
 ## Run scripts from Git
 
@@ -42,97 +40,69 @@ Never paste script bodies into the pane or assemble files there.
 
 For a script on the current tracked branch, run `git pull --ff-only` in
 the clean login checkout and verify the revision before invoking the file.
-For managed sweeps, the controller fetches the pinned commit and submits
-its wrist batch script directly. No branch switch is needed.
 
-## Inspect jobs and import results
+## Account for GPU time locally
+
+The shell has no submission guard. Only launch with explicit permission.
+Use one budget name per grant across all agent sessions. The local ledger
+shares reservations and parallel limits across linked worktrees. It cannot
+see jobs started elsewhere. Include those jobs in the allowance.
+
+Example for an authorized 20 GPU-minute grant with two parallel slots,
+reserving ten minutes for one single-GPU job. Inspect existing budgets
+first. Create a budget only once. The status totals are in seconds.
 
 ~~~bash
-python -m snellius connect
-python -m snellius queue
 python -m snellius status
-python -m snellius status 30747556
-python -m snellius logs 30747556
-python -m snellius results 30747556
-python -m snellius sync 30747556 --case area-128 --from-dir ~/Downloads/area-128
+python -m snellius budget trial --minutes 20 --parallel 2
+python -m snellius reserve trial 10
 ~~~
 
-Connect runs `hostname -f` and queue runs `squeue --me`. No remote helper
-installation is needed. Status without an ID reads the local ledger offline.
-Status with an ID queries Slurm accounting, including for manual jobs.
-Logs returns the last 40 lines. Results shows the latest training
-record, available cases, checkpoint names and evaluation paths. Use
-`--case NAME` for a subdirectory from the benchmark suites.
-
-Download the run or case directory through Open OnDemand Files. Sync
-imports the selected local directory's config, command, commit, training
-history and evaluation metrics into the main checkout under
-`outputs/snellius/controller/results/JOBID/`, with a case subdirectory
-if selected. It leaves weights in the download directory and works offline.
-
-## Plan, authorize and dispatch
+Use the printed token in place of TOKEN below. In the clean Snellius clone,
+verify the published revision and test the resource request. Submit once
+with the same time limit as the reservation.
 
 ~~~bash
-python -m snellius plan snellius/example.yaml
-python -m snellius check snellius/example.yaml
+cd ~/so-101-rl
+git pull --ff-only
+git rev-parse HEAD
+sbatch --test-only -t 10 snellius/wrist.sbatch "$(git rev-parse HEAD)" wrist.updates=2
+sbatch --no-requeue -J TOKEN -t 10 snellius/wrist.sbatch "$(git rev-parse HEAD)" wrist.updates=2
 ~~~
 
-Plan is offline. It expands the Cartesian product in YAML order, resolves
-the requested commit and composes Hydra against that commit's config.
-Use a list of lists to sweep layer layouts. A single case has an empty
-sweep mapping. Only committed changes are included. Check submits a
-Slurm test-only request with the first case's resource envelope. It also
-checks Git availability. Neither command starts a GPU allocation or
-verifies the training environment on the compute node.
-
-The following example is for an explicitly authorized 20 GPU-minute
-allocation, at most two concurrent single-A100 jobs. Replace the values
-with the actual grant. Use **one budget name per grant** across sessions
-and sweeps. Creating a second name creates an independent allowance.
-A login or an existing allowance alone does not grant authorization.
+On the desktop, immediately associate the returned numeric ID with the hold.
 
 ~~~bash
-python -m snellius budget wrist-trials --minutes 20 --parallel 2
-python -m snellius submit snellius/example.yaml --watch
-python -m snellius budget wrist-trials
-python -m snellius refresh wrist-smoke
-python -m snellius resume wrist-smoke --watch
+python -m snellius record TOKEN JOBID SUBMITTED 0
 ~~~
 
-The ledger lives at `outputs/snellius/controller/jobs.sqlite3` in the
-main checkout. Linked worktrees share the lock, job names, limits and
-ledger. Independent clones, manual Slurm calls, other machines and other
-budget names are outside its accounting. Totals are GPU seconds, not
-SURF billing units. The wall limit includes startup and evaluation.
-The controller reserves all planned cases at their full wall limit
-in a single SQLite transaction. Once Slurm reports final elapsed time,
-unused seconds are available again. Keep the database across sessions.
+For sweeps use a parameterized script such as `snellius/network.sbatch`.
+Reserve each independent job separately. For a sequence inside one allocation
+reserve its entire wall limit. Inspect progress directly on Snellius.
 
-Submit creates an immutable experiment and fills free slots. With
-`--watch` the CLI checks once a minute and dispatches remaining cases.
-Ctrl+C stops the watcher. Existing jobs keep running. Refresh records
-status only. Resume dispatches outstanding cases at the original commit.
-Open Tools → Snellius cluster in the panel for a read-only local snapshot.
-After sync, expand a downloaded history to see its curve. This also works
-for manually submitted jobs and named benchmark cases. Reload the
-page after a refresh or sync. The web server never accesses the gateway.
+~~~bash
+squeue --me
+tail -n 40 slurm-JOBID.log
+sacct -X -j JOBID -o JobIDRaw,JobName%32,State,ElapsedRaw,ExitCode
+tail -n 1 outputs/wrist/snellius-JOBID/train.jsonl
+~~~
 
-## Operator decisions
+Verify the job ID and token. Record the observed state and elapsed seconds
+locally. For example, if the final record says COMPLETED after 347 seconds:
 
-There are no automatic retries, configuration changes, cache repairs or
-cancellations. Slurm requeue is disabled. A failed or cancelled case stops
-watched dispatch once observed. Other running jobs continue. Inspect
-the state, exit code and logs before deciding what to do.
+~~~bash
+python -m snellius record TOKEN JOBID COMPLETED 347
+python -m snellius status
+~~~
 
-- Cancel one tracked job with `python -m snellius cancel JOBID`. Cancel a
-  planned case using its token. Refresh to confirm the final Slurm state.
-- After review, use `resume NAME --acknowledge-failures` to dispatch
-  remaining cases only. To change or repeat a case, plan a new named
-  experiment within the same grant.
-- A lost submission reply leaves a SUBMITTING reservation. Refresh looks
-  up the unique Slurm name. If no match is visible, inspect the pane,
-  queue and accounting and allow for accounting delay. Only after
-  independently confirming that no job was accepted, run
-  `python -m snellius release TOKEN --confirmed-not-submitted`.
-- When the gateway disconnects, sign in again and run connect and
-  refresh. Never resubmit just because the terminal disconnected.
+A final state releases unused time. Record failures and cancellations with
+their actual elapsed time too. Existing tracked jobs use the same record
+command. The panel shows the last local snapshot, including older results.
+Place downloaded histories in `outputs/snellius/controller/results/JOBID/`
+or a named case subdirectory to view them there.
+
+If a submission reply is lost, keep the reservation. Inspect the pane,
+`squeue --me` and `sacct -X --name TOKEN -S now-30days`. Allow for accounting
+delay. Only after independently confirming no job was accepted use
+`python -m snellius release TOKEN --confirmed-not-submitted`. The bridge
+does not retry, monitor, cancel or repair jobs.

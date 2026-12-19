@@ -1,7 +1,7 @@
 # Wrist training on Snellius
 
-Use the [Doornode controller](controller.md) for shared budgets, sweeps,
-job tracking and local result imports.
+See the [shell and GPU budget guide](controller.md) for the agent workflow.
+Reserve time before submission and record Slurm usage on the desktop.
 
 See [A100 wrist benchmarks](a100.md) for measured training speeds, memory,
 camera settings and reproduction commands.

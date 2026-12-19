@@ -1,11 +1,8 @@
 """Type one ordinary command and read its terminal output through Doornode."""
-from contextlib import contextmanager
 import fcntl
 import re
 import subprocess
 import time
-
-from snellius.commands import dispatch
 
 TMUX = ["tmux", "-L", "so101-snellius"]
 SESSION = "snellius"
@@ -57,21 +54,8 @@ def execute(pane, line, timeout=110):
     raise TimeoutError("No new prompt. Inspect the pane. The command may still be running.")
 
 
-class Gateway:
-    def __init__(self, state):
-        self.state = state
-
-    @contextmanager
-    def locked(self):
-        self.state.mkdir(parents=True, exist_ok=True)
-        with (self.state / "pane.lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            yield find_pane()
-
-    def shell(self, line):
-        with self.locked() as pane:
-            return execute(pane, line)
-
-    def request(self, op, **fields):
-        with self.locked() as pane:
-            return dispatch(lambda line: execute(pane, line), op, fields)
+def shell(state, line):
+    state.mkdir(parents=True, exist_ok=True)
+    with (state / "pane.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return execute(find_pane(), line)

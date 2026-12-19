@@ -118,16 +118,16 @@ buffering has been flaky.
 Run experiments on Snellius **only with the user's authorization**, within
 the agreed compute budget. An open session alone does not grant permission.
 
-Use the [Doornode controller](snellius/controller.md) from the main desktop
+Use the [Doornode shell and budget ledger](snellius/controller.md) from the main desktop
 checkout, even for experiments on other branches. For shell access use
 `python -m snellius shell 'squeue --me'` or `python -m snellius shell`.
 Keep commands short. Write scripts locally, including one-offs, commit and
 push them, then run the published version with arguments. Never paste code
 into the pane to create or execute scripts. Use Open OnDemand Files for downloads.
-Start with `python -m snellius status` and `python -m snellius queue`.
-Share one named budget per grant, including across worktrees. Publish
-authorized changes through Git and check the pinned revision before submitting.
-Inspect failures yourself. The controller does not retry failed jobs.
+Check `python -m snellius status` locally. Share one named budget per grant
+across worktrees. Reserve GPU time before each submission, use the reservation
+token as the Slurm job name and record the job ID and final usage locally.
+Check the published revision, monitor jobs and inspect failures yourself.
 
 Improve the shared scripts and [setup guide](snellius/README.md)
 as you go so future experiments take fewer manual steps.

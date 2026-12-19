@@ -17,6 +17,8 @@ STATE = MAIN / "outputs/snellius/controller"
 DONE = {"COMPLETED", "CANCELLED", "FAILED", "TIMEOUT", "NODE_FAIL", "OUT_OF_MEMORY",
         "PREEMPTED", "BOOT_FAIL", "DEADLINE", "REVOKED", "REJECTED"}
 
+STATES = (DONE - {"REJECTED"}) | {"SUBMITTED", "PENDING", "RUNNING", "COMPLETING"}
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS budgets (
     name TEXT PRIMARY KEY, seconds INTEGER NOT NULL CHECK(seconds > 0),
@@ -76,105 +78,38 @@ def snapshot(state=STATE):
         db.close()
 
 
-def enqueue(db, budget, name, rev, cases, minutes):
+def reserve(db, budget, minutes):
+    """Hold the entire wall limit until the agent confirms final accounting."""
     with writing(db):
-        if db.execute("SELECT 1 FROM jobs WHERE experiment=?", (name,)).fetchone():
-            raise ValueError("Experiment already exists. Use resume to dispatch remaining cases.")
-        if len(cases)*minutes*60 > balance(db, budget)["available"]:
-            raise ValueError("Sweep exceeds unreserved GPU time")
-        for args in cases:
-            db.execute("""INSERT INTO jobs(token,budget,experiment,revision,args,minutes,state)
-                          VALUES(?,?,?,?,?,?,'PLANNED')""",
-                       ("so"+secrets.token_hex(8), budget, name, rev, json.dumps(args), minutes))
-
-
-def jobs(db, experiment):
-    rows = db.execute("SELECT * FROM jobs WHERE experiment=? ORDER BY rowid", (experiment,)).fetchall()
-    if not rows:
-        raise ValueError(f"No such experiment {experiment}")
-    return rows
-
-
-def claim(db, experiment):
-    # Commit the unique Slurm name before any I/O. A lost acknowledgement must
-    # never make a second worker think the same case is ready to submit.
-    with writing(db):
-        rows = jobs(db, experiment)
-        budget = rows[0]["budget"]
         limits = balance(db, budget)
-        active = [r[0] for r in db.execute("SELECT state FROM jobs WHERE budget=?", (budget,))
-                  if r[0] not in DONE and r[0] != "PLANNED"]
-        if len(active) >= limits["parallel"] or limits["available"] < 0:
-            return None
-        for row in rows:
-            if row["state"] == "PLANNED":
-                db.execute("UPDATE jobs SET state='SUBMITTING' WHERE token=?", (row["token"],))
-                return row
-    return None
+        if minutes < 1 or minutes*60 > limits["available"]:
+            raise ValueError("Request must fit the remaining GPU minutes")
+        active = sum(row[0] not in DONE for row in db.execute(
+            "SELECT state FROM jobs WHERE budget=?", (budget,)))
+        if active >= limits["parallel"]:
+            raise ValueError("Budget parallel limit reached")
+        token = "so" + secrets.token_hex(8)
+        # Keep the existing schema so linked worktrees and old reservations coexist.
+        db.execute("""INSERT INTO jobs(token,budget,experiment,revision,args,minutes,state)
+                      VALUES(?,?,'','','[]',?,'RESERVED')""", (token, budget, minutes))
+        return token
 
 
-def dispatch(db, gateway, experiment):
-    while row := claim(db, experiment):
-        job = gateway.request("submit", revision=row["revision"], token=row["token"],
-                              minutes=row["minutes"], overrides=json.loads(row["args"]),
-                              test=False)
-        with writing(db):
-            db.execute("UPDATE jobs SET job=?,state='SUBMITTED' WHERE token=? AND state='SUBMITTING'",
-                       (job, row["token"]))
-
-
-def record(db, result, info):
+def record(db, token, job, state, seconds):
     with writing(db):
-        row = db.execute("SELECT * FROM jobs WHERE token=?", (result["token"],)).fetchone()
-        if not row or row["job"] not in (None, result["job"]):
-            raise ValueError("Unexpected Slurm job identity")
-        if row["state"] in DONE or row["state"] == "PLANNED":
-            return
-        state = result["state"]
-        db.execute("""UPDATE jobs SET job=?, state=?, elapsed=max(elapsed,?), node=?, code=?, info=?,
-                      checked=datetime('now') WHERE token=?""",
-                   (result["job"], state, result["elapsed"], result["node"], result["exit_code"],
-                    json.dumps(info), row["token"]))
+        row = db.execute("SELECT job,state,elapsed FROM jobs WHERE token=?", (token,)).fetchone()
+        if not row or row["job"] not in (None, str(job)) or job < 1:
+            raise ValueError("Unknown reservation or mismatched job")
+        if row["state"] in DONE or state not in STATES or seconds < row["elapsed"]:
+            raise ValueError("Invalid state or elapsed time for this reservation")
+        db.execute("""UPDATE jobs SET job=?,state=?,elapsed=?,checked=datetime('now')
+                      WHERE token=?""", (str(job), state, seconds, token))
 
 
-def refresh(db, gateway, experiment):
-    rows = [r for r in jobs(db, experiment) if r["state"] not in DONE and r["state"] != "PLANNED"]
-    ids = [r["job"] for r in rows if r["job"]]
-    results = []
-    for i in range(0, len(ids), 12):
-        results.extend(gateway.request("account", ids=ids[i:i+12], token=None))
-    for row in rows:
-        if not row["job"]:
-            matches = gateway.request("account", ids=[], token=row["token"])
-            if len(matches) != 1:
-                raise RuntimeError(f"Unconfirmed submission {row['token']}. Reservation held. Check Slurm.")
-            results.extend(matches)
-    for result in results:
-        info = {}
-        if result["state"] in ("RUNNING", "COMPLETED"):
-            info = gateway.request("summary", job=result["job"])
-        record(db, result, info)
-
-
-def cancel(db, gateway, token):
+def release(db, token):
     with writing(db):
-        row = db.execute("SELECT * FROM jobs WHERE token=? OR job=?", (token, token)).fetchone()
-        if not row or row["state"] in DONE:
-            raise ValueError("Expected a live controller job or planned token")
-        if row["state"] == "PLANNED":
-            db.execute("UPDATE jobs SET state='CANCELLED' WHERE token=?", (row["token"],))
-            return
-        if not row["job"]:
-            raise ValueError("Reconcile this submission first")
-    gateway.request("cancel", job=row["job"], token=row["token"])
-
-
-def release_unsubmitted(db, gateway, token):
-    """Only after the operator has verified that sbatch did not accept the request."""
-    if gateway.request("account", ids=[], token=token):
-        raise ValueError("This name has a Slurm record. Refresh the experiment.")
-    with writing(db):
-        changed = db.execute("""UPDATE jobs SET state='REJECTED'
-                                WHERE token=? AND job IS NULL AND state='SUBMITTING'""", (token,))
+        changed = db.execute("""UPDATE jobs SET state='REJECTED',checked=datetime('now')
+                                WHERE token=? AND job IS NULL
+                                AND state IN ('RESERVED','PLANNED','SUBMITTING')""", (token,))
         if changed.rowcount != 1:
-            raise ValueError("Expected an unconfirmed submission token")
+            raise ValueError("Expected an unused reservation")
