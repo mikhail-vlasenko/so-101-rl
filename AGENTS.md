@@ -113,6 +113,20 @@ When launching training from an agent (no interactive shell), use
 background-execution mechanism, not shell `&` — `&` plus `conda run`'s stdout
 buffering has been flaky.
 
+### Snellius (optional)
+
+Run experiments on Snellius **only with the user's authorization**, within
+the agreed compute budget. An open session alone does not grant permission.
+
+1. Push the experiment to `codex/snellius` from the desktop. Use the user's
+   authenticated shell (`tmux -L so101-snellius capture-pane -pt snellius`).
+2. On Snellius, `cd ~/so-101-rl` and run `bash snellius/submit.sh wrist.updates=2`
+   for a smoke test. The helper pulls Git and submits training and evaluation
+   at that commit. Use `so101_status [JOBID]` and inspect `outputs/wrist/snellius-JOBID/`.
+
+Improve the shared scripts and [setup guide](https://github.com/mikhail-vlasenko/so-101-rl/blob/codex/snellius/snellius/README.md)
+as you go so future experiments take fewer manual steps.
+
 ## Stack
 
 Hydra + Stable-Baselines3 (PPO/SAC) + W&B (`mvlasenko/robot-arm`), conda env
