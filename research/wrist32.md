@@ -199,8 +199,8 @@ the previous residual, and conditional variance 1−ρ². PPO reconstructs
 that previous residual from the recorded raw action and the candidate
 policy's own mean and spread. This preserves the gradient through the
 preceding prediction. Replay uses contiguous prefixes with padding removed.
-The entropy term omits the constant for fixed ρ. Deterministic inference
-uses only the mean command.
+TorchRL includes the fixed ρ term in the reported entropy. Deterministic
+inference uses only the mean command.
 
 Use the Warp environment and the saved ten-second run above. Each run
 continues its initial checkpoint and original segmentation decoder.
@@ -227,6 +227,29 @@ with complete one-second windows, divide each motor's average predicted
 spread after the first closure by its average over the preceding second.
 Only the first such closure in each episode contributes. Exclude windows
 that would extend beyond the first lift or deadline.
+
+Before the TorchRL migration, the 12 continuations on the RTX 4090
+used 10,738,666 active steps in total. On 1,024 held-out starts (481633) the parent lifted 644 sponges
+and recovered four. The following averages give each training seed equal
+weight. A recovery requires an empty closure, reopening and a confirmed
+lift by the deadline.
+
+| Training distribution | Mean-action lifts | Recovered per 1,024 | Sampled lifts |
+|---|---:|---:|---:|
+| Global, independent | 63.22% | 0.7 | 62.83% |
+| Adaptive, independent | 63.05% | 3.0 | 63.87% |
+| Global, ρ = 0.9 | 62.73% | 3.0 | 62.24% |
+| Adaptive, ρ = 0.9 | 63.18% | 2.7 | 62.47% |
+
+With adaptive spread the paired effect of persistence on mean-action
+lifts was +0.13 percentage points (approximately ±1.08 points across
+starts at 95%, treating the three trained pairs as fixed). The effect
+varied from −0.98 to +1.17 points by training seed. On the mean-action
+rollouts, the predicted gripper spread changed by +0.07% on average
+after a miss with independent noise and +0.43% with persistent noise.
+Even the largest single paired one-second gripper increase was below 5%.
+These are short continuations from a low-noise parent. The comparison
+does not establish what would happen with larger initial spreads.
 
 ## Matched resolution and memory experiments
 

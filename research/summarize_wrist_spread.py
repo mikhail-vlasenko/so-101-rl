@@ -29,6 +29,7 @@ def read_audit(path, window):
                    std_before=before.mean(0).tolist(), std_after=after.mean(0).tolist(),
                    std_ratio=(after/before).mean(0).tolist(),
                    std_ratio_p95=np.percentile(after/before, 95, axis=0).tolist(),
+                   std_ratio_max=(after/before).max(0).tolist(),
                    std_percentiles=np.percentile(std[live], [5, 50, 95], axis=0).tolist())
     return metrics, x["ten"]
 
@@ -48,7 +49,7 @@ def chart(report, dest):
         ax.grid(axis="y", color="#e2e8ef")
         ax.set_axisbelow(True)
     a.axhline(100*report["parent"]["ten"]/n, color=dark, linestyle="--", linewidth=1.2, label="Parent")
-    b.axhline(1, color=dark, linestyle="--", linewidth=1.2)
+    b.axhline(0, color=dark, linestyle="--", linewidth=1.2)
     for j, (suffix, color, label) in enumerate([("", "#3763ce", "Independent"),
                                                 ("-ar", "#05816f", "Persistent")]):
         offset = (j-.5)*.32
@@ -59,17 +60,17 @@ def chart(report, dest):
             a.scatter(x+np.linspace(-.055, .055, len(rows)), rates, s=35, color=color,
                       label=label if i == 0 else None)
             a.hlines(np.mean(rates), x-.11, x+.11, color=color, linewidth=2)
-        ratios = np.array([r["mean"]["std_ratio"] for r in report["runs"]["adaptive"+suffix]])
+        changes = 100*(np.array([r["mean"]["std_ratio"] for r in report["runs"]["adaptive"+suffix]])-1)
         x = np.arange(6)+offset
-        b.vlines(x, ratios.min(0), ratios.max(0), color=color)
-        b.scatter(x, ratios.mean(0), s=32, color=color)
+        b.vlines(x, changes.min(0), changes.max(0), color=color)
+        b.scatter(x, changes.mean(0), s=32, color=color)
     a.set_xticks([0, 1], ["Global spread", "Adaptive spread"])
     a.set_xlim(-.48, 1.48)
     a.yaxis.set_major_formatter("{x:.1f}%")
     b.set_xticks(range(6), ["Pan", "Lift", "Elbow", "Flex", "Roll", "Jaw"])
-    b.yaxis.set_major_formatter("{x:.2f}×")
+    b.yaxis.set_major_formatter("{x:+.1f}%")
     a.set_xlabel("Bars show the average across training seeds", labelpad=10)
-    b.set_xlabel("Adaptive policies only, one-second windows", labelpad=10)
+    b.set_xlabel("One-second windows, range across adaptive runs", labelpad=10)
     fig.legend(*a.get_legend_handles_labels(), frameon=False, loc="lower center", ncol=3)
     fig.savefig(dest/"spread.png", dpi=150)
     plt.close(fig)

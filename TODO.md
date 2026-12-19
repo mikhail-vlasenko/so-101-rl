@@ -2,14 +2,19 @@
 
 ## Wrist-only lift
 
+- Test a larger initial spread for persistent PPO training from the original
+  wrist GRU. Keep the start multiplier independent of gripper state, compare
+  adaptive and global spreads, and measure whether sampled recoveries persist
+  in the mean policy on fresh starts.
 - Isolate remaining jaw-mesh contact and initial sponge-floor differences
   on matched CPU and Warp states. Check whether these change grasp retention
   across harder approaches and sponge orientations.
 - Compare workspace-only training with a curriculum mixing close starts
   and workspace starts. Track first-attempt lifts and table sliding.
-- Train recovery directly on uninterrupted episodes. Compare it with the
-  encoder-triggered reopening rule at both 48 and 300 ticks, including
-  final retention and failures that push the sponge out of view.
+- Compare feedforward and recurrent recovery under identical 10 s training
+  budgets. Track loss of sponge visibility and repeated empty closures on
+  cluttered desks. Test whether a shorter demonstration improves recovery
+  without cutting off a loaded grasp.
 - Include mid-reach shifts during training and compare live, frozen and
   constant frames on held-out shifts in both directions.
 - Inspect the highest-force table strikes and peak penetration on missed
