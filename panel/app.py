@@ -10,19 +10,23 @@ import json
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlencode
 
+import yaml
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, Field, StrictBool
 
-from real.vision.stereo_rig import CAMERA_NAMES
-
+from panel import policies
 from panel.camera_service import CameraService, default_settings
 from panel.registry import (
     PAGES,
     REPO_ROOT,
     SCRIPTS,
+    Resource,
+    ScriptSpec,
     get_spec,
     validate_registry,
 )
@@ -37,7 +41,7 @@ PAGE_TITLES = {
     "sim": "Sim",
     "real": "Real arm",
     "camera": "Camera",
-    "sysid": "Sysid",
+    "sysid": "System ID",
 }
 
 # Browsable artifact roots for /files/{root}/... — nothing outside these.
@@ -60,7 +64,34 @@ def static_version() -> str:
     return str(max(int(p.stat().st_mtime) for p in (PANEL_DIR / "static").iterdir()))
 
 
+class Review(BaseModel):
+    confirm_hardware: StrictBool = False
+
+
+class Launch(Review):
+    values: dict[str, str]
+    stream: bool = False
+
+
+class WristCamera(BaseModel):
+    device: int = Field(ge=0)
+
+
+def hardware(spec: ScriptSpec) -> bool:
+    return Resource.SERIAL in spec.resources and spec.page in ("real", "sysid")
+
+
 def run_summary(run: Run) -> dict:
+    query = {}
+    if run.spec.id == "wrist_video":
+        folder = Path(run.values["folder"])
+        query = {"policy": folder.parent.name, "evaluation": folder.name}
+    elif run.spec.id in ("train_wrist", "eval_wrist", "refine_wrist"):
+        query["policy"] = Path(run.values["run"]).name
+        if run.values.get("checkpoint"):
+            query["checkpoint"] = run.values["checkpoint"]
+        if run.spec.id == "eval_wrist":
+            query["latest"] = "true"
     return {
         "run_id": run.run_id,
         "spec_id": run.spec.id,
@@ -72,6 +103,9 @@ def run_summary(run: Run) -> dict:
         "uptime_s": (time.time() - run.started_at) if run.running else None,
         "stream_port": run.stream_port,
         "argv": run.argv,
+        "hardware": hardware(run.spec),
+        "policy": query.get("policy"),
+        "policy_url": "/?" + urlencode(query) if query else None,
     }
 
 
@@ -88,11 +122,17 @@ def create_app(runner: Runner | None = None) -> FastAPI:
 
     app = FastAPI(title="SO-101 panel", lifespan=lifespan)
     app.state.runner = runner if runner is not None else Runner()
+    app.include_router(policies.router)
+    defaults = yaml.safe_load((REPO_ROOT / "conf/config.yaml").read_text())["wrist"]
+    rewards = [arg for arg in get_spec("train_wrist").args
+               if arg.name.startswith("wrist.reward.") and arg.name.split(".")[-1] in defaults["reward"]]
     app.state.camera = CameraService(app.state.runner)
     app.state.settings = SettingsStore()
 
     templates = Jinja2Templates(directory=str(PANEL_DIR / "templates"))
-    templates.env.globals["static_v"] = static_version()
+    templates.env.globals.update(static_v=static_version(), hardware=hardware,
+                                 project=REPO_ROOT, wrist_size=defaults["size"],
+                                 defaults=defaults, rewards=rewards)
     app.mount("/static", StaticFiles(directory=str(PANEL_DIR / "static")), name="static")
 
     @app.exception_handler(ResourceBusyError)
@@ -105,15 +145,32 @@ def create_app(runner: Runner | None = None) -> FastAPI:
         return {"active": active, "page_titles": PAGE_TITLES}
 
     @app.get("/")
-    def dashboard(request: Request):
+    def dashboard(request: Request, policy: str | None = None,
+                  checkpoint: str | None = None, evaluation: str | None = None,
+                  latest: bool = False):
         return templates.TemplateResponse(
-            request, "dashboard.html", page_ctx("dashboard"))
+            request, "policies.html",
+            {**page_ctx("policies"), **policies.dashboard(policy, checkpoint, evaluation, latest)})
+
+    @app.get("/wrist/{policy}/progress")
+    def progress(request: Request, policy: str):
+        try:
+            folder = policies.child(policies.ROOT, policy)
+            data = policies.training(folder)
+        except (ValueError, KeyError) as exc:
+            raise HTTPException(409, f"Cannot read training log — {exc}") from exc
+        return templates.TemplateResponse(request, "_progress.html", {"progress": data})
+
+    @app.get("/runs")
+    def runs_page(request: Request):
+        return templates.TemplateResponse(
+            request, "dashboard.html", page_ctx("runs"))
 
     @app.get("/page/{page}")
     def scripts_page(request: Request, page: str):
         if page not in PAGES or page == "camera":
             raise HTTPException(404, f"unknown page {page!r}")
-        specs = [s for s in SCRIPTS if s.page == page]
+        specs = [s for s in SCRIPTS if s.page == page and not s.module.startswith("research.")]
         return templates.TemplateResponse(
             request, "scripts_page.html",
             {**page_ctx(page), "specs": specs, "page_title": PAGE_TITLES[page]})
@@ -124,8 +181,6 @@ def create_app(runner: Runner | None = None) -> FastAPI:
         return templates.TemplateResponse(
             request, "camera.html",
             {**page_ctx("camera"), "specs": specs,
-             "camera_streaming": app.state.camera.is_running(),
-             "camera_names": CAMERA_NAMES,
              "camera_defaults": default_settings()})
 
     @app.get("/artifacts")
@@ -180,20 +235,26 @@ def create_app(runner: Runner | None = None) -> FastAPI:
 
     # ---- API ----
 
+    def launch(spec: ScriptSpec, body: Launch):
+        if hardware(spec) and not body.confirm_hardware:
+            raise HTTPException(409, "Confirm the serial device and hardware action first")
+        if hardware(spec) and body.values.get("model", "").strip().lower().endswith(".pt"):
+            raise HTTPException(400, "Wrist weights are simulation-only. Select an SB3 .zip checkpoint.")
+        try:
+            if spec.module.startswith("research."):
+                policies.check_launch(spec, body.values)
+            run = app.state.runner.start(spec, body.values, stream=body.stream)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"run_id": run.run_id, "stream_port": run.stream_port}
+
     @app.post("/api/run/{spec_id}")
-    async def api_run(spec_id: str, request: Request):
+    def api_run(spec_id: str, body: Launch):
         try:
             spec = get_spec(spec_id)
-        except KeyError as e:
-            raise HTTPException(404, str(e))
-        body = await request.json()
-        values: dict[str, str] = body["values"]
-        stream = bool(body.get("stream", False))
-        try:
-            run = app.state.runner.start(spec, values, stream=stream)
-        except ValueError as e:
-            raise HTTPException(400, str(e))
-        return {"run_id": run.run_id, "stream_port": run.stream_port}
+        except KeyError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return launch(spec, body)
 
     @app.post("/api/stop/{run_id}")
     def api_stop(run_id: str):
@@ -204,7 +265,7 @@ def create_app(runner: Runner | None = None) -> FastAPI:
         return run_summary(run)
 
     @app.post("/api/restart/{run_id}")
-    async def api_restart(run_id: str):
+    def api_restart(run_id: str, review: Review | None = None):
         """Relaunch a finished run with its original values (fresh stream port)."""
         try:
             old = app.state.runner.get(run_id)
@@ -212,15 +273,17 @@ def create_app(runner: Runner | None = None) -> FastAPI:
             raise HTTPException(404, f"unknown run {run_id!r}")
         if old.running:
             raise HTTPException(409, f"run {run_id} is still running")
-        run = app.state.runner.start(old.spec, old.values,
-                                     stream=old.stream_port is not None)
-        return {"run_id": run.run_id, "stream_port": run.stream_port}
+        return launch(old.spec, Launch(values=old.values, stream=old.stream_port is not None,
+                                       confirm_hardware=review is not None and review.confirm_hardware))
 
     @app.get("/api/status")
     def api_status():
         return {
             "runs": [run_summary(r) for r in app.state.runner.runs()],
             "camera_streaming": app.state.camera.is_running(),
+            "camera_mode": app.state.camera.mode,
+            "camera_error": app.state.camera.error,
+            "holders": {r.value: name for r, name in app.state.runner.held_resources().items()},
         }
 
     @app.get("/api/logs/{run_id}")
@@ -270,6 +333,8 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     @app.post("/api/settings")
     async def api_settings_set(request: Request):
         body = await request.json()
+        if body["field"] == "execute":
+            raise HTTPException(400, "Execution permission cannot be saved")
         app.state.settings.set(body["scope"], body["field"], body["value"])
         return {"ok": True}
 
@@ -280,9 +345,16 @@ def create_app(runner: Runner | None = None) -> FastAPI:
 
     # ---- camera ----
 
+    @app.post("/api/camera/wrist")
+    def api_camera_wrist(body: WristCamera):
+        try:
+            app.state.camera.start_wrist(body.device, defaults["size"])
+        except RuntimeError as exc:
+            raise HTTPException(503, str(exc)) from exc
+        return {"streaming": True, "device": body.device}
+
     @app.post("/api/camera/start")
-    async def api_camera_start(request: Request):
-        body = await request.json()
+    def api_camera_start(body: dict):
         defaults = default_settings()
         family = body.get("family") or "aruco"
         exposure = int(body["exposure"]) if str(body.get("exposure", "")).strip() else defaults["exposure"]
@@ -303,7 +375,7 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     @app.post("/api/camera/exposure")
     async def api_camera_exposure(request: Request):
         body = await request.json()
-        if not app.state.camera.is_running():
+        if app.state.camera.mode != "stereo":
             raise HTTPException(409, "camera stream is not running")
         app.state.camera.set_exposure(int(body["value"]))
         return {"exposure": app.state.camera.exposure}
@@ -311,7 +383,7 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     @app.post("/api/camera/gain")
     async def api_camera_gain(request: Request):
         body = await request.json()
-        if not app.state.camera.is_running():
+        if app.state.camera.mode != "stereo":
             raise HTTPException(409, "camera stream is not running")
         app.state.camera.set_gain(int(body["value"]))
         return {"gain": app.state.camera.gain}
@@ -319,7 +391,7 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     @app.get("/camera/stream/{name}")
     def camera_stream(name: str):
         camera = app.state.camera
-        if name not in CAMERA_NAMES:
+        if name not in camera.boxes:
             raise HTTPException(404, f"unknown camera {name!r}")
         if not camera.is_running():
             raise HTTPException(503, "camera stream is not running")
@@ -327,7 +399,7 @@ def create_app(runner: Runner | None = None) -> FastAPI:
 
         def mjpeg():
             seq = 0
-            while camera.is_running():
+            while camera.is_running() and camera.boxes.get(name) is box:
                 frame = box.wait_newer(seq, timeout=1.0)
                 if frame is None:
                     continue

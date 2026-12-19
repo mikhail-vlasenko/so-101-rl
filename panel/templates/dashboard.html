@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Dashboard — SO-101 panel{% endblock %}
+{% block title %}Runs — SO-101 panel{% endblock %}
 {% block content %}
-<h1>Dashboard</h1>
-<section class="card">
-  <h2>Runs</h2>
+<h1>Runs</h1>
+<section class="card scroll">
+  <h2>Panel session</h2><p class="muted">Jobs launched here since the panel started.</p>
   <table id="runs-table">
     <thead>
       <tr><th>Run</th><th>Status</th><th>Uptime</th><th>Stream</th><th></th></tr>

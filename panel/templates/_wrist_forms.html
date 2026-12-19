@@ -1,0 +1,97 @@
+{% macro delays(saved, latency=none) %}
+<label>Simulated delays
+  <select name="latency">
+    <option value="">Use {{ saved }} settings</option>
+    <option value="true" {{ 'selected' if latency and latency.enabled }}>On</option>
+    <option value="false" {{ 'selected' if latency and not latency.enabled }}>Off</option>
+  </select>
+</label>
+{% endmacro %}
+{% for mode in ['train','tune','evaluate'] %}
+{% if mode == 'train' or (checkpoint and config and (modern or mode == 'evaluate')) %}
+{% set tune = mode == 'tune' %}
+{% set evaluate = mode == 'evaluate' %}
+<dialog id="{{ mode }}">
+  <div class="row"><h2>{{ {'train':'New training run', 'tune':'Fine-tune policy', 'evaluate':'Evaluate policy'}[mode] }}</h2>
+    <button class="secondary" aria-label="Close" onclick="this.closest('dialog').close()">×</button></div>
+  <form class="wrist-form" data-action="{{ 'eval_wrist' if evaluate else 'train_wrist' }}">
+    {% if mode != 'train' %}
+    <code class="source">{{ current.name }} / {{ checkpoint if modern else 'all checkpoints' }}</code>
+    {% endif %}
+    {% if evaluate %}
+      <input type="hidden" name="run" value="outputs/wrist/{{ current.name }}">
+      {% if modern %}
+      <input type="hidden" name="checkpoint" value="{{ checkpoint }}">
+      <label>Episode
+        <select name="lift">
+          <option value="">Short benchmark</option>
+          <option value="policy">Full lift · policy only</option>
+          <option value="recovery">Full lift · with recovery</option>
+        </select>
+      </label>
+      {{ delays("saved") }}
+      <label>Randomization scale<input type="number" step="any" min="0" name="wrist.dr.scale" placeholder="Saved setting"></label>
+      {% endif %}
+      <label>Evaluation seed<input type="number" min="0" name="wrist.eval_seed" placeholder="{{ config.eval_seed }}"></label>
+      <p class="muted">Uses CUDA. Repeating an evaluation replaces its metrics and frames in this run. Render the video again after repeating.</p>
+    {% else %}
+      {% if tune %}
+      <input type="hidden" name="init" value="outputs/wrist/{{ current.name }}/{{ checkpoint }}">
+      <input type="hidden" name="wrist.alignment" value="{{ 'true' if config.alignment else 'false' }}">
+      <input type="hidden" name="wrist.size" value="{{ config.size }}">
+      <label>Method<select id="method"><option value="train_wrist">PPO · fresh optimizer</option>
+        {% if config.start == "workspace" %}<option value="refine_wrist">Search action gains and biases</option>{% endif %}
+      </select></label>
+      {% endif %}
+      <label>New folder under outputs/wrist
+        <input required name="run" pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]*" placeholder="e.g. lift-v2" autocomplete="off">
+      </label>
+      <fieldset data-method="train_wrist">
+        <div class="pair">
+        <label>Training seconds<input name="wrist.seconds" type="number" min="1" placeholder="{{ defaults.seconds }}"></label>
+        <label>Learning rate<input name="wrist.ppo.lr" type="number" min="0" step="any" placeholder="{{ defaults.ppo.lr }}" value="{{ config.ppo.lr if tune and config.ppo else '' }}"></label>
+        {% if modern %}
+        <label>Final learning rate<input name="wrist.ppo.final_lr" type="number" min="0" step="any" placeholder="Same as initial rate" value="{{ config.ppo.final_lr if tune and config.ppo else '' }}"></label>
+        <label>Starts<select name="wrist.start">
+          {% for start in ["workspace","close"] if start == "workspace" or not (tune and config.alignment) %}
+          <option {{ 'selected' if start == ((config.start or "close") if tune else defaults.start) }}>{{ start }}</option>
+          {% endfor %}
+        </select></label>
+        {% endif %}
+        </div>
+        {% if modern %}
+        <details class="advanced">
+          <summary>Pose bank, discount and rewards</summary>
+          <div class="pair">
+            <label>Arm pose bank size<input type="number" min="1" name="wrist.bank_size" placeholder="{{ defaults.bank_size }}" value="{{ config.bank_size if tune else '' }}"></label>
+            <label>Discount factor<input type="number" min="0" max="1" step="any" name="wrist.ppo.gamma" placeholder="{{ defaults.ppo.gamma }}" value="{{ config.ppo.gamma if tune and config.ppo else '' }}"></label>
+            {% for arg in rewards %}
+              {% set field = arg.name.split('.')[-1] %}
+              {% if field != 'narrow' or (tune and config.alignment) %}
+              <label>{{ arg.label }}<input type="number" step="any" name="{{ arg.name }}" placeholder="{{ defaults.reward[field] }}" value="{{ config.reward[field] if tune and config.reward else '' }}"></label>
+              {% endif %}
+            {% endfor %}
+          </div>
+        </details>
+        {% endif %}
+      </fieldset>
+      {% if tune %}
+      <fieldset data-method="refine_wrist" hidden disabled>
+        <label>Generations<input name="wrist.refine.generations" type="number" min="1" placeholder="{{ defaults.refine.generations }}"></label>
+      </fieldset>
+      {% endif %}
+      <div class="pair">
+        <label>Training seed<input name="wrist.seed" type="number" min="0" placeholder="{{ defaults.seed }}"></label>
+        {% if modern %}
+        <label>Randomization scale<input name="dr" type="number" min="0" step="any" placeholder="{{ defaults.dr.scale }}" value="{{ config.dr.scale if tune and config.dr else '' }}"></label>
+        {{ delays('project', config.latency if tune else none) }}
+        {% endif %}
+      </div>
+      <p class="muted">Simulation only · CUDA{% if tune %}. Reuses weights and network shape. Check the prefilled settings. Unspecified fields use project defaults{% endif %}.</p>
+    {% endif %}
+    <p class="form-error" role="alert"></p>
+    <button type="submit">{{ 'Start evaluation' if evaluate else 'Start fine-tuning' if tune else 'Start training' }}</button>
+  </form>
+</dialog>
+{% endif %}
+{% endfor %}

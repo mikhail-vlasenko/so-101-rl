@@ -8,10 +8,69 @@ async function postJSON(url, body) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  let data = {};
-  const text = await resp.text();
-  if (text) data = JSON.parse(text);
+  const data = resp.headers.get("content-type")?.includes("json")
+    ? await resp.json() : {detail: await resp.text()};
   return { ok: resp.ok, status: resp.status, data };
+}
+
+function showError(message) {
+  const box = document.getElementById("error");
+  box.querySelector("span").textContent = message;
+  box.hidden = false;
+  box.querySelector("button").onclick = () => box.hidden = true;
+}
+
+window.addEventListener("unhandledrejection", e => showError(e.reason.message));
+
+async function startJob(id, body, button, error) {
+  button.disabled = true;
+  try {
+    const resp = await postJSON("/api/run/" + id, body);
+    if (!resp.ok) {
+      if (error) error.textContent = resp.data.detail;
+      else showError(resp.data.detail);
+    } else if (id === "read_qpos" || id === "read_kp") {
+      showReading(resp.data.run_id);
+    } else {
+      location.assign("/run/" + resp.data.run_id);
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// Keep the preview in view when checking a hand-positioned arm.
+function showReading(runId) {
+  const box = document.getElementById("reading");
+  const link = box.querySelector("a");
+  link.textContent = runId;
+  link.href = "/run/" + runId;
+  box.hidden = false;
+  followLog(runId, box.querySelector("pre"), code => {
+    box.querySelector("span").textContent = code ? "Failed · exit " + code : "Complete";
+  });
+  box.querySelector("span").textContent = "Reading…";
+}
+
+function followLog(runId, log, done) {
+  log.textContent = "";
+  const source = new EventSource("/api/logs/" + runId);
+  source.onmessage = event => {
+    if (!log.isConnected) return source.close();
+    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    log.append(JSON.parse(event.data) + "\n");
+    if (atBottom) log.scrollTop = log.scrollHeight;
+  };
+  source.addEventListener("done", event => {
+    source.close();
+    done(JSON.parse(event.data));
+  });
+}
+
+async function stopJob(id) {
+  const resp = await postJSON("/api/stop/" + id, {});
+  if (!resp.ok) showError(resp.data.detail);
+  else refreshStatus();
 }
 
 function fmtUptime(seconds) {
@@ -24,10 +83,7 @@ function fmtUptime(seconds) {
 
 // ---------- form-field persistence ----------
 //
-// Every container with [data-persist="<scope>"] has its named fields saved to
-// the server on change and restored on load. The server stores only overrides;
-// the original defaults stay in the rendered HTML, so "Reset defaults" wipes
-// the overrides and a reload shows the code defaults again.
+// Hardware execution permission is per launch, even with older saved settings.
 
 function fieldValue(el) {
   return el.type === "checkbox" ? el.checked : el.value;
@@ -43,6 +99,7 @@ async function initSettings() {
   const resetBtn = document.getElementById("reset-settings");
   if (resetBtn) {
     resetBtn.addEventListener("click", async () => {
+      if (!confirm("Clear all saved form settings?")) return;
       await postJSON("/api/settings/reset", {});
       window.location.reload();
     });
@@ -54,6 +111,10 @@ async function initSettings() {
     const scope = container.dataset.persist;
     const scopeSaved = saved[scope] || {};
     for (const el of container.querySelectorAll("[name]")) {
+      if (el.name === "execute") {
+        el.checked = false;
+        continue;
+      }
       if (el.name in scopeSaved) applyValue(el, scopeSaved[el.name]);
       el.addEventListener("change", () => {
         postJSON("/api/settings", { scope, field: el.name, value: fieldValue(el) });
@@ -80,12 +141,17 @@ async function launchScript(card) {
     values: collectValues(card),
     stream: streamBox ? streamBox.checked : false,
   };
-  const resp = await postJSON(`/api/run/${specId}`, body);
-  if (!resp.ok) {
-    alert(`Launch failed (${resp.status}): ${resp.data.detail || "unknown error"}`);
-    return;
+  if (card.dataset.hardware === "1") {
+    const port = body.values.port || card.querySelector('[name="port"]').placeholder;
+    const mode = "execute" in body.values ? (body.values.execute ? "POWERED MOTION" : "Dry run")
+      : card.querySelector(".description").textContent;
+    if (!confirm(card.querySelector("h2").textContent + " · " + port + "\n" + mode +
+                 "\nThis tool can change servo torque. Continue?")) return;
+    body.confirm_hardware = true;
+    const execute = card.querySelector('[name="execute"]');
+    if (execute) execute.checked = false;
   }
-  window.location.href = `/run/${resp.data.run_id}`;
+  await startJob(specId, body, card.querySelector(".launch-btn"));
 }
 
 function initScriptCards() {
@@ -120,47 +186,70 @@ async function fillCheckpointList(card, input) {
 
 // ---------- dashboard ----------
 
-function initDashboard() {
+function drawRuns(runs) {
   const table = document.getElementById("runs-table");
   if (!table) return;
   const tbody = table.querySelector("tbody");
 
-  async function refresh() {
-    const resp = await fetch("/api/status");
-    if (!resp.ok) return;
-    const { runs } = await resp.json();
-    if (!runs.length) {
-      tbody.innerHTML = '<tr><td colspan="5" class="muted">nothing has run yet</td></tr>';
-      return;
-    }
-    tbody.replaceChildren(...runs.map((r) => {
-      const tr = document.createElement("tr");
-      const status = r.running
-        ? (r.stop_requested ? "stopping…" : "running")
-        : `exit ${r.returncode}`;
-      tr.innerHTML = `
-        <td><a href="/run/${r.run_id}">${r.run_id}</a> <span class="muted">${r.title}</span></td>
-        <td><span class="badge ${r.running ? "running" : "done"}">${status}</span></td>
-        <td>${fmtUptime(r.uptime_s)}</td>
-        <td>${r.running && r.stream_port ? `<a href="http://${location.hostname}:${r.stream_port}/stream" target="_blank">:${r.stream_port}</a>` : ""}</td>
-        <td></td>`;
-      if (r.running) {
-        const btn = document.createElement("button");
-        btn.className = "danger";
-        btn.textContent = "Stop";
-        btn.addEventListener("click", async () => {
-          btn.disabled = true;
-          await postJSON(`/api/stop/${r.run_id}`, {});
-          refresh();
-        });
-        tr.lastElementChild.appendChild(btn);
-      }
-      return tr;
-    }));
+  if (!runs.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="muted">No jobs yet. Start training or evaluate a policy from the library.</td></tr>';
+    return;
   }
+  tbody.replaceChildren(...runs.map((r) => {
+    const tr = document.createElement("tr");
+    const status = r.running
+      ? (r.stop_requested ? "stopping…" : "running")
+      : `exit ${r.returncode}`;
+    tr.innerHTML = `
+      <td><a href="/run/${r.run_id}">${r.run_id}</a> <span class="muted">${r.title}</span></td>
+      <td><span class="badge ${r.running ? "running" : "done"}">${status}</span></td>
+      <td>${fmtUptime(r.uptime_s)}</td>
+      <td>${r.running && r.stream_port ? `<a href="http://${location.hostname}:${r.stream_port}/stream" target="_blank">:${r.stream_port}</a>` : ""}</td>
+      <td></td>`;
+    if (r.policy) {
+      const link = document.createElement("a");
+      link.href = r.policy_url;
+      link.textContent = " · " + r.policy;
+      tr.firstElementChild.append(link);
+    }
+    if (r.running) {
+      const btn = document.createElement("button");
+      btn.className = "danger";
+      btn.textContent = "Stop";
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        await stopJob(r.run_id);
+      });
+      tr.lastElementChild.appendChild(btn);
+    }
+    return tr;
+  }));
+}
 
-  refresh();
-  setInterval(refresh, 2000);
+async function refreshStatus() {
+  const response = await fetch("/api/status");
+  if (!response.ok) throw new Error("Cannot read panel status");
+  const status = await response.json();
+  drawRuns(status.runs);
+  const live = status.runs.filter(r => r.running);
+  const count = document.getElementById("run-count");
+  count.hidden = !live.length;
+  count.textContent = live.length;
+  for (const key of ["serial", "camera"]) {
+    const el = document.getElementById(key + "-status");
+    el.textContent = (key === "serial" ? "Serial" : "Camera") + (status.holders[key] ? " busy" : " idle");
+    el.title = status.holders[key] || "Unclaimed by this panel. Device connection unknown.";
+    el.classList.toggle("busy", !!status.holders[key]);
+  }
+  const arm = live.find(r => r.hardware);
+  const stop = document.getElementById("stop-arm");
+  stop.hidden = !arm;
+  if (arm) {
+    stop.disabled = arm.stop_requested;
+    stop.textContent = arm.stop_requested ? "Stopping…" : "Stop arm job";
+    stop.onclick = () => stopJob(arm.run_id);
+  }
+  updatePreview(status);
 }
 
 // ---------- run page ----------
@@ -196,34 +285,30 @@ function initRunPage() {
     if (wrap) wrap.classList.add("hidden");
   }
 
-  const source = new EventSource(`/api/logs/${runId}?start=0`);
-  source.onmessage = (e) => {
-    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-    log.textContent += JSON.parse(e.data) + "\n";
-    if (atBottom) log.scrollTop = log.scrollHeight;
-  };
-  source.addEventListener("done", (e) => {
-    source.close();
+  followLog(runId, log, code => {
     endStream();
-    statusBadge.textContent = `exit ${JSON.parse(e.data)}`;
+    statusBadge.textContent = "exit " + code;
     statusBadge.classList.remove("running");
     statusBadge.classList.add("done");
     stopBtn.disabled = true;
-    restartBtn.disabled = false;
+    if (restartBtn) restartBtn.disabled = false;
   });
 
   stopBtn.addEventListener("click", async () => {
     stopBtn.disabled = true;
-    await postJSON(`/api/stop/${runId}`, {});
+    await stopJob(runId);
   });
 
   // Only enabled once the run has exited (server 409s otherwise).
-  restartBtn.addEventListener("click", async () => {
+  restartBtn?.addEventListener("click", async () => {
+    const hardware = view.dataset.hardware === "1";
+    if (hardware && !confirm("Repeat this hardware action? It can move the arm or release torque.\n" +
+                             view.querySelector(".argv").textContent)) return;
     restartBtn.disabled = true;
-    const resp = await postJSON(`/api/restart/${runId}`, {});
+    const resp = await postJSON(`/api/restart/${runId}`, {confirm_hardware: hardware});
     if (!resp.ok) {
       alert(`Restart failed (${resp.status}): ${resp.data.detail || "unknown error"}`);
-      restartBtn.disabled = false;
+      if (restartBtn) restartBtn.disabled = false;
       return;
     }
     window.location.href = `/run/${resp.data.run_id}`;
@@ -232,55 +317,71 @@ function initRunPage() {
 
 // ---------- camera page ----------
 
-function initCameraPage() {
-  const view = document.getElementById("camera-view");
-  if (!view) return;
-  const wrap = document.getElementById("camera-stream-wrap");
-  const imgs = wrap.querySelectorAll("img.camera-stream");
-  const startBtn = document.getElementById("camera-start");
-  const stopBtn = document.getElementById("camera-stop");
+const camera = document.getElementById("camera-view");
+const stereo = document.getElementById("camera-start");
+let previewMode;
 
-  function showStream(on) {
-    wrap.classList.toggle("hidden", !on);
-    const t = Date.now();
-    for (const img of imgs) {
-      img.src = on ? `/camera/stream/${img.dataset.camera}?t=${t}` : "";
-    }
-    startBtn.disabled = on;
-    stopBtn.disabled = !on;
+function updatePreview(status) {
+  if (!camera) return;
+  document.getElementById("camera-error").textContent = status.camera_error || "";
+  const mode = status.camera_streaming ? status.camera_mode : null;
+  if (mode === previewMode) return;
+  previewMode = mode;
+  document.getElementById("camera-stream-wrap").hidden = !mode;
+  document.getElementById("camera-stop").disabled = !mode;
+  document.getElementById("wrist-start").disabled = !!mode;
+  if (stereo) stereo.disabled = !!mode;
+  for (const img of camera.querySelectorAll("img")) {
+    const name = img.dataset.camera;
+    const visible = mode && (["wrist", "crop"].includes(name) === (mode === "wrist"));
+    img.parentElement.hidden = !visible;
+    if (visible) img.src = "/camera/stream/" + name + "?t=" + Date.now();
+    else img.removeAttribute("src");
   }
+}
 
-  startBtn.addEventListener("click", async () => {
-    const body = {
+async function preview(action, values) {
+  const resp = await postJSON("/api/camera/" + action, values);
+  if (!resp.ok) showError(resp.data.detail);
+  await refreshStatus();
+}
+
+if (camera) {
+  document.getElementById("wrist-start").onclick = () => {
+    const device = document.getElementById("device");
+    if (device.reportValidity()) preview("wrist", {device: device.valueAsNumber});
+  };
+  document.getElementById("camera-stop").onclick = () => preview("stop", {});
+  if (stereo) {
+    stereo.onclick = () => preview("start", {
       family: document.getElementById("camera-family").value,
       exposure: document.getElementById("camera-exposure").value,
       gain: document.getElementById("camera-gain").value,
-    };
-    const resp = await postJSON("/api/camera/start", body);
-    if (!resp.ok) {
-      alert(`Camera start failed (${resp.status}): ${resp.data.detail || "unknown error"}`);
-      return;
-    }
-    showStream(true);
-  });
-
-  stopBtn.addEventListener("click", async () => {
-    await postJSON("/api/camera/stop", {});
-    showStream(false);
-  });
-
-  for (const ctrl of ["exposure", "gain"]) {
-    document.getElementById(`camera-${ctrl}`).addEventListener("change", async (e) => {
-      if (stopBtn.disabled) return; // not streaming: value is picked up at start
-      await postJSON(`/api/camera/${ctrl}`, { value: e.target.value });
     });
+    for (const ctrl of ["exposure", "gain"]) {
+      document.getElementById("camera-" + ctrl).onchange = e => {
+        if (previewMode === "stereo" && e.target.reportValidity()) preview(ctrl, {value: e.target.value});
+      };
+    }
   }
-
-  showStream(view.dataset.streaming === "1");
 }
 
 initSettings();
 initScriptCards();
-initDashboard();
 initRunPage();
-initCameraPage();
+refreshStatus();
+setInterval(refreshStatus, 2000);
+
+// Training logs can come from an external experiment session as well as a
+// panel job. Refresh only the plot so form edits and video playback survive.
+const chart = document.querySelector("[data-track]");
+if (chart) {
+  async function updateChart() {
+    if (document.hidden) return;
+    const response = await fetch("/wrist/" + encodeURIComponent(chart.dataset.track) + "/progress");
+    if (response.ok) chart.innerHTML = await response.text();
+    else showError((await response.json()).detail);
+  }
+  updateChart();
+  setInterval(updateChart, 5000);
+}
