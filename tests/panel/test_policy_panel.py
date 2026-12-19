@@ -53,6 +53,9 @@ def test_empty_library_and_tools(project, client):
     response = client.get("/")
     assert "No policies yet" in response.text
     assert "New training run" in response.text
+    assert "lift.curriculum.threshold" in response.text
+    assert "lift.curriculum.easy_start_updates" in response.text
+    assert "lift.total_steps" in response.text
     for url in ("/runs", "/page/real", "/page/train", "/page/sim", "/camera", "/page/sysid"):
         assert client.get(url).status_code == 200
     assert "Read joint positions" in client.get("/page/real").text

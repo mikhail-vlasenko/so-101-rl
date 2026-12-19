@@ -52,6 +52,9 @@
       <fieldset data-method="train">
         <div class="pair">
         <label>Training seconds<input name="lift.seconds" type="number" min="1" placeholder="{{ defaults.seconds }}"></label>
+        {% if defaults.curriculum is defined %}
+        <label>Active steps instead of time<input name="lift.total_steps" type="number" min="1" placeholder="Use seconds"></label>
+        {% endif %}
         <label>Learning rate<input name="lift.ppo.lr" type="number" min="0" step="any" placeholder="{{ defaults.ppo.lr }}" value="{{ config.ppo.lr if tune and config.ppo else '' }}"></label>
         {% if modern %}
         <label>Final learning rate<input name="lift.ppo.final_lr" type="number" min="0" step="any" placeholder="Same as initial rate" value="{{ config.ppo.final_lr if tune and config.ppo else '' }}"></label>
@@ -62,6 +65,20 @@
         </select></label>
         {% endif %}
         </div>
+        {% if defaults.curriculum is defined and not tune %}
+        <details class="advanced">
+          <summary>Gradual curriculum</summary>
+          <p class="muted">Choose workspace starts. Begin above the sponge with nominal sensors. Once the last {{ defaults.curriculum.window_updates }} training updates reach the required lift rate, fade out close starts. Reach that rate again on workspace starts to introduce the selected rewards, randomization and delays.</p>
+          <div class="pair">
+            <label>Curriculum<select name="lift.curriculum.enabled">
+              <option value="">Off</option><option value="true">Gradual</option>
+            </select></label>
+            <label>Required lift rate (0–1)<input type="number" min="0.000001" max="1" step="any" name="lift.curriculum.threshold" placeholder="{{ defaults.curriculum.threshold }}"></label>
+            <label>Close-start fade in updates (0 to skip, otherwise at least 2)<input type="number" min="0" name="lift.curriculum.easy_start_updates" placeholder="{{ defaults.curriculum.easy_start_updates }}"></label>
+            <label>Reward and DR ramp in updates<input type="number" min="2" name="lift.curriculum.ramp_updates" placeholder="{{ defaults.curriculum.ramp_updates }}"></label>
+          </div>
+        </details>
+        {% endif %}
         {% if modern %}
         <details class="advanced">
           <summary>Pose bank, discount and rewards</summary>

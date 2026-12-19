@@ -661,6 +661,11 @@ def _project_scripts(refinement: bool) -> tuple[ScriptSpec, ...]:
     )
     train = (
         ArgSpec("lift.seconds", "int", "Training time (seconds)"),
+        ArgSpec("lift.total_steps", "int", "Active steps instead of time"),
+        ArgSpec("lift.curriculum.enabled", "choice", "Gradual curriculum", choices=("true", "false")),
+        ArgSpec("lift.curriculum.threshold", "float", "Required lift rate (0–1)"),
+        ArgSpec("lift.curriculum.easy_start_updates", "int", "Updates to fade close starts"),
+        ArgSpec("lift.curriculum.ramp_updates", "int", "Updates to reach full shaping and DR"),
         seed,
         ArgSpec("lift.ppo.lr", "float", "Learning rate"),
     )
