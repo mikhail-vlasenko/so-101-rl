@@ -1,0 +1,35 @@
+#!/bin/bash -l
+#SBATCH --job-name=so101
+#SBATCH --partition=gpu_a100
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --gpus-per-node=1
+#SBATCH --cpus-per-task=4
+#SBATCH --time=00:20:00
+#SBATCH --output=slurm-%j.log
+set -euo pipefail
+umask 077
+revision=${1:?Pass the full Git commit before the trainer arguments}
+shift
+repo=$SLURM_SUBMIT_DIR
+run="$repo/outputs/wrist/snellius-$SLURM_JOB_ID"
+work=$(mktemp -d "${TMPDIR:-/tmp}/so101-$SLURM_JOB_ID.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+# A queued job must survive a pull in the login checkout. All objects are
+# already available in the shared clone, even without internet on the GPU node.
+git clone -q --shared --no-checkout "$repo" "$work/code"
+cd "$work/code"
+git checkout -q --detach "$revision"
+test "$(git rev-parse HEAD)" = "$revision"
+source snellius/environment.sh
+source "$venv/bin/activate"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+echo "Training $revision in $run"
+nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv
+srun python -u -m research.train_wrist --run "$run" "$@"
+printf '%s\n' "$revision" > "$run/commit.txt"
+printf '%q ' python -m research.train_wrist --run "$run" "$@" > "$run/command.sh"
+printf '\n' >> "$run/command.sh"
+python -m pip freeze > "$run/packages.txt"
+srun python -u -m research.eval_wrist --run "$run" --checkpoint final.pt --lift recovery
+echo "Results in $run"
