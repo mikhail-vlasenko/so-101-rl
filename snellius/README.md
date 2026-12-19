@@ -1,8 +1,8 @@
 # Wrist training on Snellius
 
 Use a dedicated clone on the login node. The public GitHub remote needs no
-GitHub credentials on the cluster. Keep the desktop as the only writer to
-the experiment branch. Keep policies and logs under ignored outputs/wrist/.
+GitHub credentials on the cluster. Push changes from the desktop and keep
+policies and logs under the ignored `outputs/wrist/` directory.
 
 ## Once per login session
 
@@ -34,7 +34,7 @@ logout. Use `scancel JOBID` on Snellius to cancel a specific job.
 From the Snellius home directory:
 
 ```bash
-git clone --branch codex/snellius https://github.com/mikhail-vlasenko/so-101-rl.git
+git clone https://github.com/mikhail-vlasenko/so-101-rl.git
 cd so-101-rl
 sinfo -s
 bash -l snellius/setup.sh
@@ -45,7 +45,7 @@ PyTorch, separate from SB3. It needs pip download access during installation.
 Check the modules with `module spider Python` if setup fails. Keep this
 environment fixed while jobs are queued or running.
 
-## Submit after pushing the experiment branch from the desktop
+## Submit an experiment
 
 Run in ~/so-101-rl on Snellius. Check the allocation and wall time before
 spending GPU budget. To validate a request without submitting:
@@ -55,7 +55,7 @@ git pull --ff-only
 sbatch --test-only snellius/wrist.sbatch "$(git rev-parse HEAD)" wrist.updates=2
 ```
 
-The submit helper pulls the branch and passes the exact commit to Slurm.
+The submit helper pulls the latest changes and passes the exact commit to Slurm.
 The job checks out that revision in a fresh temporary directory on the
 compute node. Leave the login clone in place. Pass absolute paths to any
 previous weights, including --init and wrist.init_decoder. The trainer
