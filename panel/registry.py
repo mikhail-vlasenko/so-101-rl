@@ -14,11 +14,16 @@ is a placeholder shown in the UI, never injected into the command.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import math
+import os
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+PANEL_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(os.environ["SO101_PANEL_PROJECT"]) if "SO101_PANEL_PROJECT" in os.environ else PANEL_ROOT
+# The initial wrist32 release only accepts --run and positional overrides.
+WRIST_REFINEMENT = (REPO_ROOT / "research/refine_wrist.py").is_file()
 
 PAGES = ("train", "sim", "real", "camera", "sysid")
 ARG_KINDS = ("str", "int", "float", "flag", "choice")
@@ -67,6 +72,13 @@ class ScriptSpec:
     stream_extra_args: tuple[str, ...] = ()  # appended verbatim on streamed launches
     native_gui: bool = False                 # opens windows on the host machine itself
 
+    def resources_for(self, values: dict[str, str]) -> tuple[Resource, ...]:
+        # FK provides synthetic object and marker data, leaving USB available
+        # for an independent wrist preview. Keep the claim for unspecified mode.
+        if self.id == "rollout_lift" and values.get("marker-source") == "fk":
+            return (Resource.SERIAL,)
+        return self.resources
+
 
 def _arm_loop_args() -> tuple[ArgSpec, ...]:
     """The rollout args shared via real.rollout.rollout_common.add_common_args."""
@@ -80,7 +92,7 @@ def _arm_loop_args() -> tuple[ArgSpec, ...]:
     )
 
 
-SCRIPTS: tuple[ScriptSpec, ...] = (
+_COMMANDS: tuple[ScriptSpec, ...] = (
     # ---- Train ----
     ScriptSpec(
         id="train", title="Train policy", page="train",
@@ -136,15 +148,36 @@ SCRIPTS: tuple[ScriptSpec, ...] = (
     ScriptSpec(
         id="train_wrist", title="Train wrist lift", page="train",
         module="research.train_wrist", arg_style="argparse",
-        description="Scratch PPO on CUDA. Requires the MuJoCo Warp overlay and a new directory.",
-        args=(ArgSpec("--run", "str", "New run directory"),),
+        description="Wrist PPO on CUDA. Requires the MuJoCo Warp overlay and a new directory.",
+        args=(
+            ArgSpec("--run", "str", "New run directory"),
+            ArgSpec("--init", "str", "Initial wrist weights (optional)"),
+            ArgSpec("--dr", "float", "Wrist randomization scale"),
+            ArgSpec("--latency", "choice", "Simulate wrist delays", choices=("true", "false")),
+        ),
+    ),
+    ScriptSpec(
+        id="refine_wrist", title="Refine wrist action gains", page="train",
+        module="research.refine_wrist", arg_style="argparse",
+        description="Search motor gains and biases on CUDA. Requires the MuJoCo Warp overlay.",
+        args=(
+            ArgSpec("--run", "str", "New run directory"),
+            ArgSpec("--init", "str", "Initial wrist weights"),
+            ArgSpec("--dr", "float", "Wrist randomization scale"),
+            ArgSpec("--latency", "choice", "Simulate wrist delays", choices=("true", "false")),
+        ),
     ),
     # ---- Sim ----
     ScriptSpec(
         id="eval_wrist", title="Evaluate wrist lift", page="sim",
         module="research.eval_wrist", arg_style="argparse",
         description="Test held-out lifts and visual feedback. Requires the MuJoCo Warp overlay.",
-        args=(ArgSpec("--run", "str", "Wrist run directory"),),
+        args=(
+            ArgSpec("--run", "str", "Wrist run directory"),
+            ArgSpec("--checkpoint", "str", "Single checkpoint filename (optional)"),
+            ArgSpec("--lift", "choice", "Full lift episode (optional)", choices=("policy", "recovery")),
+            ArgSpec("--latency", "choice", "Override saved wrist delays", choices=("true", "false")),
+        ),
     ),
     ScriptSpec(
         id="wrist_video", title="Render wrist trials", page="sim",
@@ -191,6 +224,13 @@ SCRIPTS: tuple[ScriptSpec, ...] = (
     ),
     # ---- Real arm ----
     ScriptSpec(
+        id="read_qpos", title="Read joint positions", page="real",
+        module="real.diagnostics.read_qpos", arg_style="argparse",
+        description="Read encoders, joint angles and gripper position. Closing the bus disables torque.",
+        args=(ArgSpec("--port", "str", "Serial port", default="/dev/ttyACM0"),),
+        resources=(Resource.SERIAL,),
+    ),
+    ScriptSpec(
         id="rollout_lift", title="Rollout: lift", page="real",
         module="real.rollout.rollout_lift", arg_style="argparse",
         description="Lift policy with either the lockstep FK source or the "
@@ -207,7 +247,6 @@ SCRIPTS: tuple[ScriptSpec, ...] = (
             ArgSpec("--object-prompt", "str", "SAM3 object prompt", default="sponge"),
             ArgSpec("--sam2-model", "choice", "SAM2 tracker size", default="tiny",
                     choices=("tiny", "base+")),
-            ArgSpec("--interactive", "flag", "Repeat episodes (attached terminal only)"),
             ArgSpec("--no-view", "flag", "Disable native MuJoCo viewer"),
         ),
         resources=(Resource.SERIAL, Resource.CAMERA),
@@ -576,6 +615,60 @@ SCRIPTS: tuple[ScriptSpec, ...] = (
 )
 
 
+def _project_scripts(refinement: bool) -> tuple[ScriptSpec, ...]:
+    """Append typed Hydra overrides after the wrist argparse options.
+
+    The first wrist32 release has no gain search and only takes --run.
+    Keep the accepted form fields aligned with the selected checkout.
+    """
+    seed = ArgSpec("wrist.seed", "int", "Training seed")
+    network = (
+        ArgSpec("wrist.alignment", "choice", "Correction network", choices=("true", "false")),
+        ArgSpec("wrist.size", "int", "RGB resolution"),
+    )
+    train = (
+        ArgSpec("wrist.seconds", "int", "Training time (seconds)"),
+        seed,
+        ArgSpec("wrist.ppo.lr", "float", "Learning rate"),
+    )
+    evaluate = (ArgSpec("wrist.eval_seed", "int", "Evaluation seed"),)
+    if refinement:
+        evaluate += (ArgSpec("wrist.dr.scale", "float", "Randomization scale"),)
+        train += (
+            ArgSpec("wrist.ppo.final_lr", "float", "Final learning rate"),
+            *network,
+            ArgSpec("wrist.start", "choice", "Starts", choices=("close", "workspace")),
+            ArgSpec("wrist.bank_size", "int", "Arm pose bank size"),
+            ArgSpec("wrist.ppo.gamma", "float", "Discount factor"),
+            ArgSpec("wrist.reward.reach", "float", "Reach"),
+            ArgSpec("wrist.reward.grip", "float", "Grip"),
+            ArgSpec("wrist.reward.lift", "float", "Lift"),
+            ArgSpec("wrist.reward.success", "float", "Success"),
+            ArgSpec("wrist.reward.effort", "float", "Effort"),
+            ArgSpec("wrist.reward.table", "float", "Table contact"),
+            ArgSpec("wrist.reward.table_per_n", "float", "Table force per newton"),
+            ArgSpec("wrist.reward.slide_per_m", "float", "Slide per metre"),
+            ArgSpec("wrist.reward.narrow", "float", "Narrow side"),
+        )
+    overrides = {
+        "train_wrist": train,
+        "eval_wrist": evaluate,
+        "refine_wrist": (seed, *network, ArgSpec("wrist.refine.generations", "int", "Generations")),
+    }
+    scripts = []
+    for spec in _COMMANDS:
+        if spec.id == "refine_wrist" and not refinement:
+            continue
+        if spec.id in overrides:
+            flags = spec.args if refinement else tuple(arg for arg in spec.args if arg.name == "--run")
+            spec = replace(spec, args=flags + overrides[spec.id])
+        scripts.append(spec)
+    return tuple(scripts)
+
+
+SCRIPTS = _project_scripts(WRIST_REFINEMENT)
+
+
 def get_spec(spec_id: str) -> ScriptSpec:
     for spec in SCRIPTS:
         if spec.id == spec_id:
@@ -612,12 +705,13 @@ def build_command(spec: ScriptSpec, values: dict[str, str],
         if arg.kind == "int":
             int(raw)
         elif arg.kind == "float":
-            float(raw)
+            if not math.isfinite(float(raw)):
+                raise ValueError(f"{arg.label} must be finite")
         elif arg.kind == "choice":
             if raw not in arg.choices:
                 raise ValueError(
                     f"{spec.id}: {arg.name}={raw!r} not in {arg.choices}")
-        if spec.arg_style == "argparse":
+        if arg.name.startswith("--"):
             argv += [arg.name, raw]
         else:
             argv.append(f"{arg.name}={raw}")
@@ -662,7 +756,11 @@ def validate_registry(scripts: tuple[ScriptSpec, ...] = SCRIPTS) -> None:
             if a.checkpoint_picker is not None:
                 assert a.kind == "str", f"{actx}: checkpoint_picker needs kind=str"
             if s.arg_style == "argparse":
-                assert a.name.startswith("--"), f"{actx}: argparse args start with --"
+                # Wrist CLIs take typed Hydra overrides after argparse options.
+                if a.name.startswith("wrist."):
+                    assert s.module.startswith("research.") and a.kind in ("int", "float", "choice")
+                else:
+                    assert a.name.startswith("--"), f"{actx}: argparse args start with --"
             else:
                 assert not a.name.startswith("-"), f"{actx}: hydra keys take no dashes"
                 assert a.kind != "flag", f"{actx}: hydra has no flags; use a true/false choice"

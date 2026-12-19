@@ -28,9 +28,9 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from panel.registry import REPO_ROOT, Resource, ScriptSpec, build_command
+from panel.registry import PANEL_ROOT, REPO_ROOT, Resource, ScriptSpec, build_command
 
-PANEL_LOG_DIR = REPO_ROOT / "logs" / "panel"
+PANEL_LOG_DIR = PANEL_ROOT / "logs" / "panel"
 STREAM_PORTS = range(8801, 8820)
 STOP_GRACE_S = 15.0
 RING_BUFFER_LINES = 2000
@@ -95,7 +95,7 @@ class Runner:
         self._log_dir = log_dir
         self._stream_ports = stream_ports
         self._stop_grace_s = stop_grace_s
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._runs: dict[str, Run] = {}
         self._counter = 0
         # Non-subprocess holders (the in-server camera stream). name -> resources.
@@ -109,7 +109,7 @@ class Runner:
             held: dict[Resource, str] = {}
             for run in self._runs.values():
                 if run.running:
-                    for r in run.spec.resources:
+                    for r in run.spec.resources_for(run.values):
                         held[r] = f"run {run.run_id} ({run.spec.title})"
             for name, resources in self._external_holders.items():
                 for r in resources:
@@ -118,11 +118,8 @@ class Runner:
 
     def claim_external(self, name: str, resources: set[Resource]) -> None:
         """Claim resources for a non-subprocess holder; raises ResourceBusyError."""
-        held = self.held_resources()
-        for r in resources:
-            if r in held:
-                raise ResourceBusyError(f"{r.value} is in use by {held[r]}")
         with self._lock:
+            self._check_available(resources)
             self._external_holders[name] = frozenset(resources)
 
     def release_external(self, name: str) -> None:
@@ -132,22 +129,34 @@ class Runner:
     # ---- lifecycle ----
 
     def start(self, spec: ScriptSpec, values: dict[str, str], stream: bool) -> Run:
+        # Check, allocate and publish atomically against concurrent requests
+        # and camera claims, including while Popen releases the GIL.
+        with self._lock:
+            self._check_available(spec.resources_for(values))
+            return self._spawn(spec, values, stream)
+
+    def _check_available(self, resources: set[Resource] | tuple[Resource, ...]) -> None:
         held = self.held_resources()
-        for r in spec.resources:
+        for r in resources:
             if r in held:
                 raise ResourceBusyError(f"{r.value} is in use by {held[r]}")
 
+    def _spawn(self, spec: ScriptSpec, values: dict[str, str], stream: bool) -> Run:
         stream_port = self._allocate_stream_port() if stream else None
         argv = [self._python, *build_command(spec, values, stream_port=stream_port)]
 
         env = os.environ.copy()
         env["PYTHONUNBUFFERED"] = "1"
-        if stream_port is not None:
+        if spec.id in {"train_wrist", "eval_wrist", "refine_wrist"}:
+            overlay = REPO_ROOT / "outputs/warp_bench/packages"
+            if overlay.is_dir():
+                env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(overlay), env.get("PYTHONPATH"))))
+            env["OPENBLAS_NUM_THREADS"] = env["OMP_NUM_THREADS"] = "1"
+        if stream_port is not None or spec.id == "wrist_video":
             env["MUJOCO_GL"] = "egl"
 
-        with self._lock:
-            self._counter += 1
-            run_id = f"{spec.id}-{self._counter}"
+        self._counter += 1
+        run_id = f"{spec.id}-{self._counter}"
         self._log_dir.mkdir(parents=True, exist_ok=True)
         log_path = self._log_dir / f"{run_id}.log"
 
@@ -158,16 +167,14 @@ class Runner:
         run = Run(run_id=run_id, spec=spec, argv=argv, values=values,
                   proc=proc, log_path=log_path, started_at=time.time(),
                   stream_port=stream_port)
-        with self._lock:
-            self._runs[run_id] = run
+        self._runs[run_id] = run
         threading.Thread(target=self._read_output, args=(run,),
                          name=f"panel-reader-{run_id}", daemon=True).start()
         return run
 
     def _allocate_stream_port(self) -> int:
-        with self._lock:
-            used = {r.stream_port for r in self._runs.values()
-                    if r.running and r.stream_port is not None}
+        used = {r.stream_port for r in self._runs.values()
+                if r.running and r.stream_port is not None}
         for port in self._stream_ports:
             if port not in used:
                 return port

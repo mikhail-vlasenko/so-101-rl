@@ -1,18 +1,18 @@
 {% macro script_card(spec) %}
-<section class="card script-card" data-spec-id="{{ spec.id }}">
-  <header>
+<details class="card script-card" {{ "open" if spec.id in ("read_qpos","read_kp","digital_twin") }} data-spec-id="{{ spec.id }}" data-hardware="{{ 1 if hardware(spec) else 0 }}">
+  <summary>
     <h2>{{ spec.title }}</h2>
-    <code class="module">python -m {{ spec.module }}</code>
     {% if spec.native_gui %}<span class="badge native">native window</span>{% endif %}
-    {% for r in spec.resources %}<span class="badge resource">{{ r.value }}</span>{% endfor %}
-  </header>
+    {% for r in spec.resources %}<span class="badge resource">{{ r.value }}{{ " in camera mode" if spec.id == "rollout_lift" and r.value == "camera" }}</span>{% endfor %}
+  </summary>
+  <code class="module">python -m {{ spec.module }}</code>
   <p class="description">{{ spec.description }}</p>
   <form onsubmit="return false;" data-persist="script:{{ spec.id }}">
     {% for arg in spec.args %}
     <label class="field">
       <span>{{ arg.label }}</span>
       {% if arg.kind == 'flag' %}
-        <input type="checkbox" name="{{ arg.field_name }}" value="on">
+        <input type="checkbox" name="{{ arg.field_name }}" value="on" autocomplete="off">
       {% elif arg.kind == 'choice' %}
         <select name="{{ arg.field_name }}" data-default="{{ arg.default }}">
           {% if not arg.default %}<option value="">(default)</option>{% endif %}
@@ -35,8 +35,8 @@
         <input type="checkbox" name="__stream__" checked> sim view stream
       </label>
       {% endif %}
-      <button class="launch-btn" type="button">Launch</button>
+      <button class="launch-btn" type="button">{{ "Review & launch" if hardware(spec) else "Launch" }}</button>
     </div>
   </form>
-</section>
+</details>
 {% endmacro %}

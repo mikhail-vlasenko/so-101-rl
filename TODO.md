@@ -26,6 +26,9 @@
 - Verify temperature, overload protection and torque limits on each servo,
   check supply headroom and test the stop procedure before powered rollouts.
   Start clear of fixtures and table edges.
+- Implement a frozen wrist rollout on ArmLoop with synchronized RGB and
+  encoder inputs. Verify the observation and recovery logic against saved
+  trials in dry-run mode before registering it in the real-arm panel.
 
 ## After wrist lift
 

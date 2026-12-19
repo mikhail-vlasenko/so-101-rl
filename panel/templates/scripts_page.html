@@ -1,9 +1,27 @@
 {% extends "base.html" %}
-{% from "_form.html" import script_card %}
-{% block title %}{{ page_title }} — SO-101 panel{% endblock %}
+{% from "_form.html" import script_card with context %}
+{% block title %}{{ page_title }} · SO-101{% endblock %}
 {% block content %}
 <h1>{{ page_title }}</h1>
+{% if active == "real" %}
+{% include "_camera.html" %}
+<p class="notice">Wrist policies are simulation-only. Lift and reach use SB3 checkpoints. Serial tools can change torque. Stop requests interrupt a panel job and do not cut power.</p>
+{% for group, ids in [('Arm tools', ['read_qpos','read_kp','digital_twin']), ('SB3 rollouts and motion probes', ['rollout_lift','rollout_reach','shake_probe'])] %}
+<h2 class="section-title">{{ group }}</h2>
+<div class="cards">
+  {% for id in ids %}{{ script_card(specs|selectattr('id','equalto',id)|first) }}{% endfor %}
+</div>
+{% if loop.first %}
+<section class="card" id="reading" hidden>
+  <div class="row"><a></a><span role="status"></span></div>
+  <pre class="log"></pre>
+</section>
+{% endif %}
+{% endfor %}
+{% else %}
+<p class="muted">For wrist-camera policies, <a href="/">open the policy library →</a></p>
 <div class="cards">
   {% for spec in specs %}{{ script_card(spec) }}{% endfor %}
 </div>
+{% endif %}
 {% endblock %}

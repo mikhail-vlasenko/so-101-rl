@@ -1,0 +1,249 @@
+"""Read wrist artifacts without importing the training stack or loading weights.
+
+A policy is a direct child of outputs/wrist with a config. The original
+evaluator saved the history of all checkpoints and replayed final.pt. Newer
+evaluations record their checkpoint explicitly. Only compare paired trials
+within one evaluation, since the eligible subset can differ across seeds.
+"""
+
+import json
+import re
+from pathlib import Path
+from zipfile import BadZipFile
+
+import cv2
+import numpy as np
+import yaml
+from fastapi import APIRouter, HTTPException, Response
+from fastapi.responses import FileResponse
+
+from panel.registry import REPO_ROOT, WRIST_REFINEMENT, ScriptSpec
+
+ROOT = REPO_ROOT / "outputs/wrist"
+CONDITIONS = ("live", "shift_live", "shift_frozen")
+router = APIRouter()
+
+
+def child(parent: Path, name: str) -> Path:
+    if not name or name.startswith(".") or Path(name).name != name or (parent / name).is_symlink():
+        raise ValueError(f"Invalid artifact name {name!r}")
+    return parent / name
+
+
+def checkpoints(folder: Path) -> list[str]:
+    steps = sorted((p.name for p in folder.glob("step*.pt") if re.fullmatch(r"step\d+\.pt", p.name)),
+                   key=lambda name: int(name[4:-3]), reverse=True)
+    return [name for name in ("final.pt", *steps, "initial.pt")
+            if (folder / name).is_file() and not (folder / name).is_symlink()]
+
+
+def library() -> list[dict]:
+    items = []
+    for path in ROOT.glob("*/config.yaml"):
+        folder = path.parent
+        if folder.is_symlink() or path.is_symlink() or folder.name.startswith("."):
+            continue
+        items.append(dict(name=folder.name, files=checkpoints(folder),
+                          selected=(folder / "selection.json").is_file(),
+                          modified=folder.stat().st_mtime))
+    return sorted(items, key=lambda p: (p["selected"], p["modified"]), reverse=True)
+
+
+def training(folder: Path) -> dict | None:
+    log = child(folder, "train.jsonl")
+    if not log.is_file():
+        return None
+    # A running trainer may be in the middle of appending the last line.
+    lines = log.read_text().splitlines(keepends=True)
+    if lines and not lines[-1].endswith("\n"):
+        lines.pop()
+    if not lines:
+        return None
+    rows = [json.loads(line) for line in lines]
+    last = rows[-1]
+    if last["seconds"] <= 0:
+        raise ValueError("Invalid training time")
+    points = " ".join(f'{1000*r["seconds"]/last["seconds"]:.1f},'
+                      f'{100*(1-r.get("metrics", r)["success"]):.2f}' for r in rows)
+    return dict(last=last, points=points, success=last.get("metrics", last)["success"])
+
+
+def validation(folder: Path, files: list[str]) -> list[dict]:
+    """Validation banks are independent of held-out, paired evaluations."""
+    tables = []
+    for filename, label in (("validation.json", "Validation"),
+                            ("recovery_validation.json", "Recovery validation")):
+        path = folder / filename
+        if not path.is_file() or path.is_symlink():
+            continue
+        try:
+            scores = json.loads(path.read_text())
+        except json.JSONDecodeError:
+            tables.append(dict(label=label, error=f"Incomplete {filename}"))
+            continue
+        rows = [(name, scores[name]) for name in files if name in scores]
+        if rows:
+            tables.append(dict(label=label, rows=rows))
+    return tables
+
+
+def evaluations(folder: Path) -> list[dict]:
+    results = []
+    for path in folder.glob("eval*/metrics.json"):
+        dest = path.parent
+        if dest.is_symlink() or path.is_symlink():
+            continue
+        try:
+            metrics = json.loads(path.read_text())
+        except json.JSONDecodeError:
+            # metrics.json is published before the trial archives finish.
+            results.append(dict(name=dest.name, error="Incomplete metrics.json"))
+            continue
+        if not isinstance(metrics, dict) or not metrics.get("history"):
+            results.append(dict(name=dest.name, error="Missing evaluation history"))
+            continue
+        video = dest / "rollouts.mp4"
+        # Re-evaluating the same seed replaces the data, leaving an older MP4.
+        rendered = (video.is_file() and not video.is_symlink()
+                    and video.stat().st_mtime >= path.stat().st_mtime)
+        results.append(dict(name=dest.name, metrics=metrics, score=metrics["history"][-1],
+                            checkpoint=metrics.get("checkpoint", "final.pt"),
+                            video=rendered,
+                            frames=all((dest / f"{c}.npz").is_file() for c in CONDITIONS),
+                            modified=path.stat().st_mtime))
+    return sorted(results, key=lambda e: (e.get("video", False), e.get("modified", 0)), reverse=True)
+
+
+def dashboard(policy: str | None, checkpoint: str | None, evaluation: str | None,
+              latest: bool) -> dict:
+    policies = library()
+    context = dict(policies=policies, modern=WRIST_REFINEMENT, root=ROOT)
+    if not policies and policy is None:
+        return context
+    current = next((p for p in policies if p["name"] == policy), None) if policy else policies[0]
+    if not current:
+        raise HTTPException(404, "Unknown wrist policy")
+    folder = ROOT / current["name"]
+    files = current["files"]
+    results = evaluations(folder)
+    if evaluation and not checkpoint:
+        checkpoint = next((e.get("checkpoint") for e in results if e["name"] == evaluation), None)
+    if checkpoint is None and files:
+        checkpoint = files[0]
+    if checkpoint is not None and checkpoint not in files:
+        raise HTTPException(404, "Unknown wrist checkpoint")
+    context.update(current=current, checkpoint=checkpoint)
+    try:
+        config = yaml.safe_load((folder / "config.yaml").read_text())
+        if not isinstance(config, dict) or "size" not in config:
+            return dict(context, error="Incomplete config.yaml")
+        context.update(config=config, progress=training(folder), validation=validation(folder, files))
+    except (yaml.YAMLError, ValueError, KeyError) as exc:
+        return dict(context, error=f"Cannot read training artifacts for {folder.name} — {exc}")
+    matches = [e for e in results if "error" not in e and e["checkpoint"] == checkpoint]
+    if evaluation:
+        active = next((e for e in matches if e["name"] == evaluation), None)
+        if not active:
+            raise HTTPException(404, "Unknown evaluation for this checkpoint")
+    elif latest:
+        active = max(matches, key=lambda e: e["modified"], default=None)
+    else:
+        active = next(iter(matches), None)
+    return dict(context, results=results, trial=active)
+
+
+def check_launch(spec: ScriptSpec, values: dict[str, str]) -> None:
+    """Validate wrist actions from both the library and restart endpoint."""
+    if spec.id == "wrist_video":
+        folder = Path(values.get("folder", "").strip())
+        if folder.parent.parent != ROOT.relative_to(REPO_ROOT):
+            raise ValueError("Select an evaluation under outputs/wrist")
+        dest = child(child(ROOT, folder.parent.name), folder.name)
+        if not folder.name.startswith("eval") or not child(dest, "metrics.json").is_file():
+            raise ValueError("Missing evaluation metrics")
+        if not all(child(dest, f"{c}.npz").is_file() for c in CONDITIONS):
+            raise ValueError("Missing trial data")
+        return
+    run = Path(values.get("run", "").strip())
+    if run.parent != ROOT.relative_to(REPO_ROOT):
+        raise ValueError("Use a run directory under outputs/wrist")
+    folder = child(ROOT, run.name)
+    if spec.id == "eval_wrist":
+        if not child(folder, "config.yaml").is_file() or not child(folder, "train.jsonl").is_file():
+            raise ValueError("Missing training log")
+        files = checkpoints(folder)
+        if WRIST_REFINEMENT:
+            if values.get("checkpoint") not in files:
+                raise ValueError("Select an existing checkpoint")
+        elif not {"initial.pt", "final.pt"}.issubset(files):
+            raise ValueError("The original evaluator requires initial.pt and final.pt")
+        return
+    if values.get("wrist.alignment") == "true" and values.get("wrist.start") == "close":
+        raise ValueError("The correction network requires workspace starts")
+    if folder.exists():
+        raise ValueError("Run directory already exists. Choose a new name.")
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", run.name):
+        raise ValueError("Use letters, numbers, dots, dashes or underscores in the run name")
+    init = values.get("init", "").strip()
+    if init or spec.id == "refine_wrist":
+        path = Path(init)
+        if (path.parent.parent != ROOT.relative_to(REPO_ROOT)
+                or path.name not in checkpoints(child(ROOT, path.parent.name))):
+            raise ValueError("Select an existing wrist checkpoint")
+    for field in ("wrist.seconds", "wrist.ppo.lr", "wrist.refine.generations", "wrist.bank_size"):
+        if values.get(field) and float(values[field]) <= 0:
+            raise ValueError(f"{field} must be positive")
+
+
+def artifact(policy: str, evaluation: str, file: str) -> Path:
+    try:
+        folder = child(child(ROOT, policy), evaluation)
+        path = child(folder, file)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    if not evaluation.startswith("eval") or not path.is_file():
+        raise HTTPException(404, "Missing evaluation artifact")
+    return path
+
+
+@router.get("/wrist/{policy}/{evaluation}/{file}")
+def media(policy: str, evaluation: str, file: str):
+    if file not in ("rollouts.mp4", "frame0.png", "metrics.json"):
+        raise HTTPException(404, "Unknown media")
+    return FileResponse(artifact(policy, evaluation, file))
+
+
+@router.get("/wrist/{policy}/{evaluation}/rgb/{index}")
+def replay(policy: str, evaluation: str, index: int):
+    """Pack a single trial into a lossless filmstrip for synchronized seeking."""
+    strips = []
+    trial = None
+    outcomes = []
+    try:
+        for condition in CONDITIONS:
+            with np.load(artifact(policy, evaluation, f"{condition}.npz"), allow_pickle=False) as data:
+                rows = data["rows"]
+                if not 0 <= index < len(rows):
+                    raise HTTPException(404, "Unknown trial")
+                row = int(rows[index])
+                if trial is not None and row != trial:
+                    raise HTTPException(409, "Trial IDs do not match")
+                trial = row
+                outcomes.append(bool(data["success"][row]))
+                rgb = data["rgb"]
+                if (rgb.ndim != 5 or rgb.shape[2] != rgb.shape[3] or rgb.shape[4] != 3
+                        or rgb.dtype != np.uint8 or rgb.shape[1] != len(rows)):
+                    raise HTTPException(409, "Invalid wrist frame dimensions")
+                if strips and (rgb.shape[0], *rgb.shape[2:]) != strips[0].shape:
+                    raise HTTPException(409, "Trial dimensions do not match")
+                strips.append(rgb[:, index].copy())
+    except (BadZipFile, EOFError, KeyError, IndexError, ValueError) as exc:
+        raise HTTPException(409, "Trial archives incomplete or invalid") from exc
+    frames = np.concatenate(strips, axis=2)
+    ticks, height, width, channels = frames.shape
+    ok, png = cv2.imencode(".png", frames.reshape(ticks * height, width, channels)[:, :, ::-1])
+    if not ok:
+        raise RuntimeError("Cannot encode RGB replay")
+    return Response(png.tobytes(), media_type="image/png", headers={
+        "X-Trial": str(trial), "X-Count": str(len(rows)), "X-Ticks": str(ticks),
+        "X-Outcomes": json.dumps(outcomes)})

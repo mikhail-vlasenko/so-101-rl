@@ -2,8 +2,14 @@
 {% block title %}{{ run.run_id }} — SO-101 panel{% endblock %}
 {% block content %}
 <h1>{{ run.spec.title }} <span class="muted">({{ run.run_id }})</span></h1>
+{% if run.spec.id in ("train_wrist", "refine_wrist") %}
+<div id="progress" data-track="{{ summary.policy }}"></div>
+{% endif %}
+{% if summary.hardware and run.spec.page == "real" %}
+{% include "_camera.html" %}
+{% endif %}
 <section class="card run-view" id="run-view"
-         data-run-id="{{ run.run_id }}"
+         data-run-id="{{ run.run_id }}" data-hardware="{{ 1 if summary.hardware else 0 }}"
          data-stream-port="{{ run.stream_port if run.stream_port is not none else '' }}">
   <div class="run-header">
     <code class="argv">{{ summary.argv | join(' ') }}</code>
@@ -11,7 +17,10 @@
       {{ 'running' if summary.running else 'exit ' ~ summary.returncode }}
     </span>
     <button id="stop-btn" class="danger" {{ 'disabled' if not summary.running }}>Stop</button>
+    {% if summary.policy %}<a href="{{ summary.policy_url }}">View policy →</a>{% endif %}
+    {% if run.spec.id not in ('train_wrist', 'refine_wrist') %}
     <button id="restart-btn" {{ 'disabled' if summary.running }}>Restart</button>
+    {% endif %}
   </div>
   {% if run.stream_port is not none and summary.running %}
   <div class="stream-wrap" id="stream-wrap">

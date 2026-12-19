@@ -1,26 +1,44 @@
+{% from "_icons.html" import icon, symbols %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}SO-101 panel{% endblock %}</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/panel.css?v={{ static_v }}">
 </head>
 <body>
-<nav>
-  <span class="brand">SO-101</span>
-  <a href="/" class="{{ 'active' if active == 'dashboard' }}">Dashboard</a>
-  <a href="/page/train" class="{{ 'active' if active == 'train' }}">Train</a>
-  <a href="/page/sim" class="{{ 'active' if active == 'sim' }}">Sim</a>
-  <a href="/page/real" class="{{ 'active' if active == 'real' }}">Real arm</a>
-  <a href="/camera" class="{{ 'active' if active == 'camera' }}">Camera</a>
-  <a href="/page/sysid" class="{{ 'active' if active == 'sysid' }}">Sysid</a>
-  <a href="/artifacts" class="{{ 'active' if active == 'artifacts' }}">Artifacts</a>
-  <button id="reset-settings" class="nav-reset" title="Clear saved form values and restore original defaults">Reset defaults</button>
-</nav>
+{{ symbols() }}
+<div class="top">
+  <a href="/" class="brand">{{ icon('arm') }} SO-101</a>
+  <nav>
+    {% for key, label, url, glyph in [('policies','Policies','/','stack'), ('runs','Runs','/runs','runs'), ('real','Real arm','/page/real','arm'), ('camera','Camera','/camera','camera')] %}
+    <a href="{{ url }}" {{ 'aria-current=page' if active == key }}>{{ icon(glyph) }}{{ label }}{% if key == 'runs' %}<span id="run-count" hidden></span>{% endif %}</a>
+    {% endfor %}
+    <details class="tools">
+      <summary class="{{ 'active' if active in ['train','sim','sysid','artifacts'] }}">{{ icon('sliders') }} Tools ⌄</summary>
+      <div>
+        <a href="/page/train">SB3 training</a>
+        <a href="/page/sim">Simulation tools</a>
+        <a href="/page/sysid">System ID</a>
+        <a href="/artifacts">Artifacts</a>
+        <button id="reset-settings">Reset saved fields</button>
+      </div>
+    </details>
+  </nav>
+  <div id="device-status" class="inline">
+    <a href="/page/real" id="serial-status">Serial · …</a>
+    <a href="/camera" id="camera-status">Camera · …</a>
+    <button class="danger" id="stop-arm" hidden>Stop arm job</button>
+  </div>
+</div>
 <main>
 {% block content %}{% endblock %}
+<footer>SO-101 &nbsp; / &nbsp; <code>{{ project }}</code></footer>
 </main>
+<div id="error" role="alert" hidden><span></span><button aria-label="Dismiss error">×</button></div>
 <script src="/static/panel.js?v={{ static_v }}"></script>
+{% block scripts %}{% endblock %}
 </body>
 </html>

@@ -1,7 +1,7 @@
 """Persistent UI settings for the panel's web forms.
 
-Every form field and toggle the panel renders (camera capture controls, each
-script card's argument inputs) is persisted here as a saved *override* keyed by
+Reusable settings for each form the panel renders (camera capture controls, each
+script card's argument inputs) are persisted here as a saved *override* keyed by
 `scope/field`, so the value the user last entered is pre-filled on the next
 page load. Only overrides live in this file — the original defaults stay in
 code (registry arg defaults, `camera_service.default_settings`), so resetting
@@ -16,9 +16,9 @@ from __future__ import annotations
 import json
 import threading
 
-from panel.registry import REPO_ROOT
+from panel.registry import PANEL_ROOT
 
-SETTINGS_PATH = REPO_ROOT / "logs" / "panel" / "ui_settings.json"
+SETTINGS_PATH = PANEL_ROOT / "logs" / "panel" / "ui_settings.json"
 
 
 class SettingsStore:

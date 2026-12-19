@@ -1,0 +1,32 @@
+{% from "_icons.html" import icon %}
+<section class="card" id="camera-view">
+  <div class="row"><h2>{{ icon('camera') }} Wrist preview</h2>
+    <button id="camera-stop" class="danger" disabled>Stop preview</button>
+  </div>
+  <div class="stream-grid" id="camera-stream-wrap" hidden>
+    {% for name in ['wrist','crop','main','aux'] %}
+    <figure hidden>
+      <img class="camera-stream" data-camera="{{ name }}" alt="{{ name }} preview">
+      <figcaption>{{ ('Center crop · ' ~ wrist_size ~ ' × ' ~ wrist_size) if name == 'crop' else name|capitalize }}</figcaption>
+    </figure>
+    {% endfor %}
+  </div>
+  <div class="inline camera-controls" data-persist="wrist-camera">
+    <label>USB device &nbsp; /dev/video<input type="number" min="0" required name="device" id="device" value="0"></label>
+    <button id="wrist-start">Start wrist camera</button>
+    <span class="muted">Single USB feed with a square framing preview. No servo commands.</span>
+  </div>
+  <p id="camera-error" role="alert"></p>
+  {% if active == 'camera' %}
+  <details>
+    <summary>Stereo marker preview</summary>
+    <p class="muted">Uses both calibrated C922 cameras. Stop the preview before opening another camera tool.</p>
+    <div class="inline camera-controls" data-persist="camera">
+      <label>Family<select id="camera-family" name="family"><option>aruco</option><option>apriltag</option></select></label>
+      <label>Exposure<input type="number" id="camera-exposure" name="exposure" min="3" max="2047" value="{{ camera_defaults.exposure }}"></label>
+      <label>Gain<input type="number" id="camera-gain" name="gain" min="0" max="255" value="{{ camera_defaults.gain }}"></label>
+      <button id="camera-start" class="secondary">Start stereo rig</button>
+    </div>
+  </details>
+  {% endif %}
+</section>

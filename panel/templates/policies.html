@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% macro pct(value) %}{{ "%.1f%%"|format(100*value) if value is number else "—" }}{% endmacro %}
+{% block title %}Wrist policies · SO-101{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div><h1>Wrist policies</h1><span class="muted">Sponge lift &nbsp; / &nbsp; MuJoCo Warp</span></div>
+  <div class="inline">
+    <button class="secondary" onclick="location.reload()" aria-label="Refresh policies" title="Refresh policies">{{ icon("refresh") }}</button>
+    <button data-open="train">{{ icon("plus") }} New training run</button>
+  </div>
+</header>
+<div class="workspace">
+  <aside class="card library">
+    <header><h2>Library</h2><span class="badge">{{ policies|length }}</span></header>
+    <label class="search">{{ icon("search") }}<input type="search" id="search" aria-label="Filter policies" placeholder="Find a policy"></label>
+    <div id="policies">
+      {% for p in policies %}
+      <a href="/?policy={{ p.name|urlencode }}" {{ 'aria-current=page' if p == current }}>
+        <b>{{ p.name }}</b>
+        <small>{{ p.files|length }} checkpoint{{ 's' if p.files|length != 1 }}{% if p.selected %}<em>Selected</em>{% elif 'final.pt' not in p.files %}<em>Partial</em>{% endif %}</small>
+      </a>
+      {% endfor %}
+    </div>
+    <p class="muted" id="no-match" hidden>No matches</p>
+  </aside>
+  <div class="detail">
+  {% if not current %}
+    <div class="card empty">{{ icon('stack') }}<h2>No wrist policies yet</h2>
+      <p>Start a new run or open a checkout with saved policies under <code>{{ root }}</code> using <code>--project</code>.</p>
+    </div>
+  {% elif error %}
+    <div class="card">{{ error }}</div>
+  {% else %}
+    <div class="row heading">
+      <div><h2>{{ current.name }}</h2>
+        <span class="muted">{{ config.size }} × {{ config.size }} RGB &nbsp;·&nbsp; {{ config.start or "close" }} starts{% if config.alignment %} &nbsp;·&nbsp; correction network{% endif %}</span>
+      </div>
+      <div class="inline">
+        <select id="checkpoint" aria-label="Checkpoint">
+          {% for file in current.files %}<option {{ 'selected' if file == checkpoint }}>{{ file }}</option>{% endfor %}
+        </select>
+        {% if modern and checkpoint %}<button class="secondary" data-open="tune">{{ icon("sliders") }} Fine-tune</button>{% endif %}
+        <button data-open="evaluate" {{ 'disabled' if not checkpoint }}>{{ icon("play") }} Evaluate</button>
+      </div>
+    </div>
+    {% if not modern %}
+    <p class="notice">This checkout supports scratch training and all-checkpoint evaluation. Use <code>--project</code> with the wrist refinement checkout for fine-tuning and single-checkpoint evaluation.</p>
+    {% endif %}
+    {% if trial %}
+      {% set metrics = trial.metrics %}
+      {% set score = trial.score %}
+      {% set media = '/wrist/' ~ current.name|urlencode ~ '/' ~ trial.name|urlencode %}
+      <section class="review">
+        <div class="card playback">
+          <div class="row">
+            <h2>Trial replay</h2>
+            <div class="inline">
+            {% if trial.video and trial.frames %}
+              <button class="secondary" id="switch">Wrist RGB</button>
+            {% elif trial.frames %}
+              <button class="secondary" id="render" data-folder="outputs/wrist/{{ current.name }}/{{ trial.name }}">Render video</button>
+            {% endif %}
+            </div>
+          </div>
+          {% if trial.video %}<video src="{{ media }}/rollouts.mp4" controls preload="metadata" playsinline aria-label="Simulation and wrist replay"></video>{% endif %}
+          {% if trial.frames %}
+          <div id="rgb" data-url="{{ media }}/rgb" {{ 'hidden' if trial.video }}>
+            <div class="row"><label>Trial <select id="sample" aria-label="Trial"></select></label><small id="trial-id"></small></div>
+            <div class="strip">
+              {% for label in ['Original · live', 'Shift · live', 'Shift · frozen'] %}<figure><figcaption>{{ label }}</figcaption><canvas></canvas><small></small></figure>{% endfor %}
+            </div>
+            <div class="inline">
+              <button id="play" disabled>Play</button>
+              <input id="seek" type="range" min="0" value="0" aria-label="Replay tick">
+              <code id="tick"></code>
+            </div>
+            <p class="muted">Recorded actor inputs · {{ (1000*metrics.shift_m)|round(1) }} mm shift at tick {{ metrics.shift_tick }}</p>
+          </div>
+          {% elif not trial.video %}<p class="muted">Trial frames unavailable</p>{% endif %}
+          <div class="row caption"><span>Seed {{ metrics.seed if metrics.seed is defined else config.eval_seed }} · {{ metrics.lift or "short episode" }} · {{ metrics.horizon or config.horizon }} ticks</span><a href="{{ media }}/metrics.json" target="_blank">Metrics ↗</a></div>
+        </div>
+        <section class="card scores">
+          <div class="row"><h2>Held-out results</h2><span class="badge">{{ metrics.worlds or config.worlds }} trials</span></div>
+          <div class="stat"><strong>{{ pct(score.success) }}</strong> Sustained lift</div>
+          <dl>
+          {% for name, value in [('Held at end', score.final), ('First attempt', score.first), ('Dropped', score.drop), ('Table contact', score.floor)] %}
+            <div><dt>{{ name }}</dt><dd>{{ pct(value) }}</dd></div>
+          {% endfor %}
+          {% if score.table_peak_n is number %}
+          <div><dt>Mean peak table force</dt><dd>{{ "%.1f N"|format(score.table_peak_n) }}</dd></div>
+          {% endif %}
+          <div><dt>Mean slide</dt><dd>{{ "%.1f mm"|format(score.slide_mm) if score.slide_mm is number else "—" }}</dd></div>
+          </dl>
+          {% if metrics.paired %}
+          <h3>Matched starts · {{ metrics.paired.n }}</h3>
+          {% for key, label in [('live','Live'),('frozen','Frozen'),('shift_live','Shift · live'),('shift_frozen','Shift · frozen')] %}
+          {% set rate = metrics.paired.scores[key].success %}
+          <div class="meter"><span>{{ label }}</span><div><i style="width:{{ pct(rate) }}"></i></div><b>{{ pct(rate) }}</b></div>
+          {% endfor %}
+          {% endif %}
+        </section>
+      </section>
+    {% else %}
+      <div class="card {{ 'empty' if not validation and not progress }}">
+        <h2>No evaluation for {{ checkpoint or 'this policy' }}</h2>
+        <p class="muted">Evaluate in simulation to compare lifts with live and frozen wrist images.</p>
+      </div>
+    {% endif %}
+    {% if results %}
+    <section class="card">
+      <div class="row"><h2>Evaluations</h2><span class="muted">All checkpoints</span></div>
+      <div class="scroll"><table>
+        <thead><tr><th>Weights</th><th>Controller</th><th>Seed</th><th>DR</th><th>Delay</th><th>Lift</th><th>Held</th><th></th></tr></thead>
+        <tbody>
+        {% for result in results %}
+          {% if result.error %}<tr><td colspan="8">{{ result.name }} · {{ result.error }}</td></tr>
+          {% else %}
+          {% set m = result.metrics %}
+          <tr class="{{ 'chosen' if result == trial }}" title="{{ result.name }}">
+            <td>{{ result.checkpoint }}</td><td>{{ m.lift or "Short" }}</td>
+            <td>{{ m.seed if m.seed is defined else config.eval_seed }}</td>
+            <td>{{ m.dr_scale if m.dr_scale is defined else '—' }}</td>
+            <td>{{ ('On' if m.latency.enabled else 'Off') if m.latency else '—' }}</td>
+            <td>{{ pct(result.score.success) }}</td><td>{{ pct(result.score.final) }}</td>
+            <td>{% if result.checkpoint in current.files %}<a href="/?policy={{ current.name|urlencode }}&checkpoint={{ result.checkpoint }}&evaluation={{ result.name|urlencode }}">{{ 'Viewing' if result == trial else 'Open →' }}</a>{% else %}Weights missing{% endif %}</td>
+          </tr>
+          {% endif %}
+        {% endfor %}
+        </tbody>
+      </table></div>
+    </section>
+    {% endif %}
+    <div id="progress" {% if 'final.pt' not in current.files %}data-track="{{ current.name }}"{% endif %}>
+      {% include "_progress.html" %}
+    </div>
+    {% for table in validation %}
+    <section class="card">
+      <h2>{{ table.label }}</h2>
+      {% if table.error %}<p class="muted">{{ table.error }}</p>
+      {% else %}
+      <div class="scroll"><table>
+        <thead><tr><th>Weights</th><th>Lift</th><th>Held</th><th>First attempt</th><th>Drop</th><th>Table contact</th><th>Slide</th></tr></thead>
+        <tbody>
+        {% for file, score in table.rows %}
+          <tr class="{{ 'chosen' if file == checkpoint }}">
+            <td><a href="/?policy={{ current.name|urlencode }}&checkpoint={{ file }}">{{ file }}</a></td>
+            {% for rate in [score.success, score.final, score.first, score.drop, score.floor] %}<td>{{ pct(rate) }}</td>{% endfor %}
+            <td>{{ "%.1f mm"|format(score.slide_mm) if score.slide_mm is number else "—" }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% endif %}
+    </section>
+    {% endfor %}
+  {% endif %}
+  </div>
+</div>
+{% include "_wrist_forms.html" %}
+{% endblock %}
+{% block scripts %}<script src="/static/policies.js?v={{ static_v }}"></script>{% endblock %}
