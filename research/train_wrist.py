@@ -50,6 +50,14 @@ class Segmentation(nn.Module):
         return 1-dice.mean()+nn.functional.binary_cross_entropy_with_logits(logits, labels)
 
 
+def dense_layers(inputs, widths, activation, outputs):
+    for width in widths:
+        yield nn.Linear(inputs, width)
+        yield activation()
+        inputs = width
+    yield nn.Linear(inputs, outputs)
+
+
 def extra_convs(width, count):
     for _ in range(count):
         yield nn.Conv2d(width, width, 3, padding=1)
@@ -71,8 +79,7 @@ class Correction(nn.Module):
             nn.Conv2d(c, c, 3, 2, 1), nn.SiLU(),
             *extra_convs(c, network.extra_convs),
             nn.Flatten(), nn.Linear(c*(size//4)**2, 128), nn.LayerNorm(128), nn.SiLU())
-        self.control = nn.Sequential(nn.Linear(128+state_dim+6, 256), nn.SiLU(),
-                                     nn.Linear(256, 128), nn.SiLU(), nn.Linear(128, 6))
+        self.control = nn.Sequential(*dense_layers(128+state_dim+6, network.control, nn.SiLU, 6))
         self.geometry = nn.Sequential(nn.Linear(128, 128), nn.SiLU(), nn.Linear(128, 8))
         nn.init.zeros_(self.control[-1].weight)
         nn.init.zeros_(self.control[-1].bias)
@@ -91,6 +98,10 @@ class Policy(nn.Module):
         channels = 12 if self.mode == "detail2" else 3
         self.sequence = w.horizon if w.gru or self.mode != "native" else 1
         network = w.network
+        if network.channels < 2 or network.channels % 2 or network.extra_convs < 0:
+            raise ValueError("Use a positive even channel count and nonnegative extra_convs")
+        if min(network.hidden, network.layers, *network.actor, *network.control, *network.critic) < 1:
+            raise ValueError("Network widths and GRU layer count must be positive")
         c = network.channels
         self.image = nn.Sequential(
             nn.Conv2d(channels, c//2, 5, 2, 2), nn.SiLU(),
@@ -98,10 +109,8 @@ class Policy(nn.Module):
             nn.Conv2d(c, c, 3, 2, 1), nn.SiLU(),
             *extra_convs(c, network.extra_convs),
             nn.Flatten(), nn.Linear(c*(size//8)**2, 64), nn.Tanh())
-        self.actor = nn.Sequential(nn.Linear(64+state_dim, 128), nn.ELU(),
-                                   nn.Linear(128, 128), nn.ELU(), nn.Linear(128, 6), nn.Tanh())
-        self.critic = nn.Sequential(nn.Linear(critic_dim, 256), nn.ELU(),
-                                    nn.Linear(256, 256), nn.ELU(), nn.Linear(256, 1))
+        self.actor = nn.Sequential(*dense_layers(64+state_dim, network.actor, nn.ELU, 6), nn.Tanh())
+        self.critic = nn.Sequential(*dense_layers(critic_dim, network.critic, nn.ELU, 1))
         self.logstd = nn.Parameter(torch.full((6,), p.std).log())
         nn.init.orthogonal_(self.actor[-2].weight, gain=0.01)
         nn.init.zeros_(self.actor[-2].bias)

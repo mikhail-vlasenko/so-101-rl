@@ -12,7 +12,7 @@ umask 077
 export WARP_CACHE_PATH=$HOME/.cache/so101-warp-fresh CUDA_CACHE_PATH=$HOME/.cache/so101-cuda-fresh
 revision=${1:?Pass the full Git commit before the trainer arguments}
 shift
-suite=${1:?Choose vision or recurrent}
+suite=${1:?Choose vision, recurrent or dense}
 repo=$SLURM_SUBMIT_DIR
 run="$repo/outputs/wrist/snellius-$SLURM_JOB_ID"
 work=$(mktemp -d "${TMPDIR:-/tmp}/so101-$SLURM_JOB_ID.XXXXXXXX")
@@ -64,6 +64,11 @@ PY
 }
 bench baseline
 case "$suite" in
+  dense)
+    for shape in 64 128,128 256,256 512,512 256,256,256,256; do
+      bench "dense-$shape" "wrist.network.actor=[$shape]" "wrist.network.control=[$shape]" "wrist.network.critic=[$shape]"
+    done
+    ;;
   recurrent)
     for h in 64 256 512; do bench "gru-$h" wrist.network.hidden="$h"; done
     for layers in 2 3; do bench "layers-$layers" wrist.network.layers="$layers"; done

@@ -27,3 +27,25 @@ def test_network(channels, extra, hidden, layers):
     assert masks.shape == (6, 2, 16, 16)
     (actions.sum() + masks.sum()).backward()
     assert net.gru.weight_ih_l0.grad is not None
+
+
+def test_saved_architecture(tmp_path):
+    from omegaconf import OmegaConf
+    from research.eval_wrist import saved_config
+
+    w = config(["wrist.gru=true", "wrist.alignment=true",
+                "wrist.network.actor=[64]", "wrist.network.control=[32,32,32]",
+                "wrist.network.critic=[512,512]"]).wrist
+    path = tmp_path / "config.yaml"
+    OmegaConf.save(w, path, resolve=True)
+    net = Policy(saved_config(tmp_path).wrist, 12, 24)
+    assert net.actor[0].out_features == 64
+    assert len(net.correction.control) == 7
+    assert net.critic[0].out_features == 512
+    old = OmegaConf.load(path)
+    del old.network
+    OmegaConf.save(old, path)
+    legacy = Policy(saved_config(tmp_path).wrist, 12, 24)
+    assert legacy.actor[0].out_features == 128
+    assert legacy.critic[0].out_features == 256
+    assert legacy.gru.num_layers == 1

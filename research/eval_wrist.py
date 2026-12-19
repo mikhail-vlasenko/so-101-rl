@@ -163,6 +163,9 @@ def compare(trials):
 def saved_config(out):
     cfg = config()
     saved = OmegaConf.load(out/"config.yaml")
+    if "network" not in saved:
+        # Legacy checkpoints used the original fixed encoder, MLPs and single GRU.
+        saved.network = cfg.wrist.network
     if "input_mode" not in saved:
         saved.input_mode = "native"
         saved.gru = False

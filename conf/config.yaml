@@ -365,6 +365,10 @@ wrist:
     extra_convs: 0  # 3x3 layers per encoder after the last stride
     hidden: 128
     layers: 1
+    # Hidden dimensions of the base policy, residual policy and value function.
+    actor: [128, 128]
+    control: [256, 128]
+    critic: [256, 256]
   init_decoder: null
   # Earlier virtual camera, used for paired supervision and legacy runs.
   camera_pos: [0.018, 0.05436, -0.0531]
