@@ -454,6 +454,7 @@ def train(out, cfg):
     steps = 0
     skipped = 0
     level = 0.
+    easy_fraction = None
     keys = ['return', 'grasp', 'high', 'success', 'peak_z']
     if env.terminate:
         keys.extend(['active_steps', 'short'])
@@ -465,6 +466,7 @@ def train(out, cfg):
                 break
             next_iteration = iteration+1
             if curriculum:
+                env.easy_count = curriculum.easy_count(next_iteration)
                 next_level = curriculum.level(next_iteration)
                 if next_level != env.randomization:
                     apply_level(env, w, next_level)
@@ -497,12 +499,21 @@ def train(out, cfg):
             metrics_row = dict(zip(keys, values, strict=True))
             if curriculum:
                 level = next_level
+                k = env.easy_count
+                easy_fraction = k/w.worlds
+                metrics_row["easy_fraction"] = easy_fraction
+                if k:
+                    metrics_row["easy_success"] = env.success[:k].float().mean().item()
+                if k < w.worlds:
+                    metrics_row["workspace_success"] = env.success[k:].float().mean().item()
                 metrics_row["curriculum_level"] = level
                 rate = curriculum.observe(iteration, metrics_row["success"])
                 if rate is not None:
                     metrics_row["rolling_success"] = rate
-                if curriculum.passed_at == iteration:
-                    print(f"Starting curriculum ramp after update {iteration} "
+                promoted = iteration in (curriculum.easy_passed_at, curriculum.passed_at)
+                if promoted:
+                    ramp = "workspace starts" if env.easy_count else "reward and DR"
+                    print(f"Ramping {ramp} after update {iteration} "
                           f"with {rate:.2%} training success", flush=True)
             now = perf_counter()-start
             steps += int(metrics_row["active_steps"]) if env.terminate else w.worlds*w.horizon
@@ -513,7 +524,7 @@ def train(out, cfg):
             print(record, file=log, flush=True)
             if iteration <= 3 or iteration % 10 == 0:
                 print(record, flush=True)
-            if now >= checkpoint or (curriculum and curriculum.passed_at == iteration):
+            if now >= checkpoint or (curriculum and promoted):
                 torch.save(net.state_dict(), out/f"step{iteration}.pt")
             if now >= checkpoint:
                 checkpoint += 60
@@ -523,7 +534,8 @@ def train(out, cfg):
     if weight:
         torch.save(decoder.state_dict(), out/'segmentation.pt')
     if curriculum:
-        summary = dict(passed_at=curriculum.passed_at, final_level=level,
+        summary = dict(easy_passed_at=curriculum.easy_passed_at, final_easy_fraction=easy_fraction,
+                       passed_at=curriculum.passed_at, final_level=level,
                        full_target_reached=level == 1., updates=iteration, steps=steps)
         (out/"curriculum.json").write_text(json.dumps(summary, indent=2)+"\n")
         print("Curriculum", summary, flush=True)

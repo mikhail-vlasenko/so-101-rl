@@ -113,11 +113,13 @@ class Workspace:
                 break
         else:
             raise RuntimeError("Failed to draw strictly ordered sponge sides")
+        half[:env.easy_count] = self.nominal
         env.half.copy_(half)
         self.resize(env)
 
         face = torch.randint(len(self.tilts), (n,), device="cuda")
         env.base_z = half.gather(1, self.vertical[face, None]).squeeze(1)
+        env.base_z[:env.easy_count] = self.nominal[2]
         env.xyz[:, 2] = env.base_z
         # Compose a uniform world yaw with one of the CPU lift's six rest tilts.
         angle = (torch.rand(n, device="cuda")-0.5)*math.pi
@@ -135,25 +137,41 @@ class Workspace:
             return env.desk.masks[..., 0].sum((1, 2))
         return self.sponge_pixels(env).sum(1)
 
+    def _workspace_proposal(self, env, move):
+        # A sponge overlapping the shoulder can be invalid for every arm
+        # pose. Redraw xy on collision, keeping the sampled face and size.
+        xyz = env.xyz[env.easy_count:]
+        xy = self.xy_low + torch.rand_like(xyz[:, :2])*(self.xy_high-self.xy_low)
+        xyz[:, :2] = torch.where(move[:, None], xy, xyz[:, :2])
+        xyz1 = torch.cat([xyz, torch.ones_like(xyz[:, :1])], 1)
+        local = (xyz1 @ self.transforms).view(len(xyz), -1, 3)
+        in_view = local[:, :, :2].abs().amax(2) < -local[:, :, 2]*self.tangent
+        radius = self.radius[env.easy_count:, None]
+        in_view &= local.square().sum(2) > (radius+self.cfg.camera_clearance).square()
+        scores = torch.rand(in_view.shape, device="cuda")
+        proposed = scores.masked_fill(~in_view, -1).argmax(1)
+        return env.bank[proposed], ~in_view.any(1)
+
     def place(self, env):
         self._sponge(env)
         env.rc.render_seg.fill_(True)
         retry = torch.ones(env.n, dtype=torch.bool, device="cuda")
         move = retry
-        index = torch.zeros(env.n, device="cuda", dtype=torch.long)
+        # PPO shuffles episodes. Keep the two groups contiguous for batched
+        # proposals and preserve each world's group across rejection sampling.
+        k = env.easy_count
+        starts = env.bank.new_zeros((env.n, env.bank.size(1)))
         for attempt in range(1, self.cfg.max_attempts+1):
-            # A sponge overlapping the shoulder can be invalid for every arm
-            # pose. Redraw xy on collision, keeping the sampled face and size.
-            xy = self.xy_low + torch.rand_like(env.xyz[:, :2])*(self.xy_high-self.xy_low)
-            env.xyz[:, :2] = torch.where(move[:, None], xy, env.xyz[:, :2])
-            xyz1 = torch.cat([env.xyz, torch.ones_like(env.xyz[:, :1])], 1)
-            local = (xyz1 @ self.transforms).view(env.n, -1, 3)
-            in_view = local[:, :, :2].abs().amax(2) < -local[:, :, 2]*self.tangent
-            in_view &= local.square().sum(2) > (self.radius[:, None]+self.cfg.camera_clearance).square()
-            scores = torch.rand(in_view.shape, device="cuda")
-            proposed = scores.masked_fill(~in_view, -1).argmax(1)
-            index = torch.where(retry, proposed, index)
-            q, raw = env.bank[index].chunk(2, 1)
+            if k:
+                close, xy, quaternion = env.close_starts(k)
+                mask = retry[:k, None]
+                starts[:k] = torch.where(mask, close, starts[:k])
+                env.xyz[:k, :2] = torch.where(mask, xy, env.xyz[:k, :2])
+                env.sponge[:k, 3:] = torch.where(mask, quaternion, env.sponge[:k, 3:])
+            if k < env.n:
+                proposed, unseen = self._workspace_proposal(env, move[k:])
+                starts[k:] = torch.where(retry[k:, None], proposed, starts[k:])
+            q, raw = starts.chunk(2, 1)
             env.q[:, env.joints] = q
             env.render()
             mjw.collision(env.m, env.d)
@@ -161,7 +179,9 @@ class Workspace:
             wp.launch(_blocked, env.d.naconmax, inputs=[
                 env.d.nacon, env.d.contact.worldid, env.d.contact.geom,
                 env.obj, env.floor, self.blocked])
-            move = (wp.to_torch(self.blocked) != 0) | ~in_view.any(1)
+            move = wp.to_torch(self.blocked) != 0
+            if k < env.n:
+                move[k:] |= unseen
             pixels = self.visible_pixels(env)
             retry = (pixels < self.cfg.min_pixels) | move
             if env.noise_model:

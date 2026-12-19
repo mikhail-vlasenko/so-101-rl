@@ -6,9 +6,10 @@ import pytest
 import torch
 
 pytest.importorskip("mujoco_warp")
+import warp as wp
 from research.eval_wrist import saved_config
 from research.train_wrist import setup, train
-from research.wrist import Wrist, config
+from research.wrist import Wrist, config, dense_ceiling
 from research.wrist_curriculum import Curriculum, apply_level, progress, validate
 from research.wrist_replay import audit
 
@@ -16,6 +17,7 @@ from research.wrist_replay import audit
 def staged():
     return config(["+wrist_recipe=staged", "wrist.curriculum.window_updates=2",
                    "wrist.curriculum.ramp_updates=2",
+                   "wrist.curriculum.easy_start_updates=2",
                    "wrist.worlds=16", "wrist.horizon=8", "wrist.episode_ticks=8",
                    "wrist.ppo.batch=128", "wrist.ppo.epochs=1", "wrist.dr.scale=0.8",
                    "wrist.bank_size=256"])
@@ -34,10 +36,11 @@ def test_staged_recipe_is_opt_in():
     assert w.init_checkpoint is None and w.init_decoder is None
     assert not w.reopen_batches and not w.checker.transfer_batches
     assert w.ppo.adaptive_spread and w.latency.enabled and w.hiwonder.enabled
+    assert w.curriculum.easy_start_updates == 25
 
 
 def test_rolling_training_success():
-    w = config(["+wrist_recipe=staged"]).wrist
+    w = config(["+wrist_recipe=staged", "wrist.curriculum.easy_start_updates=0"]).wrist
     schedule = Curriculum(w)
     # First ten batches fall one lift short. Replacing just the oldest
     # batch reaches exactly 90%, without waiting for another ten updates.
@@ -52,6 +55,33 @@ def test_rolling_training_success():
     assert schedule.level(13) == .02
     assert schedule.level(111) == schedule.level(112) == 1.
     assert schedule.passed_at == 11
+
+
+def test_fresh_window_after_easy_starts():
+    schedule = Curriculum(staged().wrist)
+    rates = []
+    counts = []
+    for i, success in enumerate([1., 1., 1., .5, 1., 1.], 1):
+        counts.append(schedule.easy_count(i))
+        rates.append(schedule.observe(i, success))
+    assert counts == [16, 16, 8, 0, 0, 0]
+    assert rates == [None, 1., None, None, .75, 1.]
+    assert schedule.easy_passed_at == 2 and schedule.passed_at == 6
+    assert schedule.level(6) == 0 and schedule.level(7) == .5
+
+
+def test_finishing_beats_extending_a_partial_lift():
+    w = staged().wrist
+    r = config().wrist.reward
+    cost = dense_ceiling(r)
+    assert cost == pytest.approx(.81)
+    assert dense_ceiling(w.reward) == pytest.approx(w.reward.reach+w.reward.narrow)
+    gamma = w.ppo.gamma
+    finish = gamma**(w.hold_ticks-1)*r.success
+    for height in (.8, .999, 1.):
+        hover = r.reach + r.grip + r.lift*height - cost
+        delay = sum(gamma**i * hover for i in range(15))
+        assert delay + gamma**15*finish < finish
 
 
 def test_one_budget():
@@ -72,7 +102,8 @@ def test_one_budget():
 
 
 @pytest.mark.parametrize("key,value", [("threshold", 0), ("threshold", 1.1), ("window_updates", 0),
-                                       ("ramp_updates", 1), ("window_updates", 1.5)])
+                                       ("ramp_updates", 1), ("window_updates", 1.5),
+                                       ("easy_start_updates", 1), ("easy_start_updates", -1)])
 def test_bad_schedule(key, value):
     w = staged().wrist
     w.curriculum[key] = value
@@ -81,6 +112,68 @@ def test_bad_schedule(key, value):
 
 
 gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA wrist simulation")
+
+
+@gpu
+def test_mixed_starts():
+    cfg = staged()
+    w = cfg.wrist
+    w.worlds = 256
+    setup(w.seed)
+    env = Wrist(copy.deepcopy(cfg))
+    apply_level(env, w, 0.)
+    for k in (256, 128, 0):
+        env.easy_count = k
+        env.reset()
+        assert (env.workspace.visible_pixels(env) >= w.workspace.min_pixels).all()
+        assert not wp.to_torch(env.workspace.blocked).any()
+        assert not env.success.any() and not env.grasp.any()
+        assert (env.half[:k] == env.workspace.nominal).all()
+        assert (env.base_z[:k] == env.half[:k, 2]).all()
+        assert (env.sponge[:k, 4:6] == 0).all()
+        delta = env.ee[:k]-env.xyz[:k]
+        if k:
+            assert (delta[:, 2] > env.base_z[:k]).all()
+            assert (delta[:, 2] < .05).all()
+            assert (delta[:, :2].norm(dim=1) < .04).all()
+        if k < env.n:
+            assert env.xyz[k:, 1].std() > .03
+            assert (env.half[k:] != env.workspace.nominal).any()
+    audit = Wrist(cfg, evaluation=True)
+    assert audit.easy_count == 0 and audit.xyz[:, 1].std() > .03
+
+
+@pytest.fixture
+def held_ticks(monkeypatch):
+    """Supply continuous loaded holds to the real training collector."""
+    substeps = Wrist.substeps
+    ticks = []
+
+    def held(env):
+        ticks.append(env.tick)
+        hits, grip, high = substeps(env)
+        return hits, grip, torch.ones_like(high)
+
+    monkeypatch.setattr(Wrist, "substeps", held)
+    return ticks
+
+
+@gpu
+def test_tick_cost_applies_until_success(held_ticks):
+    cfg = staged()
+    w = cfg.wrist
+    setup(w.seed)
+    env = Wrist(copy.deepcopy(cfg))
+    apply_level(env, w, 0.)
+    env.easy_count = w.worlds
+    env.reset()
+    r = env.w.reward
+    for tick in range(1, w.hold_ticks+2):
+        reward = env.step(torch.zeros_like(env.actions))
+        assert not env.grasp.any()
+        reach = torch.exp(-(env.xyz-env.ee).square().sum(1)/r.reach_width**2)
+        expected = r.reach*reach - .81 + r.success*(tick == w.hold_ticks)
+        torch.testing.assert_close(reward, expected)
 
 
 @gpu
@@ -99,7 +192,9 @@ def test_nominal_ramp():
         assert env.w.reward.lift == (1-level)*w.curriculum.basic.lift+level*w.reward.lift
         assert env.noise_model.cfg.scale == level*w.dr.scale
         assert env.latency.cfg.camera_ms == [level*x for x in w.latency.camera_ms]
-        env.step(torch.zeros_like(env.actions))
+        assert env.tick_cost == dense_ceiling(env.w.reward)
+        reward = env.step(torch.zeros_like(env.actions))
+        assert (reward[~env.success] <= 1e-6).all()
         if level == 0:
             assert not env.noise_model.bias.any() and not env.noise_model.readout.any()
             assert not env.latency.age.any() and not env.latency.command.any()
@@ -116,33 +211,27 @@ def test_nominal_ramp():
 
 
 @gpu
-def test_staged_training(tmp_path, monkeypatch):
+def test_staged_training(tmp_path, held_ticks):
     pytest.importorskip("torchrl")
     cfg = staged()
     w = cfg.wrist
-    w.total_steps = 4*w.worlds*w.hold_ticks-1
-    # Supply continuous loaded holds to the real training collector.
-    substeps = Wrist.substeps
-    ticks = []
-
-    def held(env):
-        ticks.append(env.tick)
-        hit, grip, high = substeps(env)
-        return hit, grip, torch.ones_like(high)
-
-    monkeypatch.setattr(Wrist, "substeps", held)
+    w.total_steps = 7*w.worlds*w.hold_ticks-1
     out = tmp_path/"staged"
     train(out, cfg)
     rows = [json.loads(line) for line in (out/"train.jsonl").read_text().splitlines()]
-    assert [r["curriculum_level"] for r in rows] == [0., 0., .5, 1.]
-    assert [r["rolling_success"] for r in rows if "rolling_success" in r] == [1., 1., 1.]
-    assert len(ticks) == len(rows)*w.episode_ticks
+    assert [r["easy_fraction"] for r in rows] == [1., 1., .5, 0., 0., 0., 0.]
+    assert [r.get("easy_success") for r in rows] == [1.]*3 + [None]*4
+    assert [r.get("workspace_success") for r in rows] == [None]*2 + [1.]*5
+    assert [r["curriculum_level"] for r in rows] == [0., 0., 0., 0., 0., .5, 1.]
+    assert [r["rolling_success"] for r in rows if "rolling_success" in r] == [1.]*4
+    assert len(held_ticks) == len(rows)*w.episode_ticks
     assert rows[-2]["steps"] < w.total_steps <= rows[-1]["steps"]
-    assert (out/"step2.pt").exists()
+    assert (out/"step2.pt").exists() and (out/"step5.pt").exists()
     assert saved_config(out).wrist.reward == w.reward
     assert saved_config(out).wrist.dr.scale == .8
     summary = json.loads((out/"curriculum.json").read_text())
-    assert summary["passed_at"] == 2 and summary["full_target_reached"]
+    assert summary["easy_passed_at"] == 2 and summary["final_easy_fraction"] == 0.
+    assert summary["passed_at"] == 5 and summary["full_target_reached"]
 
 
 @gpu

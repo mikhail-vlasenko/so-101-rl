@@ -1,6 +1,6 @@
 # @package wrist
 # HiWonder 32x32 GRU with the target settings from the scratch comparison.
-# Start nominal and use the gate, basic reward and ramp in config.yaml.
+# Pass the lift threshold first above the sponge, then across the workspace.
 curriculum:
   enabled: true
 worlds: 512

@@ -181,6 +181,8 @@ def saved_config(out):
         saved.total_steps = None
     if "curriculum" not in saved:
         saved.curriculum = cfg.wrist.curriculum
+    elif "easy_start_updates" not in saved.curriculum:
+        saved.curriculum.easy_start_updates = 0
     if "init_spread_multiplier" not in saved.ppo:
         saved.ppo.init_spread_multiplier = cfg.wrist.ppo.init_spread_multiplier
     if "adaptive_spread" not in saved.ppo:

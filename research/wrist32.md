@@ -29,6 +29,79 @@ environment. The logged loss now includes the Gaussian entropy constants
 value shifts relative to older runs. The policy gradients are unchanged by
 these constants. The `kl` metric retains the previous nonnegative estimator.
 
+## Gradual wrist curriculum
+
+Run one of these commands with the TorchRL environment above. Both train
+the 32 × 32 HiWonder GRU from scratch. The [staged preset](../conf/wrist_recipe/staged.yaml)
+sets the final reward, randomization, camera and exploration parameters.
+Override individual values on the same command line.
+
+```bash
+python -m research.train_wrist --run outputs/wrist/staged-time \
+  +wrist_recipe=staged wrist.seconds=1800
+python -m research.train_wrist --run outputs/wrist/staged-steps \
+  +wrist_recipe=staged wrist.total_steps=40000000 \
+  wrist.curriculum.threshold=0.90 wrist.curriculum.ramp_updates=100 \
+  wrist.reward.table=0.1 wrist.dr.scale=0.8
+```
+
+For a custom run use `wrist.curriculum.enabled=true` with the desired
+target settings. Existing runs default to a fixed environment. The wrist
+trainer has its own reward and DR settings, independent of the SB3 stages.
+
+1. Start just above a flat, nominal-size sponge. Jitter the arm, sponge
+   position and yaw using the close-start ranges in `config.yaml`. Keep the
+   workspace camera, real pixel visibility and contact rejection checks.
+   Use the basic reach, grip, lift, success and effort weights in
+   `wrist.curriculum.basic`. Lighting and sensors are nominal. Delay,
+   clutter, table, sliding and alignment terms are off.
+2. At 90% lift success, linearly replace close starts with random workspace
+   starts over 25 updates. Each batch contains a fixed count of each kind,
+   rounded to the nearest world. Set `wrist.curriculum.easy_start_updates=0`
+   to begin directly with workspace starts.
+3. Begin a fresh success window on the first fully random workspace batch.
+   Once that window reaches 90%, blend the reward weights and increase
+   noise, delays and visual variation together over 100 updates. Both ramps
+   are one-way and keep the optimizer, LR schedule and exploration parameters.
+
+Both gates count lifts across the last 10 complete training batches,
+with one episode per world even if a lift ends early. The preset therefore
+requires 4,608 lifts in 5,120 episodes at each gate. A lift requires a
+continuous 0.4 s hold by the deadline. Mixed batches contribute to PPO
+only. Each promotion saves `stepN.pt`. The gates reuse noisy rollouts
+without extra evaluation, demonstrations or scripted actions.
+
+The clock starts after setup. Alternatively,
+`wrist.total_steps` counts active training transitions, excluding padding
+after success. It stops at the first complete rollout meeting
+the target, so it can exceed the target by less than one rollout.
+`wrist.updates` is a separate fixed-update option. Either count overrides
+the time budget. No budget is restarted or extended to finish the ramp.
+
+`train.jsonl` records `easy_fraction`, `easy_success` and `workspace_success`
+for the groups present, the applied reward and DR fraction as
+`curriculum_level`, and `rolling_success` once a window fills.
+`curriculum.json` records `easy_passed_at`, `passed_at` for the workspace
+gate, and the final fractions. The saved `config.yaml` describes the target
+environment. Evaluation uses workspace starts even before either gate opens.
+
+### Reward on early termination
+
+When `wrist.episode_ticks` is set, the first completed hold earns its
+bonus once, then the rest of the episode is masked out of PPO. Previously,
+an agent could earn 0.60 per tick with a secure grasp at 80% of the lift
+distance, even ignoring reach. At γ = 0.99, fifteen ticks like that paid
+8.40 before effort. Finishing in six ideal ticks paid just 6.64 including
+the bonus of 2.
+
+Subtract `reach + max(grip + lift, narrow)` each live tick, including the
+winning tick. Alignment pays only before grasping. This bounds all
+nonterminal rewards at zero. At the basic weights the cost is 0.81,
+and at the preset target it is 0.39. Recompute it as the weights change.
+For paths of equal length this shifts all returns equally. Delaying an
+otherwise identical finish now incurs extra costs and discounts the bonus.
+Rewards for the original fixed-horizon setup stay unchanged.
+
 ## Ten-second recurrent training
 
 Set `wrist.episode_ticks=150` to allow ten seconds at 15 Hz. The first
