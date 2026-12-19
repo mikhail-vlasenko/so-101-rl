@@ -150,7 +150,9 @@ def refresh(db, gateway, experiment):
                 raise RuntimeError(f"Unconfirmed submission {row['token']}. Reservation held. Check Slurm.")
             results.extend(matches)
     for result in results:
-        info = gateway.request("summary", job=result["job"])
+        info = {}
+        if result["state"] in ("RUNNING", "COMPLETED"):
+            info = gateway.request("summary", job=result["job"])
         record(db, result, info)
 
 

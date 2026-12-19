@@ -1,7 +1,7 @@
 # Wrist training on Snellius
 
 Use the [Doornode controller](controller.md) for shared budgets, sweeps,
-job tracking and small result downloads.
+job tracking and local result imports.
 
 See [A100 wrist benchmarks](a100.md) for measured training speeds, memory,
 camera settings and reproduction commands.
@@ -21,10 +21,10 @@ tmux -L so101-snellius -f /dev/null new-session -s snellius ssh -o ForwardAgent=
 
 Sign in yourself, select Snellius and finish authentication before letting
 an agent use the shell. Reserve that pane for the agent to avoid interleaved
-commands. The agent can inspect the shell with
-`tmux -L so101-snellius capture-pane -pt snellius` and use
-`tmux -L so101-snellius send-keys -t snellius -l 'command'` followed by
-`tmux -L so101-snellius send-keys -t snellius Enter`.
+commands. From the local checkout in `mujoco_env`, use
+`python -m snellius shell 'squeue --me'` for one command or
+`python -m snellius shell` for a sequence of commands. Press Ctrl+D to
+leave the client. The pane stays signed in.
 Use a separate terminal for your own work. The shell has your account's
 permissions. To end access, run this locally from another terminal:
 

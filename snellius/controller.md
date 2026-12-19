@@ -6,7 +6,34 @@ Sign in yourself and reserve the single SSH pane for the controller.
 It expects the Snellius login prompt on intN with an empty ❯ line.
 Manual commands in that pane bypass the controller lock.
 
-## Connect and inspect
+## Use the shell
+
+~~~bash
+python -m snellius shell 'squeue --me'
+python -m snellius shell 'cd ~/so-101-rl'
+python -m snellius shell 'tail -n 40 slurm-30747556.log'
+python -m snellius shell
+~~~
+
+With no argument, type one command per line. Ctrl+D leaves the local
+client. Typing `exit` would end the remote shell. The same pane retains
+its working directory and environment across calls. Quote commands locally
+so variables and pipes reach the remote shell unchanged.
+
+Each command appears verbatim in the SSH pane. The local client reads
+the visible output up to the next prompt. Standard output and errors
+appear together. The local exit code describes the bridge. Run `echo $?`
+as the next command to see the last remote exit code. The controller also
+uses this for Git fetch, Slurm validation and cancellation.
+
+Use short, noninteractive commands (one printable line up to 1024 bytes).
+Use `head` or `tail` to fit output within 800 scrollback rows. Avoid pagers,
+passwords, full-screen programs and follow mode. If the prompt fails to
+return within 110 seconds or the command scrolls away, inspect the pane.
+The client leaves the remote command alone. Manual submissions through
+the shell bypass the budget ledger.
+
+## Inspect jobs and import results
 
 ~~~bash
 python -m snellius connect
@@ -15,28 +42,21 @@ python -m snellius status
 python -m snellius status 30747556
 python -m snellius logs 30747556
 python -m snellius results 30747556
-python -m snellius sync 30747556 --case area-128
+python -m snellius sync 30747556 --case area-128 --from-dir ~/Downloads/area-128
 ~~~
 
-Connect fetches master on the login node and verifies the local helper's
-Git object is available. Requests execute that exact object using the
-system Python in the dedicated clone. There is no daemon, credential store,
-or checkout change. Publish helper changes before connecting. No direct
-SSH, SFTP or port forwarding is required.
-
-Queue is live. Status without an ID reads the local ledger offline.
+Connect runs `hostname -f` and queue runs `squeue --me`. No remote helper
+installation is needed. Status without an ID reads the local ledger offline.
 Status with an ID queries Slurm accounting, including for manual jobs.
-Logs returns the last 8 KiB. Results shows the latest complete training
+Logs returns the last 40 lines. Results shows the latest training
 record, available cases, checkpoint names and evaluation paths. Use
 `--case NAME` for a subdirectory from the benchmark suites.
 
-Sync downloads text artifacts (resolved config, command, commit, training
-history and evaluation metrics) into the main checkout under
+Download the run or case directory through Open OnDemand Files. Sync
+imports the selected local directory's config, command, commit, training
+history and evaluation metrics into the main checkout under
 `outputs/snellius/controller/results/JOBID/`, with a case subdirectory
-if selected. Each response is checksummed. Individual files are replaced
-atomically. Wait for completion for a consistent multi-file snapshot.
-Use Open OnDemand Files for weights and files over 2 MiB. The controller
-never sends arbitrary shell scripts or transfers model weights.
+if selected. It leaves weights in the download directory and works offline.
 
 ## Plan, authorize and dispatch
 

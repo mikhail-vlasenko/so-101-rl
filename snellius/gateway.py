@@ -1,30 +1,26 @@
-"""Serialized requests through the dedicated, already authenticated Doornode pane."""
-import base64
+"""Type one ordinary command and read its terminal output through Doornode."""
+from contextlib import contextmanager
 import fcntl
-import hashlib
-import json
-from pathlib import Path
 import re
-import secrets
 import subprocess
 import time
-import zlib
+
+from snellius.commands import dispatch
 
 TMUX = ["tmux", "-L", "so101-snellius"]
 SESSION = "snellius"
-SOURCE = Path(__file__).with_name("remote.py")
-PROMPT = re.compile(r"(?:^|\n)[\w.-]+@int\d+(?:\.snellius\.surf\.nl)? [^\n]*\n❯\s*\Z")
+PROMPT = re.compile(r"^[\w.-]+@int\d+(?:\.snellius\.surf\.nl)? [^\n]*\n❯\s*\Z", re.M)
 
 
-def tmux(*args):
-    proc = subprocess.run([*TMUX, *args], text=True, capture_output=True, timeout=8)
+def tmux(*args, stdin=None):
+    proc = subprocess.run([*TMUX, *args], input=stdin, text=True, capture_output=True, timeout=8)
     if proc.returncode:
         raise RuntimeError(f"Check the dedicated {SESSION} session: {proc.stderr.strip()}")
     return proc.stdout
 
 
 def capture(pane):
-    return tmux("capture-pane", "-pJ", "-t", pane, "-S", "-800")
+    return tmux("capture-pane", "-pJ", "-t", pane, "-S", "-800").rstrip()
 
 
 def find_pane():
@@ -35,56 +31,47 @@ def find_pane():
     return lines[0].split()[0]
 
 
-def wait(pane, pattern, seconds):
-    deadline = time.monotonic() + seconds
-    while True:
-        match = pattern.search(capture(pane))
-        if match:
-            return match
-        if time.monotonic() >= deadline:
-            raise TimeoutError("Snellius response timed out. Inspect the pane and reconcile before retrying.")
-        time.sleep(0.2)
-
-
-def send(pane, line):
-    if "\n" in line or len(line) > 3500:
-        raise ValueError("Request too long for the gateway. Shorten the overrides.")
-    wait(pane, PROMPT, 3)
-    tmux("send-keys", "-t", pane, "-l", line)
+def execute(pane, line, timeout=110):
+    if not line.strip() or not line.isprintable() or len(line.encode()) > 1024:
+        raise ValueError("Use one short printable command. Put scripts in Git.")
+    before = capture(pane)
+    prompt = PROMPT.search(before)
+    if not prompt:
+        raise RuntimeError("Expected an idle Snellius prompt. Inspect the pane.")
+    # Paste literally, including shell quoting and tmux command separators.
+    tmux("load-buffer", "-b", "snellius-command", "-", stdin=line)
+    tmux("paste-buffer", "-dp", "-b", "snellius-command", "-t", pane)
     tmux("send-keys", "-t", pane, "Enter")
-
-
-def decode(payload, checksum):
-    data = base64.b64decode(payload, validate=True)
-    if hashlib.sha256(data).hexdigest() != checksum:
-        raise ValueError("Corrupt terminal frame")
-    result = json.loads(zlib.decompress(data))
-    if "error" in result:
-        raise RuntimeError(result["error"])
-    return result["value"]
+    deadline = time.monotonic() + timeout
+    echo = re.compile(re.escape(prompt[0]) + " *" + re.escape(line.rstrip()) + r" *\n")
+    while time.monotonic() < deadline:
+        after = capture(pane)
+        end = PROMPT.search(after)
+        if end and after != before:
+            # Only accept a transcript starting at the prompt we actually used.
+            for match in reversed(list(echo.finditer(after, 0, end.start()))):
+                if before[:prompt.start()].endswith(after[:match.start()]):
+                    return after[match.end():end.start()].rstrip("\n")
+            raise RuntimeError("Cannot identify command in scrollback. Inspect the pane before continuing.")
+        time.sleep(0.1)
+    raise TimeoutError("No new prompt. Inspect the pane. The command may still be running.")
 
 
 class Gateway:
     def __init__(self, state):
         self.state = state
 
-    def request(self, op, **fields):
+    @contextmanager
+    def locked(self):
         self.state.mkdir(parents=True, exist_ok=True)
         with (self.state / "pane.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            pane = find_pane()
-            key = secrets.token_hex(12)
-            blob = subprocess.check_output(["git", "hash-object", str(SOURCE)], text=True).strip()
-            prefix = 'cd "$HOME/so-101-rl"'
-            if op == "connect":
-                prefix += ' && GIT_TERMINAL_PROMPT=0 git fetch --quiet --no-tags origin master'
-                op = "ping"
-            encoded = base64.b64encode(json.dumps(dict(op=op, **fields)).encode()).decode()
-            # Run only the matching Git object, even if a different branch is checked out.
-            send(pane, f'({prefix} && git cat-file -e {blob} && git cat-file blob {blob} | '
-                       f'python3 -I - {key} {encoded}) || echo FAILED-"{key}"')
-            pattern = re.compile(rf"SO101-{key}:([A-Za-z0-9+/=]+):([0-9a-f]{{64}}):END|FAILED-{key}")
-            match = wait(pane, pattern, 110 if op in ("submit", "ping") else 55)
-            if match[1] is None:
-                raise RuntimeError("Check the pane and run python -m snellius connect for the published helper")
-            return decode(match[1], match[2])
+            yield find_pane()
+
+    def shell(self, line):
+        with self.locked() as pane:
+            return execute(pane, line)
+
+    def request(self, op, **fields):
+        with self.locked() as pane:
+            return dispatch(lambda line: execute(pane, line), op, fields)

@@ -1,16 +1,17 @@
-"""No cluster access. Requests, protocol framing and budget races use local fixtures."""
-import base64
+"""No cluster access. Shell commands, prompt detection and budget races use local fixtures."""
 from concurrent.futures import ThreadPoolExecutor
-import re
-import subprocess
+import io
+import shlex
+import shutil
 import sys
 import threading
+import time
 
 import pytest
 import yaml
 
-from snellius import gateway, ledger, remote
-from snellius.__main__ import run, sync
+from snellius import gateway, ledger, commands
+from snellius.__main__ import main, run, sync
 from snellius.plan import plan
 
 
@@ -34,7 +35,7 @@ class Fake:
         if op == "cancel":
             self.cancelled.append(fields["job"])
             return fields["job"]
-        return remote.dispatch(dict(op=op, **fields))
+        raise AssertionError(op)
 
 
 def registry(folder):
@@ -123,65 +124,91 @@ def test_pane_requires_idle_login():
         assert not gateway.PROMPT.search(pane)
 
 
-def test_wire_protocol(tmp_path):
-    repo = tmp_path / "so-101-rl"
-    repo.mkdir()
-    log = "output\n" * 100
-    (repo / "slurm-42.log").write_text(log)
-    payload = base64.b64encode(b'{"op":"logs","job":"42"}').decode()
-    run = subprocess.run([sys.executable, "-I", "-", "abc", payload], input=gateway.SOURCE.read_bytes(),
-                         env={"HOME": str(tmp_path)}, capture_output=True, check=True)
-    match = re.fullmatch(r"SO101-abc:(\S+):(\w+):END", run.stdout.decode().strip())
-    assert gateway.decode(match[1], match[2]) == log
-    with pytest.raises(ValueError, match="Corrupt"):
-        gateway.decode(match[1], "0"*64)
+@pytest.fixture
+def local_pane(tmp_path, monkeypatch):
+    if not shutil.which("tmux") or not shutil.which("zsh"):
+        pytest.skip("needs tmux and zsh")
+    monkeypatch.setattr(gateway, "TMUX", ["tmux", "-S", str(tmp_path / "test.sock"), "-f", "/dev/null"])
+    pane = gateway.tmux("new-session", "-dP", "-F", "#{pane_id}", "-x", "72", "-y", "16",
+                        "-s", "snellius", "zsh", "-f").strip()
+    try:
+        gateway.tmux("send-keys", "-t", pane, "-l", "PROMPT=$'\\nuser@int5 %~\\n❯ '")
+        gateway.tmux("send-keys", "-t", pane, "Enter")
+        for _ in range(50):
+            if gateway.PROMPT.search(gateway.capture(pane)):
+                break
+            time.sleep(0.05)
+        assert gateway.PROMPT.search(gateway.capture(pane)), gateway.capture(pane)
+        with pytest.raises(RuntimeError, match="SSH"):
+            gateway.find_pane()
+        monkeypatch.setattr(gateway, "find_pane", lambda: pane)
+        yield pane
+    finally:
+        gateway.tmux("kill-server")
 
 
-def test_case_sync_and_short_read(tmp_path, monkeypatch):
-    monkeypatch.setattr(remote, "OUTPUT", tmp_path / "remote")
-    root = remote.folder("42", "area-64")
-    root.mkdir(parents=True)
+def test_plain_shell(local_pane, tmp_path):
+    shell = gateway.Gateway(tmp_path).shell
+    assert shell("cd /tmp") == ""
+    assert shell("pwd") == "/tmp"
+    assert shell("pwd") == "/tmp"
+    assert shell("echo hello | tr a-z A-Z") == "HELLO"
+    assert shell("echo " + "x"*180) == "x"*180
+    assert shell("echo problem >&2; false") == "problem"
+    assert shell("echo $?") == "1"
+    assert shell("seq 1 50").splitlines() == list(map(str, range(1, 51)))
+    transcript = gateway.capture(local_pane)
+    assert "❯ pwd\n/tmp" in transcript
+    assert "❯ echo hello | tr a-z A-Z\nHELLO" in transcript
+    assert transcript[transcript.index("❯ cd /tmp"):].count("❯ ") == 8
+    assert shell("echo done ;") == "done"
+    gateway.tmux("send-keys", "-t", local_pane, "-l", "unfinished")
+    with pytest.raises(RuntimeError, match="idle"):
+        shell("pwd")
+    for bad in ("pwd\nls", "x"*1025, "echo \x03"):
+        with pytest.raises(ValueError):
+            shell(bad)
+
+
+def test_case_sync(tmp_path):
+    root = tmp_path / "download"
+    root.mkdir()
     (root / "final.pt").write_bytes(b"weights")
     log = root / "train.jsonl"
-    log.write_text('{"iteration":3}\n'*900+'{"iteration":')
-    assert remote.summary("42", "area-64")["latest"] == {"iteration": 3}
+    log.write_text('{"iteration":3}\n')
     dest = tmp_path / "local"
-    assert sync(Fake(), "42", "area-64", dest) == ["train.jsonl"]
+    assert sync(root, dest) == ["train.jsonl"]
     assert (dest / log.name).read_bytes() == log.read_bytes()
     with pytest.raises(ValueError):
-        remote.folder("42", "../other")
-    with pytest.raises(KeyError):
-        remote.dispatch(dict(op="read", job="42", case="area-64", file="final.pt", offset=0))
+        commands.case_name("../other")
 
 
-def test_sbatch_argv_and_sacct(monkeypatch):
-    commands = []
+def test_sbatch_argv_and_sacct():
+    lines = []
     token = "so"+"a"*16
 
-    def fake(*args, stdin=None):
-        commands.append((list(args), stdin))
-        if args[:2] == ("git", "show"):
-            return (ledger.ROOT / "snellius/wrist.sbatch").read_text()
-        if args[0] == "sbatch":
+    def fake(line):
+        lines.append(line)
+        if line.startswith("git show"):
             return "423;snellius"
-        if args[0] == "sacct":
+        if line.startswith("sacct"):
             return f"423|{token}|CANCELLED by 1|140|gcn1|0:15"
+        if line == "echo $?":
+            return "0"
         return ""
 
-    monkeypatch.setattr(remote, "command", fake)
-    spec = dict(token=token, revision="a"*40, minutes=12, overrides=["wrist.size=32"], test=True)
-    assert remote.submission(spec) == "validated"
-    assert "--test-only" in commands[-1][0]
-    assert remote.submission(dict(spec, test=False)) == "423"
-    args, script = commands[-1]
+    spec = dict(token=token, revision="a"*40, minutes=12, overrides=["wrist.size=[32,64]"], test=True)
+    assert commands.submission(fake, spec) == "validated"
+    assert "--test-only" in lines[-2]
+    assert commands.submission(fake, dict(spec, test=False)) == "423"
+    args = shlex.split(lines[-1])
     assert "--test-only" not in args and "--no-requeue" in args
     assert "--time=12" in args and "--gpus-per-node=1" in args
-    assert args[-2:] == ["a"*40, "wrist.size=32"]
-    assert "git checkout" in script
-    assert remote.accounting(["423"], None)[0]["state"] == "CANCELLED"
+    assert args[-2:] == ["a"*40, "wrist.size=[32,64]"]
+    assert commands.accounting(fake, ["423"], None)[0]["state"] == "CANCELLED"
     with pytest.raises(ValueError, match="name changed"):
-        remote.dispatch(dict(op="cancel", token=token, job="423"))
-    assert commands[-1][0][0] != "scancel"
+        commands.dispatch(fake, "cancel", dict(token=token, job="423"))
+    assert not any(line.startswith("scancel") for line in lines)
 
 
 def test_read_only_cluster_view(tmp_path, monkeypatch):
@@ -236,3 +263,43 @@ def test_panel_displays_synced_case_without_a_ledger(tmp_path, monkeypatch):
         page = client.get("/cluster")
         assert "42/area-128" in page.text and "25.0%" in page.text
         assert "<polyline" in page.text
+
+
+def test_timeout_never_resends_or_reads_an_old_reply(monkeypatch):
+    before = "user@int1 ~\n❯ pwd\n/home/user\nuser@int1 ~\n❯"
+    calls = []
+    monkeypatch.setattr(gateway, "capture", lambda pane: before)
+    monkeypatch.setattr(gateway, "tmux", lambda *args, stdin=None: calls.append((args, stdin)))
+    with pytest.raises(TimeoutError):
+        gateway.execute("%1", "pwd", timeout=0.01)
+    assert [line for _, line in calls if line] == ["pwd"]
+    assert sum(args[-1] == "Enter" for args, _ in calls) == 1
+
+
+def test_results_and_logs_are_plain_commands():
+    calls = []
+
+    def shell(line):
+        calls.append(line)
+        if "find " in line:
+            return "final.pt\neval/metrics.json\ntrain.jsonl\narea-32/train.jsonl"
+        return '{"steps": 64}'
+
+    result = commands.summary(shell, "42", "")
+    assert result == dict(latest={"steps": 64}, checkpoints=["final.pt"],
+                          evaluations=["eval/metrics.json"], cases=["area-32"])
+    assert calls[-1] == "tail -n 1 ~/so-101-rl/outputs/wrist/snellius-42/train.jsonl"
+    commands.dispatch(shell, "logs", {"job": "42"})
+    assert calls[-1] == "tail -n 40 ~/so-101-rl/slurm-42.log"
+
+
+def test_shell_cli(local_pane, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(ledger, "STATE", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["snellius", "shell", "echo hello"])
+    main()
+    assert capsys.readouterr().out == "hello\n"
+    monkeypatch.setattr(sys, "argv", ["snellius", "shell"])
+    monkeypatch.setattr(sys, "stdin", io.StringIO("cd /tmp\npwd\necho world\n"))
+    main()
+    assert capsys.readouterr().out == "/tmp\nworld\n"
+    assert gateway.capture(local_pane).endswith("❯ echo world\nworld\n\nuser@int5 /tmp\n❯")

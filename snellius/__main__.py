@@ -1,45 +1,56 @@
-"""Local command interface. Only submit and resume can dispatch work."""
+"""Local command interface. The shell uses your authenticated account."""
 import argparse
-import base64
 import json
 import os
 from pathlib import Path
 import secrets
+import shutil
+import sys
 import tempfile
 import time
 
 from snellius import ledger
 from snellius.gateway import Gateway
 from snellius.plan import plan
-from snellius.remote import MAX_FILE
+from snellius.commands import case_name, job_number
 
 
 def print_json(value):
     print(json.dumps(value, indent=2), flush=True)
 
 
-def sync(gateway, job, case, destination):
-    files = gateway.request("manifest", job=job, case=case)
-    if not files:
-        raise ValueError("No matching metrics. Check the job number and case with results.")
-    if any(n > MAX_FILE for n in files.values()):
-        raise ValueError("Use Open OnDemand Files for large artifacts")
-    for name, size in files.items():
-        path = (destination / name).resolve()
-        if not path.is_relative_to(destination.resolve()):
+def sync(source, destination):
+    files = [source / name for name in ("config.yaml", "train.jsonl", "commit.txt", "command.sh")]
+    files.extend(source.glob("eval*/metrics.json"))
+    copied = []
+    for file in files:
+        if not file.is_file():
+            continue
+        name = file.relative_to(source)
+        path = destination / name
+        if not path.resolve().is_relative_to(destination.resolve()):
             raise ValueError("Unsafe artifact path")
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
             part = Path(tmp) / "download"
-            with part.open("wb") as stream:
-                while stream.tell() < size:
-                    chunk = gateway.request("read", job=job, case=case, file=name, offset=stream.tell())
-                    data = base64.b64decode(chunk, validate=True)
-                    if not data:
-                        raise ValueError("Incomplete download")
-                    stream.write(data[:size-stream.tell()])
+            shutil.copyfile(file, part)
             os.replace(part, path)
-    return list(files)
+        copied.append(str(name))
+    if not copied:
+        raise ValueError("No matching artifacts in the downloaded directory")
+    return copied
+
+
+def shell_loop(gateway):
+    while True:
+        try:
+            line = input("❯ " if sys.stdin.isatty() else "")
+        except EOFError:
+            return
+        if line.strip():
+            output = gateway.shell(line)
+            if output:
+                print(output, flush=True)
 
 
 def run(db, gateway, name, watch, acknowledge=False):
@@ -62,7 +73,9 @@ def run(db, gateway, name, watch, acknowledge=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("connect", help="Fetch the helper in the signed-in pane and verify access")
+    shell = commands.add_parser("shell", help="Run a quoted command, or read commands until EOF")
+    shell.add_argument("line", nargs="?")
+    commands.add_parser("connect", help="Show the signed-in host")
     commands.add_parser("queue", help="Check login and live Slurm queue")
     commands.add_parser("status", help="Show the local ledger, or query one Slurm ID").add_argument(
         "job", type=int, nargs="?")
@@ -86,6 +99,8 @@ def main():
         sub.add_argument("job", type=int)
         if name != "logs":
             sub.add_argument("--case", default="")
+        if name == "sync":
+            sub.add_argument("--from-dir", type=Path, required=True, help="Local Open OnDemand download")
     commands.add_parser("cancel").add_argument("job")
     release = commands.add_parser("release", help="Release an unaccepted submission after manual verification")
     release.add_argument("token")
@@ -99,17 +114,19 @@ def main():
         else:
             print_json(gateway.request("account", ids=[str(args.job)], token=None))
     elif action in ("connect", "queue"):
-        print_json(gateway.request("connect" if action == "connect" else "ping"))
+        print(gateway.shell("hostname -f" if action == "connect" else "squeue --me"))
+    elif action == "shell":
+        if args.line is None:
+            shell_loop(gateway)
+        else:
+            print(gateway.shell(args.line))
     elif action == "logs":
         print(gateway.request("logs", job=str(args.job)))
-    elif action in ("results", "sync"):
-        job = str(args.job)
-        result = gateway.request("summary", job=job, case=args.case)
-        if action == "sync":
-            dest = ledger.STATE / "results" / job / args.case
-            result["files"] = sync(gateway, job, args.case, dest)
-            result["destination"] = str(dest)
-        print_json(result)
+    elif action == "results":
+        print_json(gateway.request("summary", job=str(args.job), case=args.case))
+    elif action == "sync":
+        dest = ledger.STATE / "results" / job_number(str(args.job)) / case_name(args.case)
+        print_json(dict(files=sync(args.from_dir, dest), destination=str(dest)))
     elif action in ("plan", "check", "submit"):
         spec = plan(args.spec)
         print_json(dict(spec, maximum_minutes=len(spec["cases"])*spec["minutes"]))

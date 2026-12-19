@@ -53,6 +53,9 @@ def plan(path):
         raise ValueError("Only wrist.* overrides are supported")
     rev = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
                                    spec["revision"]+"^{commit}"], cwd=ROOT, text=True).strip()
+    script = subprocess.check_output(["git", "show", rev + ":snellius/wrist.sbatch"], cwd=ROOT, text=True)
+    if "#SBATCH --gpus-per-node=1" not in script or "#SBATCH --nodes=1" not in script:
+        raise ValueError("Expected the single-GPU wrist script")
     archive = subprocess.check_output(["git", "archive", rev, "conf"], cwd=ROOT)
     cases = []
     with tempfile.TemporaryDirectory() as folder:

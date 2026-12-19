@@ -118,7 +118,10 @@ buffering has been flaky.
 Run experiments on Snellius **only with the user's authorization**, within
 the agreed compute budget. An open session alone does not grant permission.
 
-Use the [Doornode controller](snellius/controller.md) from the desktop.
+Use the [Doornode controller](snellius/controller.md) from the main desktop
+checkout, even for experiments on other branches. For shell access use
+`python -m snellius shell 'squeue --me'` or `python -m snellius shell`.
+Keep commands short. Use Git for scripts and Open OnDemand Files for downloads.
 Start with `python -m snellius status` and `python -m snellius queue`.
 Share one named budget per grant, including across worktrees. Publish
 authorized changes through Git and check the pinned revision before submitting.
