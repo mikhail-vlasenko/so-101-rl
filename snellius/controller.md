@@ -33,6 +33,18 @@ return within 110 seconds or the command scrolls away, inspect the pane.
 The client leaves the remote command alone. Manual submissions through
 the shell bypass the budget ledger.
 
+## Run scripts from Git
+
+Reuse published scripts by changing their arguments. For new logic, even
+a one-off, write and test the script locally, then commit and push it.
+Keep long parameter lists in a committed config. Keep secrets out of Git.
+Never paste script bodies into the pane or assemble files there.
+
+For a script on the current tracked branch, run `git pull --ff-only` in
+the clean login checkout and verify the revision before invoking the file.
+For managed sweeps, the controller fetches the pinned commit and submits
+its wrist batch script directly. No branch switch is needed.
+
 ## Inspect jobs and import results
 
 ~~~bash

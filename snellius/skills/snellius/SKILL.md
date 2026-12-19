@@ -13,8 +13,13 @@ tmux. Leave interactive login and MFA to the user.
    `python -m snellius shell` with one ordinary command per line. Keep output
    short. Never paste encoded payloads, loaders or scripts into the pane.
    Inspect the pane after a timeout. No remote helper is needed.
-2. Write files locally. Publish authorized code through Git. Use plan to
-   verify the exact revision and overrides, then check for Slurm test-only.
+2. Reuse a committed script when possible. For new logic, even a one-off,
+   write and test a parameterized script locally, commit it and push it to
+   GitHub. Fetch the published revision on Snellius and invoke the script
+   with short arguments or a committed config. Never build scripts in the
+   pane with heredocs, redirects, inline interpreters or encoded text.
+   For sweeps, use plan to verify the revision and overrides, then check
+   for Slurm test-only.
 3. Only dispatch with explicit user authorization and a known remaining GPU
    allowance. Share one named budget across sessions for that grant. Account
    for manual jobs separately. Existing SSH access never grants permission.

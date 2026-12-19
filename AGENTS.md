@@ -121,7 +121,9 @@ the agreed compute budget. An open session alone does not grant permission.
 Use the [Doornode controller](snellius/controller.md) from the main desktop
 checkout, even for experiments on other branches. For shell access use
 `python -m snellius shell 'squeue --me'` or `python -m snellius shell`.
-Keep commands short. Use Git for scripts and Open OnDemand Files for downloads.
+Keep commands short. Write scripts locally, including one-offs, commit and
+push them, then run the published version with arguments. Never paste code
+into the pane to create or execute scripts. Use Open OnDemand Files for downloads.
 Start with `python -m snellius status` and `python -m snellius queue`.
 Share one named budget per grant, including across worktrees. Publish
 authorized changes through Git and check the pinned revision before submitting.

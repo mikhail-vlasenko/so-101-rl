@@ -35,10 +35,9 @@ tmux -L so101-snellius kill-session -t snellius
 Closing a terminal can leave tmux running. Submitted Slurm jobs survive
 logout. Use `scancel JOBID` on Snellius to cancel a specific job.
 
-Write experiment scripts locally. Transfer one-off files with SFTP or
-Open OnDemand Files when available, or use the Git workflow above for
-shared scripts. Keep terminal commands short. An authenticated interactive
-gateway shell alone does not provide an SFTP connection.
+Write and test scripts locally, including one-offs. Commit and push them
+from the desktop. Run the published scripts on Snellius with short arguments
+or a committed config. Use Open OnDemand Files for checkpoints and results.
 
 ## Once per installation
 
