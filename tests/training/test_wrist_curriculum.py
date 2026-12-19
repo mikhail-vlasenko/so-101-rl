@@ -30,6 +30,33 @@ def test_fitted_staged_replay(tmp_path):
         assert result[mode] == result["reference_"+mode]
 
 
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA wrist simulation")
+def test_full_drive_continuation(tmp_path, monkeypatch):
+    monkeypatch.setenv("SLURM_SUBMIT_DIR", str(tmp_path))
+    small = ["wrist.worlds=16", "wrist.bank_size=256", "wrist.horizon=8",
+             "wrist.episode_ticks=8", "wrist.ppo.batch=128", "wrist.ppo.epochs=1", "wrist.updates=2"]
+    parent = tmp_path/"outputs/wrist/snellius-12"
+    initial = config(["+wrist_recipe=staged_drive", *small])
+    train(parent, initial)
+    cfg = config(["+wrist_recipe=continue_drive", "wrist.parent_job=12", *small])
+    w = cfg.wrist
+    assert w.ppo.lr == initial.wrist.ppo.final_lr
+    assert w.ppo.adaptive_spread and w.ppo.noise_rho == .9
+    assert not w.curriculum.enabled and w.dr.scale == w.dynamics.scale == 1.
+    assert w.latency.enabled and w.reward == initial.wrist.reward
+    child = tmp_path/"continued"
+    train(child, cfg)
+    assert not (child/"curriculum.json").exists()
+    before = torch.load(parent/"final.pt", weights_only=True)
+    after = torch.load(child/"initial.pt", weights_only=True)
+    torch.testing.assert_close(before, after, rtol=0, atol=0)
+    assert (child/"segmentation.pt").is_file()
+    audit(child, parent/"final.pt")
+    result = json.loads((child/"eval_unassisted/metrics.json").read_text())
+    assert result["reference_run"] == parent.name
+    assert "reference_nominal" in result and "reference_mean" in result
+
+
 def staged():
     return config(["+wrist_recipe=staged", "wrist.curriculum.window_updates=2",
                    "wrist.curriculum.ramp_updates=2",

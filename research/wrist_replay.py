@@ -135,7 +135,7 @@ def audit(root, reference=None):
         print(mode, "lifts", result[mode]["ten"], "recoveries", result[mode]["recovered"], flush=True)
         if reference is not None and mode == "mean":
             result["reference_mean"] = compare_control(env, control, signature)
-    if w.curriculum.enabled:
+    if w.curriculum.enabled or "parent_job" in w:
         # A run that never crosses the gate still needs a nominal acquisition score.
         # Suppressing sensor variation may change visibility rejection and the starts.
         apply_level(env, copy.deepcopy(w), 0.)

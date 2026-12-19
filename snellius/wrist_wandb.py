@@ -67,6 +67,8 @@ def publish(folder, done, revision):
     if cfg.get("drive_fit"):
         kind += "-fitted"
     name = f"wrist-{kind}-std{ppo['std']}-rho{ppo['noise_rho']}-s{cfg['seed']}-{job}"
+    if "parent_job" in cfg:
+        name = f"wrist-{kind}-full-dr-from-{cfg['parent_job']}-{job}"
     if revision is None:
         revision = (folder/"commit.txt").read_text().strip()
     # Do not publish local paths to teacher or parent weights.

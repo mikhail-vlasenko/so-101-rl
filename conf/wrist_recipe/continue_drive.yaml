@@ -1,0 +1,14 @@
+# @package wrist
+# Keep the parent's trained spread and auxiliary decoder. Start a new
+# optimizer at the staged run's final rate and train on the target directly.
+defaults:
+  - staged_drive
+  - _self_
+parent_job: ???
+init_checkpoint: ${oc.env:SLURM_SUBMIT_DIR}/outputs/wrist/snellius-${wrist.parent_job}/final.pt
+init_decoder: ${oc.env:SLURM_SUBMIT_DIR}/outputs/wrist/snellius-${wrist.parent_job}/segmentation.pt
+curriculum:
+  enabled: false
+ppo:
+  lr: 0.00008
+  final_lr: 0.00003
