@@ -1,5 +1,8 @@
 # Wrist training on Snellius
 
+Use the [Doornode controller](controller.md) for shared budgets, sweeps,
+job tracking and small result downloads.
+
 See [A100 wrist benchmarks](a100.md) for measured training speeds, memory,
 camera settings and reproduction commands.
 

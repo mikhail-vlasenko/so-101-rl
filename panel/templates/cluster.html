@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Snellius · SO-101 panel{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Snellius</h1><a href="/cluster">Reload snapshot ↻</a></div>
+<p class="muted">Local snapshot · Times in UTC · Run <code>python -m snellius refresh NAME</code> to update a sweep.</p>
+{% if budgets %}
+<div class="cards">
+{% for b in budgets %}
+<section class="card">
+  <header><h2>{{ b.name }}</h2><span class="badge">{{ b.parallel }} parallel</span></header>
+  <div class="stat"><strong>{{ "%.1f"|format(b.available/60) }}</strong> GPU min available</div>
+  <p>{{ "%.1f"|format(b.spent/60) }} used · {{ "%.1f"|format(b.reserved/60) }} reserved · {{ b.seconds//60 }} total</p>
+</section>
+{% endfor %}
+</div>
+{% else %}
+<section class="card section-title"><h2>No tracked experiments</h2>
+<p class="muted">Preview the example locally with <code>python -m snellius plan snellius/example.yaml</code>.</p></section>
+{% endif %}
+{% if jobs %}
+<section class="card scroll section-title">
+<h2>Experiments</h2>
+<table>
+<thead><tr><th>Experiment / job</th><th>State</th><th>Elapsed</th><th>Steps</th><th>Steps/s</th><th>Success</th><th>Last check</th></tr></thead>
+<tbody>
+{% for j in jobs %}
+{% set last = j.info.latest %}
+<tr>
+<td><details><summary>{{ j.experiment }} · {{ j.job or j.token }}</summary>
+<p>{{ j.budget }} · {{ j.revision[:9] }} · {{ j.minutes }} min limit</p>
+{% for arg in j.args %}<code>{{ arg }}</code><br>{% endfor %}
+{% if j.info.checkpoints %}<p>Checkpoints · {{ j.info.checkpoints|join(', ') }}</p>{% endif %}
+{% if j.info.evaluations %}<p>Evaluations · {{ j.info.evaluations|join(', ') }}</p>{% endif %}
+{% if j.progress %}{% with progress=j.progress %}{% include "_progress.html" %}{% endwith %}{% endif %}
+</details></td>
+<td><span class="badge {{ 'running' if j.state == 'RUNNING' }}">{{ j.state }}</span>
+{% if j.node %}<small>{{ j.node }} · {{ j.code }}</small>{% endif %}</td>
+<td>{{ j.elapsed//60 }}m {{ j.elapsed%60 }}s</td>
+{% if last %}
+<td>{{ "{:,}".format(last.steps) }}</td><td>{{ "{:,.0f}".format(last.sps) }}</td>
+<td>{{ "%.1f%%"|format(100*last.get("metrics",last).success) }}</td>
+{% else %}<td>—</td><td>—</td><td>—</td>{% endif %}
+<td>{{ j.checked or '—' }}</td>
+</tr>
+{% endfor %}
+</tbody></table>
+</section>
+{% endif %}
+{% endblock %}

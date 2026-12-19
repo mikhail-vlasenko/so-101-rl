@@ -118,11 +118,11 @@ buffering has been flaky.
 Run experiments on Snellius **only with the user's authorization**, within
 the agreed compute budget. An open session alone does not grant permission.
 
-1. Push the experiment to GitHub from the desktop. Use the user's
-   authenticated shell (`tmux -L so101-snellius capture-pane -pt snellius`).
-2. On Snellius, `cd ~/so-101-rl` and run `bash snellius/submit.sh wrist.updates=2`
-   for a smoke test. The helper pulls Git and submits training and evaluation
-   at that commit. Use `so101_status [JOBID]` and inspect `outputs/wrist/snellius-JOBID/`.
+Use the [Doornode controller](snellius/controller.md) from the desktop.
+Start with `python -m snellius status` and `python -m snellius queue`.
+Share one named budget per grant, including across worktrees. Publish
+authorized changes through Git and check the pinned revision before submitting.
+Inspect failures yourself. The controller does not retry failed jobs.
 
 Improve the shared scripts and [setup guide](snellius/README.md)
 as you go so future experiments take fewer manual steps.

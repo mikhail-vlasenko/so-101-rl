@@ -1,0 +1,12 @@
+name: wrist-smoke
+budget: wrist-trials
+revision: HEAD  # resolved locally, must already be published for submission
+minutes: 10     # wall limit per case, including compilation and evaluation
+base:
+  wrist.updates: 2
+  wrist.worlds: 256
+  wrist.ppo.batch: 3072
+  wrist.alignment: true
+  wrist.gru: true
+sweep:
+  wrist.network.channels: [16, 32]

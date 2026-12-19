@@ -20,6 +20,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, StrictBool
 
 from panel import policies
+from snellius import ledger
 from panel.camera_service import CameraService, default_settings
 from panel.registry import (
     PAGES,
@@ -165,6 +166,17 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     def runs_page(request: Request):
         return templates.TemplateResponse(
             request, "dashboard.html", page_ctx("runs"))
+
+    @app.get("/cluster")
+    def cluster(request: Request):
+        data = ledger.snapshot(ledger.STATE)
+        for job in data["jobs"]:
+            if job["job"]:
+                folder = ledger.STATE / "results" / job["job"]
+                if folder.is_dir():
+                    job["progress"] = policies.training(folder)
+        return templates.TemplateResponse(
+            request, "cluster.html", {**page_ctx("cluster"), **data})
 
     @app.get("/page/{page}")
     def scripts_page(request: Request, page: str):
