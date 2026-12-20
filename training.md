@@ -84,6 +84,58 @@ replays identical starts with history cleared every tick, and reports
 paired counts for each stage. All three use deterministic mean actions
 without scripted retries.
 
+### Transformer memory check on the local RTX 4090
+
+The first run above stopped after 190 updates (9,626,193 active steps).
+It received SIGTERM after saving `step190.pt`. The learning rate schedule
+had a 360-update budget. To reproduce the continuation, use that periodic
+checkpoint with a new optimizer and segmentation decoder. Keep the workspace
+pose distribution and skip the completed easy stage.
+
+```bash
+next=outputs/policies/transformer-lift-workspace
+python -m src.train --run "$next" --init "$run/step190.pt" +recipe=transformer \
+  lift.seed=31951 lift.drive_fit=sysid_logs/sessions/20261219-230156-123663/fit.json \
+  lift.dynamics.scale=1 lift.updates=140 lift.curriculum.easy_start_updates=0 \
+  lift.ppo.lr=0.00015
+WRIST_MEMORY="$next" WRIST_CHECKPOINT=step38.pt WRIST_EVAL_SEED=918731 \
+  python -m pytest -sv tests/env/review_lift_memory.py
+python -m src.eval --run "$next" --checkpoint step38.pt --lift policy --nominal lift.eval_seed=918731
+```
+
+The first gate passed at update 33. At the continuation's update 38
+(11,040,589 total active steps), validation seed 519869 reached 473/512
+nominal lifts. The following paired test used fresh seed 918731. Each row
+counts 512 starts. The live and cleared policies share all weights and the
+test asserts identical starting poses and sponge sizes within each pair.
+
+| Condition | Live by 3.2 s | Live by 10 s | Cleared by 10 s | Live only | Cleared only |
+|---|---:|---:|---:|---:|---:|
+| Above sponge | 512 | 512 | 512 | 0 | 0 |
+| Nominal workspace | 309 | 478 | 393 | 100 | 15 |
+| Full randomization | 26 | 84 | 60 | 48 | 24 |
+
+The [memory audit](tests/env/review_lift_memory.py) includes solver iteration
+limits (31 live nominal trials). The standard 20-second replay scored 477/512
+by ten seconds on the same seed, one fewer. At 20 seconds 425/512 still held
+the sponge and 460/512 had touched the table at least once. The checkpoint
+predates the randomization and table-penalty ramp. Clearing the cache tests
+dependence on history. It cannot determine the shortest useful context or
+compare architectures.
+
+The second gate passed after 69 continuation updates (259 overall,
+12,134,146 active steps, about 15 min 21 s of training including contention
+with tests). The ten-update window had 4,609/5,120 lifts with exploration
+noise. On the same held-out workspace the gate checkpoint had 476/512
+mean-action lifts and 389/512 with memory cleared.
+
+The final checkpoint reached 71% of the randomization ramp at 330 total
+updates (15,578,215 active steps). Repeating the paired test with
+`WRIST_CHECKPOINT=final.pt` gave 512/512 easy, 459/512 nominal and 144/512
+fully randomized lifts on 918731. With memory cleared these counts were
+512, 355 and 85. The earlier `step38.pt` is the stronger choice for
+nominal lifts. Full randomization remained well beyond the training level.
+
 ## Gradual lift curriculum
 
 Run one of these commands with the TorchRL environment above. Both train

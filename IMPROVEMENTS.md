@@ -4,6 +4,18 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-20 · Wrist-camera lift
+
+- **[Keep the transformer's history during evaluation](training.md#transformer-memory-check-on-the-local-rtx-4090).**
+  Clearing the cache every tick gave **393/512** ten-second lifts on nominal
+  workspace starts. Keeping the same policy's cache gave **478/512**.
+  Both lifted all 512 easy starts. With full randomization the counts were
+  **60 and 84** before training on that variation. Training through 71%
+  of the randomization ramp raised full-randomization lifts to **144/512**
+  with history, while nominal lifts fell to **459/512**. This single-seed
+  check uses two layers of up to 150 cached keys and values per head. It
+  tests history use within each checkpoint and leaves the GRU comparison open.
+
 ## 2026-12-20 · Panel run history
 
 - **[Keep run links across restarts](tests/panel/test_panel_runner.py).**

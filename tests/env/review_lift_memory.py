@@ -14,7 +14,7 @@ import torch
 
 from src.curriculum import apply_level
 from src.eval import rollout, saved_config
-from src.lift_env import LiftEnv
+from src.lift_env import LiftEnv, config
 from src.train import policy, setup
 
 
@@ -35,6 +35,9 @@ def test_memory(stage):
     # from the evaluation seed and score the same continuous hold offline.
     if stage == "easy":
         w.seed = w.eval_seed
+        if not w.curriculum.easy_start_updates:
+            # Workspace-only continuations skip building this bank altogether.
+            w.curriculum.easy_start_updates = config().lift.curriculum.easy_start_updates
     env = LiftEnv(copy.deepcopy(cfg), evaluation=stage != "easy")
     if stage != "randomized":
         apply_level(env, w, 0.)

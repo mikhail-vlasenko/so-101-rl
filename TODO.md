@@ -2,6 +2,9 @@
 
 ## Wrist-only lift
 
+- Compare staged GRU and transformer lift from scratch on matched seeds,
+  fitted drives and active-step budgets. Measure time to both gates and
+  held-out lifts with full history, two seconds of history and no history.
 - Repeat the paired GRU exploration comparison with the corrected terminal
   reward and above-sponge starts. Compare time to each curriculum threshold,
   held-out lifts and retries without demonstrations or scripted actions.
@@ -79,9 +82,15 @@
 
 ## After wrist lift
 
-- Add commanded placement with deployable goal observations. Score release,
+- Start wrist pick-and-place with one fixed bin. Score release,
   withdrawal and settling and resolve the placement regression in
   tests/env/test_review_regressions.py.
+- Randomize the bin position and provide deployable goal observations. Let
+  the bin leave the wrist view during pickup.
+  Measure time to placement, initial travel toward the bin after grasping
+  and how often the arm scans again before moving toward the bin.
+- Compare 30-second memory using dense recent and subsampled older tokens
+  with a fast GRU and slower transformer on the random-bin task.
 - Add object and bin selection. Compare saved overviews, recurrent memory and
   causal attention with bin swaps that leave the final wrist view unchanged.
 
