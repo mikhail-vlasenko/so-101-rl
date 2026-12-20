@@ -409,7 +409,9 @@ const chart = document.querySelector("[data-track]");
 if (chart) {
   async function updateChart() {
     if (document.hidden) return;
-    const response = await fetch("/wrist/" + encodeURIComponent(chart.dataset.track) + "/progress");
+    const url = new URL("/wrist/" + encodeURIComponent(chart.dataset.track) + "/progress", location.origin);
+    if (chart.dataset.checkpoint) url.searchParams.set("checkpoint", chart.dataset.checkpoint);
+    const response = await fetch(url);
     if (response.ok) chart.innerHTML = await response.text();
     else showError((await response.json()).detail);
   }

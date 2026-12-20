@@ -1,0 +1,37 @@
+{% set row = progress.saved if progress else none %}
+<details class="checkpoint card">
+  <summary>
+    {% if weights %}
+    <span>Checkpoint saved<b>{{ weights.st_mtime|local_time }}</b></span>
+    <span>File size<b>{{ "%.2f MiB"|format(weights.st_size / 1048576) }}</b></span>
+    {% endif %}
+    {% if row %}
+    {% if row.iteration is number %}<span>Update<b>{{ "{:,}".format(row.iteration) }}</b></span>{% endif %}
+    <span>Steps<b>{{ "{:,}".format(row.steps) }}</b></span>
+    <span>Training time<b>{{ "%.1f s"|format(row.seconds) }}</b></span>
+    <span>Train success<b>{{ pct(progress.metrics.success) }}</b></span>
+    {% endif %}
+    <span class="expand">Run settings</span>
+  </summary>
+  <dl>
+    {% for label, value in [
+      ('Training seed', config.seed), ('Parallel worlds', config.worlds),
+      ('Rollout ticks', config.horizon), ('Episode ticks', config.episode_ticks),
+      ('Sensor randomization', config.dr.scale if config.dr else none),
+      ('Dynamics scale', config.dynamics.scale if config.dynamics else none),
+      ('Learning rate at update', row.lr if row else none),
+      ('Steps per second', "{:,.0f}".format(row.sps) if row and row.sps is number else none),
+      ('Curriculum level', progress.metrics.curriculum_level if row else none),
+      ('Mean return', "%.2f"|format(progress.metrics['return']) if row and progress.metrics['return'] is number else none)
+    ] %}
+      {% if value is defined and value is not none %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endif %}
+    {% endfor %}
+    {% if config.latency and config.latency.enabled is defined %}<div><dt>Simulated delays</dt><dd>{{ 'On' if config.latency.enabled else 'Off' }}</dd></div>{% endif %}
+  </dl>
+  <p class="muted">Folder &nbsp; <code>{{ current.path }}</code></p>
+  {% if config.init_checkpoint %}<p class="muted">Initialized from &nbsp; <code>{{ config.init_checkpoint }}</code></p>{% endif %}
+  <details class="advanced">
+    <summary>Saved config.yaml</summary>
+    <pre>{{ raw_config }}</pre>
+  </details>
+</details>

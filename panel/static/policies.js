@@ -1,16 +1,78 @@
 "use strict";
 
 const search = document.querySelector("#search");
-search.oninput = () => {
-  for (const link of document.querySelectorAll("#policies a")) {
-    link.hidden = !link.querySelector("b").textContent.toLowerCase().includes(search.value.trim().toLowerCase());
+const policies = document.querySelectorAll("#policies a");
+const policyLinks = document.querySelectorAll('a[href^="/?policy="]');
+const selected = document.querySelector("#policies [aria-current]");
+function filteredURL(href) {
+  const url = new URL(href);
+  const query = search.value.trim();
+  if (query) url.searchParams.set("q", query);
+  else url.searchParams.delete("q");
+  return url;
+}
+
+function filterPolicies() {
+  const query = search.value.trim().toLowerCase();
+  let count = 0;
+  for (const link of policies) {
+    link.hidden = ![link.querySelector("b"), link.querySelector(".aliases")]
+      .some(label => label.textContent.toLowerCase().includes(query));
+    if (!link.hidden) count++;
   }
-  document.querySelector("#no-match").hidden = !!document.querySelector("#policies a:not([hidden])");
+  // Preserve the filter across checkpoint, evaluation and policy navigation.
+  for (const link of policyLinks) link.href = filteredURL(link.href);
+  document.querySelector("#policy-count").textContent = count;
+  document.querySelector("#no-match").hidden = count > 0 || !policies.length;
+}
+
+search.oninput = () => {
+  filterPolicies();
+  history.replaceState(null, "", filteredURL(location.href));
 };
+search.value = new URLSearchParams(location.search).get("q") || "";
+filterPolicies();
+
+function revealPolicy() {
+  if (!selected || selected.hidden) return;
+  const list = selected.parentElement;
+  list.scrollTop = selected.offsetTop - list.offsetTop - (list.clientHeight - selected.offsetHeight) / 2;
+  list.scrollLeft = selected.offsetLeft - list.offsetLeft - (list.clientWidth - selected.offsetWidth) / 2;
+}
+revealPolicy();
+window.addEventListener("resize", revealPolicy);
+
+const aliasForm = document.querySelector("#alias-form");
+if (aliasForm) aliasForm.onsubmit = async event => {
+  event.preventDefault();
+  const field = aliasForm.elements.namedItem("aliases");
+  const button = aliasForm.querySelector("[type=submit]");
+  const message = aliasForm.querySelector("[role=alert]");
+  message.textContent = "";
+  button.disabled = true;
+  try {
+    const response = await postJSON("/api/policies/" + encodeURIComponent(aliasForm.dataset.policy) + "/aliases",
+                                    {aliases: field.value});
+    if (!response.ok) {
+      message.textContent = response.data.detail;
+      return;
+    }
+    const names = response.data.aliases;
+    field.value = field.defaultValue = names.join(", ");
+    selected.querySelector(".aliases").textContent = names.join(" · ");
+    document.querySelector(".identity .aliases").textContent = names.join(" · ");
+    document.querySelector(".alias-edit").textContent = names.length ? "Edit aliases" : "+ Add alias";
+    aliasForm.closest("dialog").close();
+    filterPolicies();
+  } finally {
+    button.disabled = false;
+  }
+};
+if (aliasForm) aliasForm.closest("dialog").onclose = () => aliasForm.reset();
 
 const checkpoint = document.querySelector("#checkpoint");
 if (checkpoint) checkpoint.onchange = () => {
-  const url = new URL(document.querySelector("#policies [aria-current]").href);
+  const url = new URL(selected.href);
   url.searchParams.set("checkpoint", checkpoint.value);
   location.assign(url);
 };

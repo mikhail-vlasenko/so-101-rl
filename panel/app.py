@@ -58,6 +58,7 @@ FILE_ROOTS = {
 }
 
 SSE_KEEPALIVE_S = 15.0
+ALIAS_FIELD_LIMIT = 512
 
 
 def static_version() -> str:
@@ -77,6 +78,10 @@ class Review(BaseModel):
 class Launch(Review):
     values: dict[str, str]
     stream: bool = False
+
+
+class PolicyAliases(BaseModel):
+    aliases: str = Field(max_length=ALIAS_FIELD_LIMIT)
 
 
 class WristCamera(BaseModel):
@@ -137,6 +142,8 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     app.state.settings = SettingsStore()
 
     templates = Jinja2Templates(directory=str(PANEL_DIR / "templates"))
+    templates.env.filters["local_time"] = lambda stamp: time.strftime(
+        "%d %b %Y · %H:%M", time.localtime(stamp))
     templates.env.globals.update(static_v=static_version(), hardware=hardware,
                                  project=REPO_ROOT, wrist_size=defaults["size"],
                                  defaults=defaults, rewards=rewards)
@@ -155,15 +162,35 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     def dashboard(request: Request, policy: str | None = None,
                   checkpoint: str | None = None, evaluation: str | None = None,
                   latest: bool = False):
-        return templates.TemplateResponse(
-            request, "policies.html",
-            {**page_ctx("policies"), **policies.dashboard(policy, checkpoint, evaluation, latest)})
+        aliases = app.state.runner.history.aliases()
+        data = policies.dashboard(policy, checkpoint, evaluation, latest, aliases)
+        return templates.TemplateResponse(request, "policies.html", {
+            **page_ctx("policies"), **data, "alias_limit": ALIAS_FIELD_LIMIT})
 
-    @app.get("/wrist/{policy}/progress")
-    def progress(request: Request, policy: str):
+    @app.post("/api/policies/{policy}/aliases")
+    def save_aliases(policy: str, body: PolicyAliases):
         try:
             folder = policies.policy_folder(policy)
-            data = policies.training(folder)
+            config = policies.child(folder, "config.yaml")
+        except ValueError as exc:
+            raise HTTPException(404, "Unknown policy") from exc
+        if not config.is_file():
+            raise HTTPException(404, "Unknown policy")
+        aliases = []
+        seen = set()
+        for name in body.aliases.split(","):
+            name = name.strip()
+            if name and name.casefold() not in seen:
+                aliases.append(name)
+                seen.add(name.casefold())
+        app.state.runner.history.set_aliases(folder, aliases)
+        return {"aliases": aliases}
+
+    @app.get("/wrist/{policy}/progress")
+    def progress(request: Request, policy: str, checkpoint: str | None = None):
+        try:
+            folder = policies.policy_folder(policy)
+            data = policies.training(folder, checkpoint)
         except (ValueError, KeyError) as exc:
             raise HTTPException(409, f"Cannot read training log — {exc}") from exc
         return templates.TemplateResponse(request, "_progress.html", {"progress": data})

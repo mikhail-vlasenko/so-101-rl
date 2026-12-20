@@ -33,7 +33,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from panel.history import EXIT_PREFIX, RunHistory
+from panel.history import EXIT_PREFIX, PanelHistory
 from panel.registry import PANEL_ROOT, REPO_ROOT, Resource, ScriptSpec, build_command, get_spec
 
 PANEL_LOG_DIR = PANEL_ROOT / "logs" / "panel"
@@ -113,17 +113,17 @@ class Runner:
                  stream_ports: range = STREAM_PORTS,
                  stop_grace_s: float = STOP_GRACE_S) -> None:
         self._python = python
-        self._history = RunHistory(PANEL_LOG_DIR if log_dir is None else log_dir)
+        self.history = PanelHistory(PANEL_LOG_DIR if log_dir is None else log_dir)
         self._stream_ports = stream_ports
         self._stop_grace_s = stop_grace_s
         self._lock = threading.RLock()
         self._runs: dict[str, Run] = {}
-        for row in self._history.load():
+        for row in self.history.load():
             run_id = row["run_id"]
             run = Run(
                 run_id=run_id, title=row["title"], spec=None, argv=json.loads(row["argv"]),
                 values=json.loads(row["form"]) if row["form"] is not None else {},
-                proc=None, log_path=self._history.directory / f"{run_id}.log",
+                proc=None, log_path=self.history.directory / f"{run_id}.log",
                 started_at=row["started_at"], stream_port=row["stream_port"],
                 returncode=row["returncode"], stop_requested=bool(row["stop_requested"]))
             self._runs[run_id] = run
@@ -193,8 +193,8 @@ class Runner:
             env["MUJOCO_GL"] = "egl"
 
         started_at = time.time()
-        run_id = self._history.reserve(spec, argv, values, started_at, stream_port)
-        log_path = self._history.directory / f"{run_id}.log"
+        run_id = self.history.reserve(spec, argv, values, started_at, stream_port)
+        log_path = self.history.directory / f"{run_id}.log"
         header = f"$ {' '.join(argv)}"
         with log_path.open("x") as log:
             log.write(header + "\n")
@@ -232,7 +232,7 @@ class Runner:
             footer = f"{EXIT_PREFIX}{code}"
             log_file.write(footer + "\n")
         try:
-            self._history.finish(run.run_id, code)
+            self.history.finish(run.run_id, code)
         finally:
             with run.cond:
                 run.returncode = code
@@ -252,7 +252,7 @@ class Runner:
         else:
             threading.Thread(target=self._kill_after_grace, args=(run,),
                              name=f"panel-grace-{run_id}", daemon=True).start()
-        self._history.request_stop(run_id)
+        self.history.request_stop(run_id)
         return run
 
     def _kill_after_grace(self, run: Run) -> None:

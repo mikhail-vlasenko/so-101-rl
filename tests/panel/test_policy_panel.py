@@ -1,6 +1,7 @@
 """Panel workflows with synthetic artifacts, fake cameras and no CUDA or serial I/O."""
 
 import json
+import os
 import time
 from types import SimpleNamespace
 
@@ -330,3 +331,75 @@ def test_drawer_recipe_and_live_only_replay(policy, client):
     assert json.loads(response.headers["X-Outcomes"]) == [False]
     values = {"recipe": "drawer", "run": "outputs/policies/new"}
     assert build_command(get_spec("train"), values)[-1] == "+recipe=drawer"
+
+
+def test_library_newest_training_first_even_with_older_selection(policy, client):
+    legacy = policy.parent.with_name("wrist") / "previous"
+    legacy.mkdir(parents=True)
+    (legacy / "config.yaml").write_text("size: 32\n")
+    (legacy / "selection.json").write_text("{}")
+    (legacy / "final.pt").touch()
+    for folder in (policy, legacy):
+        for path in folder.iterdir():
+            os.utime(path, (100, 100))
+    os.utime(policy / "step11.pt", (200, 200))
+    (legacy / "eval99").mkdir()
+    page = client.get("/")
+    assert page.context["current"]["name"] == "aligned"
+    assert [item["modified"] for item in page.context["policies"]] == [200, 100]
+    assert "Newest first" in page.text and "Selected" in page.text
+    (legacy / "train.jsonl").write_text('{"iteration":')
+    assert client.get("/").context["current"]["name"] == "previous"
+    assert client.get("/?policy=aligned").context["current"]["name"] == "aligned"
+
+
+def test_policy_aliases_survive_restart_without_changing_artifacts(policy, client):
+    url = "/api/policies/aligned/aliases"
+    before = {p: p.stat().st_mtime_ns for p in (policy, *policy.rglob("*"))}
+    response = client.post(url, json={"aliases": "  Stable grip , ,stable GRIP, <demo> "})
+    assert response.json() == {"aliases": ["Stable grip", "<demo>"]}
+    with TestClient(create_app()) as restored:
+        page = restored.get("/?policy=aligned&checkpoint=step2.pt")
+        assert "Stable grip · &lt;demo&gt;" in page.text
+        assert "<demo>" not in page.text
+        assert 'value="outputs/policies/aligned/step2.pt"' in page.text
+        assert 'href="/?policy=aligned"' in page.text
+        assert restored.post(url, json={"aliases": "Better grip"}).is_success
+        assert client.get("/").context["current"]["aliases"] == ["Better grip"]
+        assert restored.post(url, json={"aliases": ""}).json() == {"aliases": []}
+        assert not client.get("/").context["current"]["aliases"]
+    assert {p: p.stat().st_mtime_ns for p in (policy, *policy.rglob("*"))} == before
+
+
+def test_aliases_are_local_to_the_exact_policy_folder(policy, client):
+    def save(name):
+        return client.post(f"/api/policies/{name}/aliases", json={"aliases": "Legacy"})
+
+    old = policy.parent.with_name("wrist") / policy.name
+    old.parent.mkdir()
+    policy.rename(old)
+    assert save("aligned").is_success
+    assert client.get("/").context["current"]["aliases"] == ["Legacy"]
+    assert save("missing").status_code == 404
+    (policy.parent / "link").symlink_to(old)
+    assert save("link").status_code == 404
+    policy.mkdir()
+    (policy / "config.yaml").write_text("size: 32\n")
+    assert not client.get("/").context["current"]["aliases"]
+
+
+def test_checkpoint_summary_matches_update_and_never_uses_last_for_missing_step(policy, client):
+    (policy / "train.jsonl").write_text(
+        '{"iteration":2,"seconds":5,"steps":1200,"metrics":{"success":0.42}}\n'
+        '{"iteration":17,"seconds":60,"steps":8700,"success":0.94}\n{"iteration":')
+    (policy / "step2.pt").write_bytes(b"not a torch archive")
+    page = client.get("/?policy=aligned&checkpoint=step2.pt")
+    assert page.context["progress"]["saved"]["steps"] == 1200
+    assert "42.0%" in page.text and "94.0%" in page.text and "88.0%" in page.text
+    assert "Update 2 · 42.0%" in client.get("/wrist/aligned/progress?checkpoint=step2.pt").text
+    assert "Saved config.yaml" in page.text and "Parallel worlds" in page.text
+    assert client.get("/").context["progress"]["saved"]["steps"] == 8700
+    for name in ("initial.pt", "step11.pt"):
+        page = client.get(f"/?policy=aligned&checkpoint={name}")
+        assert page.context["progress"]["saved"] is None
+        assert "Train success" not in page.text and "Checkpoint saved" in page.text

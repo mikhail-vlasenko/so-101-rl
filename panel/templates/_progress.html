@@ -1,8 +1,15 @@
     {% if progress %}
+    {% set mark = progress.saved and progress.saved != progress.last %}
     <section class="card">
-      <div class="row"><h2>Training success</h2><span class="muted">Latest update &nbsp; <b>{{ "%.1f%%"|format(100*progress.success) }}</b></span></div>
+      <div class="row"><h2>Training success</h2>
+        {% if mark %}<span class="curve-label">Update {{ progress.saved.iteration }} · {{ "%.1f%%"|format(100*progress.metrics.success) }}</span>{% endif %}
+        <span class="muted">Latest update &nbsp; <b>{{ "%.1f%%"|format(100*progress.success) }}</b></span></div>
       <svg class="curve" role="img" aria-label="Training success over time, from 0 to 100 percent" viewBox="0 0 1000 100" preserveAspectRatio="none">
         <polyline points="{{ progress.points }}" vector-effect="non-scaling-stroke" stroke="currentColor" stroke-width="1.6" fill="none"/>
+        {% if mark %}
+        {% set x = 1000 * progress.saved.seconds / progress.last.seconds %}
+        <line x1="{{ x }}" x2="{{ x }}" y1="0" y2="100" stroke="var(--warn)" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" />
+        {% endif %}
       </svg>
       <div class="row caption"><span>0 s</span><span>{{ "{:,}".format(progress.last.steps) }} steps{% if progress.last.sps is number %} · {{ "{:,.0f}".format(progress.last.sps) }} steps/s{% endif %}</span><span>{{ progress.last.seconds|round(1) }} s</span></div>
     </section>

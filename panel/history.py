@@ -1,4 +1,8 @@
-"""Durable launch metadata next to the panel's plain-text logs.
+"""Durable launch metadata and policy aliases next to the panel's logs.
+
+Aliases belong to an absolute experiment path so --project and the legacy
+wrist library can each have independent names. Never modify a training run
+to store panel preferences.
 
 The old panel reused numeric suffixes across sessions, even for different
 scripts. Keep the whole URL id as the key and allocate above the largest
@@ -19,7 +23,7 @@ from panel.registry import REPO_ROOT, ScriptSpec
 EXIT_PREFIX = "panel: process exited with code "
 
 
-class RunHistory:
+class PanelHistory:
     def __init__(self, directory: Path) -> None:
         directory.mkdir(parents=True, exist_ok=True)
         self.directory = directory
@@ -40,7 +44,26 @@ class RunHistory:
                     returncode INTEGER
                 )
             """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS policy_aliases (
+                    folder TEXT PRIMARY KEY,
+                    aliases TEXT NOT NULL
+                )
+            """)
             self._import_logs(db)
+
+    def aliases(self) -> dict[Path, list[str]]:
+        with closing(sqlite3.connect(self.database)) as db:
+            return {Path(folder): json.loads(names) for folder, names in
+                    db.execute("SELECT folder, aliases FROM policy_aliases")}
+
+    def set_aliases(self, folder: Path, names: list[str]) -> None:
+        with closing(sqlite3.connect(self.database)) as db, db:
+            if names:
+                db.execute("INSERT OR REPLACE INTO policy_aliases VALUES (?, ?)",
+                           (str(folder), json.dumps(names)))
+            else:
+                db.execute("DELETE FROM policy_aliases WHERE folder = ?", (str(folder),))
 
     def _import_logs(self, db: sqlite3.Connection) -> None:
         known = {row[0] for row in db.execute("SELECT run_id FROM runs")}

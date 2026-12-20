@@ -55,6 +55,7 @@ def policy_folder(name: str) -> Path:
 
 
 def library() -> list[dict]:
+    """Sort by training activity. Evaluations and selection files also touch the directory."""
     items = []
     legacy = ROOT.with_name("wrist")
     paths = list(ROOT.glob("*/config.yaml"))
@@ -65,13 +66,18 @@ def library() -> list[dict]:
         folder = path.parent
         if folder.is_symlink() or path.is_symlink() or folder.name.startswith("."):
             continue
-        items.append(dict(name=folder.name, path=folder.relative_to(REPO_ROOT), files=checkpoints(folder),
+        files = checkpoints(folder)
+        artifacts = [path, *(folder / name for name in files)]
+        log = folder / "train.jsonl"
+        if log.is_file() and not log.is_symlink():
+            artifacts.append(log)
+        items.append(dict(name=folder.name, path=folder.relative_to(REPO_ROOT), files=files,
                           selected=(folder / "selection.json").is_file(),
-                          modified=folder.stat().st_mtime))
-    return sorted(items, key=lambda p: (p["selected"], p["modified"]), reverse=True)
+                          modified=max(file.stat().st_mtime for file in artifacts)))
+    return sorted(items, key=lambda p: (-p["modified"], p["name"]))
 
 
-def training(folder: Path) -> dict | None:
+def training(folder: Path, checkpoint: str | None = None) -> dict | None:
     log = child(folder, "train.jsonl")
     if not log.is_file():
         return None
@@ -87,7 +93,15 @@ def training(folder: Path) -> dict | None:
         raise ValueError("Invalid training time")
     points = " ".join(f'{1000*r["seconds"]/last["seconds"]:.1f},'
                       f'{100*(1-r.get("metrics", r)["success"]):.2f}' for r in rows)
-    return dict(last=last, points=points, success=last.get("metrics", last)["success"])
+    # stepN.pt is named after the update, not the cumulative environment step.
+    saved = None
+    if checkpoint == "final.pt":
+        saved = last
+    elif checkpoint:
+        saved = next((row for row in rows if "iteration" in row
+                      and f"step{row['iteration']}.pt" == checkpoint), None)
+    return dict(last=last, points=points, success=last.get("metrics", last)["success"],
+                saved=saved, metrics=saved.get("metrics", saved) if saved else None)
 
 
 def validation(folder: Path, files: list[str]) -> list[dict]:
@@ -144,8 +158,10 @@ def drive_fits() -> dict[str, str]:
 
 
 def dashboard(policy: str | None, checkpoint: str | None, evaluation: str | None,
-              latest: bool) -> dict:
+              latest: bool, aliases: dict[Path, list[str]]) -> dict:
     policies = library()
+    for item in policies:
+        item["aliases"] = aliases.get(REPO_ROOT / item["path"], [])
     context = dict(policies=policies, modern=REFINEMENT, root=ROOT.relative_to(REPO_ROOT),
                    drive_fits=drive_fits())
     if not policies and policy is None:
@@ -164,10 +180,13 @@ def dashboard(policy: str | None, checkpoint: str | None, evaluation: str | None
         raise HTTPException(404, "Unknown policy checkpoint")
     context.update(current=current, checkpoint=checkpoint)
     try:
-        config = yaml.safe_load((folder / "config.yaml").read_text())
+        raw_config = (folder / "config.yaml").read_text()
+        config = yaml.safe_load(raw_config)
         if not isinstance(config, dict) or "size" not in config:
             return dict(context, error="Incomplete config.yaml")
-        context.update(config=config, progress=training(folder), validation=validation(folder, files))
+        context.update(config=config, raw_config=raw_config, progress=training(folder, checkpoint),
+                       weights=(folder / checkpoint).stat() if checkpoint else None,
+                       validation=validation(folder, files))
     except (yaml.YAMLError, ValueError, KeyError) as exc:
         return dict(context, error=f"Cannot read training artifacts for {folder.name} — {exc}")
     matches = [e for e in results if "error" not in e and e["checkpoint"] == checkpoint]
