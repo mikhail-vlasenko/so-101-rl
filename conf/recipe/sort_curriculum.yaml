@@ -1,0 +1,11 @@
+# @package _global_
+# Teach both delivery directions before permuting the two tray colors.
+defaults:
+  - sort
+  - _self_
+lift:
+  curriculum:
+    enabled: true
+    threshold: 0.80  # rolling success of the weaker tray instruction
+    easy_start_updates: 0
+    ramp_updates: 100  # move from zero swaps to a balanced layout

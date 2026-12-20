@@ -94,6 +94,9 @@ def lift_scene(w):
         drawer.add_drawer(spec, w.drawer)
     if sponge_machine.enabled(w):
         sponge_machine.add_machine(spec, w.machine)
+    if "sort" in w:
+        from src.workbench.sort import add_trays
+        add_trays(spec, w)
     hand = spec.body("gripper")
     if mounted(w):
         _assembly(spec, w.mount)

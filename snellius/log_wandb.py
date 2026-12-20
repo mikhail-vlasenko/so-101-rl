@@ -58,8 +58,8 @@ def evaluation(folder, task):
                 result[f"{prefix}/{metric}"] = data[mode][key]/data["worlds"]
         return result
 
-    pattern = ("eval_machine_final_*/metrics.json" if task == "sponge_machine"
-               else "eval*_lift_policy*/metrics.json")
+    pattern = {"sponge_machine": "eval_machine_final_*/metrics.json",
+               "sort": "eval_sort_final_*/metrics.json"}.get(task, "eval*_lift_policy*/metrics.json")
     result = {}
     # Repeated evaluations may use different seeds. Take the newest complete
     # row per condition as a unit so old optional fields cannot leak across runs.

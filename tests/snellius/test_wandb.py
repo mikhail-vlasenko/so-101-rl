@@ -201,3 +201,35 @@ def test_replay_uses_the_same_primary_keys_as_video(tmp_path):
     assert scores["eval/time_to_success_fraction"] == .625
     assert scores["eval_reference_mean/success"] == .5
     assert scores["eval_lift/recovered"] == .25
+
+
+def test_local_sort_curriculum_publishes_matched_results(tmp_path, monkeypatch):
+    from omegaconf import OmegaConf
+    from src.policy.settings import config
+
+    w = config(["recipe=sort_curriculum"]).lift
+    OmegaConf.save(w, tmp_path/"config.yaml", resolve=True)
+    row = dict(iteration=1, steps=500, seconds=2, success=.5, swapped_success=.25,
+               stage="mix_layouts", curriculum_progress=.5, swap_fraction=.25)
+    (tmp_path/"train.jsonl").write_text(json.dumps(row)+"\n")
+    folder = tmp_path/"eval_sort_final_7"
+    folder.mkdir()
+    mean = dict(short=.25, success=.5, timeout=.25, terminal_failure=.25)
+    pair = dict(mean=mean, sample=dict(mean, success=.375, timeout=.375))
+    data = dict(seed=7, worlds=12, short_ticks=2, episode_ticks=4, checkpoint="final.pt",
+                history=[dict(success=.5, both_trays=.25)], conditions=dict(dr_off=pair))
+    (folder/"metrics.json").write_text(json.dumps(data))
+    wandb = MagicMock()
+    monkeypatch.setitem(sys.modules, "wandb", wandb)
+    run = wandb.init.return_value
+    run.step, run.url, run.summary = 0, "https://wandb.fake/run", {}
+    publish(tmp_path, None, "revision", local=True)
+    cfg = wandb.init.call_args.kwargs["config"]
+    assert cfg["task"] == "sort" and cfg["curriculum_type"] == "tray_layout"
+    assert not cfg["domain_randomization"] and not cfg["latency_enabled"]
+    log = run.log.call_args.args[0]
+    assert log["sort/swapped_success"] == .25 and log["curriculum/progress"] == .5
+    assert run.summary["eval/success_full_sample_dr_off"] == .375
+    assert run.summary["eval/terminal_failure"] == .25
+    assert run.summary["eval_sort/both_trays"] == .25
+    assert "eval/success_full_mean_dr_on" not in run.summary

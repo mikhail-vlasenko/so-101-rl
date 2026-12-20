@@ -27,6 +27,14 @@ class Episodes:
                           env.touch, env.grasp, env.free, env.table_contact,
                           env.table_peak_n, env.table_impulse_ns, env.xyz[:, 2].clone()))
 
+    def pool_repeats(self, limit, repeats):
+        """Score repeated instructions together, preserving tick order and global quantiles."""
+        if len(self.rows) != limit*repeats:
+            raise ValueError("Expected one full trace per instruction")
+        blocks = [self.rows[i:i+limit] for i in range(0, len(self.rows), limit)]
+        self.rows = [tuple(torch.cat(column) for column in zip(*tick, strict=True))
+                     for tick in zip(*blocks, strict=True)]
+
     def score(self, env, first, end, limit):
         """first is the first successful tick, end includes unsuccessful terminations."""
         w = env.w

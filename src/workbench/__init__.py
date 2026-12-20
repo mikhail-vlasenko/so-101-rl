@@ -1,4 +1,4 @@
-"""Standalone multi-object CPU workbench. No policy, actuator loop or trainer.
+"""Multi-object CPU workbench. The Warp recipe=sort reuses its goals and trays.
 
 Run `python -m src.workbench` to write a self-contained HTML scene browser.
 The default gallery covers seeds 24–39. Select a layout with e.g.

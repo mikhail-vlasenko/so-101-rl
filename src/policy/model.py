@@ -1,4 +1,4 @@
-"""Wrist RGB and motor-feedback policy with private recurrent state per episode."""
+"""Wrist RGB, motor feedback and optional goals with private memory per episode."""
 from itertools import islice
 import math
 

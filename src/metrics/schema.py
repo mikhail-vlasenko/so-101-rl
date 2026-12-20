@@ -33,7 +33,10 @@ def run_config(cfg):
         cfg.setdefault("init_checkpoint", None)
         cfg.setdefault("init_decoder", None)
     ppo, desk = cfg["ppo"], cfg.get("hiwonder", {})
-    if machine.get("enabled"):
+    if "sort" in cfg:
+        task = "sort"
+        label = "layout_curriculum" if cfg["curriculum"]["enabled"] else "shuffled"
+    elif machine.get("enabled"):
         task = "sponge_machine"
         label = ("single_tray_" if machine["single_tray"] else "") + machine["stage"]
     elif drawer.get("enabled"):
@@ -53,6 +56,8 @@ def run_config(cfg):
         cfg["critic_init"] = "transfer"
     origin = f"from{cfg['parent_job']}" if "parent_job" in cfg else cfg["actor_init"]
     curriculum = "staged" if cfg["curriculum"]["enabled"] else "fixed"
+    if task == "sort" and cfg["curriculum"]["enabled"]:
+        curriculum = "tray_layout"
     if task == "sponge_machine" and machine.get("advance"):
         curriculum = "machine"
     cfg.update(task=task, experiment=label, origin=origin, curriculum_type=curriculum,
@@ -157,7 +162,7 @@ def evaluation_metrics(data):
             row.get(k) == final.get(k) for k in ("stage", "delay_ticks", "rule_strength"))]
         if len(comparable) > 1:
             key = "by_deadline" if "by_deadline" in final else "short"
-            if "stage" in final:
+            if "stage" in final or "both_trays" in final:
                 key = "success"
             result["eval/best_success"] = max(row[key] for row in comparable)
     return result

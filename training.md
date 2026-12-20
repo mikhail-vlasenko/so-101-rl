@@ -3,7 +3,7 @@
 The default training run uses the staged GRU with wrist RGB and motor feedback.
 Train with `python -m src.train --run outputs/policies/my-run` and evaluate
 with `python -m src.eval --run outputs/policies/my-run --checkpoint final.pt --lift policy`.
-Use `recipe=drawer`, `recipe=sponge_machine` or `recipe=transformer` to change the experiment.
+Use `recipe=sort`, `recipe=drawer`, `recipe=sponge_machine` or `recipe=transformer` to change the experiment.
 
 Use Hydra overrides such as `lift.dr.scale=0.5`, `lift.latency.enabled=false`
 and `lift.init_checkpoint=path/to/final.pt`. Quote the path inside the override
@@ -74,7 +74,7 @@ python -m src.train --run outputs/policies/torchrl-example lift.updates=2
 `src/training/ppo.py` uses TorchRL for GAE, Gaussian log probabilities,
 clipped policy loss, entropy and squared critic error. It keeps whole GRU and transformer
 episodes together and removes padding before evaluating the losses.
-The actor sees RGB and motor feedback. Simulator state enters the value
+The actor sees RGB, motor feedback and any explicit goal. Simulator state enters the value
 operator and training labels only. The optional correlated policy scores
 each raw action conditional on the previous standardized residual.
 
@@ -89,6 +89,52 @@ environment. The logged loss now includes the Gaussian entropy constants
 (including the fixed correlation factor when enabled), so its absolute
 value shifts relative to older runs. The policy gradients are unchanged by
 these constants. The `kl` metric retains the previous nonnegative estimator.
+
+## Workbench sort
+
+The [sort recipe](conf/recipe/sort.yaml) trains one policy from scratch on
+holding the sponge or placing it in the teal or orange tray. The actor gets
+four extra bits (hold, inside, teal, orange) and has to infer tray side
+from wrist RGB. Each rollout balances all six instruction and color layouts.
+The sponge starts visible. Its pose, arm start and tray color assignment vary.
+Lighting, sensors, delays and dynamics stay fixed. No other objects are added.
+
+```bash
+run=outputs/policies/sort-gru128-s43
+python -m src.train --run "$run" recipe=sort lift.network.hidden=128 lift.total_steps=24000000
+python -m src.eval --run "$run" --checkpoint final.pt
+```
+
+Change both the folder name and hidden width to compare with 256 units.
+Progress rewards pay only increases in the best score within the episode.
+A placement needs a carry, release onto the tray floor, withdrawal and
+settling. Placing in the other tray ends the attempt. The evaluation repeats
+each held-out start for every instruction and writes metrics only.
+Check `both_trays` for success at both destinations from identical starts.
+This tests instruction following on new poses, with all instructions seen
+in training.
+
+### Tray layout curriculum
+
+Use `recipe=sort_curriculum` with the same budget, seed and 128-unit GRU to
+isolate the effect of tray order. The goal joins motor state after image
+encoding and feeds the GRU and action heads. The two visual encoders still
+receive only wrist RGB. All three goals, poses and reward rules stay active.
+
+Teal starts on the left and orange on the right. Once **each** color has
+at least 80% training success over ten updates, increase the fraction of
+swapped layouts from zero to half over 100 updates. Every goal sees the
+same fraction. The threshold, window and ramp use `lift.curriculum`.
+The budget never extends if a gate stalls. Check `curriculum/stage`,
+`sort/swap_fraction`, `sort/original_success` and `sort/swapped_success`.
+The last two count placement trials only.
+
+Evaluation always balances tray sides. It pairs mean and sampled actions
+on the same starts, under `dr_off` only. Compare `eval_sort/both_trays`
+and `eval_sort/sample_both_trays` alongside `eval/success`. The two
+placement attempts share their initial state, and each starts with fresh
+memory. Terminal failure includes wrong-tray placements, while timeouts
+include attempts that never settled on either tray.
 
 ## Sponge machine
 

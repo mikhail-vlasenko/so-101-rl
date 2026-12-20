@@ -28,7 +28,7 @@ def train(out, cfg):
     out.mkdir(parents=True, exist_ok=False)
     setup(w.seed)
     env = LiftEnv(copy.deepcopy(cfg) if w.curriculum.enabled else cfg)
-    if w.curriculum.enabled:
+    if w.curriculum.enabled and not env.sort:
         apply_level(env, w, 0.)
     env.reset()
     net = policy(env)
@@ -68,6 +68,9 @@ def train(out, cfg):
             curiosity = Curiosity(w.drawer.curiosity, net.logstd.device, w.seed)
     learner = PPO(net, w.ppo, curiosity, memory_weight=w.machine.memory_weight if env.machine else 0.)
     curriculum = Curriculum(w) if w.curriculum.enabled else None
+    if env.sort:
+        # Match scene and exploration draws across network widths.
+        setup(w.seed)
     torch.save(net.state_dict(), out/'initial.pt')
     torch.cuda.synchronize()
     start = perf_counter()
@@ -89,7 +92,9 @@ def train(out, cfg):
             if curriculum:
                 env.easy_count = curriculum.easy_count(next_iteration)
                 next_level = curriculum.level(next_iteration)
-                if next_level != env.randomization:
+                if env.sort:
+                    env.sort.layout_level = next_level
+                elif next_level != env.randomization:
                     apply_level(env, w, next_level)
             try:
                 batch, metrics = learner.collect(env)
@@ -114,6 +119,8 @@ def train(out, cfg):
             opt.param_groups[0]["lr"] = lr
             stats = learner.update(opt, batch, decoder, weight)
             del batch
+            if env.sort:
+                metrics.update(env.sort.metrics(env))
             metrics.update(stats)
             metrics_row = scalars(metrics)
             promoted = False
@@ -128,7 +135,14 @@ def train(out, cfg):
                 promoted = task.schedule.observe(gate)
                 if promoted:
                     print(f"Machine advancing to {task.schedule.stage}, delay {task.schedule.ticks}", flush=True)
-            if curriculum:
+            if curriculum and env.sort:
+                level = next_level
+                metrics_row.update(curriculum.sort_position(level))
+                rate = curriculum.observe_trays(iteration, metrics_row)
+                if rate is not None:
+                    metrics_row["rolling_success"] = rate
+                promoted = iteration == curriculum.passed_at
+            elif curriculum:
                 level = next_level
                 k = env.easy_count
                 easy_fraction = k/w.worlds

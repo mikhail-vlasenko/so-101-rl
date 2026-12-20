@@ -87,12 +87,13 @@ for (const form of document.querySelectorAll(".policy-form")) {
     const curriculum = form.querySelector("#curriculum");
     const update = () => {
       const machine = recipe.value === "sponge_machine";
+      const fixed = machine || ["sort", "sort_curriculum"].includes(recipe.value);
       const field = form.querySelector("[data-machine]");
       field.hidden = field.querySelector("select").disabled = !machine;
-      for (const key of randomizationFields) form.elements.namedItem(key).disabled = machine;
-      for (const reward of form.querySelectorAll('[name^="lift.reward."]')) reward.disabled = machine;
+      for (const key of randomizationFields) form.elements.namedItem(key).disabled = fixed;
+      for (const reward of form.querySelectorAll('[name^="lift.reward."]')) reward.disabled = fixed;
       curriculum.hidden = curriculum.querySelector("fieldset").disabled =
-        machine || ["drawer", "curious"].includes(recipe.value);
+        fixed || ["drawer", "curious"].includes(recipe.value);
     };
     recipe.onchange = update;
     update();

@@ -27,7 +27,7 @@ def policy_settings(saved):
 
 def randomized(w):
     """The target profile also includes desk appearance and lighting."""
-    if w.get("machine", {}).get("enabled"):
+    if "sort" in w or w.get("machine", {}).get("enabled"):
         return False
     return any((w["dr"]["scale"], w.get("dynamics", {}).get("scale"),
                 w.get("latency", {}).get("enabled"), w.get("hiwonder", {}).get("enabled"),

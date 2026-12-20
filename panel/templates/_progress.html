@@ -11,6 +11,17 @@
         <line x1="{{ x }}" x2="{{ x }}" y1="0" y2="100" stroke="var(--warn)" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" />
         {% endif %}
       </svg>
+      {% if progress.last.hold_success is number %}
+      {% if progress.last.curriculum_progress is number %}
+      <div class="row caption"><span>Tray swaps &nbsp; {{ "%.1f%%"|format(100*progress.last.swap_fraction) }}</span>
+        <span>Curriculum &nbsp; {{ "%.0f%%"|format(100*progress.last.curriculum_progress) }}</span></div>
+      {% endif %}
+      <div class="row caption">
+        {% for label, key in [('Hold', 'hold_success'), ('Teal tray', 'teal_tray_success'), ('Orange tray', 'orange_tray_success'), ('Wrong tray', 'wrong_tray')] %}
+        <span>{{ label }} &nbsp; <b>{{ "%.1f%%"|format(100*progress.last[key]) }}</b></span>
+        {% endfor %}
+      </div>
+      {% endif %}
       <div class="row caption"><span>0 s</span><span>{{ "{:,}".format(progress.last.steps) }} steps{% if progress.last.sps is number %} · {{ "{:,.0f}".format(progress.last.sps) }} steps/s{% endif %}</span><span>{{ progress.last.seconds|round(1) }} s</span></div>
     </section>
     {% endif %}

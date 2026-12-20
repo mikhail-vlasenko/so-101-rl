@@ -100,3 +100,25 @@ def test_contact_tail_and_control_units_use_live_motor_samples():
     assert row["joint_limit_rate"] == row["tracking_error_rad"] == .5
     assert row["action_magnitude"] == row["action_saturation"] == .5
     assert row["action_delta"] == 1
+
+
+def test_instruction_replays_pool_outcomes_and_stop_at_wrong_tray():
+    # One early win, one late win, one wrong tray and one timeout.
+    env = SimpleNamespace(w=SimpleNamespace(horizon=2, recovery=SimpleNamespace(empty_rad=.1)),
+                          height=.1, machine=None, joints=[0, 1], target=torch.zeros(2, 2),
+                          q=torch.ones(2, 2), xyz=torch.zeros(2, 3),
+                          joint_limited=torch.zeros(2, 2, dtype=torch.bool))
+    trace = Episodes()
+    end = torch.tensor([2, 4, 1, 5])
+    for deadlines in end.chunk(2):
+        for tick in range(1, 5):
+            env.table_contact = deadlines < tick
+            env.table_peak_n = env.table_impulse_ns = env.table_contact.float()
+            env.touch = env.grasp = env.free = env.table_contact
+            trace.record(env, env.target)
+    trace.pool_repeats(4, 2)
+    scores = scalars(trace.score(env, torch.tensor([2, 4, 5, 5]), end, 4))
+    assert scores["success"] == .5 and scores["short"] == .25
+    assert scores["time_to_success_fraction"] == .75
+    assert scores["timeout"] == scores["terminal_failure"] == .25
+    assert scores["table_rate"] == scores["touch"] == 0.
