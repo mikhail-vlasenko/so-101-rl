@@ -13,6 +13,13 @@ from src import drawer
 from src.table import mounted, resize_sponge, lift_scene
 
 
+def drawer_framing(z):
+    """Anticipate high lifts without zooming on individual contact bounces."""
+    raised = np.clip((z-.11)/.26, 0, 1)
+    window = np.hanning(21)
+    return np.convolve(np.pad(raised, len(window)//2, mode="edge"), window/window.sum(), mode="valid")
+
+
 def render(folder):
     metrics = json.loads((folder/"metrics.json").read_text())
     w = OmegaConf.load(folder.parent/"config.yaml")
@@ -37,8 +44,6 @@ def render(folder):
     if "start" in w and w.start == "workspace":
         cam.distance = 0.55
     if retrieval:
-        cam.lookat[:] = [.22, 0, .107]
-        cam.distance, cam.elevation, cam.azimuth = .56, -26, 59
         slide = m.joint("drawer_slide").qposadr[0]
     opt = mujoco.MjvOption()
     opt.geomgroup[:] = [1, 0, 1, 0, 0, 1]
@@ -70,12 +75,17 @@ def render(folder):
                 m.light_diffuse[0] = ref["diffuse"][index]
                 m.mat_rgba[m.material("groundplane").id, :3] = ref["table_rgb"][index]
             row = ref["rows"][index]
-            if not retrieval:
+            if retrieval:
+                framing = drawer_framing(ref["q"][:, index, z_index])
+            else:
                 mm = 1000*metrics["shift_m"]*signs[index]
             for t in range(horizon):
                 canvas = Image.new("RGB", (width, height), "#101922")
                 draw = ImageDraw.Draw(canvas)
                 if retrieval:
+                    u = framing[t]
+                    cam.lookat[:] = [.22-.06*u, 0, .107+.128*u]
+                    cam.distance, cam.elevation, cam.azimuth = .56+.34*u, -26+8*u, 59
                     draw.text((24, 21), "SO-101    /    Drawer retrieval", ink, font=title)
                     draw.text((700, 24), f"Trial {row}     /     {t/15:.2f} s", muted, font=font)
                 else:
