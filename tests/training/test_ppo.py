@@ -8,7 +8,19 @@ import torch
 pytest.importorskip("torchrl", reason="install requirements/torchrl.txt for wrist training")
 from tensordict import TensorDict
 
-from src.ppo import minibatches, objective, targets
+from src.ppo import Rehearsal, minibatches, objective, targets
+
+
+def test_rehearsal_tracks_top_returns_and_keeps_temporal_order():
+    replay = Rehearsal(SimpleNamespace(episodes=2, updates=1), steps=3, batch=6, device="cpu")
+    for offset, returns in [(0, [1., 3., 2.]), (10, [5., 0., -1.])]:
+        rgb = torch.arange(9)+offset
+        batch = TensorDict(dict(rgb=rgb, action=rgb, state=rgb, valid=rgb < 7, critic=rgb),
+                           batch_size=[9], device="cpu")
+        replay.remember(batch, torch.tensor(returns))
+    assert "critic" not in replay.archive.keys()
+    assert replay.scores.tolist() == [5., 3.]
+    assert replay.archive["rgb"].tolist() == [[10, 13, 16], [1, 4, 7]]
 
 
 @pytest.mark.parametrize("padded", [False, True])

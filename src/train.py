@@ -510,6 +510,8 @@ def train(out, cfg):
     if curiosity:
         keys.extend(['bonus', 'visual_signal' if isinstance(curiosity, VisualCuriosity) else 'prediction_loss'])
     keys.extend(['loss', 'std', 'kl', 'geometry_loss', 'segmentation_loss'])
+    if learner.rehearsal:
+        keys.extend(['imitation_mse', 'archive_return'])
     with (out / 'train.jsonl').open('w') as log:
         while True:
             fraction = progress(w, iteration, steps, elapsed, longest)

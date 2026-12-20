@@ -95,6 +95,9 @@ def test_sensor_only_ppo(tmp_path):
         assert stats[-2] > 0 and stats.isfinite().all()
         assert not torch.equal(batch["value_target"], other["value_target"])
     out = tmp_path/"sensor"
+    cfg.lift.ppo.rehearsal.updates = 2
+    cfg.lift.ppo.rehearsal.episodes = 4
+    cfg.lift.updates = 2
     train(out, cfg)
     assert not (out/"segmentation.pt").exists()
     evaluate(out, [], "final.pt", "policy")
