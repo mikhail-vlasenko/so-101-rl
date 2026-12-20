@@ -163,6 +163,9 @@ class LiftEnv:
         self.dof = wp.to_torch(drive.dof).long()
         self.actions = wp.to_torch(drive.actions)
         self.target = wp.to_torch(drive.target)
+        self.raw = wp.to_torch(drive.raw)
+        self.raw_low = wp.to_torch(drive.lo)
+        self.raw_high = wp.to_torch(drive.hi)
         self.drawer = drawer.Drawer(self) if is_drawer else None
         if self.drawer:
             jaw[self.drawer.handle] = PULL_BAR
@@ -385,6 +388,14 @@ class LiftEnv:
         grip = grasped(wp.to_torch(self.load_buffer), dist2)
         high = lift.high_grasp(self, grip, (flags & SUPPORT_CONTACT) == 0, z)
         return (flags & FOREIGN_CONTACT) != 0, grip, high
+
+    @property
+    def joint_limited(self):
+        return (self.raw <= self.raw_low) | (self.raw >= self.raw_high)
+
+    @property
+    def table_impulse_ns(self):
+        return wp.to_torch(self.table_buffer).sum(0)*self.model.opt.timestep
 
     def check(self):
         per_world = self.overflow.cpu().numpy()

@@ -2,10 +2,7 @@
 import numpy as np
 import torch
 
-
-def first_event(mask):
-    """First one-based row per world, or one past the trace for no event."""
-    return torch.where(mask.any(0), mask.int().argmax(0)+1, len(mask)+1)
+from src.metrics.episodes import first_event
 
 
 def hold_events(high, required):

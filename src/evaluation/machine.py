@@ -10,16 +10,20 @@ import numpy as np
 import torch
 
 from real.twin.constants import DRIVE_SESSION
+from src.evaluation.conditions import ActionNoise, Condition
 from src.evaluation.rollout import reset_trial
 from src.policy.checkpoint import load_weights
 from src.tasks.sponge_machine import MEMORY_BITS
 
 
 @torch.no_grad()
-def trial(env, net, *, clear, save):
+def trial(env, net, *, clear, save, condition=None, sample=False):
     task = env.machine
     reset_trial(env)
     initial, cases = env.q.clone(), task.case.clone()
+    if condition is not None:
+        condition.start(env)
+    noise = ActionNoise(env, net, env.limit) if sample else None
     actor = net.episode()
     rows = torch.arange(min(16, env.n), device=env.q.device)
     frames, poses, colors = [], [], []
@@ -36,14 +40,22 @@ def trial(env, net, *, clear, save):
             colors.append(task.color[rows])
         if clear and actor.hidden is not None:
             actor.hidden.masked_fill_(task.just_accepted[None, :, None], 0.)
-        action, _ = actor.distribution_prepared(frame, state)
+        action, logstd = actor.distribution_prepared(frame, state)
+        if noise:
+            action = noise.sample(action, logstd.exp())
         env.step(action.masked_fill(env.done[:, None], 0.))
+        if condition is not None:
+            condition.record(env, action)
         if probe:
             # Use the policy state that issued the first successful output pickup.
             snapshot = torch.where((task.second & ~sampled)[:, None],
                                    actor.hidden[-1, :, :snapshot.size(1)], snapshot)
             sampled |= task.second
     env.check()
+    if condition is not None:
+        first = torch.where(env.success, task.finish_tick, env.limit+1)
+        end = torch.where(task.done, task.finish_tick, env.limit+1)
+        condition.finish(env, first, end)
     metrics = task.metrics()
     if probe and sampled.any():
         target = task.memory_labels()[sampled]
@@ -78,7 +90,8 @@ def evaluate_machine(out, env, net, checkpoints, progress, stage):
             schedule.delay = list(w.machine.delay_ticks).index(row["delay_ticks"])
             schedule.ramp = round(w.machine.rule_updates*row["rule_strength"])
         last = path == checkpoints[-1]
-        score, clip, initial, cases = trial(env, net, clear=False, save=last)
+        mean = Condition() if last else None
+        score, clip, initial, cases = trial(env, net, clear=False, save=last, condition=mean)
         score.update(seconds=row["seconds"] if row else 0., checkpoint=path.name)
         history.append(score)
         print(path.name, score, flush=True)
@@ -87,9 +100,12 @@ def evaluate_machine(out, env, net, checkpoints, progress, stage):
         torch.testing.assert_close(initial, repeat, rtol=0, atol=0)
         torch.testing.assert_close(cases, repeated_cases)
         score.update({"reset/"+key: value for key, value in cleared.items()})
+    sampled = Condition()
+    trial(env, net, clear=False, save=False, condition=sampled, sample=True)
     dest = out/f"eval_machine_{path.stem}_{w.eval_seed}_{schedule.stage}_{schedule.ticks}"
     dest.mkdir(exist_ok=True)
     summary = dict(history=history, checkpoint=path.name, seed=w.eval_seed, worlds=env.n,
+                   conditions=dict(dr_off=mean.pair(sampled)), episode_ticks=env.limit, short_ticks=w.horizon,
                    drive_session=DRIVE_SESSION, lift=schedule.stage, horizon=env.limit,
                    successes=score["successes"], paired=None)
     np.savez(dest/"live.npz", **clip)

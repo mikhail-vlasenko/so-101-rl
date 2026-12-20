@@ -150,10 +150,14 @@ def test_single_tray_training(tmp_path):
     train(run, cfg)
     row = json.loads((run/"train.jsonl").read_text().splitlines()[-1])
     assert row["stage"] == "deliver" and row["case_0/trials"] == 3
-    assert row["stage_success"] == pytest.approx((row["left_success"]+row["right_success"])/2)
+    assert row["success"] == pytest.approx((row["left_success"]+row["right_success"])/2)
     evaluate(run, [], "final.pt")
     path, = run.glob("eval_machine_final_*/metrics.json")
-    score, = json.loads(path.read_text())["history"]
+    result = json.loads(path.read_text())
+    score, = result["history"]
+    assert set(result["conditions"]) == {"dr_off"}
+    assert result["conditions"]["dr_off"]["mean"]["success"] == score["success"]
+    assert result["conditions"]["dr_off"]["sample"]["short"] <= result["conditions"]["dr_off"]["sample"]["success"]
     assert score["case_0/trials"] == 4
     assert score["success"] == (score["left_success"]+score["right_success"])/2
     with pytest.raises(ValueError, match="both return trays"):
@@ -486,7 +490,7 @@ def test_machine_ppo_and_paired_evaluation(tmp_path, request, monkeypatch):
     assert score["stage"] == "rule" and score["rule_strength"] == 1.
     assert "reset/machine_deposit" in score
     ticks = cfg.lift.episode_ticks
-    assert len(inputs) == 2*ticks  # live and memory-cleared
+    assert len(inputs) == 3*ticks  # live, memory-cleared and sampled
     with np.load(path.parent/"live.npz") as data:
         expected = (torch.stack(inputs[:ticks])*255).round().byte().cpu().numpy()
         np.testing.assert_array_equal(data["rgb"], expected[:, data["rows"]])

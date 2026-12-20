@@ -8,6 +8,7 @@ import json
 
 import torch
 
+from src.metrics.episodes import scalars
 from src.policy.checkpoint import load_weights, save_config
 from src.policy.model import policy
 from src.policy.segmentation import Segmentation
@@ -25,7 +26,6 @@ def train(out, cfg):
     if w.episode_ticks is not None and (type(w.episode_ticks) is not int or w.episode_ticks < w.horizon):
         raise ValueError("lift.episode_ticks must cover the short horizon")
     out.mkdir(parents=True, exist_ok=False)
-    save_config(out, w)
     setup(w.seed)
     env = LiftEnv(copy.deepcopy(cfg) if w.curriculum.enabled else cfg)
     if w.curriculum.enabled:
@@ -35,9 +35,11 @@ def train(out, cfg):
     print("policy_parameters", sum(p.numel() for p in net.parameters()))
     if env.desk and (not w.alignment or w.hiwonder.segmentation_weight < 0):
         raise ValueError("Desk training needs alignment and nonnegative mask weight")
+    critic_init = "scratch"
     if w.init_checkpoint is not None:
-        net.initialize(load_weights(w.init_checkpoint),
-                       spread_multiplier=w.ppo.init_spread_multiplier, reset_spread=w.ppo.reset_spread)
+        critic_init = net.initialize(load_weights(w.init_checkpoint),
+                                     spread_multiplier=w.ppo.init_spread_multiplier,
+                                     reset_spread=w.ppo.reset_spread)
     elif w.ppo.init_spread_multiplier != 1. or w.ppo.reset_spread:
         raise ValueError("init_spread_multiplier requires a checkpoint, as does reset_spread")
     weight = w.hiwonder.segmentation_weight if env.desk else 0.
@@ -47,6 +49,7 @@ def train(out, cfg):
         if not weight:
             raise ValueError("Loading a mask decoder requires segmentation supervision")
         decoder.load_state_dict(load_weights(w.init_decoder))
+    save_config(out, w, critic_init)
     params = list(net.parameters())
     if weight:
         params.extend(decoder.parameters())
@@ -112,14 +115,15 @@ def train(out, cfg):
             stats = learner.update(opt, batch, decoder, weight)
             del batch
             metrics.update(stats)
-            values = torch.stack(tuple(metrics.values())).tolist()
-            metrics_row = dict(zip(metrics, values, strict=True))
+            metrics_row = scalars(metrics)
             promoted = False
             if env.machine:
                 task = env.machine
                 metrics_row.update(task.metrics())
-                rate = env.success[~task.rehearsal].float().mean().item()
-                metrics_row["stage_success"] = rate
+                rate = metrics_row["success"]
+                position = task.schedule.progress
+                if position is not None:
+                    metrics_row["curriculum_progress"] = position
                 gate = min(metrics_row["left_success"], metrics_row["right_success"]) if task.c.single_tray else rate
                 promoted = task.schedule.observe(gate)
                 if promoted:
@@ -134,6 +138,7 @@ def train(out, cfg):
                 if k < w.worlds:
                     metrics_row["workspace_success"] = env.success[k:].float().mean().item()
                 metrics_row["curriculum_level"] = level
+                metrics_row.update(curriculum.position(easy_fraction, level))
                 rate = curriculum.observe(iteration, metrics_row["success"])
                 if rate is not None:
                     metrics_row["rolling_success"] = rate
@@ -143,9 +148,13 @@ def train(out, cfg):
                     print(f"Ramping {ramp} after update {iteration} "
                           f"with {rate:.2%} training success", flush=True)
             now = perf_counter()-start
-            steps += int(metrics_row["active_steps"]) if env.terminate else w.worlds*w.horizon
+            capacity = env.n*env.limit
+            active = int(metrics_row["active_steps"]) if env.terminate else capacity
+            steps += active
+            episodes = iteration*env.n
             row = dict(iteration=iteration, seconds=now, steps=steps, sps=steps/now, lr=lr,
-                       skipped_batches=skipped)
+                       episodes=episodes, episodes_per_second=episodes/now,
+                       active_fraction=active/capacity, skipped_batches=skipped)
             row.update(metrics_row)
             record = json.dumps(row, allow_nan=False)
             print(record, file=log, flush=True)

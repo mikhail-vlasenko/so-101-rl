@@ -123,15 +123,16 @@ To compare a promotion checkpoint and a later policy on the same starts,
 pass `--machine-eval STAGE SEED JOB CHECKPOINT [JOB CHECKPOINT ...]`.
 Repeat the job ID for two checkpoints of one run. This writes each parent’s
 evaluations under the new job directory without modifying training runs.
-Allow time for a second evaluation with memory cleared at acceptance
-once the policy trains complete transfers.
+Allow time for mean and sampled trials, plus a trial with memory cleared
+at acceptance once the policy trains complete transfers.
 
 For [drawer retrieval](../training.md#drawer-retrieval) pass `recipe=drawer`
 or `--drawer-from JOBID` followed by overrides. The latter initializes the
 policy and segmentation decoder from the named run with a fresh optimizer.
 Match the parent memory and spread architecture. Use `lift.drawer.experiment`
-for a short method label. W&B adds the source job, spread, correlation,
-seed and Slurm ID. Use the default live evaluation for drawers.
+for a short method label. Filter W&B runs by task, experiment, parent job,
+spread, correlation, seed and Slurm ID. Budget for mean and sampled trials
+under both configured and nominal desk appearance.
 
 For observation-only exploration use `--curious-from JOBID` with a
 global-spread GRU and `lift.drawer.curiosity.method=rnd` (or another

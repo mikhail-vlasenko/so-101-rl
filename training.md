@@ -189,24 +189,63 @@ and W&B logging. Short smoke runs stay local.
 
 ## Comparing tasks in W&B
 
-Use the [same logger](snellius/README.md#submit-an-experiment) for live
-cluster jobs and local backfills. The trainer writes flat `train.jsonl`
-rows so the panel and offline tools stay independent of W&B.
+The [publisher](snellius/README.md#submit-an-experiment) reads local
+`config.yaml`, `train.jsonl` and evaluation files. Snellius streams updates.
+For a desktop run, publish the completed folder with
+`python -m snellius.log_wandb --local --revision REVISION RUN_DIR`.
+Run IDs stay stable. Display names use memory, seed and a short run identifier.
 
-| Question | W&B fields |
+Filter on `task`, `experiment`, `memory`, `origin`, `hardware`, `seed`,
+`critic_inputs` (privileged or sensors), `critic_init` and `actor_init`.
+A transferred actor may have a fresh critic. Compare `exploration`,
+`action_spread`, `action_noise`, `segmentation`, `geometry_supervision`,
+`memory_supervision`, `curriculum_type`, `latency_enabled`,
+`domain_randomization`, `sensor_randomization` and `motor_randomization`.
+The original nested configuration retains the actual strengths and ranges.
+
+| Question | Shared charts |
 |---|---|
-| Which experiment is this? | Filter by `task`, `experiment`, `memory`, `origin` and `seed` in config. Check the episode and hold lengths before comparing. |
-| Is the policy learning? | Plot `train/success` against `progress/steps` (default) or `progress/seconds`. `train/return` excludes curiosity. Reward scales differ by task. |
-| Does it generalize? | Compare `eval/success` for the final deterministic policy at the training deadline. A longer episode also has `eval/full_success` and `eval/retained`. Check the evaluation seed and world count. |
-| Where does it fail? | `train/grasp`, `train/high`, `train/peak_z_mm`, `drawer/handle_touch`, `drawer/open`, `drawer/peak_mm`, and task-specific milestones. |
-| What changed in training? | `curriculum/*` for gates and stages, `ppo/*` for optimizer and policy statistics, `exploration/*` for bonuses, `progress/*` for throughput and skipped batches. |
+| Is the task getting solved? | Plot `train/success`, `train/success_short`, `train/timeout` and `train/terminal_failure` against `progress/steps`. Compare `train/return` within one reward scheme. It excludes curiosity. |
+| How quickly? | `train/time_to_success_fraction` and `eval/time_to_success_fraction` average the first successful tick divided by the full deadline **among successful episodes**. No wins means no data point. |
+| Where does progress stop? | `manipulation/{touch,grasp,pickup,empty_close}` measure the fraction of episodes with a jaw touch, loaded opposing grasp, unsupported grasp or unloaded closed jaw at a control tick. |
+| Are commands aggressive? | `control/{action_magnitude,action_delta,action_saturation,joint_limit_rate,tracking_error_rad}` measure mean absolute bounded action and change, fraction of raw actions outside the bounds, fraction of servo commands at calibrated limits and mean absolute target error. |
+| Does the arm hit the table? | `contact/{table_rate,table_peak_n,table_peak_p95_n,table_impulse_ns}` report episode incidence, mean and 95th percentile of per-episode peak force, and mean cumulative impulse in N·s. |
+| Is the curriculum advancing? | `curriculum/progress` gives each configured transition equal weight, including the lift ramps and machine delays. 1 means target settings reached. Check `curriculum/stage` for the actual objective. Fixed tasks omit progress. |
+| What is the learner doing? | `ppo/{policy_loss,value_loss,entropy,kl,clip_fraction,gradient_norm,explained_variance,std,lr}` and enabled auxiliary losses. Value targets include exploration bonuses. |
+| How much work was useful? | `progress/{episodes,episodes_per_second,sps,active_fraction,skipped_batches}`. Active steps include rehearsals. Target-level rolling success first crossing 50% or 90% records `progress/steps_to_50`, `progress/seconds_to_50` and their 90% counterparts. |
 
-Success is a fraction of trials, with each task defining its own goal.
-Machine stage success excludes rehearsal trials. `train/success_all`
-includes them. `eval_nominal/*`, `eval_sample/*` and `eval_reference_*/*`
-keep comparison conditions separate. A paired lift audit takes precedence
-over a video evaluation. For repeated policy evaluations the newest final
-result per condition supplies the summary. Scripted recovery is excluded.
+The primary objective excludes machine rehearsals. Score through the first
+terminal tick inclusive. An incorrect rule-based placement ends a trial
+without a win. Episodes still unfinished at the deadline time out.
+Keep task-specific measures such as `drawer/open` and
+`sponge_machine/destination_accuracy` separate.
+
+### Held-out conditions
+
+Use `src.eval --checkpoint final.pt --lift policy` or the matched lift audit.
+The final summary uses `eval/success` for mean actions under the evaluated
+profile. The matrix uses **fractions** under
+`eval/success_{short|full}_{mean|sample}_{dr_on|dr_off}`.
+Both deadlines use the same rollouts. `short_ticks` is the run's `horizon`.
+The full deadline is `episode_ticks` or the short horizon for fixed-length
+policies. Longer videos and scripted recovery never extend this deadline.
+
+DR on uses the configured perturbations, including desk appearance and
+lighting even for a drawer with fixed sensors. DR off uses nominal settings
+and still varies starts. Machine runs use only DR off. Each profile matches
+initial states across actions. Changing the profile can change visibility
+rejection and thus the accepted starts. Budget for an extra sampled trial
+per profile plus the nominal mean trial when applicable.
+`eval/sampling_gap_*` subtracts sampled from mean success,
+`eval/randomization_gap_*` subtracts varied from nominal, and
+`eval/late_success_*` subtracts short from full. Worst-group success includes
+the group name and count. Groups use sponge orientation, wrist starting side,
+or machine case (source side for a single tray). Missing groups suppress
+the comparison. `eval/best_success` requires multiple comparable checkpoints.
+
+A paired lift audit takes precedence over video evaluations. The newest
+complete policy matrix supplies the summary as one unit. Older files are
+translated on read where supported. Publishing again skips uploaded history.
 
 ## Drawer retrieval
 
@@ -445,7 +484,7 @@ older jobs in `outputs/wrist`.
 
 The replay command evaluates a recurrent workspace lift run with a separate
 evaluation seed, latency and sensor DR. It scores mean and sampled actions
-at the target settings and mean actions on nominal starts. A reference
+at both the target settings and nominal starts. A reference
 checkpoint uses its own network but the candidate's simulator and starts.
 Each pair must have identical initial joint and sponge states and dimensions.
 The two domains can have different starts because of visibility rejection.

@@ -9,9 +9,10 @@ from src.policy.model import Policy, VISUAL_FEATURES
 from src.policy.settings import config, policy_settings
 
 
-def save_config(out, w):
+def save_config(out, w, critic_init):
     settings = OmegaConf.to_container(w, resolve=True)
-    settings["drive_session"] = DRIVE_SESSION
+    settings.update(drive_session=DRIVE_SESSION, critic_init=critic_init,
+                    hardware=torch.cuda.get_device_name())
     OmegaConf.save(settings, out / "config.yaml")
 
 
@@ -39,10 +40,6 @@ def saved_config(out):
         saved.machine.reward.set_down = 0.
     if "drawer" in saved and "curiosity" not in saved.drawer:
         saved.drawer.curiosity = cfg.lift.drawer.curiosity
-    if "adaptive_spread" not in saved.ppo:
-        # Historical actors used one global spread per motor and independent draws.
-        saved.ppo.adaptive_spread = False
-        saved.ppo.noise_rho = 0.
     if "episode_ticks" not in saved:
         saved.episode_ticks = None
     if "network" not in saved:

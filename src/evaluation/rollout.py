@@ -26,13 +26,15 @@ def reset_trial(env):
 
 
 @torch.no_grad()
-def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False):
+def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False, condition=None):
     w = env.w
     if env.machine:
         raise ValueError("Use src.evaluation.machine.trial to score a transfer")
     if env.drawer and (shift or lift == "recovery"):
         raise ValueError("Drawer evaluation excludes sponge teleports and scripted recovery")
     reset_trial(env)
+    if condition is not None:
+        condition.start(env)
     horizon = w.horizon if lift is None else env.lift_steps
     actor = net.episode() if w.memory != "feedforward" and not reset_memory else net
     if lift == "recovery":
@@ -64,7 +66,10 @@ def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False)
             view = policy_rgb(image, w.input_mode)
             frames.append((view*255).round().byte())
             qpos.append(env.q.clone())
-        env.step(actor.mean(image, state))
+        action = actor.mean(image, state)
+        env.step(action)
+        if condition is not None:
+            condition.record(env, action)
         if env.drawer:
             drawer_positions.append(env.drawer.position.clone())
         if save:
@@ -75,7 +80,7 @@ def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False)
         floor.append(env.table_contact)
         substep_floor.append((wp.to_torch(env.flag_buffer) & 16) != 0)
         peaks.append(env.table_peak_n)
-        impulses.append(wp.to_torch(env.table_buffer).sum(0)*env.model.opt.timestep)
+        impulses.append(env.table_impulse_ns)
         hits.append(hit)
         grips.append(grip)
         heights.append(high)
@@ -87,6 +92,9 @@ def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False)
     valid = ~hit[:t+1].any(0)
     first_hold, _, final = hold_events(high, w.hold_ticks*env.steps)
     success = first_hold <= len(high)
+    if condition is not None:
+        tick = (first_hold+env.steps-1)//env.steps
+        condition.finish(env, tick, tick)
     first, drops = grasp_events(grip, high, first_hold, env.steps)
     # Horizontal movement while supported, excluding the imposed teleport.
     xy = obs[:, :, :2]

@@ -304,6 +304,12 @@ def test_expired_before_promotion(tmp_path):
     audit(out)
     result = json.loads((out/"eval_unassisted/metrics.json").read_text())
     assert result["worlds"] == cfg.lift.worlds
+    for profile, prefix in [("dr_on", ""), ("dr_off", "nominal_")]:
+        for action in ("mean", "sample"):
+            name = "nominal" if prefix and action == "mean" else prefix+action
+            rates = result["conditions"][profile][action]
+            assert rates["success"] == result[name]["ten"]/result["worlds"]
+            assert rates["short"] == result[name]["short"]/result["worlds"]
     for mode in ("mean", "sample", "nominal"):
         assert 0 <= result[mode]["ten"] <= result["worlds"]
 

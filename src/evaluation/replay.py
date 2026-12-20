@@ -2,15 +2,16 @@
 import copy
 import hashlib
 import json
-import math
 
 import numpy as np
 import torch
 
+from src.evaluation.conditions import ActionNoise, Condition
 from src.evaluation.metrics import hold_events, jaw_events
 from src.evaluation.rollout import reset_trial
 from src.policy.checkpoint import load_weights, saved_config
 from src.policy.model import policy
+from src.policy.settings import randomized
 from src.sim.env import LiftEnv, setup
 from src.tasks import drawer
 from src.training.curriculum import apply_level
@@ -24,28 +25,27 @@ class ReplayLift(LiftEnv):
         super()._advance()
 
 
-def trial(env, net, sample):
+def trial(env, net, sample, condition=None):
     w = env.w
     reset_trial(env)
     initial = env.q.clone()
     actor = net.episode()
-    ticks = w.episode_ticks
+    ticks = w.episode_ticks or w.horizon
     device = env.q.device
-    if sample:
-        gen = torch.Generator(device=device).manual_seed(w.eval_seed+w.seed)
-        draws = torch.randn(ticks, *env.actions.shape, device=device, generator=gen)
-        rho = net.rho
+    if condition is not None:
+        condition.start(env)
+    noise = ActionNoise(env, net, ticks) if sample else None
     finite = torch.ones((), dtype=torch.bool, device=device)
     grips, heights, jaws, peaks = [], [], [], []
-    for t in range(ticks):
+    for _ in range(ticks):
         state, _ = env.observe()
         mean, logstd = actor.distribution(env.rgb, state)
         std = logstd.exp()
         finite &= std.isfinite().all()
-        if sample:
-            z = draws[t] if t == 0 else rho*z + math.sqrt(1-rho*rho)*draws[t]
-            mean = mean + std*z
-        env.step(mean)
+        action = noise.sample(mean, std) if noise else mean
+        env.step(action)
+        if condition is not None:
+            condition.record(env, action)
         _, grip, high = env.substeps()
         grips.append(grip)
         heights.append(high)
@@ -54,6 +54,8 @@ def trial(env, net, sample):
     env.check()
     first, _, _ = hold_events(torch.cat(heights), w.hold_ticks*env.steps)
     hold = (first+env.steps-1)//env.steps
+    if condition is not None:
+        condition.finish(env, hold, hold)
     ten = hold <= ticks
     empty, retry = jaw_events(torch.stack(jaws), torch.cat(grips), w.recovery.empty_rad)
     # A recovery needs an earlier miss and retry. Force includes the winning
@@ -114,26 +116,38 @@ def audit(root, reference=None):
         control = policy(env, settings=other).eval()
         control.load_state_dict(load_weights(reference))
         result["reference_run"] = reference.parent.name
-    result["mean"], result["starts"] = measure(env, net)
-    result["sample"], _ = measure(env, net, sample=True, expected=result["starts"])
-    if control is not None:
-        result["reference_mean"], _ = measure(env, control, expected=result["starts"])
-
-    # Suppressing sensor variation may change visibility rejection and the starts.
-    apply_level(env, copy.deepcopy(w), 0.)
-    result["nominal"], result["nominal_starts"] = measure(env, net)
-    if control is not None:
-        result["reference_nominal"], _ = measure(env, control, expected=result["nominal_starts"])
-    result["episode_ticks"] = w.episode_ticks
+    result.update(paired_scores(env, net, control=control))
     out.mkdir()
     (out/"metrics.json").write_text(json.dumps(result, indent=2, allow_nan=False)+"\n")
     for mode in ("mean", "sample", "nominal"):
         print(mode, "lifts", result[mode]["ten"], "recoveries", result[mode]["recovered"], flush=True)
 
 
-def measure(env, net, *, sample=False, expected=None):
-    start, row = trial(env, net, sample)
-    signature = fingerprint([start, env.half])
-    if expected is not None and signature != expected:
-        raise ValueError("Unpaired initial conditions")
-    return summarize(row), signature
+@torch.no_grad()
+def paired_scores(env, net, *, live=None, control=None):
+    """Reuse the video rollout when available. Run nominal trials last, on fresh starts."""
+    w = env.w
+    conditions = {}
+    result = dict(conditions=conditions, episode_ticks=w.episode_ticks or w.horizon, short_ticks=w.horizon)
+    varied = env.randomization and randomized(w)
+    for dr_on in ([True, False] if varied else [False]):
+        if varied and not dr_on:
+            apply_level(env, copy.deepcopy(w), 0.)
+        prefix = "" if dr_on else "nominal_"
+        mean = live
+        if mean is None:
+            mean = Condition()
+            _, row = trial(env, net, False, mean)
+            result["mean" if dr_on else "nominal"] = summarize(row)
+        live = None
+        sample = Condition()
+        _, row = trial(env, net, True, sample)
+        result[prefix+"sample"] = summarize(row)
+        conditions["dr_on" if dr_on else "dr_off"] = mean.pair(sample)
+        result[prefix+"starts"] = fingerprint(mean.initial)
+        if control is not None:
+            start, row = trial(env, control, False)
+            if fingerprint([start, env.half]) != result[prefix+"starts"]:
+                raise ValueError("Unpaired reference starts")
+            result["reference_mean" if dr_on else "reference_nominal"] = summarize(row)
+    return result

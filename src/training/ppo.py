@@ -15,6 +15,7 @@ from torchrl.modules import IndependentNormal, ValueOperator
 from torchrl.objectives import ClipPPOLoss
 from torchrl.objectives.value.functional import generalized_advantage_estimate
 
+from src.metrics.episodes import Episodes, first_event
 from src.training.visual_curiosity import VisualCuriosity
 
 
@@ -167,6 +168,7 @@ class PPO:
         # Save exactly the frames used for sampling, before channel packing.
         images = env.rgb.new_empty((env.limit, env.n, net.rgb_size, net.rgb_size, 3))
         data = []
+        episodes = Episodes()
         labels = []
         memory_labels = []
         actor = net.episode()
@@ -195,15 +197,13 @@ class PPO:
             reward = env.step(act.masked_fill(env.done[:, None], 0) if env.terminate else act)
             if trace:
                 trace.append(self.curiosity.snapshot(env))
-            data.append((state, critic, act, mean, logstd, val, reward, env.grasp,
-                         env.xyz[:, 2].clone(), env.success, env.done))
+            episodes.record(env, act)
+            data.append((state, critic, act, mean, logstd, val, reward, env.success, env.done))
         env.check()
-        state, critic, act, mean, logstd, val, rew, grip, z, won, done = map(torch.stack, zip(*data))
+        state, critic, act, mean, logstd, val, rew, won, done = map(torch.stack, zip(*data))
         valid = None
         if env.terminate:
             valid = torch.cat([torch.ones_like(done[:1]), ~done[:-1]])
-            grip &= valid
-            z.masked_fill_(~valid, 0)
             rew.masked_fill_(~valid, 0)
         training_reward = rew
         if self.curiosity:
@@ -228,16 +228,21 @@ class PPO:
             batch["labels"] = torch.cat(labels)
         if self.memory_weight:
             batch["memory_labels"] = torch.cat(memory_labels)
-        metrics = {
-            "return": rew.sum(0).mean(),
-            "grasp": grip.any(0).float().mean(),
-            "high": ((z >= env.height) & grip).any(0).float().mean(),
-            "success": won[-1].float().mean(),
-            "peak_z": z.amax(0).mean(),
-        }
+        metrics = episodes.score(env, first_event(won), first_event(done), env.limit)
+        rewards = rew.sum(0)
+        if env.machine:
+            main = ~env.machine.rehearsal
+            metrics["return"] = (rewards*main).sum()/main.sum()
+        else:
+            metrics["return"] = rewards.mean()
         if env.terminate:
             batch["valid"] = valid.flatten()
-            metrics.update(active_steps=valid.sum(), short=won[w.horizon-1].float().mean())
+            metrics["active_steps"] = valid.sum()
+        if self.p.value_weight:
+            values = val if valid is None else val[valid]
+            targets_live = returns if valid is None else returns[valid]
+            variance = targets_live.var()
+            metrics["explained_variance"] = 1-(targets_live-values).var()/variance.clamp_min(1e-12)
         if env.drawer:
             metrics.update(handle_touch=env.drawer.touched.float().mean(),
                            drawer_open=env.drawer.opened.float().mean(),
@@ -260,36 +265,37 @@ class PPO:
                 mean, logstd, sample["action"], net.rho, p.batch//net.sequence, positions)
             losses = self.loss_fn(sample)
             loss = losses["loss_objective"] + losses["loss_entropy"]
+            row = {"policy_loss": losses["loss_objective"].detach()}
             if p.value_weight:
                 loss = loss + losses["loss_critic"]
-            geometry_loss = loss.new_zeros(())
+                row["value_loss"] = losses["loss_critic"].detach()
             if net.correction is not None and p.geometry_weight:
                 estimate = net.correction.geometry(features)
                 geometry_loss = (estimate-sample["critic"][:, -8:]).square().mean()
                 loss = loss + p.geometry_weight*geometry_loss
-            segmentation_loss = loss.new_zeros(())
+                row["geometry_loss"] = geometry_loss.detach()
             if weight:
                 segmentation_loss = decoder.loss(logits, sample["labels"])
                 loss = loss + weight*segmentation_loss
-            memory_loss = loss.new_zeros(())
+                row["segmentation_loss"] = segmentation_loss.detach()
             if self.memory_weight:
                 target = sample["memory_labels"]
                 memory_loss = nn.functional.mse_loss(recurrent[:, :target.size(1)], target)
                 loss = loss + self.memory_weight*memory_loss
+                row["memory_loss"] = memory_loss.detach()
             with torch.no_grad():
                 # Keep the nonnegative KL estimator used by historical audits.
                 dist = self.loss_fn.actor_network.get_dist(sample)
                 log_ratio = dist.log_prob(sample["action"])-sample["action_log_prob"]
                 kl = (log_ratio.expm1()-log_ratio).mean()
-                stats.append(torch.stack([loss, logstd.exp().mean(), kl, geometry_loss, segmentation_loss, memory_loss]))
+                row.update(loss=loss.detach(), std=logstd.exp().mean(), kl=kl,
+                           entropy=losses["entropy"].mean(), clip_fraction=losses["clip_fraction"])
             opt.zero_grad(set_to_none=True)
             loss.backward()
-            nn.utils.clip_grad_norm_(net.parameters(), p.grad_clip)
+            row["gradient_norm"] = nn.utils.clip_grad_norm_(net.parameters(), p.grad_clip)
+            stats.append(torch.stack(tuple(row.values())))
             opt.step()
-        loss, std, kl, geometry, segmentation, memory = torch.stack(stats).mean(0)
-        result = dict(loss=loss, std=std, kl=kl, geometry_loss=geometry, segmentation_loss=segmentation)
-        if self.memory_weight:
-            result["memory_loss"] = memory
+        result = dict(zip(row, torch.stack(stats).mean(0), strict=True))
         if self.rehearsal:
             result["imitation_mse"], result["archive_return"] = self.rehearsal.update(net, opt, p.grad_clip)
         return result

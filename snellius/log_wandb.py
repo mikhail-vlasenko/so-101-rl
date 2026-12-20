@@ -4,6 +4,7 @@ Use the existing W&B Python environment. Read complete JSON lines as the
 trainer flushes them. Pass a job directory alone to backfill a finished run.
 """
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,7 +13,7 @@ import time
 
 import yaml
 
-from src.policy.settings import policy_settings
+from src.metrics.schema import GROUPS, Milestones, evaluation_metrics, run_config, training_metrics
 
 
 def history(path, done):
@@ -33,57 +34,22 @@ def history(path, done):
                 time.sleep(2)
 
 
-def task_name(cfg):
-    if "machine" in cfg and cfg["machine"]["enabled"]:
-        return "sponge_machine"
-    if "drawer" in cfg and cfg["drawer"]["enabled"]:
-        return "drawer"
-    return "lift"
-
-
-def training_metrics(row, task):
-    """Preserve flat JSONL on disk. Group charts by meaning in W&B."""
-    result = {}
-    for key, value in row.items():
-        if key in ("iteration", "seconds", "steps", "sps", "active_steps", "skipped_batches"):
-            group = "progress"
-        elif key in ("loss", "kl", "lr", "std", "geometry_loss", "segmentation_loss"):
-            group = "ppo"
-        elif key in ("bonus", "visual_signal", "prediction_loss", "imitation_mse", "archive_return"):
-            group = "exploration"
-        elif key in ("easy_fraction", "easy_success", "workspace_success",
-                     "curriculum_level", "rolling_success", "stage", "delay_ticks", "rule_strength"):
-            group = "curriculum"
-        elif key in ("success", "return", "grasp", "high", "peak_z", "short"):
-            group = "train"
-        else:
-            group = task
-            if task == "drawer":
-                key = key.removeprefix("drawer_")
-        if key == "peak_z":
-            key = "peak_z_mm"
-            value *= 1000
-        result[f"{group}/{key}"] = value
-    if "stage_success" in row:
-        # Machine rehearsals have a different objective from the current stage.
-        result["train/success_all"] = row["success"]
-        result["train/success"] = result.pop(f"{task}/stage_success")
-    return result
-
-
 def evaluation(folder, task):
-    """One deterministic final-policy score per condition, always a fraction.
-
-    Paired replay counts successes through the training deadline. A full
-    policy video can be longer, so keep its end-of-episode measures separate.
-    """
+    """Select one complete final evaluation. Translate older files only at this boundary."""
     replay = folder/"eval_unassisted/metrics.json"
     if task == "lift" and replay.is_file():
         data = json.loads(replay.read_text())
-        result = {"eval/worlds": data["worlds"], "eval/seed": data["eval_seed"]}
-        if "episode_ticks" in data:
-            result["eval/horizon_ticks"] = data["episode_ticks"]
-        for mode in ("mean", "nominal", "sample", "reference_mean", "reference_nominal"):
+        modes = ["reference_mean", "reference_nominal"]
+        if "conditions" in data:
+            result = evaluation_metrics(data)
+            for key in ("empty", "retry", "recovered", "solver_limit"):
+                result["eval_lift/"+key] = data["mean"][key]/data["worlds"]
+        else:
+            result = {"eval/worlds": data["worlds"], "eval/seed": data["eval_seed"]}
+            if "episode_ticks" in data:
+                result["eval/horizon_ticks"] = data["episode_ticks"]
+            modes.extend(["mean", "nominal", "sample"])
+        for mode in modes:
             if mode not in data:
                 continue
             prefix = "eval" if mode == "mean" else f"eval_{mode}"
@@ -106,6 +72,19 @@ def evaluation(folder, task):
         if prefix+"/success" in result:
             continue
         row = data["history"][-1]
+        if "conditions" in data:
+            if result:
+                break
+            result = evaluation_metrics(data)
+            # Video diagnostics may cover a longer horizon than the training budget.
+            for k, v in row.items():
+                if k in ("seconds", "checkpoint", "short", "by_deadline"):
+                    continue
+                if k == "stage":
+                    result["eval/stage"] = v
+                else:
+                    result[f"eval_{task}/{k}"] = v
+            return result
         scores = {k: v for k, v in row.items() if isinstance(v, (int, float)) and k != "seconds"}
         scores.update(seed=data["seed"], worlds=data["worlds"], horizon_ticks=data["horizon"])
         if "stage" in row:
@@ -132,44 +111,28 @@ def publish(folder, done, revision, *, local=False):
         time.sleep(2)
     cfg = yaml.safe_load((folder/"config.yaml").read_text())
     settings = yaml.safe_load((Path(__file__).resolve().parents[1]/"conf/config.yaml").read_text())["wandb"]
-    if not settings["enabled"] or (cfg["updates"] is not None and cfg["updates"] <= 2):
+    if not settings["enabled"] or (cfg.get("updates") is not None and cfg["updates"] <= 2):
         return
     import wandb
 
     job = "local" if local else folder.name.removeprefix("snellius-")
     if not local and not job.isdecimal():
         raise ValueError("Expected a snellius-JOBID output folder")
-    ppo = cfg["ppo"]
-    task = task_name(cfg)
-    memory = policy_settings(cfg)["memory"]
-    spread = "adaptive" if ppo["adaptive_spread"] else "global"
-    origin = "scratch" if cfg["init_checkpoint"] is None else "transfer"
-    if "parent_job" in cfg:
-        origin = f"from{cfg['parent_job']}"
-    if task == "drawer":
-        label = cfg["drawer"].get("experiment", "delayed")
-    elif task == "sponge_machine":
-        label = cfg["machine"]["stage"]
-        if cfg["machine"]["single_tray"]:
-            label = "single_tray_" + label
-    else:
-        label = "staged" if cfg["curriculum"]["enabled"] else "fixed"
-    cfg.update(task=task, experiment=label, origin=origin)
-    tags = ["local" if local else "snellius", "wrist", task, memory, label, spread, origin]
-    name = f"{task}-{label}-{memory}-{spread}-{origin}-rho{ppo['noise_rho']}-s{cfg['seed']}-{job}"
+    cfg = run_config(cfg)
+    task = cfg["task"]
+    tags = ["local" if local else "snellius", "wrist", task, cfg["memory"], cfg["experiment"],
+            cfg["action_spread"], cfg["origin"]]
     if revision is None:
         revision = (folder/"commit.txt").read_text().strip()
-    # Do not publish local paths to teacher or parent weights.
-    cfg.pop("parent_run", None)
-    for key in ("init_checkpoint", "init_decoder"):
-        cfg[key] = cfg[key] is not None
-    cfg["hiwonder"].pop("teacher", None)
     if local:
         run_id = "wrist-local-"+folder.name
     else:
         cfg["slurm_job"] = job
         run_id = "wrist-snellius-"+job
+    short_id = hashlib.blake2s(run_id.encode(), digest_size=4).hexdigest()
+    name = f"{cfg['memory']}-s{cfg['seed']}-{short_id}"
     cfg["revision"] = revision
+    milestones = Milestones(cfg)
     run = wandb.init(entity=settings["entity"], project=settings["project"], name=name,
                      id=run_id, resume="allow", mode="online", dir=str(folder),
                      config=cfg, tags=tags, save_code=False,
@@ -178,15 +141,17 @@ def publish(folder, done, revision, *, local=False):
         print("W&B", run.url, flush=True)
         (folder/"wandb-url.txt").write_text(run.url+"\n")
         run.define_metric("progress/steps")
-        for group in ("train", "curriculum", "ppo", "exploration", task):
+        for group in (*GROUPS, task):
             run.define_metric(group+"/*", step_metric="progress/steps")
         first = run.step
         for row in history(path, done):
+            if "success" in row:
+                milestones.observe(row)
             if row["iteration"] >= first:
                 run.log(training_metrics(row, task), step=row["iteration"])
         if done is not None and int(done.read_text()) != 0:
             raise RuntimeError(f"Slurm training or evaluation failed for {job}")
-        run.summary.update(evaluation(folder, task))
+        run.summary.update({**milestones.summary, **evaluation(folder, task)})
     finally:
         run.finish(exit_code=int(sys.exc_info()[0] is not None))
 

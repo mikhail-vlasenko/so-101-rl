@@ -96,6 +96,21 @@ class Schedule:
     def ticks(self):
         return self.c.delay_ticks[self.delay]
 
+    @property
+    def progress(self):
+        if not self.c.advance:
+            return None
+        start = STAGES.index(self.c.stage)
+        stop = STAGES.index("transfer") if self.c.single_tray else STAGES.index("rule")+len(self.c.delay_ticks)-1
+        if start == stop:
+            return None
+        position = STAGES.index(self.stage)
+        if self.stage == "rule":
+            position -= 1-self.strength
+        elif self.stage == "delay":
+            position += self.delay-1
+        return (position-start)/(stop-start)
+
     def observe(self, rate):
         if not self.c.advance or (self.c.single_tray and self.stage == "transfer"):
             return False
@@ -335,9 +350,6 @@ class Machine:
                 result[name+"_success"] = self.done[rows].float().mean().item()
                 if self.schedule.stage != "deposit":
                     result[name+"_pickup"] = self.second[rows].float().mean().item()
-        completed = self.done & main
-        if completed.any():
-            result["completion_seconds"] = self.finish_tick[completed].float().mean().item()*self.tick_seconds
         if self.rehearsal.any():
             result["rehearsal_success"] = self.accepted[self.rehearsal].float().mean().item()
         counts = torch.stack([torch.bincount(self.case[main & mask], minlength=8)

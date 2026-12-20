@@ -76,6 +76,18 @@ class Curriculum:
             return 0.
         return min(1., (iteration-self.passed_at)/self.settings.ramp_updates)
 
+    def position(self, easy_fraction, level):
+        # One equal interval per enabled transition, independent of gate wait time.
+        easy = self.settings.easy_start_updates > 0
+        progress = (1-easy_fraction+level)/2 if easy else level
+        if easy_fraction:
+            stage = "close" if easy_fraction == 1 else "mixed"
+        elif not level:
+            stage = "workspace"
+        else:
+            stage = "target" if level == 1 else "ramp"
+        return dict(curriculum_progress=progress, stage=stage)
+
     def observe(self, iteration, success):
         easy = self.easy_count(iteration)
         if easy and self.easy_passed_at is not None:

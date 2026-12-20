@@ -112,7 +112,9 @@ def test_ppo_bonus_keeps_same_first_actions_and_task_returns():
         cur = Curiosity(settings(method), net.logstd.device, cfg.lift.seed)
         other, stats = PPO(net, cfg.lift.ppo, cur).collect(env)
         torch.testing.assert_close(batch["action"], other["action"])
-        torch.testing.assert_close(metrics, {k: stats[k] for k in metrics})
+        # The bonus changes critic targets, but must leave physical outcomes unchanged.
+        physical = metrics.keys() - {"explained_variance"}
+        torch.testing.assert_close({k: metrics[k] for k in physical}, {k: stats[k] for k in physical})
         assert stats["bonus"] >= 0 and all(x.isfinite() for x in stats.values())
         if method == "ensemble":
             assert stats["bonus"] > 0

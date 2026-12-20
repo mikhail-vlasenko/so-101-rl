@@ -207,7 +207,8 @@ class Policy(nn.Module):
         if self.spread is not None and "spread.0.weight" not in weights:
             for name, value in self.spread.state_dict().items():
                 weights["spread."+name] = value
-        if self.sensors_only and weights["critic.0.weight"].shape != self.critic[0].weight.shape:
+        fresh_critic = self.sensors_only and weights["critic.0.weight"].shape != self.critic[0].weight.shape
+        if fresh_critic:
             # A privileged lift value function has no corresponding sensor inputs.
             weights.update({"critic."+k: v for k, v in self.critic.state_dict().items()})
         elif self.drawer or self.machine:
@@ -224,6 +225,7 @@ class Policy(nn.Module):
             # for evaluation uses load_state_dict directly and never scales again.
             with torch.no_grad():
                 self.logstd.add_(math.log(spread_multiplier))
+        return "scratch" if fresh_critic else "transfer"
 
 
 def policy(env, *, settings=None):

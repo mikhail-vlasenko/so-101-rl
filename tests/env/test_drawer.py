@@ -112,7 +112,7 @@ def test_drawer_curve_respects_training_budgets(tmp_path):
 def test_transfer_lift_preserves_actor_and_critic():
     old = Policy(config(["recipe=staged"]).lift, 24, 48)
     new = Policy(config(["recipe=drawer"]).lift, 24, 51)
-    new.initialize(old.state_dict())
+    assert new.initialize(old.state_dict()) == "transfer"
     pixels = torch.rand(3, 64, 64, 3)
     motors = torch.randn(3, 24)
     torch.testing.assert_close(old(pixels, motors), new(pixels, motors))
@@ -126,7 +126,7 @@ def test_sensor_transfer_reuses_actor_only():
     w = config(["recipe=curious"]).lift
     new = Policy(w, 24, 51)
     original = {k: v.clone() for k, v in new.critic.state_dict().items()}
-    new.initialize(old.state_dict())
+    assert new.initialize(old.state_dict()) == "scratch"
     pixels, motors = torch.rand(3, 64, 64, 3), torch.randn(3, 24)
     torch.testing.assert_close(old(pixels, motors), new(pixels, motors))
     torch.testing.assert_close(original, new.critic.state_dict())
@@ -208,6 +208,10 @@ def test_drawer_ppo_and_live_evaluation(tmp_path, request):
     result = json.loads(path.read_text())
     assert result["drive_session"] == DRIVE_SESSION
     assert result["horizon"] == 16 and result["paired"] is None
+    assert row["active_fraction"] == 1 and row["episodes"] == 16
+    assert "curriculum_progress" not in row
+    assert result["conditions"]["dr_on"]["mean"]["success"] == result["history"][-1]["by_deadline"]
+    assert result["conditions"]["dr_off"]["sample"]["short"] <= result["conditions"]["dr_off"]["sample"]["success"]
     for metric in ("handle_touch", "drawer_open", "drawer_peak_mm", "success"):
         assert metric in row and metric in result["history"][-1]
     assert (path.parent/"live.npz").is_file()

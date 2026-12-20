@@ -128,6 +128,12 @@ def test_named_metrics_mask_finished_worlds():
 
     class Rollout:
         n, limit, height, terminate, desk = 2, 2, .1, True, None
+        machine = None
+        q = target = torch.zeros(2, 6)
+        joints = list(range(6))
+        joint_limited = torch.zeros_like(q, dtype=torch.bool)
+        table_contact = torch.zeros(2, dtype=torch.bool)
+        table_peak_n = table_impulse_ns = torch.zeros(2)
         frames = torch.rand(3, 2, w.size, w.size, 3)
         xyz = torch.zeros(2, 3)
         drawer = SimpleNamespace(touched=torch.tensor([True, True]),
@@ -147,7 +153,7 @@ def test_named_metrics_mask_finished_worlds():
             self.tick += 1
             self.rgb.copy_(self.frames[self.tick])
             self.xyz[0, 2] = .12 if self.tick == 1 else .9
-            self.grasp = torch.tensor([True, False])
+            self.touch = self.grasp = self.free = torch.tensor([True, False])
             self.done = self.success = self.grasp.clone()
             return torch.tensor([2., 1.])
 

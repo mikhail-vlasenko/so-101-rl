@@ -3,6 +3,10 @@
 
 def policy_settings(saved):
     """Normalize a loaded run in memory. Never rewrite the original config."""
+    if "ppo" in saved and "adaptive_spread" not in saved["ppo"]:
+        # Original actors had one global spread per motor and independent draws.
+        saved["ppo"]["adaptive_spread"] = False
+        saved["ppo"]["noise_rho"] = 0.
     if "drawer" in saved:
         # Early drawer runs reused the lift decoder for sponge and jaw pixels.
         saved["drawer"].setdefault("masks", "lift")
@@ -19,6 +23,15 @@ def policy_settings(saved):
         transformer = saved.pop("transformer", False)
         saved["memory"] = "transformer" if transformer else "gru" if gru else "feedforward"
     return saved
+
+
+def randomized(w):
+    """The target profile also includes desk appearance and lighting."""
+    if w.get("machine", {}).get("enabled"):
+        return False
+    return any((w["dr"]["scale"], w.get("dynamics", {}).get("scale"),
+                w.get("latency", {}).get("enabled"), w.get("hiwonder", {}).get("enabled"),
+                w.get("mount", {}).get("enabled")))
 
 
 def rgb_size(size, mode):

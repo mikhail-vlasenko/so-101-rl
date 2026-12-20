@@ -6,8 +6,10 @@ import numpy as np
 from omegaconf import OmegaConf
 
 from real.twin.constants import DRIVE_SESSION
+from src.evaluation.conditions import Condition
 from src.evaluation.machine import evaluate_machine
 from src.evaluation.metrics import by_start, compare, report
+from src.evaluation.replay import paired_scores
 from src.evaluation.rollout import rollout
 from src.policy.checkpoint import load_weights, saved_config
 from src.policy.model import policy
@@ -69,7 +71,9 @@ def evaluate(out, overrides, checkpoint=None, lift=None, *, nominal=False):
     history = []
     for path in checkpoints:
         net.load_state_dict(load_weights(path))
-        live = rollout(env, net, "live", False, save=path == checkpoints[-1], lift=lift)
+        last = path == checkpoints[-1]
+        condition = Condition() if last and lift == "policy" else None
+        live = rollout(env, net, "live", False, save=last, lift=lift, condition=condition)
         if path.stem == "initial":
             sec = 0
         else:
@@ -112,6 +116,10 @@ def evaluate(out, overrides, checkpoint=None, lift=None, *, nominal=False):
         dest = out/f"{dest.name}_dyn{w.dynamics.scale:g}"
     if nominal:
         dest = out/f"{dest.name}_nominal"
+    if condition is not None:
+        scores = paired_scores(env, net, live=condition)
+        for key in ("conditions", "episode_ticks", "short_ticks"):
+            summary[key] = scores[key]
     dest.mkdir(exist_ok=True)
     (dest/"metrics.json").write_text(json.dumps(summary, indent=2)+"\n")
     for name, trial in trials.items():

@@ -35,6 +35,7 @@ def test_publish(tmp_path, monkeypatch):
     done.write_text("0")
     publish(folder, done, None)
     args = wandb.init.call_args.kwargs
+    assert "lift" not in args["name"] and "fixed" not in args["name"]
     assert args["mode"] == "online" and args["id"] == "wrist-snellius-123"
     assert args["config"]["init_checkpoint"] is True
     assert "parent_run" not in args["config"]
@@ -54,6 +55,7 @@ def test_publish(tmp_path, monkeypatch):
     (dest/"metrics.json").write_text(json.dumps(dict(history=[stats], seed=1, worlds=8, horizon=450, checkpoint="final.pt")))
     publish(folder, done, None)
     args = wandb.init.call_args.kwargs
+    assert "sponge_machine" not in args["name"] and "deposit" not in args["name"]
     assert args["config"]["experiment"] == "deposit"
     assert "sponge_machine" in args["tags"]
     assert run.summary["eval/stage"] == "rule"
@@ -127,3 +129,75 @@ def test_partial_line(tmp_path, monkeypatch):
 
     monkeypatch.setattr("snellius.log_wandb.time.sleep", complete)
     assert list(history(log, done)) == [{"iteration": 1}]
+
+
+@pytest.mark.parametrize("recipe,task,critic,masks,curriculum", [
+    ("staged", "lift", "privileged", "lift", "staged"),
+    ("curious", "drawer", "sensors", "none", "fixed"),
+    ("drawer_visual", "drawer", "privileged", "handle", "fixed"),
+    ("single_tray", "sponge_machine", "privileged", "lift", "machine"),
+])
+def test_run_filters_come_from_effective_settings(recipe, task, critic, masks, curriculum):
+    from omegaconf import OmegaConf
+    from src.metrics.schema import run_config
+    from src.policy.settings import config
+
+    w = config([f"recipe={recipe}", "lift.init_checkpoint=/private/parent.pt"]).lift
+    raw = OmegaConf.to_container(w, resolve=True)
+    raw.update(critic_init="scratch" if critic == "sensors" else "transfer", hardware="NVIDIA H100 80GB HBM3")
+    cfg = run_config(raw)
+    assert cfg["task"] == task and cfg["critic_inputs"] == critic
+    assert cfg["actor_init"] == "transfer" and cfg["hardware"] == "H100"
+    assert cfg["critic_init"] == ("scratch" if critic == "sensors" else "transfer")
+    assert cfg["curriculum_type"] == curriculum and cfg["segmentation"] == masks
+    assert cfg["short_ticks"] == w.horizon and cfg["deadline_ticks"] == w.episode_ticks
+    assert cfg["domain_randomization"] == (task != "sponge_machine")
+    assert "/private" not in str(cfg)
+
+
+def test_paired_conditions_use_one_seed_and_keep_short_deadlines(tmp_path):
+    def score(wins, early):
+        return dict(success=wins/8, short=early/8, time_to_success_fraction=.625)
+
+    pair = dict(mean=score(6, 2), sample=score(4, 1))
+    matrix = dict(dr_on=pair, dr_off=dict(mean=score(7, 4), sample=score(5, 3)))
+    folder = tmp_path/"eval_drawer_final_7_dr0_lift_policy"
+    folder.mkdir()
+    data = dict(seed=7, worlds=8, horizon=300, episode_ticks=150, short_ticks=48, conditions=matrix,
+                checkpoint="final.pt", history=[dict(success=1., by_deadline=.75, table_peak_n=99.)])
+    (folder/"metrics.json").write_text(json.dumps(data))
+    scores = evaluation(tmp_path, "drawer")
+    assert scores["eval/success"] == .75
+    assert scores["eval/success_short_sample_dr_on"] == .125
+    assert scores["eval/success_full_mean_dr_off"] == .875
+    assert scores["eval/late_success_mean_dr_on"] == .5
+    assert scores["eval/sampling_gap_dr_on"] == .25
+    assert scores["eval/randomization_gap_mean"] == .125
+    assert scores["eval/time_to_success_fraction"] == .625
+    assert scores["eval/horizon_ticks"] == 150
+    assert "eval/table_peak_n" not in scores
+    machine = tmp_path/"eval_machine_final_7_rule_8"
+    machine.mkdir()
+    data.update(conditions={"dr_off": pair}, history=[dict(stage="rule", success=.75)])
+    (machine/"metrics.json").write_text(json.dumps(data))
+    scores = evaluation(tmp_path, "sponge_machine")
+    assert scores["eval/stage"] == "rule"
+    assert "eval/randomization_gap_mean" not in scores
+    assert "eval/success_full_mean_dr_on" not in scores
+
+
+def test_replay_uses_the_same_primary_keys_as_video(tmp_path):
+    trial = dict(success=.5, short=.25, time_to_success_fraction=.625)
+    pair = dict(mean=trial, sample=trial)
+    folder = tmp_path/"eval_unassisted"
+    folder.mkdir()
+    counts = dict(ten=2, short=1, empty=1, retry=1, recovered=1, table=0, solver_limit=0)
+    data = dict(seed=23, eval_seed=724, worlds=4, episode_ticks=150, short_ticks=48,
+                conditions=dict(dr_on=pair, dr_off=pair), mean=counts, reference_mean=counts)
+    (folder/"metrics.json").write_text(json.dumps(data))
+    scores = evaluation(tmp_path, "lift")
+    assert scores["eval/seed"] == 724 and scores["eval/success"] == .5
+    assert scores["eval/success_short_sample_dr_off"] == .25
+    assert scores["eval/time_to_success_fraction"] == .625
+    assert scores["eval_reference_mean/success"] == .5
+    assert scores["eval_lift/recovered"] == .25

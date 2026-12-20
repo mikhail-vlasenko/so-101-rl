@@ -94,7 +94,9 @@ def test_sensor_only_ppo(tmp_path):
         cur = VisualCuriosity(settings(method), "cuda", 15)
         other, stats = PPO(net, cfg.lift.ppo, cur).collect(env)
         torch.testing.assert_close(other["action"], batch["action"])
-        torch.testing.assert_close(metrics, {k: stats[k] for k in metrics})
+        # The bonus changes critic targets, but must leave physical outcomes unchanged.
+        physical = metrics.keys() - {"explained_variance"}
+        torch.testing.assert_close({k: metrics[k] for k in physical}, {k: stats[k] for k in physical})
         assert stats["bonus"] > 0 and all(x.isfinite() for x in stats.values())
         assert not torch.equal(batch["value_target"], other["value_target"])
     out = tmp_path/"sensor"
@@ -187,7 +189,7 @@ def test_drawer_masks_are_visible_only_and_never_actor_inputs(tmp_path, request)
     run = tmp_path/"drawer"
     train(run, cfg)
     row = json.loads((run/"train.jsonl").read_text())
-    assert row["bonus"] > 0 and row["segmentation_loss"] > 0 and row["geometry_loss"] == 0
+    assert row["bonus"] > 0 and row["segmentation_loss"] > 0 and "geometry_loss" not in row
     cfg.lift.init_checkpoint = str(run/"final.pt")
     cfg.lift.init_decoder = str(run/"segmentation.pt")
     cfg.lift.ppo.init_spread_multiplier = 1.
