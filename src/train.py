@@ -100,6 +100,9 @@ class Policy(nn.Module):
         self.mode = w.input_mode
         self.drawer = drawer.enabled(w)
         self.sensors_only = self.drawer and "sensors_only" in w.drawer and w.drawer.sensors_only
+        self.raw_critic = self.drawer and "raw_critic" in w.drawer and w.drawer.raw_critic
+        if self.raw_critic and (self.sensors_only or p.geometry_weight or w.hiwonder.segmentation_weight):
+            raise ValueError("Raw physics critic requires disabled sensor-only mode and no auxiliary labels")
         self.terminate = w.episode_ticks is not None
         if self.mode not in ("native", "area2", "detail2"):
             raise ValueError(f"Unknown input mode {self.mode}")
@@ -234,8 +237,8 @@ class Policy(nn.Module):
             weights["critic.0.weight"] = nn.functional.pad(weights["critic.0.weight"], (0, 8))
             for name, value in self.correction.state_dict().items():
                 weights["correction."+name] = value
-        if self.sensors_only and weights["critic.0.weight"].shape != self.critic[0].weight.shape:
-            # A privileged lift value function has no corresponding sensor inputs.
+        if (self.sensors_only or self.raw_critic) and weights["critic.0.weight"].shape != self.critic[0].weight.shape:
+            # A lift critic has different inputs in both diagnostics.
             weights.update({"critic."+k: v for k, v in self.critic.state_dict().items()})
         elif self.drawer:
             # Transfer an ordinary lift critic without disturbing the final
@@ -255,6 +258,8 @@ class Policy(nn.Module):
 def policy(env, *, settings=None):
     state, critic = env.observe()
     w = env.w if settings is None else settings
+    if drawer.enabled(w) and "raw_critic" in w.drawer and w.drawer.raw_critic:
+        critic = env.raw_value_inputs(state)
     return Policy(w, state.size(1), critic.size(1)).cuda().to(
         memory_format=torch.channels_last)
 
@@ -489,8 +494,8 @@ def train(out, cfg):
             raise ValueError("Prediction horizon must fit inside the episode")
         if w.drawer.curiosity.method in METHODS:
             curiosity = VisualCuriosity(w.drawer.curiosity, net.logstd.device, w.seed)
-        elif net.sensors_only:
-            raise ValueError("Sensor-only PPO excludes simulator-based bonuses")
+        elif net.sensors_only or net.raw_critic:
+            raise ValueError("This diagnostic excludes simulator-based bonuses")
         else:
             curiosity = Curiosity(w.drawer.curiosity, net.logstd.device, w.seed)
     learner = PPO(net, w.ppo, curiosity)

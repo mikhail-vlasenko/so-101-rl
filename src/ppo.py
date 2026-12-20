@@ -208,6 +208,8 @@ class PPO:
                 # Cache the pre-action observation at collection time. The
                 # value objective must not train the policy's representation.
                 critic = torch.cat((state, actor.hidden[-1]), 1)
+            elif net.raw_critic:
+                critic = env.raw_value_inputs(state)
             innovation = torch.randn_like(mean)
             if net.rho and noise is not None:
                 noise = net.rho*noise + math.sqrt(1-net.rho**2)*innovation

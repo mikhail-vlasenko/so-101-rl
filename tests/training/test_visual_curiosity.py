@@ -124,3 +124,42 @@ def test_sensor_only_ppo(tmp_path):
         if key.startswith(("image.", "correction.encoder.")):
             assert torch.equal(start[key], final[key])
     assert not torch.equal(start["readout.weight"], final["readout.weight"])
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+def test_raw_critic_keeps_the_actor_and_bonus_blind(tmp_path):
+    pytest.importorskip("mujoco_warp")
+    pytest.importorskip("torchrl")
+    from src.lift_env import config, LiftEnv
+    from src.ppo import PPO
+    from src.train import policy, setup, train
+    from src.eval import evaluate
+
+    cfg = config(["+recipe=curious", "lift.worlds=16", "lift.bank_size=256",
+                  "lift.horizon=8", "lift.episode_ticks=16", "lift.ppo.batch=256",
+                  "lift.drawer.curiosity.method=episodic", "lift.updates=1"])
+    env = LiftEnv(cfg)
+    original = policy(env)
+    cfg.lift.drawer.raw_critic = True
+    with pytest.raises(ValueError, match="Raw physics"):
+        policy(env)
+    cfg.lift.drawer.sensors_only = False
+    net = policy(env)
+    net.initialize(original.state_dict())
+    state, _ = env.observe()
+    expected = torch.cat((state, env.q, env.v, state.new_zeros(env.n, 1)), 1)
+    torch.testing.assert_close(env.raw_value_inputs(state), expected)
+    trajectories = []
+    for model in (original, net):
+        setup(91)
+        bonus = VisualCuriosity(settings("episodic"), "cuda", 15)
+        trajectories.append(PPO(model, cfg.lift.ppo, bonus).collect(env))
+    (before, stats), (after, other) = trajectories
+    torch.testing.assert_close(before["action"], after["action"])
+    torch.testing.assert_close(stats, other)
+    assert after["critic"].shape[1] == expected.shape[1]
+    ticks = torch.arange(env.limit, device="cuda").repeat_interleave(env.n)/env.limit
+    torch.testing.assert_close(after["critic"][:, -1], ticks)
+    out = tmp_path/"raw"
+    train(out, cfg)
+    evaluate(out, [], "final.pt", "policy")

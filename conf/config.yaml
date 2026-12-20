@@ -443,6 +443,7 @@ lift:
   drawer:
     enabled: false
     sensors_only: false  # value inputs from motor state and detached GRU, no auxiliary labels
+    raw_critic: false  # diagnostic with all generalized coordinates, velocities and time
     freeze_encoders: false  # keep the two lift vision encoders fixed during transfer
     travel_m: 0.125
     open_m: 0.100

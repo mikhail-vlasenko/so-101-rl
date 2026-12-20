@@ -364,6 +364,11 @@ class LiftEnv:
             self.m.geom_size, self.gripper_id, self.ee_id, self.obj, labels])
         return wp.to_torch(labels)
 
+    def raw_value_inputs(self, state):
+        """Pre-action simulator snapshot without selecting objects or defining events."""
+        clock = state.new_full((len(state), 1), self.tick/self.limit)
+        return torch.cat((state, self.q, self.v, clock), dim=1)
+
     def observe(self):
         if self.latency:
             q, velocity = self.latency.read(self)
