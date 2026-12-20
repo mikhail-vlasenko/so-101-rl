@@ -17,10 +17,18 @@ Read this before changing a task, rollout, evaluator or W&B field. See
 - Default history charts to trainer wall time (`progress/seconds`). Preserve
   `progress/steps` for sample efficiency and iteration for upload resumption.
 - Derive filters from resolved settings and actual initialization. Keep local
-  paths private and task names out of display names. Map shared keys once in
+  paths private. Map shared keys once in
   `schema.py` and keep task diagnostics separate. Publish only the current
   trainer and evaluator formats. Handle historical migrations separately.
   The publisher runs without PyTorch, Hydra or the simulator.
 - Test a short win, a late win and a miss, plus a failed terminal or rehearsal
   where applicable. Check the resulting W&B keys with a fake run. Never upload
   test data or change an existing dashboard during verification.
+
+## Run naming
+
+Choose `lift.run_name` when planning a comparison. Use short, parallel
+labels that tell the reader what changed, such as `low-lr` and `high-lr`,
+or `baseline` and `no-latency`. Use `gru` and `transformer` only when
+comparing architectures. Reuse the same label across seeds. Leave the task,
+seed, run ID and unrelated settings out of the name.

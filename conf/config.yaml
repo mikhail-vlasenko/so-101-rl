@@ -245,6 +245,7 @@ lift:
     damping: 0.15  # shared multiplier for actuator and joint damping on each axis
     friction: 0.25
     payload: 0.20  # vary welded mass and inertia together when mounted
+  run_name: null  # W&B legend label for this variant, defaults to the experiment label
   seed: 43
   eval_seed: 7849
   seconds: 600

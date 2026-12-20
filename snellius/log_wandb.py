@@ -4,7 +4,6 @@ Use the existing W&B Python environment. Read complete JSON lines as the
 trainer flushes them. Pass a job directory alone to backfill a finished run.
 """
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -94,8 +93,9 @@ def publish(folder, done, revision, *, local=False):
     else:
         cfg["slurm_job"] = job
         run_id = "wrist-snellius-"+job
-    short_id = hashlib.blake2s(run_id.encode(), digest_size=4).hexdigest()
-    name = f"{cfg['memory']}-s{cfg['seed']}-{short_id}"
+    url_file = folder/"wandb-url.txt"
+    # Leave the existing display name alone on resume.
+    name = None if url_file.exists() else cfg.get("run_name") or cfg["experiment"]
     cfg["revision"] = revision
     milestones = Milestones(cfg)
     run = wandb.init(entity=settings["entity"], project=settings["project"], name=name,
@@ -104,7 +104,7 @@ def publish(folder, done, revision, *, local=False):
                      settings=wandb.Settings(console="off", disable_git=True, init_timeout=35))
     try:
         print("W&B", run.url, flush=True)
-        (folder/"wandb-url.txt").write_text(run.url+"\n")
+        url_file.write_text(run.url+"\n")
         # Backfills can upload an entire training session in a few seconds.
         axis = KEYS["seconds"]
         run.define_metric(axis)

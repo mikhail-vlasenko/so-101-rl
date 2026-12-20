@@ -18,11 +18,15 @@ def run_settings(recipe, *overrides, critic_init="scratch"):
     return raw
 
 
-def test_publish(tmp_path, monkeypatch):
-    folder = tmp_path/"snellius-123"
+@pytest.mark.parametrize("local,overrides,expected_name", [
+    (True, (), "fixed"),
+    (False, ("lift.run_name=low-lr",), "low-lr"),
+])
+def test_publish(tmp_path, monkeypatch, local, overrides, expected_name):
+    folder = tmp_path/("desktop" if local else "snellius-123")
     folder.mkdir()
     cfg = run_settings("continue_drive", "lift.parent_job=121", "lift.updates=2",
-                       "lift.curriculum.window_updates=2", critic_init="transfer")
+                       "lift.curriculum.window_updates=2", *overrides, critic_init="transfer")
     (folder/"config.yaml").write_text(yaml.safe_dump(cfg))
     rows = [dict(iteration=1, seconds=2, steps=250, success=.75),
             dict(iteration=2, seconds=3.5, steps=500, success=.25)]
@@ -30,7 +34,7 @@ def test_publish(tmp_path, monkeypatch):
     (folder/"commit.txt").write_text("abc\n")
     wandb = MagicMock()
     monkeypatch.setitem(sys.modules, "wandb", wandb)
-    publish(folder, None, None)
+    publish(folder, None, None, local=local)
     wandb.init.assert_not_called()
     cfg["updates"] = None
     (folder/"config.yaml").write_text(yaml.safe_dump(cfg))
@@ -38,10 +42,16 @@ def test_publish(tmp_path, monkeypatch):
     run.step, run.url, run.summary = 2, "https://wandb.fake/run", {}
     done = tmp_path/"done"
     done.write_text("0")
-    publish(folder, done, None)
+    publish(folder, done, None, local=local)
     args = wandb.init.call_args.kwargs
-    assert "lift" not in args["name"] and "fixed" not in args["name"]
-    assert args["mode"] == "online" and args["id"] == "wrist-snellius-123"
+    assert args["name"] == expected_name
+    assert args["config"]["experiment"] == "fixed"
+    assert args["mode"] == "online"
+    if local:
+        assert args["id"] == "wrist-local-desktop"
+        assert "local" in args["tags"] and "slurm_job" not in args["config"]
+    else:
+        assert args["id"] == "wrist-snellius-123"
     assert args["config"]["init_checkpoint"] is True
     assert "parent_run" not in args["config"]
     assert args["config"]["task"] == "lift" and args["config"]["memory"] == "gru"
@@ -55,10 +65,8 @@ def test_publish(tmp_path, monkeypatch):
     assert run.summary["progress/seconds_to_50"] == 3.5
     run.finish.assert_called_once_with(exit_code=0)
 
-    publish(folder, done, "abc", local=True)
-    args = wandb.init.call_args.kwargs
-    assert args["id"] == "wrist-local-snellius-123"
-    assert "local" in args["tags"] and "slurm_job" not in args["config"]
+    publish(folder, done, None, local=local)
+    assert wandb.init.call_args.kwargs["name"] is None
 
 
 def test_task_metrics_are_comparable():

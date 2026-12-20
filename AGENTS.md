@@ -119,6 +119,10 @@ When launching training from an agent (no interactive shell), use
 background-execution mechanism, not shell `&` — `&` plus `conda run`'s stdout
 buffering has been flaky.
 
+For W&B experiments, set `lift.run_name` to the short label you want in
+the chart legend. Name the difference being tested, e.g. `low-lr` and
+`high-lr`. See [run naming](src/metrics/AGENTS.md#run-naming).
+
 ### Snellius (optional)
 
 Run experiments on Snellius **only with the user's authorization**, within

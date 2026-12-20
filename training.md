@@ -193,7 +193,10 @@ The [publisher](snellius/README.md#submit-an-experiment) reads local
 `config.yaml`, `train.jsonl` and evaluation files. Snellius streams updates.
 For a desktop run, publish the completed folder with
 `python -m snellius.log_wandb --local --revision REVISION RUN_DIR`.
-Run IDs stay stable. Display names use memory, seed and a short run identifier.
+Set `lift.run_name` at training time to label the variant in W&B. For example,
+use `lift.run_name=low-lr` and `lift.run_name=high-lr` for a learning rate
+comparison. Reuse labels across seeds. Run IDs stay distinct and stable.
+If you omit the name, the publisher uses the experiment label.
 
 Use `training_stack=torchrl` to separate current training from archived SB3
 experiments. Filter on `task`, `experiment`, `memory`, `origin`, `hardware`, `seed`,
