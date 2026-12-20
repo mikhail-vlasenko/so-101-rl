@@ -28,8 +28,11 @@ for setup. Leave login and MFA to the user.
    disable requeue. Record the returned ID immediately.
 4. Ignore projected start times from Slurm, including `sbatch --test-only`
    and `squeue --start`, when deciding whether to submit or keep a job queued.
-   Jobs can start much earlier. For a fixed end time, set `--deadline` in
-   cluster local time and allow for startup and evaluation in the wall limit.
+   Jobs can start much earlier. Use `--time` for the maximum runtime after
+   allocation, including startup and evaluation. Allow for queue waits,
+   especially overnight. If nothing starts for hours during the day, check
+   the pending reasons and report the delay. Only set `--deadline` when
+   the user specifies a fixed finish time. Check the cluster time zone first.
 5. Read squeue, sacct, logs and result files directly. Check progress yourself.
    Verify job identity and final ElapsedRaw before updating the ledger. Hold
    uncertain reservations. No automatic retries, repairs or cancellations.
