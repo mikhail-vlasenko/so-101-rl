@@ -13,7 +13,7 @@ import time
 
 import yaml
 
-from src.metrics.schema import GROUPS, Milestones, evaluation_metrics, run_config, training_metrics
+from src.metrics.schema import GROUPS, KEYS, Milestones, evaluation_metrics, run_config, training_metrics
 
 
 def history(path, done):
@@ -140,9 +140,11 @@ def publish(folder, done, revision, *, local=False):
     try:
         print("W&B", run.url, flush=True)
         (folder/"wandb-url.txt").write_text(run.url+"\n")
-        run.define_metric("progress/steps")
+        # Backfills can upload an entire training session in a few seconds.
+        axis = KEYS["seconds"]
+        run.define_metric(axis)
         for group in (*GROUPS, task):
-            run.define_metric(group+"/*", step_metric="progress/steps")
+            run.define_metric(group+"/*", step_metric=axis)
         first = run.step
         for row in history(path, done):
             if "success" in row:

@@ -14,7 +14,7 @@ def test_publish(tmp_path, monkeypatch):
     cfg = dict(seed=10, updates=2, gru=True, curriculum=dict(enabled=False), ppo=dict(adaptive_spread=True, noise_rho=.9, std=.32),
                hiwonder=dict(teacher=None), init_checkpoint="/private", init_decoder=None)
     (folder/"config.yaml").write_text(yaml.safe_dump(cfg))
-    (folder/"train.jsonl").write_text('{"iteration": 1}\n{"iteration": 2, "steps": 500, "success": 0.25}\n')
+    (folder/"train.jsonl").write_text('{"iteration": 1}\n{"iteration": 2, "seconds": 3.5, "steps": 500, "success": 0.25}\n')
     (folder/"commit.txt").write_text("abc\n")
     wandb = MagicMock()
     monkeypatch.setitem(sys.modules, "wandb", wandb)
@@ -41,8 +41,11 @@ def test_publish(tmp_path, monkeypatch):
     assert "parent_run" not in args["config"]
     assert args["config"]["task"] == "lift" and args["config"]["memory"] == "gru"
     assert "teacher" not in args["config"]["hiwonder"]
-    run.define_metric.assert_any_call("train/*", step_metric="progress/steps")
-    run.log.assert_called_once_with({"progress/iteration": 2, "progress/steps": 500, "train/success": .25}, step=2)
+    run.define_metric.assert_any_call("progress/seconds")
+    for group in ("train", "ppo", "lift"):
+        run.define_metric.assert_any_call(group+"/*", step_metric="progress/seconds")
+    run.log.assert_called_once_with({"progress/iteration": 2, "progress/seconds": 3.5,
+                                     "progress/steps": 500, "train/success": .25}, step=2)
     assert run.summary["eval/success"] == .5
     assert run.summary["eval_reference_mean/success"] == .25
     assert run.summary["eval_reference_nominal/success"] == .75

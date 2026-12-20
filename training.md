@@ -205,7 +205,7 @@ The original nested configuration retains the actual strengths and ranges.
 
 | Question | Shared charts |
 |---|---|
-| Is the task getting solved? | Plot `train/success`, `train/success_short`, `train/timeout` and `train/terminal_failure` against `progress/steps`. Compare `train/return` within one reward scheme. It excludes curiosity. |
+| Is the task getting solved? | Plot `train/success`, `train/success_short`, `train/timeout` and `train/terminal_failure` against `progress/seconds` (default). Compare `train/return` within one reward scheme. It excludes curiosity. |
 | How quickly? | `train/time_to_success_fraction` and `eval/time_to_success_fraction` average the first successful tick divided by the full deadline **among successful episodes**. No wins means no data point. |
 | Where does progress stop? | `manipulation/{touch,grasp,pickup,empty_close}` measure the fraction of episodes with a jaw touch, loaded opposing grasp, unsupported grasp or unloaded closed jaw at a control tick. |
 | Are commands aggressive? | `control/{action_magnitude,action_delta,action_saturation,joint_limit_rate,tracking_error_rad}` measure mean absolute bounded action and change, fraction of raw actions outside the bounds, fraction of servo commands at calibrated limits and mean absolute target error. |
@@ -213,6 +213,10 @@ The original nested configuration retains the actual strengths and ranges.
 | Is the curriculum advancing? | `curriculum/progress` gives each configured transition equal weight, including the lift ramps and machine delays. 1 means target settings reached. Check `curriculum/stage` for the actual objective. Fixed tasks omit progress. |
 | What is the learner doing? | `ppo/{policy_loss,value_loss,entropy,kl,clip_fraction,gradient_norm,explained_variance,std,lr}` and enabled auxiliary losses. Value targets include exploration bonuses. |
 | How much work was useful? | `progress/{episodes,episodes_per_second,sps,active_fraction,skipped_batches}`. Active steps include rehearsals. Target-level rolling success first crossing 50% or 90% records `progress/steps_to_50`, `progress/seconds_to_50` and their 90% counterparts. |
+
+Elapsed training time starts after setup and includes rollout collection and
+optimization. It excludes final evaluation and works for delayed uploads.
+Switch to `progress/steps` to compare sample efficiency.
 
 The primary objective excludes machine rehearsals. Score through the first
 terminal tick inclusive. An incorrect rule-based placement ends a trial

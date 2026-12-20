@@ -14,6 +14,8 @@ Read this before changing a task, rollout, evaluator or W&B field. See
 - Use `Condition` for unassisted evaluation. Pair mean and sampled starts within
   each supported randomization profile. Derive short and full success from the
   same trials. Omit unsupported conditions and undefined statistics.
+- Default history charts to trainer wall time (`progress/seconds`). Preserve
+  `progress/steps` for sample efficiency and iteration for upload resumption.
 - Derive filters from resolved settings and actual initialization. Keep local
   paths private and task names out of display names. Map shared keys once in
   `schema.py`, keep task diagnostics separate and translate old files on read.
