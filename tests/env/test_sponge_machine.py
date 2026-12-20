@@ -118,8 +118,11 @@ def test_machine_reset():
     assert state.shape == (env.n, 24) and critic.shape == (env.n, 48+EXTRA)
     torch.testing.assert_close(critic[:, -8:], env.alignment())
     before = env.rgb.clone()
+    labels = task.memory_labels()
+    assert labels.shape == (env.n, 5) and not labels[:, -1].any()
     task.outgoing ^= 1
     task.target ^= 1
+    torch.testing.assert_close(task.memory_labels(), labels)
     torch.testing.assert_close(env.observe(), (state, critic))
     torch.testing.assert_close(env.rgb, before)
     if "MACHINE_PREVIEW" in os.environ:
@@ -155,6 +158,27 @@ def test_single_tray_training(tmp_path):
 
 
 @gpu
+def test_directed_carry_only_rewards_progress_to_correct_side():
+    env = LiftEnv(machine("lift.machine.stage=rule", "lift.machine.directed_carry=true"))
+    env.reset()
+    task = env.machine
+    task.output.fill_(True)
+    task.second.fill_(True)
+    env.grasp.fill_(True)
+    env.free.fill_(True)
+    env.xyz[:] = task.center
+    env.xyz[:, 1] = task.c.pitch
+    env.xyz[:, 2] += task.c.lift_height
+    env.ee[:] = env.xyz
+    env.tick = 1
+    flags = torch.zeros((env.steps, env.n), device="cuda", dtype=torch.int32)
+    reward = task.step(env, flags)
+    assert not env.success.any()
+    advantage = reward[task.target == 0].mean() - reward[task.target == 1].mean()
+    assert advantage.item() == pytest.approx(task.c.reward.carry)
+
+
+@gpu
 def test_single_tray_starts():
     cfg = machine("lift.worlds=128", "lift.machine.single_tray=true", "lift.machine.stage=deliver")
     env = LiftEnv(cfg)
@@ -162,6 +186,7 @@ def test_single_tray_starts():
     for _ in range(3):
         env.reset()
         assert (task.target == task.source).all()
+        torch.testing.assert_close(task.memory_labels(), 2*task.source[:, None].float()-1)
         assert task.source[~task.rehearsal].bincount().tolist() == [56, 56]
         assert task.source[task.rehearsal].bincount().tolist() == [8, 8]
         xyz = wp.to_torch(env.d.geom_xpos)
@@ -223,6 +248,11 @@ def test_physical_exchange(single):
             assert task.accepted.all() and task.output.all()
             assert not env.done.any()
             assert (task.color == task.outgoing).all()
+            if not single:
+                bits = (task.memory_labels() > 0).long()
+                assert torch.equal(bits[:, 1], task.incoming)
+                assert torch.equal(bits[:, 2] ^ bits[:, 3], task.target)
+                assert torch.equal(bits[:, 4], task.target)
     assert env.success.all() and task.correct.all()
     if single:
         assert task.metrics()["left_success"] == task.metrics()["right_success"] == 1
@@ -395,11 +425,13 @@ def test_machine_ppo_and_paired_evaluation(tmp_path, request, monkeypatch):
     request.addfinalizer(lambda: torch.set_float32_matmul_precision(precision))
     cfg = machine("lift.horizon=8", "lift.episode_ticks=16", "lift.ppo.batch=128",
                   "lift.updates=1", "lift.ppo.epochs=2", "lift.machine.stage=transfer",
-                  "lift.machine.reward.set_down=2")
+                  "lift.machine.reward.set_down=2", "lift.machine.memory_weight=1",
+                  "lift.machine.directed_carry=true")
     run = tmp_path/"machine"
     train(run, cfg)
     row = json.loads((run/"train.jsonl").read_text())
     assert row["stage"] == "transfer" and row["active_steps"] == 128
+    assert np.isfinite(row["memory_loss"]) and row["memory_loss"] > 0
     assert row["first_pickup"] >= row["over_machine"] >= row["on_machine"]
     assert row["on_machine"] >= row["released_at_machine"] >= row["machine_deposit"]
     assert np.isfinite(row["loss"]) and row["rule_strength"] == 0.

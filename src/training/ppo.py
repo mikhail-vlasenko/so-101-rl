@@ -147,8 +147,9 @@ class Rehearsal:
 
 
 class PPO:
-    def __init__(self, net, p, curiosity=None):
+    def __init__(self, net, p, curiosity=None, *, memory_weight=0.):
         self.net = net
+        self.memory_weight = memory_weight
         self.curiosity = curiosity
         self.p = p
         self.loss_fn = objective(net.critic, p)
@@ -167,6 +168,7 @@ class PPO:
         images = env.rgb.new_empty((env.limit, env.n, net.rgb_size, net.rgb_size, 3))
         data = []
         labels = []
+        memory_labels = []
         actor = net.episode()
         visual = isinstance(self.curiosity, VisualCuriosity)
         trace = [self.curiosity.snapshot(env)] if self.curiosity and not visual else []
@@ -177,6 +179,8 @@ class PPO:
                 labels.append(env.desk.labels)
             state, critic = env.observe()
             mean, logstd = actor.distribution_prepared(frame, state)
+            if self.memory_weight:
+                memory_labels.append(env.machine.memory_labels())
             if net.sensors_only:
                 # Cache the pre-action observation at collection time. The
                 # value objective must not train the policy's representation.
@@ -222,6 +226,8 @@ class PPO:
         batch = batch.exclude("loc", "scale")
         if labels:
             batch["labels"] = torch.cat(labels)
+        if self.memory_weight:
+            batch["memory_labels"] = torch.cat(memory_labels)
         metrics = {
             "return": rew.sum(0).mean(),
             "grasp": grip.any(0).float().mean(),
@@ -247,7 +253,7 @@ class PPO:
         net, p = self.net, self.p
         stats = []
         for sample, positions in minibatches(batch, net.sequence, p):
-            mean, features, _, _, logstd, logits = net.forward_prepared(
+            mean, features, _, _, logstd, recurrent, logits = net.forward_prepared(
                 sample["rgb"], sample["state"], steps=net.sequence, positions=positions,
                 decoder=decoder if weight else None)
             sample["loc"], sample["scale"] = action_params(
@@ -265,18 +271,25 @@ class PPO:
             if weight:
                 segmentation_loss = decoder.loss(logits, sample["labels"])
                 loss = loss + weight*segmentation_loss
+            memory_loss = loss.new_zeros(())
+            if self.memory_weight:
+                target = sample["memory_labels"]
+                memory_loss = nn.functional.mse_loss(recurrent[:, :target.size(1)], target)
+                loss = loss + self.memory_weight*memory_loss
             with torch.no_grad():
                 # Keep the nonnegative KL estimator used by historical audits.
                 dist = self.loss_fn.actor_network.get_dist(sample)
                 log_ratio = dist.log_prob(sample["action"])-sample["action_log_prob"]
                 kl = (log_ratio.expm1()-log_ratio).mean()
-                stats.append(torch.stack([loss, logstd.exp().mean(), kl, geometry_loss, segmentation_loss]))
+                stats.append(torch.stack([loss, logstd.exp().mean(), kl, geometry_loss, segmentation_loss, memory_loss]))
             opt.zero_grad(set_to_none=True)
             loss.backward()
             nn.utils.clip_grad_norm_(net.parameters(), p.grad_clip)
             opt.step()
-        loss, std, kl, geometry, segmentation = torch.stack(stats).mean(0)
+        loss, std, kl, geometry, segmentation, memory = torch.stack(stats).mean(0)
         result = dict(loss=loss, std=std, kl=kl, geometry_loss=geometry, segmentation_loss=segmentation)
+        if self.memory_weight:
+            result["memory_loss"] = memory
         if self.rehearsal:
             result["imitation_mse"], result["archive_return"] = self.rehearsal.update(net, opt, p.grad_clip)
         return result

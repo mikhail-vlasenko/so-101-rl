@@ -5,6 +5,8 @@ def policy_settings(saved):
     """Normalize a loaded run in memory. Never rewrite the original config."""
     if "machine" in saved:
         saved["machine"].setdefault("single_tray", False)
+        saved["machine"].setdefault("memory_weight", 0.)
+        saved["machine"].setdefault("directed_carry", False)
     if "memory" in saved:
         saved.setdefault("start", "workspace")
     else:

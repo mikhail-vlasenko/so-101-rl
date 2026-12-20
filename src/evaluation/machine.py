@@ -12,6 +12,7 @@ import torch
 from real.twin.constants import DRIVE_SESSION
 from src.evaluation.rollout import reset_trial
 from src.policy.checkpoint import load_weights
+from src.tasks.sponge_machine import MEMORY_BITS
 
 
 @torch.no_grad()
@@ -22,6 +23,10 @@ def trial(env, net, *, clear, save):
     actor = net.episode()
     rows = torch.arange(min(16, env.n), device=env.q.device)
     frames, poses, colors = [], [], []
+    probe = task.c.memory_weight and (task.c.single_tray or task.schedule.stage in ("transfer", "rule", "delay"))
+    if probe:
+        snapshot = torch.zeros_like(task.memory_labels())
+        sampled = torch.zeros_like(task.second)
     for _ in range(env.limit):
         state, _ = env.observe()
         frame = net.prepare(env.rgb)
@@ -33,8 +38,19 @@ def trial(env, net, *, clear, save):
             actor.hidden.masked_fill_(task.just_accepted[None, :, None], 0.)
         action, _ = actor.distribution_prepared(frame, state)
         env.step(action.masked_fill(env.done[:, None], 0.))
+        if probe:
+            # Use the policy state that issued the first successful output pickup.
+            snapshot = torch.where((task.second & ~sampled)[:, None],
+                                   actor.hidden[-1, :, :snapshot.size(1)], snapshot)
+            sampled |= task.second
     env.check()
     metrics = task.metrics()
+    if probe and sampled.any():
+        target = task.memory_labels()[sampled]
+        accuracy = ((snapshot[sampled] > 0) == (target > 0)).float().mean(0)
+        metrics["probe_trials"] = int(sampled.sum())
+        for key, value in zip(MEMORY_BITS[:target.size(1)], accuracy.tolist(), strict=True):
+            metrics["probe_"+key] = value
     metrics.update(success=env.success.float().mean().item(), successes=int(env.success.sum()),
                    solver_limit=(env.overflow != 0).float().mean().item())
     clip = {}

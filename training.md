@@ -138,6 +138,17 @@ two side success rates at each update. Transfer then practices a round trip
 to the same tray regardless of color. It stays there until a new run with
 the two-drawer recipe. Compare `left_success` and `right_success` separately.
 
+Two opt-in training signals leave the actor inputs and success test unchanged.
+In rule and delay, `lift.machine.directed_carry=true` only rewards return
+progress toward the requested tray. Positive `lift.machine.memory_weight`
+adds a supervised loss on five GRU units for source, original color, where
+red would go, visible color and destination. Targets are signed, with
+zero for unknown values. One-tray practice uses only the source unit.
+The labels never enter the actor. During evaluation `probe_*` reports
+sign accuracy at the first successful output pickup, conditional on reaching
+that milestone. Compare behavior as well as predictions after clearing
+the GRU. The probes only measure the explicitly supervised units.
+
 In deliver training one eighth of worlds rehearse deposit. They do not
 vote on promotion. In rule training, wrong placements end the episode
 as failures immediately. Their delivery bonus fades to zero over 25

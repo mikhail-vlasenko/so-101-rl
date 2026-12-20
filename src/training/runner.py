@@ -63,7 +63,7 @@ def train(out, cfg):
             raise ValueError("Sensor-only PPO excludes simulator-based bonuses")
         else:
             curiosity = Curiosity(w.drawer.curiosity, net.logstd.device, w.seed)
-    learner = PPO(net, w.ppo, curiosity)
+    learner = PPO(net, w.ppo, curiosity, memory_weight=w.machine.memory_weight if env.machine else 0.)
     curriculum = Curriculum(w) if w.curriculum.enabled else None
     torch.save(net.state_dict(), out/'initial.pt')
     torch.cuda.synchronize()
