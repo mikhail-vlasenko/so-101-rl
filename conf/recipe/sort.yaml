@@ -1,0 +1,29 @@
+# @package _global_
+# One sponge, two shallow trays. Hold or place by color, with tray sides
+# shuffled independently of the instruction. Only task poses vary.
+defaults:
+  - staged@lift
+  - /workbench: default
+  - _self_
+lift:
+  sort:
+    xy_jitter: [0.03, 0.018]  # metres either side of the table center
+    yaw_jitter: 0.45          # radians about the narrow-side grasp
+    reward: ${workbench.reward}
+  worlds: 384
+  curriculum:
+    enabled: false
+  dr:
+    scale: 0.0
+  latency:
+    enabled: false
+  hiwonder:
+    enabled: false
+    segmentation_weight: 0.0
+    clutter_probability: 0.0
+    raised_probability: 0.0
+  workspace:
+    size_jitter: 0.0
+  ppo:
+    gamma: 0.997
+    gae_lambda: 0.97

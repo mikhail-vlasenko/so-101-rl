@@ -65,6 +65,9 @@ def train(out, cfg):
             curiosity = Curiosity(w.drawer.curiosity, net.logstd.device, w.seed)
     learner = PPO(net, w.ppo, curiosity, memory_weight=w.machine.memory_weight if env.machine else 0.)
     curriculum = Curriculum(w) if w.curriculum.enabled else None
+    if env.sort:
+        # Match scene and exploration draws across network widths.
+        setup(w.seed)
     torch.save(net.state_dict(), out/'initial.pt')
     torch.cuda.synchronize()
     start = perf_counter()
@@ -111,6 +114,8 @@ def train(out, cfg):
             opt.param_groups[0]["lr"] = lr
             stats = learner.update(opt, batch, decoder, weight)
             del batch
+            if env.sort:
+                metrics.update(env.sort.metrics(env))
             metrics.update(stats)
             values = torch.stack(tuple(metrics.values())).tolist()
             metrics_row = dict(zip(metrics, values, strict=True))

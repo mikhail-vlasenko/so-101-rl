@@ -19,6 +19,10 @@ from src.training.curriculum import apply_level
 def evaluate(out, overrides, checkpoint=None, lift=None, *, nominal=False):
     cfg = saved_config(out)
     machine = sponge_machine.enabled(cfg.lift)
+    sorting = "sort" in cfg.lift
+    if sorting and (nominal or lift == "recovery" or any(
+            key.split("=", 1)[0] != "lift.eval_seed" for key in overrides)):
+        raise ValueError("Sort evaluation pairs fixed-sensor scenes and only accepts lift.eval_seed")
     stage = None
     if machine and (nominal or lift == "recovery"):
         raise ValueError("Machine evaluation uses the fixed scene and unassisted actions")
@@ -64,6 +68,9 @@ def evaluate(out, overrides, checkpoint=None, lift=None, *, nominal=False):
         if not checkpoints:
             raise ValueError(f"No checkpoint {checkpoint} in {out}")
     progress = [json.loads(row) for row in (out/"train.jsonl").read_text().splitlines()]
+    if sorting:
+        from src.evaluation.sort import evaluate_sort
+        return evaluate_sort(out, env, net, checkpoints, progress)
     if machine:
         return evaluate_machine(out, env, net, checkpoints, progress, stage)
     history = []

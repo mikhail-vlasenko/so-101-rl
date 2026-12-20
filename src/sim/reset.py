@@ -140,7 +140,7 @@ class Workspace:
     def _workspace_proposal(self, env, move):
         # A sponge overlapping the shoulder can be invalid for every arm
         # pose. Redraw xy on collision, keeping the sampled face and size.
-        if env.machine:
+        if env.machine or env.sort:
             xyz = env.xyz
         elif env.drawer:
             xyz = env.drawer.target.expand(env.n, -1)
@@ -158,7 +158,9 @@ class Workspace:
         return env.bank[proposed], ~in_view.any(1)
 
     def place(self, env):
-        if env.machine:
+        if env.sort:
+            support = env.floor
+        elif env.machine:
             support = env.machine.support
         elif env.drawer:
             support = env.drawer.support

@@ -80,7 +80,9 @@
     <input type="hidden" name="checkpoint" value="{{ checkpoint }}">
     <label>Episode
       <select name="lift">
-        {% if machine %}
+        {% if config.sort is defined %}
+        <option value="policy">Workbench sort · all three goals</option>
+        {% elif machine %}
         <option value="policy">Sponge machine · policy only</option>
         {% elif drawer %}
         <option value="policy">Drawer retrieval · policy only</option>
@@ -91,7 +93,7 @@
         {% endif %}
       </select>
     </label>
-    {% if machine %}{{ machine_stage() }}{% else %}
+    {% if machine %}{{ machine_stage() }}{% elif config.sort is not defined %}
     {% if not drawer and ((config.curriculum and config.curriculum.enabled) or config.parent_job) %}
     <label>Workspace<select name="nominal">
       <option value="">Saved randomization</option>
@@ -101,7 +103,11 @@
     {{ randomization("saved") }}
     {% endif %}
     <label>Evaluation seed<input type="number" min="0" name="lift.eval_seed" placeholder="{{ config.eval_seed }}"></label>
+    {% if config.sort is defined %}
+    <p class="muted">Replays each start with three instructions on CUDA. Saves metrics only.</p>
+    {% else %}
     <p class="muted">Uses CUDA. Repeating an evaluation replaces its metrics and frames in this run. Render the video again after repeating.</p>
+    {% endif %}
     <p class="form-error" role="alert"></p>
     <button type="submit">Start evaluation</button>
   </form>

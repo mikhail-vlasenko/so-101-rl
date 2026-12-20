@@ -5,13 +5,14 @@ lift:
     dark: 0.39
     light: 0.43
 workbench:
-  # CPU scene and task inspection only. Compose with +workbench=default
+  # CPU scenes and shared milestone weights. Compose with +workbench=default
   # via src.workbench.settings(). Lengths in metres, angles in radians.
   # The shared lift settings supply the camera, drawer, grip and settle criteria.
   start: [0, -0.8, 0.4, 1.58, 0, 0.68]
   closed_m: 0.004
   slide_speed: 0.02
-  # One payment per milestone per episode. Set individual entries to zero
+  # CPU monitor pays once per milestone. Sort uses touch, grasp, lift, release
+  # and complete in a progress reward. Set individual CPU entries to zero
   # to remove shaping. Completion is independent of every weight.
   reward:
     handle: 0.25

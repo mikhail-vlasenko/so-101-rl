@@ -69,7 +69,7 @@ class World:
         return self.model.geom(_geom_name(subject)).id
 
 
-def _fixture(spec, name, xy, tray):
+def add_fixture(spec, name, xy, tray):
     # Use the same wall, rim and floor dimensions as the exchange trays.
     if name == "platform":
         rim, height, color = 0., .035, (.49, .35, .76)
@@ -105,7 +105,7 @@ def _layout(layout, rng, spec, w):
     for name, xy in zip(names, cells, strict=True):
         xy = np.array(xy) + rng.uniform(-.005, .005, 2)
         if name != "table":
-            supports[str(name)] = _fixture(spec, name, xy, w.machine)
+            supports[str(name)] = add_fixture(spec, name, xy, w.machine)
         slots.append((str(name), xy))
     if layout in ("retrieve", "arrange"):
         slots.append(("drawer", None))

@@ -446,3 +446,23 @@ def test_machine_forms_and_metrics(policy, client):
         form = PolicyForm(page, action)
         assert "rule" in form.options["lift.machine.stage"]
         assert "lift.machine.stage=rule" in build_command(get_spec(action), {"lift.machine.stage": "rule"})
+
+
+def test_sort_panel_shows_paired_results_without_noise_options(policy, client):
+    with (policy/"config.yaml").open("a") as out:
+        out.write("sort: {}\nmemory: gru\n")
+    score = dict(success=.6, hold_success=.9, teal_tray_success=.5,
+                 orange_tray_success=.4, wrong_tray=.3, both_trays=.18,
+                 all_goals=.15, solver_limit=.02)
+    (policy/"train.jsonl").write_text(json.dumps(dict(seconds=3, steps=120, **score))+"\n")
+    folder = policy/"eval_sort_final_23"
+    folder.mkdir()
+    (folder/"metrics.json").write_text(json.dumps(dict(
+        checkpoint="final.pt", lift="Workbench sort", starts=12, worlds=36, history=[score])))
+    page = client.get("/?policy=aligned&checkpoint=final.pt")
+    assert "sort" in PolicyForm(page, "train").options["recipe"]
+    form = PolicyForm(page, "eval")
+    assert form.options["lift"] == {"policy"}
+    assert "lift.dr.scale" not in form.values
+    assert "Both trays" in page.text and "18.0%" in page.text
+    assert "Wrong tray" in client.get("/wrist/aligned/progress").text

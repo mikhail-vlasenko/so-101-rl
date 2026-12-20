@@ -76,7 +76,8 @@ class LiftEnv:
         wp.set_device("cuda:0")
         torch.cuda.set_stream(wp.stream_to_torch(wp.get_stream()))
         w = self.w = cfg.lift
-        self.randomization = 0. if sponge_machine.enabled(w) else 1.
+        sorting = "sort" in w
+        self.randomization = 0. if sponge_machine.enabled(w) or sorting else 1.
         self.height = cfg.lift_env.target_height
         self.lift_steps = cfg.lift_env.max_steps
         self.n = n = w.worlds
@@ -107,7 +108,7 @@ class LiftEnv:
         sizes = {"geom_size": n, "geom_aabb": n, "geom_rbound": n, "site_pos": n} if randomized else {}
         if mounted(w):
             sizes.update(geom_pos=n, mat_rgba=n, light_dir=n, light_diffuse=n)
-        if use_desk:
+        if use_desk or sorting:
             sizes.update(geom_rgba=n)
         if w.dr.scale < 0:
             raise ValueError("Negative DR scale")
@@ -130,14 +131,14 @@ class LiftEnv:
         self.image = wp.empty((n, w.size, w.size), dtype=wp.vec3)
         self.rendered = wp.to_torch(self.image)
         self.noise_model = SensorNoise(self) if w.dr.scale else None
-        self.lighting = SceneLighting(self) if mounted(w) else None
+        self.lighting = SceneLighting(self) if mounted(w) and not sorting else None
         if w.reward.table < 0 or w.reward.table_per_n < 0:
             raise ValueError("Table costs must be nonnegative")
         self.audit = evaluation
         self.terminate = not evaluation and w.episode_ticks is not None
         self.tick_cost = lift.dense_ceiling(w.reward) if self.terminate else 0.
-        self.limit = w.episode_ticks if self.terminate or is_drawer or sponge_machine.enabled(w) else w.horizon
-        self.required = w.hold_ticks * (self.steps if self.terminate or is_drawer else 1)
+        self.limit = w.episode_ticks if self.terminate or is_drawer or sorting or sponge_machine.enabled(w) else w.horizon
+        self.required = w.hold_ticks * (self.steps if self.terminate or is_drawer or sorting else 1)
         self.flag_buffer = wp.zeros((self.steps, n), dtype=int)
         self.load_buffer = wp.zeros((self.steps, n, 2, 6))
         self.table_buffer = wp.zeros((self.steps, n))
@@ -173,6 +174,10 @@ class LiftEnv:
             # All machine lanes share one base and one set of rigid partitions.
             jaw[model.geom_bodyid == model.geom_bodyid[self.machine.support]] = TRAY_WALL
             jaw[self.machine.support] = TRAY
+        self.sort = None
+        if sorting:
+            from src.workbench.sort import Sort
+            self.sort = Sort(self, jaw, TRAY, TRAY_WALL)
         self.jaw = wp.array(jaw, dtype=int)
         rng = np.random.default_rng(w.eval_seed if evaluation else w.seed)
         self.workspace = Workspace(self, rng) if randomized else None
@@ -277,6 +282,8 @@ class LiftEnv:
             self.noise_model.reset(self)
         if self.machine:
             self.machine.reset(self)
+        if self.sort:
+            self.sort.reset(self)
         if self.workspace:
             q, raw = self.workspace.place(self)
         else:
@@ -330,6 +337,8 @@ class LiftEnv:
             velocity = velocity + self.noise_model.velocity_error
         state = torch.cat([(q-self.origin)*ANGLE_SCALE, velocity*0.25,
                            self.actions, (self.target.float()-q)*ERROR_SCALE], 1)
+        if self.sort:
+            state = torch.cat([state, self.sort.command], 1)
         info = torch.stack([self.grasp, self.touch, self.free, self.success,
                             self.streak/self.required,
                             torch.full_like(self.streak, self.tick)/self.limit], 1)
@@ -338,6 +347,8 @@ class LiftEnv:
             xyz = torch.where(self.machine.wait[:, None] > 0, self.machine.center, xyz)
         privileged = torch.cat([state, (xyz-self.ee)*20, xyz*5,
                                 self.sponge[:, 3:], info], 1)
+        if self.sort:
+            privileged = torch.cat([privileged, self.sort.privileged()], 1)
         if self.drawer:
             privileged = torch.cat([privileged, self.drawer.privileged()], 1)
         if self.machine:
@@ -351,10 +362,12 @@ class LiftEnv:
 
     @property
     def done(self):
+        if self.sort:
+            return self.sort.done
         return self.machine.done if self.machine else self.success
 
     def step(self, action):
-        before_xy = None if self.machine else lift.slide_origin(self)
+        before_xy = None if self.machine or self.sort else lift.slide_origin(self)
         self.actions.copy_(action.clamp(-1, 1))
         if self.latency:
             self.latency.sample()
@@ -376,6 +389,8 @@ class LiftEnv:
         self.grasp = grasped(wp.to_torch(self.load_buffer)[-1], dist2)
         if self.machine:
             return self.machine.step(self, history)
+        if self.sort:
+            return self.sort.step(self, history)
         return lift.step(self, dist2, before_xy)
 
     def substeps(self):

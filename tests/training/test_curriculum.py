@@ -51,7 +51,7 @@ def test_training_overrides_keep_the_checkpoint_path(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("recipe", ["staged", "transformer", "drawer", "curious",
-                                    "sponge_machine", "staged_drive", "continue_drive"])
+                                    "sponge_machine", "sort", "staged_drive", "continue_drive"])
 def test_fixed_motor_model(recipe):
     overrides = [f"recipe={recipe}"]
     if recipe == "continue_drive":
