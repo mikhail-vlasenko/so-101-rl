@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visual curiosity · SO-101 drawer experiments</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#142e38;--accent:#0f685e;--bar:#138675;--paper:#f8f8f3;--line:#d5deda;--muted:#49636a;--blue:#245aa3;--amber:#9a5007}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.53 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1160px,93%);margin:auto;padding:23px 0 42px}
+a{color:var(--blue);text-decoration-thickness:1px;text-underline-offset:3px}
+nav a,.noline{text-decoration:none}a:hover{text-decoration:underline}
+header,nav,.row,.inline,.legend{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #acbdb9;padding:0 0 16px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px}
+.logo b{color:#fff;background:var(--ink);border-radius:7px;padding:4px 10px;font:700 14px/1.5 monospace}
+.time,.note,small,figcaption{color:var(--muted);font-size:14px}
+nav{justify-content:flex-start;gap:8px 26px;font-size:14px;font-weight:650;padding:14px 0 8px}
+nav a{color:var(--ink)}
+h1,h2,h3,p,figure{margin:0}h1,h2,h3{line-height:1.09;letter-spacing:-.04em}
+h1{font-size:clamp(38px,4.52vw,62px);font-weight:730;margin:13px 0 18px}
+h2{font-size:clamp(27px,3vw,39px);margin:7px 0 14px}h3{font-size:21px;letter-spacing:-.025em;line-height:1.28;margin-bottom:9px}
+.over{font:700 12px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.11em;color:var(--accent)}
+.hero,.two,.three,.side{display:grid;align-items:start;gap:22px}
+.hero{grid-template-columns:1.22fr 1fr;align-items:center;gap:44px;padding:30px 0}
+.lede{font-size:18px;max-width:60ch;color:#375259}
+.hero figure{background:#e5efeb;border-radius:20px;overflow:hidden;padding:7px 14px 15px}
+.hero svg{width:100%;display:block}
+figcaption{text-align:center}
+.two{grid-template-columns:repeat(2,minmax(0,1fr))}.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.side{grid-template-columns:minmax(0,1.56fr) minmax(0,1fr)}
+section{padding:32px 0;border-top:1px solid var(--line);scroll-margin-top:10px}
+section>p{max-width:85ch;margin-bottom:18px}
+.strip{background:var(--ink);border-radius:15px;display:grid;grid-template-columns:repeat(4,1fr);padding:19px 0;margin-bottom:30px}
+.strip a,.strip div{padding:0 24px;color:#d0e5e2;font-size:14px;text-decoration:none}
+.strip>*+*{border-left:1px solid #537078}
+.strip strong{color:#fff;font-size:26px;line-height:1.3;letter-spacing:-.03em;display:block;margin-bottom:1px}
+.strip a:hover strong{text-decoration:underline}
+.card,article{background:white;border:1px solid var(--line);border-radius:15px;padding:21px;min-width:0}
+article{height:100%}article p+p,.card p+p{margin-top:11px}
+article p{font-size:15px}
+.row{margin-bottom:13px}
+.tone{background:#e8f1ed;border:0}
+.eyetag,.badge{display:inline-block;font:700 12px/1.6 ui-monospace,monospace;letter-spacing:.02em;border-radius:5px;padding:2px 7px;background:#e6eeff;color:var(--blue);white-space:nowrap}
+.run{background:#d7f0e5;color:#085949}.pending{background:#faf0d9;color:#7e4804}.done{background:#eef1f0;color:#43595a}
+.eyetag{margin-bottom:12px}
+select,button{padding:9px 11px;background:white;border:1px solid #aebfbd;border-radius:8px;color:var(--ink);font:600 14px system-ui;cursor:pointer}
+select{max-width:100%}button:hover,select:hover{border-color:var(--accent)}
+.table{overflow-x:auto;border-radius:10px}table{width:100%;border-collapse:collapse;font-size:14px;text-align:right}
+th{font-size:12px;letter-spacing:.02em;color:var(--muted);font-weight:650}
+td,th{padding:9px 11px;vertical-align:middle;border-bottom:1px solid #e4e9e7;white-space:nowrap}
+tr:last-child td{border-bottom:none}th:first-child,td:first-child,.left{text-align:left}
+tbody tr:hover{background:#f2f7f6}
+td:first-child{font-weight:600}
+#bars td:first-child{white-space:normal;width:27%;padding-left:0}#bars th:first-child{padding-left:0}
+td.plot{width:48%;min-width:100px}
+.track{height:14px;position:relative;background:#eef2f1;overflow:hidden;border-radius:3px}
+.track i{position:absolute;height:100%;top:0;left:0;background:var(--bar);border-radius:3px}
+.track .base{background:#8397a1}
+#bars table{font-size:15px}
+#bars strong{font-size:17px}
+.callout{font-weight:650;color:var(--accent);margin-top:14px}
+.inline,.legend{justify-content:flex-start;font-size:14px}
+.gridMethods{margin-top:20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.gridMethods article{padding:17px}
+.gridMethods h3{font-size:18px}
+.gridMethods small{display:block;margin-top:8px}
+details{margin-top:14px}summary{cursor:pointer;color:var(--blue);font-weight:650;padding:5px 0}details[open] summary{margin-bottom:8px}
+footer{border-top:1px solid var(--line);padding-top:17px}
+#active .card{padding:12px 18px}
+#active .card+.card,.space{margin-top:15px}
+#active .card h3{margin-top:6px}
+#active .job{white-space:normal;min-width:190px}
+#active .job small{display:block;font-weight:400;font-size:13px}
+code{font:13px ui-monospace,monospace}
+#active table{font-size:14px}
+#active .track{height:6px;margin-top:6px;min-width:88px}
+#results .card p,#history p{margin:8px 0 0}
+#active .mobileRows th:nth-child(2){text-align:left}
+#desktop{margin-bottom:15px}
+#results .card p.note{margin-top:9px}
+#results .card p.callout{margin-top:15px}
+#history summary{font-size:17px}
+@media(max-width:850px){.hero,.side{grid-template-columns:1fr;gap:18px}.hero figure{max-width:540px;margin:auto}.three,.gridMethods{grid-template-columns:1fr 1fr}.strip{grid-template-columns:1fr 1fr;gap:18px 0}.strip>*:nth-child(3){border:0}.hero{padding-top:20px}.two{grid-template-columns:1fr}.strip a,.strip div{padding:0 16px}}
+@media(max-width:580px){main{width:92%}.hero{gap:20px}nav{gap:7px 14px}.three,.gridMethods{grid-template-columns:1fr}.card,article,#active .card{padding:14px}.strip strong{font-size:21px}.strip a,.strip div{font-size:12px}td,th{padding:8px 6px}#bars table{font-size:13px}#bars strong{font-size:14px}#bars td.plot{min-width:36px;width:28%}#bars .jobid{display:none}.lede{font-size:16px}section{padding:25px 0}.hero figure{padding:3px 6px 12px}figcaption{font-size:13px}.mobileRows thead{display:none}.mobileRows td,.mobileRows tr{display:block;text-align:left;white-space:normal;border:0}.mobileRows tr{border-top:1px solid var(--line);padding:10px 0}.mobileRows td{display:inline-block;margin:0 6px 0 0;padding:3px 0;font-size:13px}.mobileRows td:first-child,.mobileRows td.job{display:block}.mobileRows td.job{font-weight:600;font-size:15px}#active .track{width:140px}.time{font-size:13px}}
+@media print{body{background:white}nav,.strip{display:none}section{break-inside:avoid}*{print-color-adjust:exact}}
+</style></head>
+<body><main>
+<header><div class="logo"><b>SO–101</b> Visual curiosity</div><div class="time">Experiment snapshot &nbsp; <strong id="asof"></strong></div></header>
+<nav><a href="#results">Findings</a><a href="#active">Jobs in flight ↓</a><a href="#next">Next checks</a><a href="#methods">How curiosity works</a><a href="#history">Experiment log</a></nav>
+<div class="hero">
+<div><div class="over">Wrist RGB · Delayed reward · PPO</div>
+<h1>More drawers open.<br>Few sponges come out.</h1>
+<p class="lede">With slower PPO, rewarding a jump in visual novelty increased openings from <b>49 to 164 out of 256</b> on one training seed. Neither policy retrieved a sponge. Practicing high-return episodes looks more promising. On a fresh seed, adding episodic novelty raised retrievals from <b>8 to 24 out of 512</b>.</p></div>
+<figure>
+<svg viewBox="0 0 490 274" role="img" aria-label="Diagram of the opened drawer. The wrist must first pull 100 millimetres, then lift the sponge and hold it for 0.4 seconds.">
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto-start-reverse"><path d="M0 0 6 3 0 6" fill="#146c60"/></marker></defs>
+<path d="M49 218 251 263 451 174 258 134Z" fill="#cbded8"/>
+<g stroke="#173c46" stroke-linejoin="round" stroke-width="1.7">
+<path fill="#315966" d="M202 86 320 37 437 65 437 155 323 206 202 175Z"/>
+<path fill="#547d89" d="M323 116 437 65 437 155 323 206Z"/>
+<path fill="#84a7ad" d="M202 86 318 36 437 65 323 116Z"/>
+<path fill="#14303b" d="M211 101 313 126 313 194 211 169Z"/>
+<path fill="#b8814e" d="M106 173 224 122 313 145 313 181 200 227 106 205Z"/>
+<path fill="#f3d9af" d="M106 171 218 123 310 146 199 193Z"/>
+<path fill="#e1ae76" d="M106 171 106 146 212 103 212 126Z"/>
+<path fill="#d29556" d="M200 190 313 142 313 169 200 218Z"/>
+<path fill="#edb981" d="M100 144 205 170 205 230 100 204Z"/>
+<path d="M124 170 107 177 164 192 183 184" stroke="#163840" stroke-width="12" fill="none"/>
+<path d="M124 170 107 177 164 192 183 184" stroke="#41c8bc" stroke-width="8" fill="none"/>
+<path fill="#db8531" d="M168 151 212 132 253 142 253 155 209 174 168 164Z"/>
+<path fill="#ffca52" d="M168 151 212 132 253 142 209 161Z"/>
+<path fill="#ed9d39" d="M209 161 253 142 253 155 209 174Z"/>
+</g>
+<g stroke="#146c60" stroke-width="2" marker-end="url(#arrow)"><path d="M112 202 42 233"/><path d="M212 140 212 46" stroke-dasharray="5 4"/></g>
+<g fill="#0b534c" font-size="15" font-weight="700"><text x="16" y="252">Pull 100 mm</text><text x="69" y="32">Lift 100 mm</text><text x="69" y="51" font-weight="500">Hold for 0.4 s</text></g>
+</svg>
+<figcaption>20 seconds per attempt · The sponge starts hidden</figcaption>
+</figure></div>
+<div class="strip" id="strip"></div>
+<section id="results"><div class="over">01 / Results</div><h2>Opening and retrieval tell different stories</h2>
+<p>The policies in this chart started from the same 30-minute lift checkpoint. Each trained for 20 minutes on seed 49201. We tested the mean action without exploration noise on the same 256 starts. Compare bonuses within a setting.</p>
+<div class="side">
+<div class="card"><div class="row"><h3>Drawers opened</h3><select aria-label="PPO setting" id="setting"><option value="slow">Slow PPO · A100</option><option value="frozen">Frozen encoders · A100</option><option value="default">Default PPO · H100</option></select></div>
+<div id="bars"></div><p id="interpret" class="callout"></p><p id="params" class="note"></p></div>
+<article class="tone"><h3>What the policy knows</h3><p>The actor sees wrist RGB and motor feedback. A separate curiosity model sees wrist images and, for some methods, commands. It gets no drawer position, contact flags, sponge labels or list of milestones.</p>
+<p>The environment charges time, effort and table contact. Only after a 100 mm pull do ordinary reach, grasp and lift rewards become available. Success requires an unsupported lift to 100 mm for 0.4 seconds within 20 seconds.</p>
+<p><b>Important prior.</b> Lift pretraining used simulator supervision. In these drawer runs we removed geometry and segmentation targets and gave the critic motor feedback and the GRU’s detached memory. The raw-physics test is a separate exception.</p></article>
+</div>
+<div class="two space">
+<article><h3>Why the starting point matters</h3>
+<p>On the desktop, the lift policy already opened <b>398/512</b> drawers, pinched three sponges and completed zero lifts. Slower PPO with episodic novelty finished at 278 openings and seven retrievals. Plain default PPO lost opening entirely.</p><p>More openings than another trained policy can mean less forgetting. These data alone cannot establish that the agent learned to seek out a new scene.</p></article>
+<article><h3>Practicing the best attempts</h3>
+<p>We kept the 32 highest-return episodes and took six extra updates on samples of their actions after each PPO update. Both policies did better at nine minutes than at twenty.</p>
+<div class="table"><table><thead><tr><th>Retrievals / 512</th><th>~9 min</th><th>~20 min</th></tr></thead><tbody><tr><td>Practice alone</td><td>12</td><td>4</td></tr><tr><td>+ episodic novelty</td><td><b>17</b></td><td>7</td></tr></tbody></table></div>
+<p class="note">Only 4 of the 17 were still held at 20 seconds. The early checkpoint was selected on these starts. See the fresh-seed checks below.</p></article>
+</div><div id="confirm"></div>
+<details class="card"><summary>How did the earlier near-perfect policy solve this?</summary>
+<p>The <a href="../../outputs/drawer-study/index.html">earlier study</a> rewarded intermediate events such as moving the tray. Its 29-minute policy retrieved 3,071 of 3,072. We removed those signals here because they tell the agent which interactions count as progress.</p>
+<p>Even with the delayed reward alone, the earlier training setup reached nearly perfect retrieval on two of three seeds. It kept a privileged critic and supervised the visual encoders with segmentation and geometry labels. Here we removed all three aids together. The old runs also trained longer and used different evaluation starts. The difference cannot be attributed to curiosity alone.</p></details></section>
+<section id="active"><div class="over">02 / Compute</div>
+<h2>Jobs in flight</h2><p id="timing"></p><div id="desktop"></div>
+<div class="card"><div class="row"><h3>Snellius</h3><span class="time" id="queueLabel"></span></div>
+<div id="queue"></div></div><p id="budget" class="note space"></p></section>
+<section id="next"><div class="over">03 / Decisions</div><h2>What would change the conclusion?</h2>
+<div class="three">
+<article><span class="eyetag">01 · Repeat</span><h3>Does the early gain repeat?</h3><p id="nextRepeat"></p></article>
+<article><span class="eyetag">02 · Isolate</span><h3>Is the critic missing information?</h3><p>Compare slow PPO with and without episodic novelty using every simulator position, velocity and elapsed time in the critic. The actor and bonus stay blind to those quantities. This tests value estimation separately from curiosity.</p><p id="rawCheck"></p></article>
+<article><span class="eyetag">03 · Verify</span><h3>Does surprise guide the right action?</h3><p>If a bonus consistently improves retrieval, shuffle the same payments between live transitions. Then test fresh starts at higher solver limits. Check continued holds and table strikes before selecting a policy.</p><p>If retrieval stays flat, compare practicing whole episodes with practicing the highest-return stretches. Rank those stretches by reward alone.</p></article>
+</div><details class="card"><summary>Other changes we checked</summary><div id="checks"></div></details></section>
+<section id="methods"><div class="over">04 / Methods</div><h2>What counts as surprising?</h2>
+<p>We score arrivals before fitting on them. Each bonus rewards above-average surprise within the rollout, with a cap. No method is told which pixels belong to the handle or the sponge. Evaluation switches the bonus off.</p>
+<div class="side"><article><h3>A fixed batch of 256 camera rollouts</h3>
+<p>We compared a moving drawer with a nearly stationary one at the same average amount of RGB change. The table shows mean bonuses per tick after ten passes. “Matched” holds average camera change constant. “First sight” marks when the sponge first appeared. Only the analysis used these event labels.</p>
+<div id="probe" class="table"></div></article>
+<article class="tone"><h3>Did the surprise wear off?</h3><p>On repeated frames, raw RND prediction error fell from <b>1.903 to 0.025</b>. Raw disagreement fell from <b>0.00687 to 0.000136</b>. Both signals learned something about familiar views.</p>
+<p>The bonus is rescaled within each rollout. Familiarity can reduce raw error while the learner still pays similar total rewards. Replaying a recording cannot tell us whether the policy chooses to revisit a surprising scene.</p><p>Camera motion is a confounder. Matching average pixel change leaves differences in the content of each view.</p></article></div>
+<div class="gridMethods" id="methodsList"></div>
+<p class="note space">These are local adaptations. The linked follow-up studies implemented or evaluated the underlying ideas. Their results do not guarantee transfer to this wrist camera.</p>
+</section>
+<section id="history"><div class="over">05 / Evidence</div><h2>Experiment log</h2>
+<p>Counts below use the final mean policy unless a checkpoint is specified. “Opened” means at least 100 mm of travel. “Pinched” is an opposing-jaw grasp. “Retrieved” includes any qualifying hold, even if the sponge was later dropped.</p>
+<details class="card"><summary>GPU time by experiment</summary><div id="spendTable" class="table"></div><p class="note">Completed Snellius allocations only. Includes startup and evaluation. Multiple GPUs can run at the same time.</p></details><details class="card"><summary id="slurmTitle"></summary><div id="finished" class="table"></div></details>
+<details class="card"><summary>Desktop checkpoints · matched high-precision replay</summary><div id="localLog" class="table"></div></details>
+<details class="card"><summary>What is comparable?</summary><p>The global lift parent used learned per-motor noise widths scaled by 1.7 once. The longer-trained adaptive parent used 1.5 after 90 minutes of lift pretraining. Both used correlated noise with ρ = 0.9. The local and Snellius parents were trained separately. Time budgets exclude pretraining. The number of PPO updates can vary.</p>
+<p>Snellius uses 256 evaluation starts, seed 7849, with solver limits 10/20. The desktop development set uses 512 starts, seed 934771, with limits 40/80. A solver flag means an iteration limit was reached during a trial. Small gaps, especially with flags, are weak evidence. Separate training seeds matter more than replaying many starts on a single policy.</p>
+<p>The cabinet and sponge start in fixed poses. Arm pose and appearance vary. The handle is initially visible. No staged starts, demonstrations or explicit milestone payments were used during this study. </p></details>
+</section><footer class="row"><small>SO–101 · MuJoCo Warp · TorchRL PPO · Simulated trials only</small><a href="#top">Back to top ↑</a></footer>
+</main><script id="snapshot" type="application/json">SNAPSHOT_DATA</script>
+<script>
+const data=JSON.parse(document.getElementById('snapshot').textContent)
+const {jobs,local,desktop,asOf}=data
+const el=id=>document.getElementById(id)
+const add=(id,s)=>{el(id).innerHTML=s}
+const methods=[
+ ['none','No bonus'],
+ ['rnd','RND','Predict a frozen random network’s features from the arriving image. Large errors mean the predictor has seen little like it.','https://arxiv.org/abs/1810.12894','URLB','https://arxiv.org/abs/2110.15191',260,137,227],
+ ['disagreement','Disagreement','Five predictors forecast visual change from the starting view and three commands. Reward the variance between their predictions.','https://proceedings.mlr.press/v97/pathak19a.html','Plan2Explore','https://proceedings.mlr.press/v119/sekar20a.html',233,126,199],
+ ['icm','ICM','Learn features by inferring the action between two views. Reward errors in predicting how those features change.','https://arxiv.org/abs/1705.05363','URLB','https://arxiv.org/abs/2110.15191',119,179,425],
+ ['episodic','Episodic novelty','Measure how far this view lies from its third-nearest earlier view in the episode. Start a new memory after each reset. Inspired by RE3.','https://arxiv.org/abs/2102.09430','RLeXplore','https://arxiv.org/abs/2405.19548',249,186,414],
+ ['impact','Impact','Multiply visual feature change by episodic novelty. A large but repetitive movement becomes less interesting. Inspired by RIDE.','https://arxiv.org/abs/2002.12292','RLeXplore','https://arxiv.org/abs/2405.19548',141,221,494],
+ ['noveld','Novelty difference','Pay for a positive jump in prediction error, weighted by episodic novelty. This favors entering a new view over staying there. Inspired by NovelD.','https://proceedings.neurips.cc/paper/2021/file/d428d070622e0f4363fceae11f4a3576-Paper.pdf','Henaff et al.','https://proceedings.mlr.press/v202/henaff23a/henaff23a.pdf',131,102,243]
+]
+const link=(text,url)=>'<a href="'+url+'">'+text+'</a>'
+const table=(heads,rows,cls='')=>'<table class="'+cls+'"><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
+const names=Object.fromEntries(methods.map(m=>m.slice(0,2)))
+const settings={default:'Default',slow:'Slow PPO',frozen:'Frozen encoders',adapt:'Adaptive lift',res:'Time offset',noCost:'No effort or table costs',adaptReplay:'Adaptive lift + practice',rawValue:'Raw physics critic'}
+const entries=Object.entries(jobs).map(([k,j])=>{let [m,s,seed]=k.split('-');if(!seed){seed=s;s='default'}return {...j,k,m,s,seed,name:names[m],label:settings[s]}})
+const done=entries.filter(j=>j.eval),active=entries.filter(j=>j.state==='RUNNING'),pending=entries.filter(j=>j.state==='PENDING')
+const idlink=j=>j.url?link(j.id,j.url):j.id
+const pct=(n,total)=>Math.round(n*100/total)
+const bar=(n,ref=false)=>'<div class="track"><i class="'+(ref?'base':'')+'" style="width:'+Math.min(100,n)+'%"></i></div>'
+add('asof',asOf)
+add('strip','<div><strong>'+done.length+'</strong>Snellius runs evaluated</div><a href="#active"><strong>'+active.length+' running</strong>'+pending.length+' more queued ↗</a><a href="#active"><strong>'+desktop.title+'</strong>Desktop RTX 4090 ↗</a><a href="#results"><strong>0 / 256</strong>Retrievals per slow PPO run</a>')
+function draw(){
+ const setting=el('setting').value
+ const list=done.filter(j=>j.s===setting&&j.seed==='49201').sort((a,b)=>a.m==='none'?-1:b.m==='none'?1:a.eval.drawer_open-b.eval.drawer_open)
+ add('bars','<table><thead><tr><th>Bonus</th><th>Opened / 256</th><th>Retrieved</th><th class="jobid">Run</th></tr></thead><tbody>'+list.map(j=>'<tr><td>'+j.name+'</td><td class="plot"><div class="row" style="gap:6px;flex-wrap:nowrap;margin:0"><div style="flex:1">'+bar(100*j.eval.drawer_open/256,j.m==='none')+'</div><strong style="width:2em">'+j.eval.drawer_open+'</strong></div></td><td>'+j.eval.success+'</td><td class="jobid">'+idlink(j)+'</td></tr>').join('')+'</tbody></table>')
+ add('interpret',{slow:'The largest difference was 115 extra openings. None of the five policies pinched a sponge.',frozen:'Three policies managed one retrieval each. Freezing both lift encoders did little for grasping.',default:'The plain policy opened just one drawer. This is a particularly weak baseline.'}[setting])
+ add('params',(setting==='slow'?'Learning rate 0.00008 → 0.00003.':'Learning rate 0.00035 → 0.00008.')+' Only completed runs are shown. The default comparison ran on different hardware from the other settings.')
+}
+el('setting').onchange=draw;draw()
+add('probe',table(['Mean bonus','Pull','Matched','First sight'],methods.slice(1).map(m=>[m[1],...m.slice(6).map(n=>(n/10000).toFixed(4))])))
+add('methodsList',methods.slice(1).map(m=>'<article><h3>'+m[1]+'</h3><p>'+m[2]+'</p><small>'+link('Original paper',m[3])+' · '+link(m[4],m[5])+'</small></article>').join(''))
+
+add('timing','Snapshot taken <b>'+asOf+'</b>. Times are local to the Netherlands. This file does not poll Slurm. Estimates include about one minute of startup and evaluation. Queued jobs have no reliable start time.')
+add('desktop','<div class="card"><div class="row"><h3>Desktop · RTX 4090</h3><span class="badge '+(desktop.running?'run':'done')+'">'+desktop.title+'</span></div>'+desktop.detail+'</div>')
+add('queueLabel',active.length+' running · '+pending.length+' queued · '+done.length+' evaluated')
+const qrow=j=>['<span class="badge '+(j.state==='RUNNING'?'run':'pending')+'">'+(j.state==='RUNNING'?'Running':'Queued')+'</span>','<b>'+j.name+'</b><small>'+j.label+' · seed '+j.seed+'</small>',idlink(j)+' · '+j.gpu,j.duration+' min training',j.state==='RUNNING'?'~'+j.eta+' CET'+bar(j.progress):j.reason.replace(/[()]/g,'')+' · start unknown']
+add('queue',active.length+pending.length?table(['State','Experiment','Job · GPU','Budget','Finish / wait reason'],[...active,...pending].map(qrow),'mobileRows').replaceAll('</td><td><b>','</td><td class="left job"><b>'):'No outstanding cluster jobs.')
+add('budget','<b>GPU accounting.</b> Completed Snellius allocations used '+data.spent+' GPU-hours. Another '+data.reserved+' GPU-hours are reserved at full wall limits, including running jobs. Desktop training accounts for about '+data.training+' hours, excluding setup, tests and replays. We are treating the 24 GPU-hours as a shared ceiling across both machines. Queue time costs no GPU-hours.')
+const rows=local.filter(x=>x.folder.includes('-confirm'))
+const comparisons=['49201','76853'].map(s=>['none','episodic'].map(m=>rows.find(x=>x.folder.startsWith('vision-'+m+'-confirm')&&x.folder.endsWith('-s'+s)))).filter(r=>r.every(Boolean))
+if(comparisons.length){
+ add('confirm','<div class="card space"><h3>Fresh training seeds · nine minutes of practice</h3><div class="table">'+table(['Training seed','Bonus','Opened','Pinched','Retrieved','Held at end','Table strikes'],comparisons.flatMap(pair=>pair.map((x,i)=>[x.folder.split('-s').pop(),i?'Episodic':'None',x.opened,x.pinch,'<b>'+x.wins+' / '+x.worlds+'</b>',x.at_end,x.table])))+'</div><p>On seed 49201, adding episodic novelty increased retrievals from <b>8 to 24</b>. Table contact increased from 17 to 38 trials. Even the better policy failed in 488 trials. Both policies used the same lift parent and practiced their best episodes.</p><p class="note">The same 512 development starts were used for each policy. The learning rate follows the first nine minutes of the original schedule. We excluded one interrupted six-minute run on 76853.</p></div>')
+}
+add('nextRepeat',comparisons.length===2?data.repeat:'Complete the second pair on seed 76853. Keep the parent, learning-rate schedule and test starts fixed. The main measure is retrieval. A difference in openings alone is insufficient.')
+add('rawCheck','The desktop pilot opened 8 of 512 drawers and retrieved none. '+(done.filter(j=>j.s==='rawValue').length===2?'The cluster pair is in the experiment log.':'The matched Snellius pair is still outstanding.'))
+const count=(s,m)=>{const j=done.find(x=>x.s===s&&x.m===m);return j?j.eval.success+'/256':'awaiting evaluation'}
+add('checks','<p><b>Longer lift pretraining.</b> After a 90-minute adaptive-spread lift parent and 30 minutes on the drawer, plain PPO retrieved 4/256 and episodic novelty 3/256. Both policies opened over 180 drawers. With rehearsal added, the corresponding results are '+count('adaptReplay','none')+' and '+count('adaptReplay','episodic')+'.</p>'+
+'<p><b>Cost of elapsed time.</b> Subtracting a predictable time cost from the value target while preserving return differences gave zero openings on both Snellius runs. The local episodic run opened one of 512.</p>'+
+'<p><b>Learning visual features from the task reward.</b> We asked an auxiliary classifier to predict unusually low, ordinary or unusually high external rewards. The desktop policy opened 355/512 drawers at nine minutes and 159/512 at twenty. Neither checkpoint pinched the sponge.</p>'+
+'<p><b>Relaxing costs in simulation.</b> Without effort or table-contact penalties, the desktop policy retrieved once and hit the table in 63/512 trials. On Snellius the novelty-difference version hit the table in 157/256 trials versus 11/256 without a bonus. Neither retrieved the sponge. We restored the costs.</p>'+
+'<p><b>More practice.</b> Increasing to 32 rehearsal updates on 64 trajectories gave three desktop retrievals at nine minutes and three at the end. Our return-ranked action regression is a simplified adaptation of '+link('self-imitation','https://proceedings.mlr.press/v80/oh18b.html')+', also investigated by '+link('Gangwani et al.','https://arxiv.org/pdf/1805.10309#page=17')+'.</p>')
+const spend=Object.entries(settings).map(([s,name])=>[name,done.filter(j=>j.s===s)]).filter(([,runs])=>runs.length)
+add('spendTable',table(['Setup','Runs','GPU hours'],spend.map(([name,runs])=>[name,runs.length,(runs.reduce((sum,j)=>sum+j.elapsed,0)/3600).toFixed(2)])))
+add('slurmTitle',done.length+' completed Snellius runs · open a job ID to view its W&B record')
+add('finished',table(['Bonus','Setup','Seed','Opened','Pinched','Retrieved','Solver flags','GPU min','Job','Revision'],done.map(j=>[j.name,j.label,j.seed,j.eval.drawer_open,j.eval.pinch,j.eval.success,j.eval.solver_limit,(j.elapsed/60).toFixed(1),idlink(j),'<code>'+j.rev+'</code>'])))
+add('localLog',table(['Run','Time','Starts','Opened','Pinched','Retrieved','Held at end','Table','Solver flags'],local.map(x=>[x.folder.replace('vision-',''),(x.seconds/60).toFixed(1)+' min',x.worlds,x.opened,x.pinch,x.wins,x.at_end,x.table,x.solver_limit])))
+</script></body></html>
