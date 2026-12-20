@@ -1,0 +1,7 @@
+job,revision,parent,seed,episode_seconds,initial_stage,memory_weight,directed_carry,spread_multiplier,updates,active_steps,full_rule_updates,eval_seed,clear_gru,worlds,first_pickup,deposits,second_pickup,placements,correct,left,solver_limit_worlds,completion_seconds,probe_trials,source_correct,input_color_correct,red_destination_correct,visible_color_correct,destination_correct,placed_by_case_0_to_7,correct_by_case_0_to_7
+30763251,f6e6a1d,30762032,63827,10,rule,0,true,1.5,917,15336430,917,918731,false,128,128,128,128,127,63,127,21,7.75,,,,,,,15 16 16 16 16 16 16 16,15 0 0 16 0 16 16 0
+30763251,f6e6a1d,30762032,63827,10,rule,0,true,1.5,917,15336430,917,918731,true,128,128,128,128,127,63,127,12,7.73,,,,,,,15 16 16 16 16 16 16 16,15 0 0 16 0 16 16 0
+30763252,f6e6a1d,30762032,63827,10,rule,1,true,1.5,916,15321956,916,918731,false,128,128,125,123,93,61,93,16,7.54,123,123,123,123,123,123,15 0 16 16 16 16 14 0,15 0 0 16 0 16 14 0
+30763252,f6e6a1d,30762032,63827,10,rule,1,true,1.5,916,15321956,916,918731,true,128,128,124,123,61,29,61,17,7.47,123,72,58,47,123,59,15 0 16 0 16 0 14 0,15 0 0 0 0 0 14 0
+30763253,f6e6a1d,30762032,63827,10,transfer,1,true,1.5,874,14224874,473,918731,false,128,128,128,128,127,64,127,14,7.92,128,128,128,128,128,128,16 16 16 16 16 16 16 15,16 0 0 16 0 16 16 0
+30763253,f6e6a1d,30762032,63827,10,transfer,1,true,1.5,874,14224874,473,918731,true,128,128,128,128,128,64,128,15,7.85,128,52,79,41,128,64,16 16 16 16 16 16 16 16,16 0 0 16 0 16 16 0

@@ -51,6 +51,26 @@ when a faster start leaves more time for harder training.
   choosing an available side. Neither color memory nor a full round trip
   was required for the 120/128 delivery score.
 
+- **[Test what the GRU encodes separately from where it places](research/sponge_rule.csv).**
+  From 30762032, all three 53-minute A100 runs restored both drawers,
+  increased inherited exploration widths by 1.5× and shaped return
+  progress toward the requested side during rule training. They shared
+  one training seed, 10 s episodes, eight processing ticks and 16 held-out
+  starts per case. **All 347 completed transfers went left** across the
+  three intact policies. The direct PPO control scored 63/128. With
+  explicit supervision of five GRU units, starting directly on the rule
+  scored 61/128 and practicing transfers first scored 64/128.
+  At the output pickup, the designated destination unit predicted the
+  correct side on **123/123 and 128/128** eligible trials respectively.
+  Clearing the GRU at deposit reduced that to **59/123 and 64/128**.
+  Visible color stayed perfectly decodable. This demonstrates retained
+  information in the supervised GRUs without a corresponding change in
+  drawer choice. The direct supervised run completed only 93 placements
+  and failed to place in all 32 trials of cases 1 and 7, inflating its accuracy
+  conditional on completion. Score all starts and inspect side counts.
+  Both waves used the placement implementation at `4770dad`, before
+  the concurrent Workbench contact and camera changes.
+
 - **[Reset exploration when transferring the lift GRU](research/sponge_machine.csv).**
   From lift job 30749996, keeping learned action spreads led to **0/128**
   held-out deposits after 30 minutes at both episode lengths. Both policies

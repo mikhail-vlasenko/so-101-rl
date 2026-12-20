@@ -91,12 +91,13 @@
 - Repeat identical GRU evaluations without clearing memory to measure
   run-to-run variation in placements and solver limits. Compare that
   variation with the effect of clearing memory at machine acceptance.
-- Compare a balanced, visible destination cue with the color rule from
-  the same transfer checkpoint. Check that the GRU can reliably use both
-  trays before testing hidden destinations across held-out seeds.
-- Compare the current curriculum against training both destinations from
-  the start of delivery. Match full-rule updates and report the fraction
-  choosing each tray alongside success and per-case accuracy.
+- Train two-drawer delivery from 30762032 with a visible cue marking the
+  requested tray, then fade that cue while retaining the color rule. Check
+  left and right success separately and compare against a policy conditioned
+  on the GRU's predicted destination at matched rule updates.
+- Repeat the single-tray and full-rule comparisons on fresh seeds with the
+  updated placement and wrist camera settings. Track how often the GRU
+  correctly encodes a right goal but still deposits on the left.
 - Measure recall across processing delays with and without the GRU reset.
   Match arm pose, velocity, controller history and output pose across
   opposite source cases to isolate information carried by the arm.
