@@ -61,6 +61,74 @@ environment. The logged loss now includes the Gaussian entropy constants
 value shifts relative to older runs. The policy gradients are unchanged by
 these constants. The `kl` metric retains the previous nonnegative estimator.
 
+## Sponge machine
+
+The [machine recipe](conf/recipe/sponge_machine.yaml) is a simulation-only
+memory experiment. Use the existing staged lift GRU with 32 × 32 wrist
+RGB and 24 motor features. Training uses 450 control ticks (30 s), fixed
+lighting, colors, drive and timing, no clutter or sensor noise. Resets
+vary the collision-free arm pose and jitter the source sponge within
+its open tray. The replacement always starts centered and stationary.
+
+The actor receives no task flags, goal or reward. A separate critic gets
+task state, with the destination hidden until the output appears. Loading
+an ordinary lift checkpoint zero-initializes the extra critic columns and
+keeps the final eight geometry labels aligned. For a local smoke check,
+use a new run directory and an existing lift GRU with its decoder.
+
+```bash
+parent=outputs/policies/lift-global32-drive-s31951
+run=outputs/policies/machine-example
+python -m src.train --run "$run" --init "$parent/final.pt" +recipe=sponge_machine \
+  lift.init_decoder="$parent/segmentation.pt" lift.worlds=8 lift.updates=2
+python -m src.eval --run "$run" --checkpoint final.pt
+python -m src.eval --run "$run" --checkpoint final.pt lift.machine.stage=rule
+```
+
+[Task settings](conf/config.yaml) live under `lift.machine`. Start at
+`stage=deposit` or select a stage explicitly with `lift.machine.stage=...`.
+Use `lift.machine.advance=false` for a fixed stage. Each gate requires
+a new ten-update window. Promotion saves a checkpoint and keeps the
+optimizer and policy. Starting a new job from weights resets the optimizer
+and curriculum, so select the intended stage for continuations.
+
+| Stage | Required behavior | Gate |
+|---|---|---:|
+| deposit | Lift from a random outer tray and release in the machine | 90% |
+| deliver | Take the machine output to either outer tray | 90% |
+| transfer | Complete both legs, either destination | 85% |
+| rule | Same color returns to source, changed color goes opposite | 80% |
+| delay | Repeat the rule at successively longer delays | 80% per delay |
+
+In deliver training one eighth of worlds rehearse deposit. They do not
+vote on promotion. In rule training, wrong placements end the episode
+as failures immediately. Their delivery bonus fades to zero over 25
+updates before the next gate can count. Processing initially takes eight
+ticks, then 2, 5, 10 and 15 seconds. The output waits for a clear gripper.
+These delays consume part of the same 30-second budget.
+
+The [machine](src/sponge_machine.py) scores opposed, unsupported pickups,
+transport into the target tray, full box containment, support, low motion
+and six consecutive release ticks with the gripper withdrawn. Only new
+best progress on each leg earns shaping. The test-only motion in
+[the physical exchange test](tests/env/test_sponge_machine.py) exercises
+all eight combinations. No scripted actions enter PPO or evaluation.
+
+For full episodes `case = 4*source + 2*input + output`. Left (+Y) and red
+are zero, right and green are one. Every batch balances the eight cases.
+The output bit is reserved at reset for paired trials. Stage, processing
+delay, pickups, deposit, placement, time and case counts are logged to
+`train.jsonl`. Read `destination_accuracy` only when there were placements.
+`correct_placement` counts correct deliveries over all trials.
+
+[Evaluation](src/machine_eval.py) defaults to the checkpoint's logged stage.
+For complete tasks it repeats the same starts and colors with the GRU
+cleared at deposit. The `reset/` metrics retain the physical posture and
+motor feedback. This tests dependence on the GRU while allowing physical
+memory. The panel and `src.video` can replay the saved live views. The
+[cluster launcher](snellius/README.md) supports `--machine-from JOBID`
+and W&B logging. Short smoke runs stay local.
+
 ## Drawer retrieval
 
 The [drawer recipe](conf/recipe/drawer.yaml) keeps the staged GRU, 32 × 32

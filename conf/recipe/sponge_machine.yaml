@@ -1,0 +1,26 @@
+# @package lift
+# Use --init with a staged lift GRU. The machine owns its own progression.
+defaults:
+  - staged
+  - _self_
+machine:
+  enabled: true
+curriculum:
+  enabled: false
+episode_ticks: 450
+worlds: 128
+dr:
+  scale: 0.0
+latency:
+  enabled: false
+hiwonder:
+  raised_probability: 0.0
+  clutter_probability: 0.0
+checker:
+  dark: 0.42
+  light: 0.42
+ppo:
+  batch: 3600
+  gamma: 0.997
+  gae_lambda: 0.97
+  lr: 0.00015

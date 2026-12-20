@@ -430,6 +430,37 @@ ik_capacity:
 
 # Default RGB lift trainer (src/train.py). The SB3 trainer uses train/ppo above.
 lift:
+  machine:
+    enabled: false
+    stage: deposit  # deposit, deliver, transfer, rule, delay
+    advance: true   # false trains the selected stage in isolation
+    thresholds: [0.90, 0.90, 0.85, 0.80, 0.80]
+    window_updates: 10
+    rehearsal: 0.125  # fraction of deliver worlds practicing deposit
+    rule_updates: 25  # fade wrong-drawer reward after transfer
+    delay_ticks: [8, 30, 75, 150, 225]  # 15 Hz. First delay applies through rule.
+    center_x: 0.218
+    pitch: 0.132  # distance between adjacent tray centers along Y
+    half_depth: 0.067
+    base_height: 0.006
+    wall: 0.004
+    rim: 0.012
+    jitter_xy: 0.008
+    colors: [[0.88, 0.10, 0.07], [0.05, 0.67, 0.17]]  # red, green
+    settle_ticks: 6  # consecutive ticks, supported and clear of the arm
+    speed: 0.035  # m/s
+    spin: 1.0     # rad/s
+    withdraw: 0.075  # minimum gripper clearance from sponge and output
+    lift_height: 0.050  # minimum center height above tray for a pickup
+    reward:
+      reach: 1.0
+      reach_width: 0.08
+      grip: 1.0
+      lift: 2.0
+      carry: 4.0
+      deposit: 8.0
+      delivery: 16.0
+      effort: 0.001
   drawer:
     enabled: false
     sensors_only: false  # value inputs from motor state and detached GRU, no auxiliary labels

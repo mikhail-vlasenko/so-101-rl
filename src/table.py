@@ -11,7 +11,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from src import drawer
+from src import drawer, sponge_machine
 
 
 JAW_MATERIALS = ("wrist_roll_follower_so101_v1_material", "moving_jaw_so101_v1_material")
@@ -92,6 +92,8 @@ def lift_scene(w):
     spec = mujoco.MjSpec.from_file("so101/scene_lift.xml")
     if drawer.enabled(w):
         drawer.add_drawer(spec, w.drawer)
+    if sponge_machine.enabled(w):
+        sponge_machine.add_machine(spec, w.machine)
     hand = spec.body("gripper")
     if mounted(w):
         _assembly(spec, w.mount)

@@ -140,7 +140,9 @@ class Workspace:
     def _workspace_proposal(self, env, move):
         # A sponge overlapping the shoulder can be invalid for every arm
         # pose. Redraw xy on collision, keeping the sampled face and size.
-        if env.drawer:
+        if env.machine:
+            xyz = env.xyz
+        elif env.drawer:
             xyz = env.drawer.target.expand(env.n, -1)
         else:
             xyz = env.xyz[env.easy_count:]
@@ -156,10 +158,14 @@ class Workspace:
         return env.bank[proposed], ~in_view.any(1)
 
     def place(self, env):
-        if env.drawer:
+        if env.machine:
+            support = env.machine.support
+        elif env.drawer:
+            support = env.drawer.support
             # reset_data restores the flat pose on the tray.
             env.base_z = env.xyz[:, 2].clone()
         else:
+            support = env.floor
             self._sponge(env)
         env.rc.render_seg.fill_(True)
         retry = torch.ones(env.n, dtype=torch.bool, device="cuda")
@@ -185,7 +191,7 @@ class Workspace:
             self.blocked.zero_()
             wp.launch(_blocked, env.d.naconmax, inputs=[
                 env.d.nacon, env.d.contact.worldid, env.d.contact.geom,
-                env.obj, env.drawer.support if env.drawer else env.floor, self.blocked])
+                env.obj, support, self.blocked])
             move = wp.to_torch(self.blocked) != 0
             if k < env.n:
                 move[k:] |= unseen

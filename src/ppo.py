@@ -123,16 +123,16 @@ class PPO:
                 noise = innovation
             act = mean + noise*logstd.exp()
             val = net.critic(critic).squeeze(1)
-            reward = env.step(act.masked_fill(env.success[:, None], 0) if env.terminate else act)
+            reward = env.step(act.masked_fill(env.done[:, None], 0) if env.terminate else act)
             if trace:
                 trace.append(self.curiosity.snapshot(env))
             data.append((state, critic, act, mean, logstd, val, reward, env.grasp,
-                         env.xyz[:, 2].clone(), env.success))
+                         env.xyz[:, 2].clone(), env.success, env.done))
         env.check()
-        state, critic, act, mean, logstd, val, rew, grip, z, won = map(torch.stack, zip(*data))
+        state, critic, act, mean, logstd, val, rew, grip, z, won, done = map(torch.stack, zip(*data))
         valid = None
         if env.terminate:
-            valid = torch.cat([torch.ones_like(won[:1]), ~won[:-1]])
+            valid = torch.cat([torch.ones_like(done[:1]), ~done[:-1]])
             grip &= valid
             z.masked_fill_(~valid, 0)
             rew.masked_fill_(~valid, 0)

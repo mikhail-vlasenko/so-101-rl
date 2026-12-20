@@ -17,7 +17,7 @@ from omegaconf import OmegaConf
 import torch
 from torch import nn
 
-from src import drawer
+from src import drawer, sponge_machine
 from src.lift_env import ANGLE_SCALE, ConstraintOverflow, LiftEnv, config
 from src.recovery import reopening
 from src.desk import add_props, enabled
@@ -100,6 +100,7 @@ class Policy(nn.Module):
         p = w.ppo
         self.mode = w.input_mode
         self.drawer = drawer.enabled(w)
+        self.machine = sponge_machine.enabled(w)
         self.sensors_only = self.drawer and "sensors_only" in w.drawer and w.drawer.sensors_only
         self.terminate = w.episode_ticks is not None
         if self.mode not in ("native", "area2", "detail2"):
@@ -238,13 +239,14 @@ class Policy(nn.Module):
         if self.sensors_only and weights["critic.0.weight"].shape != self.critic[0].weight.shape:
             # A privileged lift value function has no corresponding sensor inputs.
             weights.update({"critic."+k: v for k, v in self.critic.state_dict().items()})
-        elif self.drawer:
+        elif self.drawer or self.machine:
             # Transfer an ordinary lift critic without disturbing the final
             # eight geometry inputs, also used as supervision by PPO.
             first = weights["critic.0.weight"]
-            if first.size(1)+3 == self.critic[0].in_features:
+            extra = sponge_machine.EXTRA if self.machine else 3
+            if first.size(1)+extra == self.critic[0].in_features:
                 weights["critic.0.weight"] = torch.cat(
-                    [first[:, :-8], first.new_zeros(first.size(0), 3), first[:, -8:]], 1)
+                    [first[:, :-8], first.new_zeros(first.size(0), extra), first[:, -8:]], 1)
         self.load_state_dict(weights)
         if spread_multiplier != 1.:
             # Scale only imported exploration parameters. Loading trained weights
@@ -555,6 +557,15 @@ def train(out, cfg):
             del batch
             values = torch.cat([metrics, stats]).tolist()
             metrics_row = dict(zip(keys, values, strict=True))
+            promoted = False
+            if env.machine:
+                task = env.machine
+                metrics_row.update(task.metrics())
+                rate = env.success[~task.rehearsal].float().mean().item()
+                metrics_row["stage_success"] = rate
+                promoted = task.schedule.observe(rate)
+                if promoted:
+                    print(f"Machine advancing to {task.schedule.stage}, delay {task.schedule.ticks}", flush=True)
             if curriculum:
                 level = next_level
                 k = env.easy_count
@@ -582,7 +593,7 @@ def train(out, cfg):
             print(record, file=log, flush=True)
             if iteration <= 3 or iteration % 10 == 0:
                 print(record, flush=True)
-            if now >= checkpoint or (curriculum and promoted):
+            if now >= checkpoint or promoted:
                 torch.save(net.state_dict(), out/f"step{iteration}.pt")
             if now >= checkpoint:
                 checkpoint += 60

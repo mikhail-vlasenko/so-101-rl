@@ -25,7 +25,7 @@ router = APIRouter()
 
 
 def replay_conditions(evaluation: str):
-    return ("live",) if evaluation.startswith("eval_drawer") else CONDITIONS
+    return ("live",) if evaluation.startswith(("eval_drawer", "eval_machine")) else CONDITIONS
 
 
 def child(parent: Path, name: str) -> Path:

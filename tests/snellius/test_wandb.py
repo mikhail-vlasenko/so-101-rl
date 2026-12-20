@@ -44,6 +44,19 @@ def test_publish(tmp_path, monkeypatch):
     assert run.summary["eval/reference_mean/ten"] == .25
     assert run.summary["eval/reference_nominal/ten"] == .75
     run.finish.assert_called_once_with(exit_code=0)
+    cfg.update(machine=dict(enabled=True, stage="deposit"))
+    (folder/"config.yaml").write_text(yaml.safe_dump(cfg))
+    dest = folder/"eval_machine_final_1_rule_8"
+    dest.mkdir()
+    stats = dict(stage="rule", destination_accuracy=.75, **{"reset/any_placement": .25})
+    (dest/"metrics.json").write_text(json.dumps(dict(history=[stats])))
+    publish(folder, done, None)
+    args = wandb.init.call_args.kwargs
+    assert args["name"] == "machine-deposit-from121-gru-s10-123"
+    assert "sponge_machine" in args["tags"]
+    assert run.summary["eval/rule/destination_accuracy"] == .75
+    assert run.summary["eval/rule/reset/any_placement"] == .25
+    del cfg["machine"]
     cfg.update(drawer=dict(enabled=True, experiment="delayed"))
     cfg["ppo"]["init_spread_multiplier"] = 1.7
     (folder/"config.yaml").write_text(yaml.safe_dump(cfg))

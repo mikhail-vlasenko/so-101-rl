@@ -32,6 +32,11 @@ def history(path, done):
 
 
 def evaluation(folder):
+    for path in folder.glob("eval_machine_final_*/metrics.json"):
+        row = json.loads(path.read_text())["history"][-1]
+        for key, value in row.items():
+            if isinstance(value, (int, float)):
+                yield f"eval/{row['stage']}/{key}", value
     replay = folder/"eval_unassisted/metrics.json"
     if replay.is_file():
         data = json.loads(replay.read_text())
@@ -80,6 +85,11 @@ def publish(folder, done, revision, *, local=False):
             origin = "warm"
         name = f"drawer-{label}-{origin}-{kind}-{scale}-rho{ppo['noise_rho']}-s{cfg['seed']}-{job}"
         tags.extend(["drawer", label, origin])
+    if "machine" in cfg and cfg["machine"]["enabled"]:
+        origin = f"from{cfg['parent_job']}" if "parent_job" in cfg else "local-init" if cfg["init_checkpoint"] else "scratch"
+        stage = cfg["machine"]["stage"]
+        name = f"machine-{stage}-{origin}-gru-s{cfg['seed']}-{job}"
+        tags.extend(["sponge_machine", "gru", stage, origin])
     if revision is None:
         revision = (folder/"commit.txt").read_text().strip()
     # Do not publish local paths to teacher or parent weights.

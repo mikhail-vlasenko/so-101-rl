@@ -7,10 +7,19 @@
   </select>
 </label>
 {% endmacro %}
+{% macro machine_stage() %}
+<label>Machine stage<select name="lift.machine.stage">
+  <option value="">Use saved stage or recipe</option>
+  {% for stage in ["deposit", "deliver", "transfer", "rule", "delay"] %}
+  <option value="{{ stage }}">{{ stage|capitalize }}</option>
+  {% endfor %}
+</select></label>
+{% endmacro %}
 {% for mode in ['train','tune','evaluate'] %}
 {% if mode == 'train' or (checkpoint and config and (modern or mode == 'evaluate')) %}
 {% set tune = mode == 'tune' %}
 {% set evaluate = mode == 'evaluate' %}
+{% set machine = (tune or evaluate) and config.machine and config.machine.enabled %}
 {% set drawer = (tune or evaluate) and config.drawer and config.drawer.enabled %}
 {% set staged = defaults.transformer is defined and tune and
     (config.transformer or (config.gru and ((config.curriculum and config.curriculum.enabled) or config.parent_job))) %}
@@ -27,7 +36,9 @@
       <input type="hidden" name="checkpoint" value="{{ checkpoint }}">
       <label>Episode
         <select name="lift">
-          {% if drawer %}
+          {% if machine %}
+          <option value="policy">Sponge machine · policy only</option>
+          {% elif drawer %}
           <option value="policy">Drawer retrieval · policy only</option>
           {% else %}
           <option value="">Short benchmark</option>
@@ -36,6 +47,7 @@
           {% endif %}
         </select>
       </label>
+      {% if machine %}{{ machine_stage() }}{% else %}
       {% if defaults.transformer is defined and ((config.curriculum and config.curriculum.enabled) or config.parent_job) %}
       <label>Workspace<select name="nominal">
         <option value="">Saved randomization</option>
@@ -48,6 +60,7 @@
       <label>Dynamics scale (0–1)<input type="number" step="any" min="0" max="1" name="lift.dynamics.scale" placeholder="Saved setting"></label>
       {% endif %}
       {% endif %}
+      {% endif %}
       <label>Evaluation seed<input type="number" min="0" name="lift.eval_seed" placeholder="{{ config.eval_seed }}"></label>
       <p class="muted">Uses CUDA. Repeating an evaluation replaces its metrics and frames in this run. Render the video again after repeating.</p>
     {% else %}
@@ -55,13 +68,16 @@
       <input type="hidden" name="init" value="{{ current.path }}/{{ checkpoint }}">
       <input type="hidden" name="lift.alignment" value="{{ 'true' if config.alignment else 'false' }}">
       <input type="hidden" name="lift.size" value="{{ config.size }}">
-      {% if drawer %}
+      {% if machine %}
+      <input type="hidden" name="recipe" value="sponge_machine">
+      {{ machine_stage() }}
+      {% elif drawer %}
       <input type="hidden" name="recipe" value="drawer">
       {% elif staged %}
       <input type="hidden" name="recipe" value="{{ 'transformer' if config.transformer else 'staged' }}">
       {% endif %}
       <label>Method<select id="method"><option value="train">PPO · fresh optimizer</option>
-        {% if config.start == "workspace" and not drawer %}<option value="refine">Search action gains and biases</option>{% endif %}
+        {% if config.start == "workspace" and not drawer and not machine %}<option value="refine">Search action gains and biases</option>{% endif %}
       </select></label>
       {% endif %}
       <label>New folder under {{ root }}
@@ -75,8 +91,12 @@
           <option value="staged_drive">Staged GRU · Closer starts and motor DR</option>
           <option value="continue_drive">Continue GRU · Full randomization</option>
           <option value="transformer">Staged lift · Transformer</option>
+          {% if defaults.machine is defined %}<option value="sponge_machine">Sponge machine · GRU</option>{% endif %}
           <option value="drawer">Drawer retrieval · GRU</option>
         </select></label>
+        {% if defaults.machine is defined %}
+        <div hidden data-machine>{{ machine_stage() }}</div>
+        {% endif %}
         <label hidden>Parent Snellius job in {{ root }}
           <input disabled required name="lift.parent_job" type="number" min="1" step="1">
         </label>

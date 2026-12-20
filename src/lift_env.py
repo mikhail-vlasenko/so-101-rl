@@ -11,7 +11,7 @@ import torch
 import warp as wp
 from mujoco_warp._src.math import quat_to_mat
 
-from src import drawer
+from src import drawer, sponge_machine
 from src.warp_drive import Drive
 from src.warp_lift import contacts, PULL_BAR, TRAY
 from src.reset import Workspace
@@ -102,7 +102,7 @@ class LiftEnv:
         wp.set_device("cuda:0")
         torch.cuda.set_stream(wp.stream_to_torch(wp.get_stream()))
         w = self.w = cfg.lift
-        self.randomization = 1.
+        self.randomization = 0. if sponge_machine.enabled(w) else 1.
         self.height = cfg.lift_env.target_height
         self.lift_steps = cfg.lift_env.max_steps
         self.n = n = w.worlds
@@ -163,7 +163,7 @@ class LiftEnv:
         self.audit = evaluation
         self.terminate = not evaluation and w.episode_ticks is not None
         self.tick_cost = dense_ceiling(w.reward) if self.terminate else 0.
-        self.limit = w.episode_ticks if self.terminate or is_drawer else w.horizon
+        self.limit = w.episode_ticks if self.terminate or is_drawer or sponge_machine.enabled(w) else w.horizon
         self.required = w.hold_ticks * (self.steps if self.terminate or is_drawer else 1)
         self.flag_buffer = wp.zeros((self.steps, n), dtype=int)
         self.load_buffer = wp.zeros((self.steps, n, 2, 6))
@@ -194,6 +194,10 @@ class LiftEnv:
         if self.drawer:
             jaw[self.drawer.handle] = PULL_BAR
             jaw[self.drawer.support] = TRAY
+        self.machine = sponge_machine.Machine(self) if sponge_machine.enabled(w) else None
+        if self.machine:
+            self.required = w.machine.settle_ticks
+            jaw[self.machine.support] = TRAY
         self.jaw = wp.array(jaw, dtype=int)
         rng = np.random.default_rng(w.eval_seed if evaluation else w.seed)
         self.workspace = Workspace(self, rng) if randomized else None
@@ -318,6 +322,8 @@ class LiftEnv:
             self.lighting.reset(self.randomization)
         if self.noise_model:
             self.noise_model.reset(self)
+        if self.machine:
+            self.machine.reset(self)
         if self.workspace:
             q, raw = self.workspace.place(self)
         else:
@@ -374,19 +380,31 @@ class LiftEnv:
         info = torch.stack([self.grasp, self.touch, self.free, self.success,
                             self.streak/self.required,
                             torch.full_like(self.streak, self.tick)/self.limit], 1)
-        privileged = torch.cat([state, (self.xyz-self.ee)*20, self.xyz*5,
+        xyz = self.xyz
+        if self.machine:
+            xyz = torch.where(self.machine.wait[:, None] > 0, self.machine.center, xyz)
+        privileged = torch.cat([state, (xyz-self.ee)*20, xyz*5,
                                 self.sponge[:, 3:], info], 1)
         if self.drawer:
             slide = self.drawer
             privileged = torch.cat([privileged, torch.stack([
                 slide.position/slide.travel, slide.velocity, slide.opened], 1)], 1)
+        if self.machine:
+            privileged = torch.cat([privileged, self.machine.privileged()], 1)
         if self.w.alignment:
-            privileged = torch.cat([privileged, self.alignment()], 1)
+            labels = self.alignment()
+            if self.machine:
+                labels.masked_fill_(self.machine.wait[:, None] > 0, 0.)
+            privileged = torch.cat([privileged, labels], 1)
         return state, privileged
+
+    @property
+    def done(self):
+        return self.machine.done if self.machine else self.success
 
     def step(self, action):
         r = self.w.reward
-        if r.slide_per_m:
+        if not self.machine and r.slide_per_m:
             before_xy = self.xyz[:, :2].clone()
             if self.drawer:
                 before_xy[:, 0] += self.drawer.position
@@ -409,6 +427,8 @@ class LiftEnv:
         self.touch = (flags & 3) != 0
         self.free = (flags & 4) == 0
         self.grasp = grasped(wp.to_torch(self.load_buffer)[-1], dist2)
+        if self.machine:
+            return self.machine.step(self, history)
         z = self.xyz[:, 2]
         if self.terminate or self.drawer:
             self.streak, held = hold_progress(self.streak, self.substeps()[2], self.required)

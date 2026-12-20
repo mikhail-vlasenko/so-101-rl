@@ -95,7 +95,13 @@ for (const form of document.querySelectorAll(".policy-form")) {
       const continuing = recipe.value === "continue_drive";
       parentJob.disabled = !continuing;
       parentJob.closest("label").hidden = !continuing;
-      form.elements.namedItem("lift.curriculum.enabled").disabled = continuing;
+      const machine = recipe.value === "sponge_machine";
+      const field = form.querySelector("[data-machine]");
+      if (field) {
+        field.hidden = !machine;
+        field.querySelector("select").disabled = !machine;
+      }
+      form.elements.namedItem("lift.curriculum.enabled").disabled = continuing || machine;
     };
     recipe.addEventListener("change", selectRecipe);
     selectRecipe();
@@ -163,7 +169,7 @@ function replay(view) {
     image = await createImageBitmap(await response.blob());
     canvases.forEach((canvas, i) => {
       canvas.width = canvas.height = image.width / canvases.length;
-      canvas.nextElementSibling.textContent = outcomes[i] ? "Lifted" : "Missed";
+      canvas.nextElementSibling.textContent = outcomes[i] ? "Success" : "Missed";
     });
     draw();
     play.disabled = sample.disabled = seek.disabled = false;

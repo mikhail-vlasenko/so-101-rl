@@ -9,8 +9,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from omegaconf import OmegaConf
 
-from src import drawer
-from src.table import mounted, resize_sponge, lift_scene
+from src import drawer, sponge_machine
+from src.table import LAYERS, mounted, resize_sponge, lift_scene
 
 
 def drawer_framing(z):
@@ -24,8 +24,9 @@ def render(folder):
     metrics = json.loads((folder/"metrics.json").read_text())
     w = OmegaConf.load(folder.parent/"config.yaml")
     records = []
-    retrieval = drawer.enabled(w)
-    for name in (("live",) if retrieval else ("live", "shift_live", "shift_frozen")):
+    machine = sponge_machine.enabled(w)
+    single = drawer.enabled(w) or machine
+    for name in (("live",) if single else ("live", "shift_live", "shift_frozen")):
         with np.load(folder/f"{name}.npz") as f:
             records.append(dict(f))
     ref = records[0]
@@ -43,7 +44,7 @@ def render(folder):
     cam.distance, cam.elevation, cam.azimuth = 0.356, -17, 107
     if "start" in w and w.start == "workspace":
         cam.distance = 0.55
-    if retrieval:
+    if drawer.enabled(w):
         slide = m.joint("drawer_slide").qposadr[0]
     opt = mujoco.MjvOption()
     opt.geomgroup[:] = [1, 0, 1, 0, 0, 1]
@@ -57,10 +58,10 @@ def render(folder):
     signs = ref["sign"][ref["rows"]]
     selected = [np.flatnonzero(signs == sign)[0] for sign in np.unique(signs)]
     horizon = len(ref["q"])
-    stills = (0, horizon//2, horizon-1) if retrieval else (0, metrics["shift_tick"], 10, w.horizon-1, horizon-1)
+    stills = (0, horizon//2, horizon-1) if single else (0, metrics["shift_tick"], 10, w.horizon-1, horizon-1)
     speed, rate = ("real time", "15") if horizon > w.horizon else ("half speed", "15/2")
-    width, height = (1024, 600) if retrieval else (1152, 800)
-    view_width, view_height = (640, 480) if retrieval else (352, 352)
+    width, height = (1024, 600) if single else (1152, 800)
+    view_width, view_height = (640, 480) if single else (352, 352)
     cmd = ["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
            "-s", f"{width}x{height}", "-framerate", rate, "-i", "-", "-c:v",
            "libx264", "-crf", "17", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
@@ -75,14 +76,20 @@ def render(folder):
                 m.light_diffuse[0] = ref["diffuse"][index]
                 m.mat_rgba[m.material("groundplane").id, :3] = ref["table_rgb"][index]
             row = ref["rows"][index]
-            if retrieval:
+            if machine:
+                cam.lookat[:] = [w.machine.center_x, 0, .10]
+                cam.distance, cam.elevation, cam.azimuth = .62, -45, 180
+            elif single:
                 framing = drawer_framing(ref["q"][:, index, z_index])
             else:
                 mm = 1000*metrics["shift_m"]*signs[index]
             for t in range(horizon):
                 canvas = Image.new("RGB", (width, height), "#101922")
                 draw = ImageDraw.Draw(canvas)
-                if retrieval:
+                if machine:
+                    draw.text((24, 21), "SO-101    /    Sponge machine", ink, font=title)
+                    draw.text((700, 24), f"Trial {row}     /     {t/15:.2f} s", muted, font=font)
+                elif single:
                     u = framing[t]
                     cam.lookat[:] = [.22-.06*u, 0, .107+.128*u]
                     cam.distance, cam.elevation, cam.azimuth = .56+.34*u, -26+8*u, 59
@@ -94,15 +101,24 @@ def render(folder):
                 for col, rec in enumerate(records):
                     x = col*384+16
                     q = rec["q"][t, index]
+                    if machine:
+                        for name in LAYERS:
+                            m.geom(name).rgba[:3] = w.machine.colors[int(rec["color"][t, index])]
                     data.qpos[:] = q
                     mujoco.mj_forward(m, data)
                     renderer.update_scene(data, camera=cam, scene_option=opt)
                     scene = Image.fromarray(renderer.render())
                     rgb = Image.fromarray(rec["rgb"][t, index])
-                    if retrieval:
+                    if single:
                         canvas.paste(scene, (24, 74))
                         canvas.paste(rgb.resize((288, 288), Image.Resampling.NEAREST), (700, 74))
                         draw.text((700, 375), f"Wrist RGB   /   {rgb.width} x {rgb.height}", muted, font=font)
+                        if machine:
+                            draw.text((700, 433), f"Stage    {metrics['lift']}", ink, font=title)
+                            if 0 < rec["hold_time"][row] <= t/15:
+                                outcome = "Success" if rec["success"][row] else "Wrong drawer"
+                                draw.text((700, 526), outcome, accent, font=title)
+                            continue
                         draw.text((700, 433), f"Opening    {1000*q[slide]:.0f} mm", ink, font=title)
                         draw.text((700, 472), f"Sponge height    {1000*q[z_index]:.0f} mm", ink, font=title)
                         if 0 < rec["hold_time"][row] <= t/15:

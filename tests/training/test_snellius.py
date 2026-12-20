@@ -101,3 +101,15 @@ printf '%s\\n' "$@" >> "$6/steps"
             "python", "-u", "-m", "src.train", "--run", str(dest), *recipe, "lift.seed=123",
             "python", "-u", "-m", "src.lift_replay", "--run", str(dest), *replay,
         ]
+
+    env["SLURM_JOB_ID"] = "47"
+    subprocess.run(["bash", queued[0], revision, "--machine-from", "41", "lift.seed=123"],
+                   cwd=repo, env=env, check=True)
+    dest = repo/"outputs/policies/snellius-47"
+    assert (dest/"steps").read_text().splitlines() == [
+        "python", "-u", "-m", "src.train", "--run", str(dest), "+recipe=sponge_machine",
+        "+lift.parent_job=41", f"lift.init_checkpoint={control}/final.pt",
+        f"lift.init_decoder={control}/segmentation.pt", "lift.seed=123",
+        "python", "-u", "-m", "src.eval", "--run", str(dest), "--checkpoint", "final.pt",
+        "--lift", "policy",
+    ]

@@ -113,6 +113,13 @@ For a [staged lift run](../training.md#gradual-lift-curriculum),
 pass `+recipe=staged lift.seconds=900` to the same job. Allow extra
 allocation time for startup and final evaluation.
 
+For the [sponge machine](../training.md#sponge-machine), pass
+`--machine-from JOBID` followed by overrides. Use a staged GRU lift
+parent with a segmentation decoder. The job starts with deposit practice,
+logs each curriculum transition and evaluates the last trained stage.
+Allow time for a second evaluation with memory cleared at acceptance
+once the policy trains complete transfers.
+
 For [drawer retrieval](../training.md#drawer-retrieval) pass `+recipe=drawer`
 or `--drawer-from JOBID` followed by overrides. The latter initializes the
 policy and segmentation decoder from the named run with a fresh optimizer.

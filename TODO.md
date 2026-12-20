@@ -89,6 +89,15 @@
 - Vary cabinet pose, drawer resistance and hidden sponge position separately.
   Check for side pulls, collisions and lost grasps under combined variation.
 
+## Sponge machine memory
+
+- Train the deposit, delivery and full-transfer stages from a staged lift
+  GRU. Compare balanced destination accuracy before and after the rule
+  ramp across held-out seeds. Check for a persistent one-tray preference.
+- Measure recall across processing delays with and without the GRU reset.
+  Match arm pose, velocity, controller history and output pose across
+  opposite source cases to isolate information carried by the arm.
+
 ## After wrist lift
 
 - Start wrist pick-and-place with one fixed bin. Score release,

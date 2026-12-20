@@ -421,3 +421,20 @@ def test_checkpoint_summary_matches_update_and_never_uses_last_for_missing_step(
         page = client.get(f"/?policy=aligned&checkpoint={name}")
         assert page.context["progress"]["saved"] is None
         assert "Train success" not in page.text and "Checkpoint saved" in page.text
+
+
+def test_machine_forms_and_metrics(policy, client):
+    with (policy/"config.yaml").open("a") as out:
+        out.write("machine:\n  enabled: true\ngru: true\n")
+    folder = policy/"eval_machine_final_1_rule_8"
+    folder.mkdir()
+    score = dict(stage="rule", success=.5, machine_deposit=.64, destination_accuracy=.75)
+    (folder/"metrics.json").write_text(json.dumps(dict(checkpoint="final.pt", lift="rule", history=[score])))
+    html = client.get("/?policy=aligned&checkpoint=final.pt").text
+    assert "Sponge machine" in html and "Accuracy when placed" in html and "75.0%" in html
+    assert 'name="recipe" value="sponge_machine"' in html
+    assert policies.replay_conditions(folder.name) == ("live",)
+    args = build_command(get_spec("train"), dict(recipe="sponge_machine", run="demo"))
+    assert "+recipe=sponge_machine" in args
+    args = build_command(get_spec("eval"), {"run": "demo", "lift.machine.stage": "rule"})
+    assert args[-1] == "lift.machine.stage=rule"

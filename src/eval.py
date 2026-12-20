@@ -12,6 +12,7 @@ from omegaconf import OmegaConf
 import torch
 import warp as wp
 
+from src import sponge_machine
 from src.curriculum import apply_level
 from src.train import arguments, policy, policy_rgb, setup
 from src.lift_env import LiftEnv, config
@@ -26,6 +27,8 @@ def sustained(mask, count):
 @torch.no_grad()
 def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False):
     w = env.w
+    if env.machine:
+        raise ValueError("Use machine_eval.trial to score a transfer")
     if env.drawer and (shift or lift == "recovery"):
         raise ValueError("Drawer evaluation excludes sponge teleports and scripted recovery")
     torch.manual_seed(w.eval_seed)
@@ -262,8 +265,17 @@ def saved_config(out):
 
 def evaluate(out, overrides, checkpoint=None, lift=None, *, nominal=False):
     cfg = saved_config(out)
+    machine = sponge_machine.enabled(cfg.lift)
+    stage = None
+    if machine and (nominal or lift == "recovery"):
+        raise ValueError("Machine evaluation uses the fixed scene and unassisted actions")
     for item in overrides:
         key, value = item.split("=", 1)
+        if machine and key == "lift.machine.stage":
+            stage = cfg.lift.machine.stage = value
+            continue
+        if machine and key != "lift.eval_seed":
+            raise ValueError("Machine evaluation accepts only lift.eval_seed and lift.machine.stage")
         if nominal and key in {"lift.latency.enabled", "lift.dr.scale", "lift.dynamics.scale"}:
             raise ValueError("Nominal evaluation sets all delay and randomization scales")
         if key == "lift.latency.enabled":
@@ -299,6 +311,9 @@ def evaluate(out, overrides, checkpoint=None, lift=None, *, nominal=False):
         if not checkpoints:
             raise ValueError(f"No checkpoint {checkpoint} in {out}")
     progress = [json.loads(row) for row in (out/"train.jsonl").read_text().splitlines()]
+    if machine:
+        from src.machine_eval import evaluate_machine
+        return evaluate_machine(out, env, net, checkpoints, progress, stage)
     history = []
     for path in checkpoints:
         net.load_state_dict(torch.load(path, weights_only=True))
