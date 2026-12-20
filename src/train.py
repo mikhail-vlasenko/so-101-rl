@@ -239,9 +239,9 @@ class Policy(nn.Module):
                 self.logstd.add_(math.log(spread_multiplier))
 
 
-def policy(env):
+def policy(env, *, settings=None):
     state, critic = env.observe()
-    w = env.w
+    w = env.w if settings is None else settings
     return Policy(w, state.size(1), critic.size(1)).cuda().to(
         memory_format=torch.channels_last)
 

@@ -5,7 +5,6 @@ first perturbed action is the following tick. Use independent action RNGs so
 the camera, motor errors and delays are paired across rollout conditions.
 """
 import json
-import math
 import os
 from pathlib import Path
 
@@ -14,76 +13,10 @@ import pytest
 import torch
 
 from src.eval import saved_config
-from src.train import Episode, policy, setup
-from src.lift_env import LiftEnv, hold_progress
+from src.train import policy, setup
+from src.lift_replay import ReplayLift, trial
 from research.credit import run_dir
 from research.spread import conditions
-
-
-class ReplayWrist(LiftEnv):
-    def _advance(self):
-        # Enable stable contact ordering and reductions before CUDA graph capture.
-        self.m.opt.deterministic = True
-        super()._advance()
-
-
-def trial(env, net, scale, rho, seed, delayed, *, record_spread=False):
-    w = env.w
-    torch.manual_seed(w.eval_seed)
-    env.noise_model.generator.manual_seed(w.eval_seed)
-    env.latency.seed(w.eval_seed)
-    env.reset()
-    initial = env.q.clone()
-    actor = Episode(net)
-    ticks = w.episode_ticks
-    gen = torch.Generator(device="cuda").manual_seed(seed)
-    draws = torch.randn(ticks, *env.actions.shape, device="cuda", generator=gen)
-    spreads = []
-    streak = torch.zeros_like(env.streak)
-    empty = torch.full_like(streak, ticks+1)
-    retry = empty.clone()
-    hold = empty.clone()
-    peak = torch.zeros_like(env.table_peak_n)
-    z = torch.zeros_like(env.actions)
-    branch = None
-    for t in range(1, ticks+1):
-        state, _ = env.observe()
-        mean, logstd = actor.distribution(env.rgb, state)
-        std = logstd.exp()
-        if record_spread:
-            spreads.append(std)
-        innovation = draws[t-1]
-        ar = rho*z + math.sqrt(1-rho*rho)*innovation
-        if delayed:
-            start = empty+1
-            z = torch.where((start == t)[:, None], innovation, ar)
-            z.masked_fill_((start > t)[:, None], 0.)
-        else:
-            z = innovation if t == 1 else ar
-        env.step(mean+scale*std*z)
-        _, grip, high = env.substeps()
-        streak, won = hold_progress(streak, high, w.hold_ticks*env.steps)
-        peak = torch.where(hold > t, torch.maximum(peak, env.table_peak_n), peak)
-        hold.masked_fill_(won & (hold > t), t)
-        jaw = env.q[:, env.joints[-1:]].squeeze(1)
-        missed = (jaw < w.recovery.empty_rad) & ~grip.any(0) & (hold > t) & (empty > t)
-        empty.masked_fill_(missed, t)
-        retry.masked_fill_((empty < t) & (jaw > .1) & (hold > t) & (retry > t), t)
-        if delayed or (scale == 0 and not record_spread):
-            snapshot = torch.cat((env.q, env.v, env.target, actor.hidden[0]), 1)
-            if branch is None:
-                branch = torch.zeros_like(snapshot)
-            branch = torch.where(missed[:, None], snapshot, branch)
-    env.check()
-    short = hold <= w.horizon
-    ten = hold <= ticks
-    reopened = retry <= ticks
-    row = dict(short=short, ten=ten, empty=empty <= ticks, retry=reopened,
-               recovered=reopened & ten, empty_tick=empty, hold_tick=hold, peak_n=peak,
-               solver_limit=env.overflow != 0)
-    if record_spread:
-        row["spread"] = torch.stack(spreads)
-    return initial, branch, {k: v.cpu().numpy() for k, v in row.items()}
 
 
 @pytest.mark.skipif("WRIST_EXPLORE" not in os.environ, reason="requires original wrist GRU")
@@ -97,7 +30,7 @@ def test_exploration():
     with np.load(run/f"retry_{w.eval_seed}"/"initial-policy.npz") as audit:
         w.worlds = len(audit["initial"])
         setup(w.eval_seed)
-        env = ReplayWrist(cfg, evaluation=True)
+        env = ReplayLift(cfg, evaluation=True)
         assert w.episode_ticks*env.steps*env.model.opt.timestep == pytest.approx(10.)
         net = policy(env).eval()
         net.load_state_dict(torch.load(run/"initial.pt", weights_only=True))
@@ -148,7 +81,7 @@ def test_spread_audit():
     w.eval_seed = eval_seed
     w.worlds = 1024
     setup(eval_seed)
-    env = ReplayWrist(cfg, evaluation=True)
+    env = ReplayLift(cfg, evaluation=True)
     out = root/f"audit_{eval_seed}"
     out.mkdir(exist_ok=True)
     net = policy(env).eval()
@@ -200,7 +133,7 @@ def test_spread_reference():
     with np.load(out/"parent.npz") as parent:
         w.worlds = len(parent["ten"])
         setup(w.eval_seed)
-        env = ReplayWrist(cfg, evaluation=True)
+        env = ReplayLift(cfg, evaluation=True)
         net = policy(env).eval()
         net.load_state_dict(torch.load(w.init_checkpoint, weights_only=True))
         ref, _, check = trial(env, net, 0, 0, 0, False, record_spread=True)
@@ -239,7 +172,7 @@ def test_credit_audit():
     w.eval_seed = eval_seed
     w.worlds = 1024
     setup(eval_seed)
-    env = ReplayWrist(cfg, evaluation=True)
+    env = ReplayLift(cfg, evaluation=True)
     net = policy(env).eval()
     out = root/f"audit_{eval_seed}"
     out.mkdir(exist_ok=True)

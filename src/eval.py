@@ -271,7 +271,7 @@ def evaluate(out, overrides, checkpoint=None, lift=None, *, nominal=False):
     w = cfg.lift
     assert 0 < w.shift_tick < w.horizon and w.shift_m > 0
     setup(w.eval_seed)
-    if nominal and not w.curriculum.enabled:
+    if nominal and not w.curriculum.enabled and "parent_job" not in w:
         raise ValueError("Nominal evaluation requires a staged lift run")
     env = LiftEnv(cfg, evaluation=True)
     if env.drawer:

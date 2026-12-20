@@ -9,6 +9,7 @@ from omegaconf import OmegaConf
 pytest.importorskip("mujoco_warp")
 import warp as wp
 from src.eval import saved_config
+from src.lift_replay import audit
 from src.train import setup, train
 from src.lift_env import LiftEnv, config, dense_ceiling
 from src.curriculum import Curriculum, apply_level, progress, validate
@@ -78,6 +79,22 @@ def test_prior_curriculum_keeps_close_distribution(tmp_path):
     restored = saved_config(tmp_path).lift
     assert restored.curriculum.approach_range == [0., 1.]
     assert restored.curriculum.approach_noise == w.cube_noise
+
+
+def test_fitted_drive_recipe_and_legacy_path(monkeypatch, tmp_path):
+    from pathlib import Path
+    monkeypatch.delenv("SLURM_SUBMIT_DIR", raising=False)
+    w = config(["+recipe=staged_drive"]).lift
+    assert Path(w.drive_fit).samefile("snellius/drive.json")
+    assert w.curriculum.approach_range == [0., 1.]
+    assert w.curriculum.approach_noise == w.cube_noise
+    assert w.init_checkpoint is None and w.init_decoder is None
+    child = config(["lift.parent_job=12", "+recipe=continue_drive"]).lift
+    assert Path(child.init_checkpoint) == Path("outputs/policies/snellius-12/final.pt")
+    old = tmp_path/"outputs/wrist/snellius-12"
+    child = config(["+recipe=continue_drive", "lift.parent_job=12", f'lift.parent_run="{old}"']).lift
+    assert Path(child.init_decoder) == old/"segmentation.pt"
+    assert Path(child.init_checkpoint) == old/"final.pt"
 
 
 def test_finishing_beats_extending_a_partial_lift():
@@ -259,3 +276,66 @@ def test_expired_before_promotion(tmp_path):
     assert summary["passed_at"] is None and summary["final_level"] == 0.
     assert not summary["full_target_reached"] and (out/"final.pt").exists()
     assert "rolling_success" not in json.loads((out/"train.jsonl").read_text())
+    audit(out)
+    result = json.loads((out/"eval_unassisted/metrics.json").read_text())
+    assert result["worlds"] == cfg.lift.worlds
+    for mode in ("mean", "sample", "nominal"):
+        assert 0 <= result[mode]["ten"] <= result["worlds"]
+
+
+@gpu
+def test_fitted_staged_replay(tmp_path):
+    pytest.importorskip("torchrl")
+    cfg = config(["+recipe=staged_drive", "lift.worlds=16", "lift.bank_size=256",
+                  "lift.horizon=8", "lift.episode_ticks=8", "lift.ppo.batch=128",
+                  "lift.ppo.epochs=1", "lift.updates=2"])
+    w = cfg.lift
+    assert w.drive_fit and w.dynamics.scale == 1.
+    assert w.curriculum.enabled and w.ppo.adaptive_spread and w.ppo.noise_rho == .9
+    out = tmp_path/"fit"
+    train(out, cfg)
+    audit(out, out/"final.pt")
+    result = json.loads((out/"eval_unassisted/metrics.json").read_text())
+    for mode in ("mean", "nominal"):
+        assert result[mode] == result["reference_"+mode]
+    with pytest.raises(FileExistsError, match="Audit already exists"):
+        audit(out)
+
+    # A global-spread actor has no adaptive head. Each policy must be built
+    # with its own architecture, even though the same plant scores both.
+    cfg.lift.ppo.adaptive_spread = False
+    global_run = tmp_path/"global"
+    train(global_run, cfg)
+    audit(global_run, out/"final.pt")
+    pair = json.loads((global_run/"eval_unassisted/metrics.json").read_text())
+    assert pair["shared_weights"] == result["shared_weights"]
+    assert pair["reference_mean"] == result["mean"]
+    assert pair["reference_nominal"] == result["nominal"]
+
+
+@gpu
+def test_full_drive_continuation(tmp_path, monkeypatch):
+    pytest.importorskip("torchrl")
+    monkeypatch.setenv("SLURM_SUBMIT_DIR", str(tmp_path))
+    small = ["lift.worlds=16", "lift.bank_size=256", "lift.horizon=8",
+             "lift.episode_ticks=8", "lift.ppo.batch=128", "lift.ppo.epochs=1", "lift.updates=2"]
+    parent = tmp_path/"outputs/policies/snellius-12"
+    initial = config(["+recipe=staged_drive", *small])
+    train(parent, initial)
+    cfg = config(["+recipe=continue_drive", "lift.parent_job=12", *small])
+    w = cfg.lift
+    assert w.ppo.lr == initial.lift.ppo.final_lr
+    assert w.ppo.adaptive_spread and w.ppo.noise_rho == .9
+    assert not w.curriculum.enabled and w.dr.scale == w.dynamics.scale == 1.
+    assert w.latency.enabled and w.reward == initial.lift.reward
+    child = tmp_path/"continued"
+    train(child, cfg)
+    assert not (child/"curriculum.json").exists()
+    before = torch.load(parent/"final.pt", weights_only=True)
+    after = torch.load(child/"initial.pt", weights_only=True)
+    torch.testing.assert_close(before, after, rtol=0, atol=0)
+    assert (child/"segmentation.pt").is_file()
+    audit(child, parent/"final.pt")
+    result = json.loads((child/"eval_unassisted/metrics.json").read_text())
+    assert result["reference_run"] == parent.name
+    assert "reference_nominal" in result and "reference_mean" in result

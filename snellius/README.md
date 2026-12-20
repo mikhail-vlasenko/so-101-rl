@@ -128,6 +128,35 @@ the W&B interpreter. It resumes the same run ID and skips uploaded updates.
 python snellius/log_wandb.py outputs/policies/snellius-JOBID
 ```
 
+### Paired lift experiments
+
+Put the experiment flag first. The default without a flag still runs
+`src.eval`. The following examples use the [fitted GRU](../training.md#fitted-arm-runs-and-paired-evaluation)
+and reserve extra time for setup and evaluation. Replace job IDs with your
+own. Run these commands separately.
+
+```bash
+# From scratch, with nominal, target and sampled lift counts.
+SBATCH_TIMELIMIT=00:38:00 bash snellius/submit.sh --audit +recipe=staged_drive \
+  lift.seconds=1800 lift.seed=31951 lift.eval_seed=918731
+# Train a variant and also score the saved reference on the same starts.
+SBATCH_TIMELIMIT=00:38:00 bash snellius/submit.sh --reference-job 30749280 \
+  +recipe=staged_drive lift.ppo.adaptive_spread=false lift.seconds=1800 \
+  lift.seed=31951 lift.eval_seed=918731
+# Continue the fitted B run at full DR and compare with its parent.
+SBATCH_TIMELIMIT=01:08:00 bash snellius/submit.sh --continue-job 30749280 \
+  lift.seconds=3600 lift.seed=31952 lift.eval_seed=918731
+# Evaluation only, with the first job's simulator and the second as reference.
+bash snellius/submit.sh --compare 30749280 30749111
+```
+
+Job IDs resolve under `outputs/policies` first and `outputs/wrist` second.
+Comparison-only jobs copy the candidate config and initial and final weights
+to a new run directory. They leave both sources untouched and skip PPO and
+W&B. Training jobs publish reference metrics alongside the candidate's scores.
+
+### Warp kernel cache
+
 After a node failure, a cached Warp kernel may be corrupt. If the next job
 reports CUDA error 200 and a cached PTX file starts with zero bytes, retry
 with fresh cache directories. Keep the old directories intact for other jobs.

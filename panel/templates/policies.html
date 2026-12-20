@@ -106,6 +106,14 @@
           <div class="row"><h2>Held-out results</h2><span class="badge">{{ metrics.worlds or config.worlds }} trials</span></div>
           <div class="stat"><strong>{{ pct(score.success) }}</strong> Sustained lift</div>
           <dl>
+          {% if metrics.audit %}
+          {% for mode, label in [('nominal','Nominal'), ('sample','Sampled'), ('reference_mean','Reference'), ('reference_nominal','Reference nominal')] %}
+          {% if mode in metrics.audit %}
+          <div><dt>{{ label }} lifts</dt><dd>{{ pct(metrics.audit[mode].ten / metrics.worlds) }}</dd></div>
+          {% endif %}
+          {% endfor %}
+          <div><dt>Recovered / retried</dt><dd>{{ metrics.audit.mean.recovered }} / {{ metrics.audit.mean.retry }}</dd></div>
+          {% endif %}
           {% if score.drawer_open is defined %}
           <div><dt>Handle contact</dt><dd>{{ pct(score.handle_touch) }}</dd></div>
           <div><dt>Drawer opened</dt><dd>{{ pct(score.drawer_open) }}</dd></div>

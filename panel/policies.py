@@ -135,6 +135,13 @@ def evaluations(folder: Path) -> list[dict]:
             # metrics.json is published before the trial archives finish.
             results.append(dict(name=dest.name, error="Incomplete metrics.json"))
             continue
+        if dest.name == "eval_unassisted" and isinstance(metrics, dict) and "mean" in metrics:
+            # Paired audits store counts, with separate training and evaluation seeds.
+            counts = metrics["mean"]
+            n = metrics["worlds"]
+            score = dict(success=counts["ten"]/n, floor=counts["table"]/n)
+            metrics = dict(seed=metrics["eval_seed"], worlds=n, lift="Policy audit",
+                           horizon=metrics.get("episode_ticks"), history=[score], audit=metrics)
         if not isinstance(metrics, dict) or not metrics.get("history"):
             results.append(dict(name=dest.name, error="Missing evaluation history"))
             continue
@@ -236,6 +243,15 @@ def check_launch(spec: ScriptSpec, values: dict[str, str]) -> None:
         return
     if values.get("recipe") and values.get("lift.start") == "close":
         raise ValueError("Staged recipes require workspace starts")
+    job = values.get("lift.parent_job", "").strip()
+    if values.get("recipe") == "continue_drive":
+        if not re.fullmatch(r"[1-9][0-9]*", job) or values.get("init"):
+            raise ValueError("Select a parent Snellius job for fitted continuation")
+        parent = child(ROOT, f"snellius-{job}")
+        if not all(child(parent, name).is_file() for name in ("final.pt", "segmentation.pt")):
+            raise ValueError("Parent job requires final.pt and segmentation.pt")
+    elif job:
+        raise ValueError("Parent job requires the fitted continuation recipe")
     if values.get("lift.alignment") == "true" and values.get("lift.start") == "close":
         raise ValueError("The correction network requires workspace starts")
     if folder.exists():

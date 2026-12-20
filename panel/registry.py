@@ -673,7 +673,9 @@ def _project_scripts(refinement: bool) -> tuple[ScriptSpec, ...]:
     dynamics = ArgSpec("lift.dynamics.scale", "float", "Dynamics scale")
     drive = ArgSpec("lift.drive_fit", "str", "Motor fit")
     if refinement and not OLD_PROJECT:
-        network += (ArgSpec("+recipe", "choice", "Training recipe", choices=("staged", "transformer", "drawer")),)
+        network += (ArgSpec("+recipe", "choice", "Training recipe",
+                            choices=("staged", "staged_drive", "continue_drive", "transformer", "drawer")),)
+        train += (ArgSpec("lift.parent_job", "int", "Parent Snellius job"),)
         evaluate = (ArgSpec("--nominal", "flag", "Nominal workspace"), *evaluate)
     if refinement:
         evaluate += (ArgSpec("lift.dr.scale", "float", "Sensor randomization scale"), dynamics)

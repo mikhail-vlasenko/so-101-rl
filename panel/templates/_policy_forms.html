@@ -13,7 +13,7 @@
 {% set evaluate = mode == 'evaluate' %}
 {% set drawer = (tune or evaluate) and config.drawer and config.drawer.enabled %}
 {% set staged = defaults.transformer is defined and tune and
-    (config.transformer or (config.gru and config.curriculum and config.curriculum.enabled)) %}
+    (config.transformer or (config.gru and ((config.curriculum and config.curriculum.enabled) or config.parent_job))) %}
 <dialog id="{{ mode }}">
   <div class="row"><h2>{{ {'train':'New training run', 'tune':'Fine-tune policy', 'evaluate':'Evaluate policy'}[mode] }}</h2>
     <button class="secondary" aria-label="Close" onclick="this.closest('dialog').close()">×</button></div>
@@ -36,7 +36,7 @@
           {% endif %}
         </select>
       </label>
-      {% if defaults.transformer is defined and config.curriculum and config.curriculum.enabled %}
+      {% if defaults.transformer is defined and ((config.curriculum and config.curriculum.enabled) or config.parent_job) %}
       <label>Workspace<select name="nominal">
         <option value="">Saved randomization</option>
         <option value="true">Nominal · before randomization</option>
@@ -72,9 +72,14 @@
         <label>Training recipe<select name="recipe">
           <option value="">Project defaults</option>
           <option value="staged">Staged lift · GRU</option>
+          <option value="staged_drive">Staged lift · Fitted GRU</option>
+          <option value="continue_drive">Continue fitted GRU · Full randomization</option>
           <option value="transformer">Staged lift · Transformer</option>
           <option value="drawer">Drawer retrieval · GRU</option>
         </select></label>
+        <label hidden>Parent Snellius job in {{ root }}
+          <input disabled required name="lift.parent_job" type="number" min="1" step="1">
+        </label>
         <p class="muted">Staged lift uses ten-second episodes. Drawer retrieval allows twenty seconds to open the drawer and lift the sponge. Keep the gradual curriculum off for the drawer.</p>
         {% elif staged %}
         <input type="hidden" name="lift.curriculum.enabled" value="false">

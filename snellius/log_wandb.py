@@ -35,7 +35,7 @@ def evaluation(folder):
     replay = folder/"eval_unassisted/metrics.json"
     if replay.is_file():
         data = json.loads(replay.read_text())
-        for mode in ("mean", "nominal", "sample"):
+        for mode in ("mean", "nominal", "sample", "reference_mean", "reference_nominal"):
             if mode in data:
                 for key in ("ten", "short", "empty", "retry", "recovered", "table", "solver_limit"):
                     yield f"eval/{mode}/{key}", data[mode][key]/data["worlds"]
@@ -64,10 +64,15 @@ def publish(folder, done, revision):
         raise ValueError("Expected a snellius-JOBID output folder")
     ppo = cfg["ppo"]
     kind = "adaptive" if ppo["adaptive_spread"] else "global"
+    if cfg.get("drive_fit"):
+        kind += "-fitted"
     name = f"lift-{kind}-std{ppo['std']}-rho{ppo['noise_rho']}-s{cfg['seed']}-{job}"
+    if "parent_job" in cfg:
+        name = f"lift-{kind}-full-dr-from-{cfg['parent_job']}-{job}"
     if revision is None:
         revision = (folder/"commit.txt").read_text().strip()
     # Do not publish local paths to teacher or parent weights.
+    cfg.pop("parent_run", None)
     for key in ("init_checkpoint", "init_decoder"):
         cfg[key] = cfg[key] is not None
     cfg["hiwonder"]["teacher"] = cfg["hiwonder"]["teacher"] is not None

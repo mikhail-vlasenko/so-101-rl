@@ -289,6 +289,31 @@ def test_pre_migration_project_uses_its_own_commands(monkeypatch):
     assert specs["bps_train"].module == "src.train"
 
 
+def test_fitted_recipes_and_paired_audit(policy, client):
+    dest = policy/"eval_unassisted"
+    dest.mkdir()
+    (dest/"metrics.json").write_text(json.dumps(dict(
+        worlds=512, seed=10, eval_seed=23, episode_ticks=150,
+        mean=dict(ten=334, table=174, recovered=33, retry=88),
+        nominal=dict(ten=445), reference_mean=dict(ten=188))))
+    html = client.get("/?policy=aligned&checkpoint=final.pt&evaluation=eval_unassisted").text
+    assert "Policy audit" in html and "Seed 23" in html
+    assert "65.2%" in html and "36.7%" in html and "33 / 88" in html
+    assert 'value="staged_drive"' in html and 'value="continue_drive"' in html
+    spec = get_spec("train")
+    values = {"recipe": "continue_drive", "run": "outputs/policies/new", "lift.parent_job": "12"}
+    with pytest.raises(ValueError, match="segmentation.pt"):
+        policies.check_launch(spec, values)
+    parent = policy.parent/"snellius-12"
+    parent.mkdir()
+    (parent/"final.pt").touch()
+    (parent/"segmentation.pt").touch()
+    policies.check_launch(spec, values)
+    assert build_command(spec, values)[-2:] == ["lift.parent_job=12", "+recipe=continue_drive"]
+    with pytest.raises(ValueError, match="continuation recipe"):
+        policies.check_launch(spec, {**values, "recipe": "staged_drive"})
+
+
 def test_transformer_recipe_and_nominal_deadline(policy, client):
     (policy/"config.yaml").write_text(
         "transformer: true\nsize: 64\ninput_mode: area2\nepisode_ticks: 150\n"

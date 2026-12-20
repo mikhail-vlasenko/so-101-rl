@@ -67,3 +67,37 @@ printf '%s\\n' "$@" >> "$6/steps"
     ]
     assert (repo / "version").read_text() == "newer"
     assert not list(tmp_path.glob("so101-42.*"))
+
+    for name in ("config.yaml", "initial.pt", "final.pt"):
+        (run/name).write_text(name)
+    control = repo / "outputs/wrist/snellius-41"
+    control.mkdir(parents=True)
+    for name in ("config.yaml", "final.pt", "segmentation.pt"):
+        (control/name).touch()
+    compare = ["bash", queued[0], revision, "--compare"]
+    env["SLURM_JOB_ID"] = "43"
+    for ids in (["42"], ["42", "../41"], ["42", "99"]):
+        assert subprocess.run([*compare, *ids], cwd=repo, env=env).returncode != 0
+    subprocess.run([*compare, "42", "41"], cwd=repo, env=env, check=True)
+    pair = repo / "outputs/policies/snellius-43"
+    reference = ["--reference", str(control/"final.pt")]
+    assert (pair/"steps").read_text().splitlines() == [
+        "python", "-u", "-m", "src.lift_replay", "--run", str(pair), *reference,
+    ]
+    assert (pair/"paired-jobs.txt").read_text().splitlines() == ["42", "41"]
+    assert (pair/"final.pt").read_text() == "final.pt"
+
+    for job, flags, recipe, replay in (
+        ("44", ["--audit", "+recipe=staged_drive"], ["+recipe=staged_drive"], []),
+        ("45", ["--reference-job", "41", "+recipe=staged"], ["+recipe=staged"], reference),
+        ("46", ["--continue-job", "41"],
+         ["+recipe=continue_drive", "lift.parent_job=41", f'lift.parent_run="{control}"'], reference),
+    ):
+        env["SLURM_JOB_ID"] = job
+        subprocess.run(["bash", queued[0], revision, *flags, "lift.seed=123"],
+                       cwd=repo, env=env, check=True)
+        dest = repo/f"outputs/policies/snellius-{job}"
+        assert (dest/"steps").read_text().splitlines() == [
+            "python", "-u", "-m", "src.train", "--run", str(dest), *recipe, "lift.seed=123",
+            "python", "-u", "-m", "src.lift_replay", "--run", str(dest), *replay,
+        ]

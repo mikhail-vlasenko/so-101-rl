@@ -1,0 +1,14 @@
+# @package lift
+# Full target from the first update. Use the parent's last rate with fresh Adam.
+defaults:
+  - staged_drive
+  - _self_
+parent_job: ???
+parent_run: ${oc.env:SLURM_SUBMIT_DIR,.}/outputs/policies/snellius-${lift.parent_job}
+init_checkpoint: ${lift.parent_run}/final.pt
+init_decoder: ${lift.parent_run}/segmentation.pt
+curriculum:
+  enabled: false
+ppo:
+  lr: 0.00008
+  final_lr: 0.00003

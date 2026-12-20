@@ -88,6 +88,18 @@ if (method) method.onchange = () => {
 };
 
 for (const form of document.querySelectorAll(".policy-form")) {
+  const parentJob = form.elements.namedItem("lift.parent_job");
+  if (parentJob) {
+    const recipe = form.elements.namedItem("recipe");
+    const selectRecipe = () => {
+      const continuing = recipe.value === "continue_drive";
+      parentJob.disabled = !continuing;
+      parentJob.closest("label").hidden = !continuing;
+      form.elements.namedItem("lift.curriculum.enabled").disabled = continuing;
+    };
+    recipe.addEventListener("change", selectRecipe);
+    selectRecipe();
+  }
   const nominal = form.elements.namedItem("nominal");
   if (nominal) nominal.onchange = () => {
     for (const key of ["latency", "lift.dr.scale", "lift.dynamics.scale"]) {

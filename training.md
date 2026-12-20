@@ -228,6 +228,44 @@ for the groups present, the applied reward and DR fraction as
 gate, and the final fractions. The saved `config.yaml` describes the target
 environment. Evaluation uses workspace starts even before either gate opens.
 
+### Fitted-arm runs and paired evaluation
+
+The [fitted GRU preset](conf/recipe/staged_drive.yaml) reproduces the original
+19–42 mm approach, the December 19 bare-arm fit and the motor and payload
+randomization ramp. The regular staged preset keeps its longer approach.
+The [continuation](conf/recipe/continue_drive.yaml) starts at full difficulty,
+loads the policy and auxiliary decoder and starts fresh Adam at 0.00008.
+It uses the fitted GRU preset's exploration settings. Repeat any changes to
+the parent's network or exploration settings when continuing a variant.
+
+For example, with a fitted B run saved under `outputs/policies/snellius-12`:
+
+```bash
+python -m src.train --run outputs/policies/continued +recipe=continue_drive \
+  lift.parent_job=12 lift.seed=31952 lift.eval_seed=918731 lift.seconds=3600
+python -m src.lift_replay --run outputs/policies/continued \
+  --reference outputs/policies/snellius-12/final.pt
+```
+
+Set `lift.parent_run` to the actual directory for a parent elsewhere. Legacy
+fits at `snellius/drive.json` resolve to the archived calibration.
+The [cluster commands](snellius/README.md#paired-lift-experiments) also find
+older jobs in `outputs/wrist`.
+
+The replay command evaluates a recurrent workspace lift run with a separate
+evaluation seed, latency and sensor DR. It scores mean and sampled actions
+at the target settings and mean actions on nominal starts. A reference
+checkpoint uses its own network but the candidate's simulator and starts.
+Each pair must have identical initial joint and sponge states and dimensions.
+The two domains can have different starts because of visibility rejection.
+There are no scripted actions or interventions after a miss.
+
+`eval_unassisted/metrics.json` stores counts and packed lift outcomes.
+`short` uses the short horizon. The historical field `ten` uses the episode
+deadline, ten seconds in the fitted preset. `recovered` requires closing
+empty, reopening and then sustaining a lift. Use a fresh output directory
+for another audit. Regular `src.eval` still produces the visual replays.
+
 ### Reward on early termination
 
 When `lift.episode_ticks` is set, the first completed hold earns its

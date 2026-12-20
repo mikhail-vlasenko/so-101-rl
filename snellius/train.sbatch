@@ -36,8 +36,52 @@ test "$(git rev-parse HEAD)" = "$revision"
 source snellius/environment.sh
 source "$venv/bin/activate"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
-echo "Training $revision in $run"
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv
+
+# Read older experiment outputs in place. Never mix files from two runs.
+job_folder() {
+  [[ $1 =~ ^[0-9]+$ ]] || { echo "Expected a numeric job ID" >&2; return 2; }
+  local folder="$repo/outputs/policies/snellius-$1"
+  if [[ ! -d "$folder" ]]; then
+    folder="$repo/outputs/wrist/snellius-$1"
+  fi
+  for file in config.yaml final.pt; do
+    [[ -r "$folder/$file" ]] || { echo "Missing $folder/$file" >&2; return 1; }
+  done
+  printf '%s\n' "$folder"
+}
+
+evaluation=(src.eval --run "$run" --checkpoint final.pt --lift policy)
+case ${1:-} in
+  --compare)
+    [[ $# == 3 ]] || { echo "Expected --compare SOURCE_JOB REFERENCE_JOB" >&2; exit 2; }
+    source_run=$(job_folder "$2")
+    control=$(job_folder "$3")
+    mkdir -p "$repo/outputs/policies"
+    mkdir "$run"
+    cp "$source_run"/{config.yaml,initial.pt,final.pt} "$run/"
+    printf '%s\n' "$revision" > "$run/commit.txt"
+    printf '%s\n' "$2" "$3" > "$run/paired-jobs.txt"
+    srun python -u -m src.lift_replay --run "$run" --reference "$control/final.pt"
+    echo "Paired evaluation in $run"
+    exit 0
+    ;;
+  --audit)
+    evaluation=(src.lift_replay --run "$run")
+    shift
+    ;;
+  --reference-job|--continue-job)
+    control=$(job_folder "${2:?Expected a reference job ID}")
+    evaluation=(src.lift_replay --run "$run" --reference "$control/final.pt")
+    if [[ $1 == --continue-job ]]; then
+      test -r "$control/segmentation.pt" || { echo "Missing $control/segmentation.pt" >&2; exit 1; }
+      set -- +recipe=continue_drive "lift.parent_job=$2" "lift.parent_run=\"$control\"" "${@:3}"
+    else
+      shift 2
+    fi
+    ;;
+esac
+echo "Training $revision in $run"
 # Keep the W&B user environment separate from the pinned CUDA packages.
 if [[ ${WANDB_MODE:-online} != disabled ]]; then
   logger_python=${WRIST_WANDB_PYTHON:-}
@@ -58,5 +102,5 @@ printf '%s\n' "$revision" > "$run/commit.txt"
 printf '%q ' python -m src.train --run "$run" "$@" > "$run/command.sh"
 printf '\n' >> "$run/command.sh"
 python -m pip freeze > "$run/packages.txt"
-srun python -u -m src.eval --run "$run" --checkpoint final.pt --lift policy
+srun python -u -m "${evaluation[@]}"
 echo "Results in $run"
