@@ -43,7 +43,7 @@ def test_masks_and_gradients():
     desk = env.desk
     assert math.degrees(desk.half_angle)*2 == pytest.approx(70.3125)
     assert (desk.params[:, 2] > desk.params[:, 3]).all()
-    assert torch.equal(desk.params[:, 13] == 4, desk.params[:, 7] == 1)
+    assert torch.equal(desk.params[:, 13] != 0, desk.params[:, 7] == 1)
     desk.lens(1.)
     theta = torch.acos(-desk.rays[..., 2])
     torch.testing.assert_close(theta, desk.grid.norm(dim=-1)*desk.half_angle, atol=1e-5, rtol=1e-5)

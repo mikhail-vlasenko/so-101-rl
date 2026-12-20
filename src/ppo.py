@@ -96,12 +96,67 @@ def minibatches(batch, steps, p):
             yield batch[index], positions
 
 
+class Rehearsal:
+    """Return-filtered imitation of this policy's own best trajectories.
+
+    Rank by the environment return alone. Preserve complete sequences for
+    recurrent replay. Only RGB, motor state and the issued action enter
+    the auxiliary regression, with no critic or exploration gradients.
+    """
+    def __init__(self, cfg, steps, batch, device):
+        if cfg.episodes < 1 or cfg.updates < 1 or batch % steps:
+            raise ValueError("Invalid rehearsal settings")
+        self.cfg = cfg
+        self.steps = steps
+        self.worlds = batch//steps
+        self.archive = None
+        self.generator = torch.Generator(device=device)
+
+    @torch.no_grad()
+    def remember(self, batch, scores):
+        # Select before copying images. A full rollout can span several GB.
+        keep = min(self.cfg.episodes, len(scores))
+        top = scores.topk(keep).indices
+        current = batch.select("rgb", "state", "action", "valid").view(self.steps, -1).transpose(0, 1)[top]
+        current = current.contiguous()
+        scores = scores[top]
+        if self.archive is not None:
+            scores = torch.cat((scores, self.scores))
+            top = scores.topk(keep).indices
+            current = torch.cat((current, self.archive))[top]
+            scores = scores[top]
+        self.archive = current
+        self.scores = scores
+
+    def update(self, net, opt, grad_clip):
+        losses = []
+        for _ in range(self.cfg.updates):
+            order = torch.randperm(len(self.archive), device=self.archive.device, generator=self.generator)
+            seq = self.archive[order[:self.worlds]].transpose(0, 1).flatten(0, 1)
+            live = seq["valid"].nonzero().flatten()
+            sample = seq[live]
+            mean = net.forward_prepared(
+                sample["rgb"], sample["state"], steps=self.steps, positions=(live, len(seq)))[0]
+            loss = nn.functional.mse_loss(mean, sample["action"].clamp(-1, 1))
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            nn.utils.clip_grad_norm_(net.parameters(), grad_clip)
+            opt.step()
+            losses.append(loss.detach())
+        return torch.stack(losses).mean(), self.scores.mean()
+
+
 class PPO:
     def __init__(self, net, p, curiosity=None):
         self.net = net
         self.curiosity = curiosity
         self.p = p
         self.loss_fn = objective(net.critic, p)
+        self.rehearsal = None
+        if p.rehearsal.updates:
+            if not net.sensors_only:
+                raise ValueError("Use the sensor-only recipe for rehearsal")
+            self.rehearsal = Rehearsal(p.rehearsal, net.sequence, p.batch, net.logstd.device)
 
     @torch.no_grad()
     def collect(self, env):
@@ -184,6 +239,8 @@ class PPO:
         if self.curiosity:
             metrics["bonus"] = bonus.sum(0).mean()
             metrics["visual_signal" if visual else "prediction_loss"] = prediction_loss
+        if self.rehearsal:
+            self.rehearsal.remember(batch, rew.sum(0))
         return batch, metrics
 
     def update(self, opt, batch, decoder=None, weight=0.):
@@ -219,4 +276,7 @@ class PPO:
             nn.utils.clip_grad_norm_(net.parameters(), p.grad_clip)
             opt.step()
         loss, std, kl, geometry, segmentation = torch.stack(stats).mean(0)
-        return dict(loss=loss, std=std, kl=kl, geometry_loss=geometry, segmentation_loss=segmentation)
+        result = dict(loss=loss, std=std, kl=kl, geometry_loss=geometry, segmentation_loss=segmentation)
+        if self.rehearsal:
+            result["imitation_mse"], result["archive_return"] = self.rehearsal.update(net, opt, p.grad_clip)
+        return result

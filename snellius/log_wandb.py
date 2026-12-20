@@ -49,7 +49,7 @@ def training_metrics(row, task):
             group = "progress"
         elif key in ("loss", "kl", "lr", "std", "geometry_loss", "segmentation_loss"):
             group = "ppo"
-        elif key in ("bonus", "visual_signal", "prediction_loss"):
+        elif key in ("bonus", "visual_signal", "prediction_loss", "imitation_mse", "archive_return"):
             group = "exploration"
         elif key in ("easy_fraction", "easy_success", "workspace_success",
                      "curriculum_level", "rolling_success", "stage", "delay_ticks", "rule_strength"):

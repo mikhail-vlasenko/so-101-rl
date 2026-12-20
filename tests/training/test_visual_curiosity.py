@@ -1,4 +1,5 @@
 """Sensor-only exploration, including the terminal image and optimizer boundary."""
+import json
 from pathlib import Path
 
 import pytest
@@ -95,6 +96,11 @@ def test_sensor_only_ppo(tmp_path):
         assert stats["bonus"] > 0 and all(x.isfinite() for x in stats.values())
         assert not torch.equal(batch["value_target"], other["value_target"])
     out = tmp_path/"sensor"
+    cfg.lift.ppo.rehearsal.updates = 2
+    cfg.lift.ppo.rehearsal.episodes = 4
+    cfg.lift.updates = 2
     train(out, cfg)
+    last = json.loads((out/"train.jsonl").read_text().splitlines()[-1])
+    assert last["imitation_mse"] >= 0 and last["archive_return"] >= last["return"]
     assert not (out/"segmentation.pt").exists()
     evaluate(out, [], "final.pt", "policy")
