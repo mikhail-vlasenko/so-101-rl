@@ -128,6 +128,9 @@ the first initial policy. Search the Slurm log for `DRAWER` for the scores.
 Use `--drawer-solver` with the same arguments to check the 15-minute and
 final policies with both solver iteration limits quadrupled. Compare the
 start fingerprints before interpreting changes in success and solver flags.
+Use `--drawer-curve` for early acquisition. It adds the last checkpoints
+saved within five and ten minutes of training to the 15-minute and final
+comparison, including the initial policy. Use runs of at least five minutes.
 
 Non-test jobs stream flushed PPO updates to the configured W&B project
 under `wrist-snellius-JOBID`. The output folder contains `wandb-url.txt`.

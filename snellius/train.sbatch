@@ -53,10 +53,12 @@ job_folder() {
 
 evaluation=(src.eval --run "$run" --checkpoint final.pt --lift policy)
 case ${1:-} in
-  --drawer-audit|--drawer-solver)
+  --drawer-audit|--drawer-solver|--drawer-curve)
     audit=(--initial --seconds 900 --seconds 1800)
     if [[ $1 == --drawer-solver ]]; then
       audit=(--solver-factor 4 --seconds 900)
+    elif [[ $1 == --drawer-curve ]]; then
+      audit=(--initial --seconds 300 --seconds 600 --seconds 900)
     fi
     seed=${2:?Expected a fresh evaluation seed}
     worlds=${3:?Expected a rollout count}

@@ -86,6 +86,17 @@ def test_physical_pull():
     pull_and_lift(config(["+recipe=drawer"]))
 
 
+def test_drawer_curve_respects_training_budgets(tmp_path):
+    from research.drawer_audit import checkpoints
+
+    times = (248, 301, 585, 898, 1797)
+    (tmp_path/"train.jsonl").write_text("".join(json.dumps({"seconds": t})+"\n" for t in times))
+    for i in range(1, len(times)):
+        (tmp_path/f"step{i}.pt").touch()
+    chosen = checkpoints(tmp_path, [300, 600, 900], True)
+    assert [t for t, _ in chosen] == [0, 248, 585, 898, 1797]
+
+
 def test_transfer_lift_preserves_actor_and_critic():
     old = Policy(config(["+recipe=staged"]).lift, 24, 48)
     new = Policy(config(["+recipe=drawer"]).lift, 24, 51)
