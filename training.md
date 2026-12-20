@@ -28,7 +28,7 @@ python -m src.train --run outputs/policies/torchrl-example lift.updates=2
 ```
 
 `src/ppo.py` uses TorchRL for GAE, Gaussian log probabilities,
-clipped policy loss, entropy and squared critic error. It keeps whole GRU
+clipped policy loss, entropy and squared critic error. It keeps whole GRU and transformer
 episodes together and removes padding before evaluating the losses.
 The actor sees RGB and motor feedback. Simulator state enters the value
 operator and training labels only. The optional correlated policy scores
@@ -39,6 +39,50 @@ environment. The logged loss now includes the Gaussian entropy constants
 (including the fixed correlation factor when enabled), so its absolute
 value shifts relative to older runs. The policy gradients are unchanged by
 these constants. The `kl` metric retains the previous nonnegative estimator.
+
+## Causal transformer for ten-second lift
+
+The [transformer recipe](conf/recipe/transformer.yaml) inherits the GRU
+curriculum, CNNs, reward, critic, PPO and exploration settings. Only the
+actor's temporal module changes. Each tick projects 192 visual features and
+24 motor features to one 128-wide token. Two pre-normalized blocks each
+use four heads and a 256-wide feedforward layer. The output supplies the
+action residual and state-dependent exploration spread. Both output heads
+start at zero. The critic and auxiliary labels remain separate.
+
+[TemporalTransformer](src/temporal.py) uses a causal mask and head-specific
+linear biases on tick distance (ALiBi). The key/value cache belongs to one
+episode and is discarded at reset. Each layer attends to at most 150 ticks,
+including the current observation, during longer audits. PPO recomputes
+whole prefixes in parallel from observations with current weights. A
+world's terminal padding cannot affect earlier ticks. Training and rollout
+use the same attention biases and no dropout.
+
+Use a new run directory and the TorchRL environment above. For the panel,
+launch `python -m panel` in that same environment. The staged GRU remains
+available as `+recipe=staged`. Keep the resolved settings with each
+checkpoint because the two memory modules have different weights.
+
+```bash
+run=outputs/policies/transformer-lift
+python -m src.train --run "$run" +recipe=transformer lift.seed=31951 \
+  lift.drive_fit=sysid_logs/sessions/20261219-230156-123663/fit.json \
+  lift.dynamics.scale=1 lift.updates=360
+python -m src.eval --run "$run" --checkpoint final.pt --lift policy --nominal
+python -m src.eval --run "$run" --checkpoint final.pt --lift policy
+WRIST_MEMORY="$run" WRIST_CHECKPOINT=final.pt \
+  python -m pytest -sv tests/env/review_lift_memory.py
+```
+
+For staged runs, `--nominal` applies curriculum level zero to held-out
+workspace starts while keeping the fitted drive. This also restores nominal
+lighting, desk appearance and timing. Setting only `lift.dr.scale=0` changes
+sensor noise alone. The evaluator writes separate nominal results. Read
+`history[-1].by_deadline` for success at ten seconds. `success` covers the
+entire longer audit. The memory check stops at the training deadline,
+replays identical starts with history cleared every tick, and reports
+paired counts for each stage. All three use deterministic mean actions
+without scripted retries.
 
 ## Gradual lift curriculum
 

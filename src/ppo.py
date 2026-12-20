@@ -1,7 +1,7 @@
 """TorchRL objectives for synchronized rollouts.
 
 One TensorDict row is one raw action, before the simulator's clamp. Only
-the GRU sees padded sequences. Score the live rows together so the CNN,
+the memory module sees padded sequences. Score the live rows together so the CNN,
 critic, PPO reductions and auxiliary supervision all see the same samples.
 The policy stays a plain PyTorch module for imitation, checkpoints and eval.
 """
@@ -55,7 +55,7 @@ def action_params(mean, logstd, action, rho, worlds, positions=None):
 
 
 def objective(critic, p):
-    # The CNN and GRU run once outside the loss to share features with the
+    # The CNN and memory module run once outside the loss to share features with the
     # geometry head. Only the value operator has access to simulator state.
     actor = ProbabilisticTensorDictModule(
         in_keys=["loc", "scale"], out_keys=["action"], distribution_class=IndependentNormal,

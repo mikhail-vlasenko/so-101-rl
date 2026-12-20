@@ -21,6 +21,7 @@ from src.lift_env import ANGLE_SCALE, ConstraintOverflow, LiftEnv, config
 from src.recovery import reopening
 from src.desk import add_props, enabled
 from src.table import lift_scene
+from src.temporal import TemporalTransformer
 
 
 def policy_rgb(rgb, mode):
@@ -100,16 +101,19 @@ class Policy(nn.Module):
         if self.mode not in ("native", "area2", "detail2"):
             raise ValueError(f"Unknown input mode {self.mode}")
         size = w.size if self.mode == "native" else w.size//2
-        if size % 8 or (w.gru and not w.alignment):
-            raise ValueError("Encoder size must be divisible by 8 and GRU requires alignment")
+        if w.gru and w.transformer:
+            raise ValueError("Choose either GRU or transformer")
+        temporal = w.gru or w.transformer
+        if size % 8 or (temporal and not w.alignment):
+            raise ValueError("Encoder size must be divisible by 8 and memory requires alignment")
         channels = 12 if self.mode == "detail2" else 3
         length = w.horizon if w.episode_ticks is None else w.episode_ticks
-        self.sequence = length if self.terminate or w.gru or self.mode != "native" else 1
+        self.sequence = length if self.terminate or temporal or self.mode != "native" else 1
         network = w.network
         if network.channels < 2 or network.channels % 2 or network.extra_convs < 0:
             raise ValueError("Use a positive even channel count and nonnegative extra_convs")
         if min(network.hidden, network.layers, *network.actor, *network.control, *network.critic) < 1:
-            raise ValueError("Network widths and GRU layer count must be positive")
+            raise ValueError("Network widths and layer count must be positive")
         c = network.channels
         self.image = nn.Sequential(
             nn.Conv2d(channels, c//2, 5, 2, 2), nn.SiLU(),
@@ -125,11 +129,13 @@ class Policy(nn.Module):
         self.correction = Correction(size, state_dim, channels, network) if w.alignment else None
         self.scale = p.correction_scale if w.alignment else 0.
         self.rho = p.noise_rho
-        if not 0 <= self.rho < 1 or ((self.rho or p.adaptive_spread) and not w.gru):
-            raise ValueError("Exploration requires a GRU and 0 <= noise_rho < 1")
+        if not 0 <= self.rho < 1 or ((self.rho or p.adaptive_spread) and not temporal):
+            raise ValueError("Exploration requires memory and 0 <= noise_rho < 1")
         self.spread = None
-        self.gru = nn.GRU(64+128+state_dim, network.hidden, network.layers) if w.gru else None
-        if w.gru:
+        inputs = 64+128+state_dim
+        self.gru = nn.GRU(inputs, network.hidden, network.layers) if w.gru else None
+        self.transformer = TemporalTransformer(inputs, network, length) if w.transformer else None
+        if temporal:
             self.readout = nn.Linear(network.hidden, 6)
             nn.init.zeros_(self.readout.weight)
             nn.init.zeros_(self.readout.bias)
@@ -139,10 +145,14 @@ class Policy(nn.Module):
             self.bounds = math.log(p.spread_min), math.log(p.spread_max)
             # Keep paired runs' decoder initialization and RNG streams aligned.
             with torch.random.fork_rng(devices=[]):
-                self.spread = nn.Sequential(nn.Linear(self.gru.input_size+self.gru.hidden_size, 64),
+                self.spread = nn.Sequential(nn.Linear(inputs+network.hidden, 64),
                                             nn.SiLU(), nn.Linear(64, 6))
             nn.init.zeros_(self.spread[-1].weight)
             nn.init.zeros_(self.spread[-1].bias)
+
+    @property
+    def memory(self):
+        return self.transformer if self.transformer is not None else self.gru
 
     def episode(self):
         return Episode(self)
@@ -173,15 +183,15 @@ class Policy(nn.Module):
         logstd = self.logstd.expand_as(base)
         if delta is None:
             return base, None, visual, None, logstd
-        if self.gru is not None:
+        if self.memory is not None:
             current = torch.cat((visual, features, state), 1)
             inputs = current
             if positions is not None:
-                # Only the GRU needs a rectangular time-major batch. Each
+                # Only the temporal model needs a rectangular time-major batch. Each
                 # column has a valid prefix, so padding cannot affect it.
                 index, total = positions
                 inputs = inputs.new_zeros(total, inputs.size(1)).index_copy(0, index, inputs)
-            seq, hidden = self.gru(inputs.view(steps, -1, inputs.size(1)), hidden)
+            seq, hidden = self.memory(inputs.view(steps, -1, inputs.size(1)), hidden)
             outputs = seq.flatten(0, 1)
             if positions is not None:
                 outputs = outputs[index]
@@ -204,8 +214,9 @@ class Policy(nn.Module):
             for key in ("image.0.weight", "correction.encoder.0.weight"):
                 if key in weights:
                     weights[key] = weights[key].repeat_interleave(4, dim=1)
-        if self.gru is not None and "gru.weight_ih_l0" not in weights:
-            weights.update({k: v for k, v in self.state_dict().items() if k.startswith(("gru.", "readout."))})
+        if self.memory is not None and "readout.weight" not in weights:
+            weights.update({k: v for k, v in self.state_dict().items()
+                            if k.startswith(("gru.", "transformer.", "readout."))})
         if self.correction is not None and "correction.encoder.0.weight" not in weights:
             # Preserve the old value function exactly until PPO fits the new features.
             weights["critic.0.weight"] = nn.functional.pad(weights["critic.0.weight"], (0, 8))
@@ -251,6 +262,8 @@ def arguments(*, evaluation=False):
     parser.add_argument("--run", type=Path, required=True, help="directory for this run")
     parser.add_argument("--latency", choices=("true", "false"), help="override timing simulation")
     if evaluation:
+        parser.add_argument("--nominal", action="store_true",
+                            help="evaluate the nominal workspace before the randomization ramp")
         parser.add_argument("--checkpoint", help="evaluate just one checkpoint in the run directory")
         parser.add_argument("--lift", choices=("policy", "recovery"),
                             help="run full lift episodes with or without empty-gripper recovery")
@@ -434,8 +447,8 @@ def train(out, cfg):
         if not weight:
             raise ValueError("Loading a mask decoder requires segmentation supervision")
         decoder.load_state_dict(torch.load(w.init_decoder, weights_only=True))
-    if w.gru:
-        groups[0]["params"].extend([*net.gru.parameters(), *net.readout.parameters()])
+    if net.memory is not None:
+        groups[0]["params"].extend([*net.memory.parameters(), *net.readout.parameters()])
     if net.spread is not None:
         groups[0]["params"].extend(net.spread.parameters())
     if w.reopen_batches:

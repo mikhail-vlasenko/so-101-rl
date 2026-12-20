@@ -489,11 +489,14 @@ lift:
   # each 2×2 block. Detail2 packs all four RGB samples into independent channels.
   input_mode: native  # native, area2 or detail2
   gru: false
+  transformer: false  # alternative to GRU, one token per tick of the training episode
   network:
     channels: 32  # half this many in the first base convolution
     extra_convs: 0  # 3x3 layers per encoder after the last stride
     hidden: 128
     layers: 1
+    heads: 4  # transformer attention heads
+    ff_width: 256  # transformer feedforward layer
     # Hidden dimensions of the base policy, residual policy and value function.
     actor: [128, 128]
     control: [256, 128]
@@ -607,7 +610,7 @@ lift:
     # Normalize advantages across all live ticks before splitting episodes.
     std: 0.32
     init_spread_multiplier: 1.0  # one-time scale on imported wrist checkpoint spreads
-    adaptive_spread: false  # residual log standard deviations from RGB, motors and GRU output
+    adaptive_spread: false  # residual log standard deviations from RGB, motors and temporal features
     spread_min: 0.01
     spread_max: 0.6
     noise_rho: 0.0          # AR(1) correlation of standardized training noise

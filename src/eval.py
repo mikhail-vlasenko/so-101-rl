@@ -4,6 +4,7 @@ A shift occurs after shift_tick complete control intervals. Exclude a start
 from all four paired conditions if it has touched the arm by the intervention
 or if placing the sponge at its new position would intersect the arm.
 """
+import copy
 import json
 
 import numpy as np
@@ -11,7 +12,8 @@ from omegaconf import OmegaConf
 import torch
 import warp as wp
 
-from src.train import Episode, arguments, policy, policy_rgb, setup
+from src.curriculum import apply_level
+from src.train import arguments, policy, policy_rgb, setup
 from src.lift_env import LiftEnv, config
 from src.recovery import Recovery
 
@@ -32,7 +34,7 @@ def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False)
         env.latency.seed(w.eval_seed)
     env.reset()
     horizon = w.horizon if lift is None else env.lift_steps
-    actor = Episode(net) if w.gru and not reset_memory else net
+    actor = net.episode() if (w.gru or w.transformer) and not reset_memory else net
     if lift == "recovery":
         actor = Recovery(actor, env)
     initial = env.q.clone()
@@ -203,6 +205,8 @@ def saved_config(out):
     if "reopen_batches" not in saved:
         saved.reopen_batches = 0
         saved.reopen_lr = cfg.lift.reopen_lr
+    if "transformer" not in saved:
+        saved.transformer = False
     if "network" not in saved:
         # Legacy checkpoints used the original fixed encoder, MLPs and single GRU.
         saved.network = cfg.lift.network
@@ -239,10 +243,12 @@ def saved_config(out):
     return cfg
 
 
-def evaluate(out, overrides, checkpoint=None, lift=None):
+def evaluate(out, overrides, checkpoint=None, lift=None, *, nominal=False):
     cfg = saved_config(out)
     for item in overrides:
         key, value = item.split("=", 1)
+        if nominal and key in {"lift.latency.enabled", "lift.dr.scale", "lift.dynamics.scale"}:
+            raise ValueError("Nominal evaluation sets all delay and randomization scales")
         if key == "lift.latency.enabled":
             cfg.lift.latency.enabled = {"true": True, "false": False}[value]
             continue
@@ -253,7 +259,12 @@ def evaluate(out, overrides, checkpoint=None, lift=None):
     w = cfg.lift
     assert 0 < w.shift_tick < w.horizon and w.shift_m > 0
     setup(w.eval_seed)
+    if nominal and not w.curriculum.enabled:
+        raise ValueError("Nominal evaluation requires a staged lift run")
     env = LiftEnv(cfg, evaluation=True)
+    if nominal:
+        apply_level(env, copy.deepcopy(w), 0.)
+        w.dynamics.scale = 0.
     env.reset()
     net = policy(env).eval()
     if (out/"blend.json").is_file():
@@ -289,7 +300,7 @@ def evaluate(out, overrides, checkpoint=None, lift=None):
                    checkpoint=checkpoints[-1].name, seed=w.eval_seed, dr_scale=w.dr.scale,
                    dynamics=OmegaConf.to_container(w.dynamics),
                    latency=OmegaConf.to_container(w.latency),
-                   lift=lift, horizon=live["q"].shape[0], worlds=env.n,
+                   nominal=nominal, lift=lift, horizon=live["q"].shape[0], worlds=env.n,
                    recovery=OmegaConf.to_container(w.recovery) if lift == "recovery" else None,
                    by_start=by_start(live, env.cube_index),
                    shift_tick=w.shift_tick, shift_m=w.shift_m)
@@ -305,6 +316,8 @@ def evaluate(out, overrides, checkpoint=None, lift=None):
         dest = out/f"{dest.name}_latency"
     if w.dynamics.scale:
         dest = out/f"{dest.name}_dyn{w.dynamics.scale:g}"
+    if nominal:
+        dest = out/f"{dest.name}_nominal"
     dest.mkdir(exist_ok=True)
     (dest/"metrics.json").write_text(json.dumps(summary, indent=2)+"\n")
     for name in ("live", "shift_live", "shift_frozen"):
@@ -319,7 +332,7 @@ def evaluate(out, overrides, checkpoint=None, lift=None):
             for key in ("light_dir", "diffuse", "table_rgb"):
                 clip[key] = trial[key][chosen]
         np.savez(dest/f"{name}.npz", **clip)
-    replay_dir = dest if checkpoint is not None or lift or w.dynamics.scale else out
+    replay_dir = dest if checkpoint is not None or lift or w.dynamics.scale or nominal else out
     np.savez(replay_dir/"replay.npz", q=live["initial"], half=live["half"],
              ctrl=live["ctrl"], final=live["final_q"],
              sampled=live["sampled"], success=live["success"], held=live["final"])
@@ -327,4 +340,4 @@ def evaluate(out, overrides, checkpoint=None, lift=None):
 
 if __name__ == "__main__":
     args = arguments(evaluation=True)
-    evaluate(args.run, args.overrides, args.checkpoint, args.lift)
+    evaluate(args.run, args.overrides, args.checkpoint, args.lift, nominal=args.nominal)
