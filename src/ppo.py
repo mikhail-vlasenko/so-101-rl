@@ -109,6 +109,10 @@ class PPO:
                 labels.append(env.desk.labels)
             state, critic = env.observe()
             mean, logstd = actor.distribution(frame, state)
+            if net.sensors_only:
+                # Cache the pre-action observation at collection time. The
+                # value objective must not train the policy's representation.
+                critic = torch.cat((state, actor.hidden[-1]), 1)
             innovation = torch.randn_like(mean)
             if net.rho and noise is not None:
                 noise = net.rho*noise + math.sqrt(1-net.rho**2)*innovation
@@ -172,7 +176,7 @@ class PPO:
             if p.value_weight:
                 loss = loss + losses["loss_critic"]
             geometry_loss = loss.new_zeros(())
-            if net.correction is not None:
+            if net.correction is not None and p.geometry_weight:
                 estimate = net.correction.geometry(features)
                 geometry_loss = (estimate-sample["critic"][:, -8:]).square().mean()
                 loss = loss + p.geometry_weight*geometry_loss

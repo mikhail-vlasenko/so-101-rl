@@ -109,6 +109,21 @@ def test_transfer_lift_preserves_actor_and_critic():
     torch.testing.assert_close(old.critic(critic), new.critic(extra))
 
 
+def test_sensor_transfer_reuses_actor_only():
+    old = Policy(config(["+recipe=staged", "lift.ppo.adaptive_spread=false"]).lift, 24, 48)
+    w = config(["+recipe=curious"]).lift
+    new = Policy(w, 24, 51)
+    original = {k: v.clone() for k, v in new.critic.state_dict().items()}
+    new.initialize(old.state_dict())
+    pixels, motors = torch.rand(3, 64, 64, 3), torch.randn(3, 24)
+    torch.testing.assert_close(old(pixels, motors), new(pixels, motors))
+    torch.testing.assert_close(original, new.critic.state_dict())
+    assert new.critic[0].in_features == 24 + w.network.hidden
+    w.ppo.geometry_weight = .1
+    with pytest.raises(ValueError, match="zero auxiliary"):
+        Policy(w, 24, 51)
+
+
 def test_reset_exploration_keeps_lift_mean():
     old = Policy(config(["+recipe=staged", "lift.ppo.std=0.16"]).lift, 24, 48)
     w = config(["+recipe=drawer", "lift.ppo.adaptive_spread=false"]).lift

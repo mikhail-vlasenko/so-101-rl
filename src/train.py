@@ -99,6 +99,7 @@ class Policy(nn.Module):
         p = w.ppo
         self.mode = w.input_mode
         self.drawer = drawer.enabled(w)
+        self.sensors_only = self.drawer and "sensors_only" in w.drawer and w.drawer.sensors_only
         self.terminate = w.episode_ticks is not None
         if self.mode not in ("native", "area2", "detail2"):
             raise ValueError(f"Unknown input mode {self.mode}")
@@ -124,6 +125,10 @@ class Policy(nn.Module):
             *extra_convs(c, network.extra_convs),
             nn.Flatten(), nn.Linear(c*(size//8)**2, 64), nn.Tanh())
         self.actor = nn.Sequential(*dense_layers(64+state_dim, network.actor, nn.ELU, 6), nn.Tanh())
+        if self.sensors_only:
+            if not w.gru or p.geometry_weight or w.hiwonder.segmentation_weight:
+                raise ValueError("Sensor-only drawer PPO needs a GRU and zero auxiliary weights")
+            critic_dim = state_dim + network.hidden
         self.critic = nn.Sequential(*dense_layers(critic_dim, network.critic, nn.ELU, 1))
         self.logstd = nn.Parameter(torch.full((6,), p.std).log())
         nn.init.orthogonal_(self.actor[-2].weight, gain=0.01)
@@ -229,7 +234,10 @@ class Policy(nn.Module):
             weights["critic.0.weight"] = nn.functional.pad(weights["critic.0.weight"], (0, 8))
             for name, value in self.correction.state_dict().items():
                 weights["correction."+name] = value
-        if self.drawer:
+        if self.sensors_only and weights["critic.0.weight"].shape != self.critic[0].weight.shape:
+            # A privileged lift value function has no corresponding sensor inputs.
+            weights.update({"critic."+k: v for k, v in self.critic.state_dict().items()})
+        elif self.drawer:
             # Transfer an ordinary lift critic without disturbing the final
             # eight geometry inputs, also used as supervision by PPO.
             first = weights["critic.0.weight"]
@@ -471,6 +479,8 @@ def train(out, cfg):
     curiosity = None
     if env.drawer and w.drawer.curiosity.method != "none":
         from src.curiosity import Curiosity
+        if net.sensors_only:
+            raise ValueError("Sensor-only PPO excludes simulator-based bonuses")
         if w.drawer.curiosity.horizon > env.limit:
             raise ValueError("Prediction horizon must fit inside the episode")
         curiosity = Curiosity(w.drawer.curiosity, net.logstd.device, w.seed)

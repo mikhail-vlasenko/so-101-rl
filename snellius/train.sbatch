@@ -72,6 +72,10 @@ case ${1:-} in
     printf '%s\n' "$revision" > "$run/commit.txt"
     exit 0
     ;;
+  --curious-from)
+    control=$(job_folder "${2:?Expected a lift or drawer job ID}")
+    set -- +recipe=curious "+lift.parent_job=$2" "lift.init_checkpoint=$control/final.pt" "${@:3}"
+    ;;
   --drawer-from)
     control=$(job_folder "${2:?Expected a lift or drawer job ID}")
     test -r "$control/segmentation.pt" || { echo "Missing $control/segmentation.pt" >&2; exit 1; }

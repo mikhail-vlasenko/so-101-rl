@@ -442,6 +442,7 @@ ik_capacity:
 lift:
   drawer:
     enabled: false
+    sensors_only: false  # value inputs from motor state and detached GRU, no auxiliary labels
     travel_m: 0.125
     open_m: 0.100
     damping: 1.2
