@@ -1,4 +1,4 @@
-"""Sensor-only exploration, including the terminal image and optimizer boundary."""
+"""Visual bonuses, sensor-only PPO and optional drawer segmentation supervision."""
 import json
 from pathlib import Path
 
@@ -106,3 +106,91 @@ def test_sensor_only_ppo(tmp_path):
     assert last["imitation_mse"] >= 0 and last["archive_return"] >= last["return"]
     assert not (out/"segmentation.pt").exists()
     evaluate(out, [], "final.pt", "policy")
+
+
+def test_drawer_visual_preserves_critic_and_legacy_mask_compatibility(tmp_path):
+    from src.policy.checkpoint import saved_config
+    from src.policy.model import Policy
+    from src.policy.segmentation import Segmentation
+    from src.policy.settings import config
+
+    w = config(["recipe=drawer_visual"]).lift
+    assert w.drawer.enabled and not w.drawer.sensors_only
+    assert w.drawer.curiosity.method == "episodic" and w.drawer.masks == "handle"
+    assert w.hiwonder.segmentation_weight == .12 and w.ppo.geometry_weight == 0
+    assert not w.ppo.adaptive_spread and w.ppo.noise_rho == .9
+    assert w.ppo.init_spread_multiplier == 1.7 and w.init_decoder is None
+    parent = Policy(config(["recipe=staged", "lift.ppo.adaptive_spread=false"]).lift, 24, 48)
+    child = Policy(w, 24, 51)
+    child.initialize(parent.state_dict(), spread_multiplier=w.ppo.init_spread_multiplier)
+    torch.testing.assert_close(child.logstd.exp(), 1.7*parent.logstd.exp())
+    inputs = torch.randn(4, 48)
+    extended = torch.cat((inputs[:, :-8], torch.randn(4, 3), inputs[:, -8:]), 1)
+    torch.testing.assert_close(child.critic(extended), parent.critic(inputs))
+    assert child.mask_channels == 4
+    del w.drawer.masks
+    OmegaConf.save(w, tmp_path/"config.yaml")
+    legacy = Policy(saved_config(tmp_path).lift, 24, 51)
+    legacy.load_state_dict(child.state_dict())
+    Segmentation(legacy).load_state_dict(Segmentation(parent).state_dict())
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+def test_drawer_masks_are_visible_only_and_never_actor_inputs(tmp_path, request):
+    pytest.importorskip("mujoco_warp")
+    pytest.importorskip("torchrl")
+    from src.evaluation.runner import evaluate
+    from src.policy.model import Policy, policy
+    from src.policy.segmentation import Segmentation
+    from src.policy.settings import config
+    from src.sim.env import LiftEnv, setup
+    from src.tasks import drawer
+    from src.training.runner import train
+
+    precision = torch.get_float32_matmul_precision()
+    request.addfinalizer(lambda: torch.set_float32_matmul_precision(precision))
+    frames, labels, actions = [], [], []
+    for mode, channels in (("lift", 2), ("tray", 3), ("handle", 4)):
+        cfg = config(["recipe=drawer_visual", "lift.worlds=16", "lift.bank_size=256",
+                      "lift.horizon=8", "lift.episode_ticks=16", "lift.ppo.batch=256",
+                      "lift.updates=1", f"lift.drawer.masks={mode}"])
+        setup(91)
+        env = LiftEnv(cfg)
+        # Graph capture advances the renderer beyond the initial exposure.
+        env.reset()
+        net = policy(env)
+        frames.append(env.rgb.clone())
+        labels.append(env.desk.labels.clone())
+        actions.append(net.mean(env.rgb, env.observe()[0]).detach())
+        assert labels[-1].shape == (16, channels, 16, 16)
+        assert labels[-1].sum(1).max() <= 1
+        assert not labels[-1][:, 0].any()
+        assert Segmentation(net).cuda()(net, env.rgb).shape == labels[-1].shape
+    for i in (1, 2):
+        torch.testing.assert_close(frames[0], frames[i])
+        torch.testing.assert_close(actions[0], actions[i])
+        torch.testing.assert_close(labels[0], labels[i][:, :2])
+    torch.testing.assert_close(labels[1][:, 2], labels[2][:, 2:].sum(1))
+    ids = env.workspace.seg[..., 0]
+    pull = torch.tensor([env.model.geom(n).id for n in ("pull_bar", "pull_left", "pull_right")],
+                        device=ids.device, dtype=ids.dtype)
+    pixels = torch.isin(ids, pull).sum(1)
+    assert pixels.min() > 0
+    samples = (2*env.desk.scale*env.desk.cfg.samples)**2
+    torch.testing.assert_close(labels[2][:, 3].sum((1, 2))*samples, pixels.float())
+
+    state, critic = env.observe()
+    lift = config(["recipe=staged", "lift.ppo.adaptive_spread=false"]).lift
+    parent = Policy(lift, state.size(1), critic.size(1)-drawer.EXTRA)
+    torch.save(parent.state_dict(), tmp_path/"parent.pt")
+    cfg.lift.init_checkpoint = str(tmp_path/"parent.pt")
+    run = tmp_path/"drawer"
+    train(run, cfg)
+    row = json.loads((run/"train.jsonl").read_text())
+    assert row["bonus"] > 0 and row["segmentation_loss"] > 0 and row["geometry_loss"] == 0
+    cfg.lift.init_checkpoint = str(run/"final.pt")
+    cfg.lift.init_decoder = str(run/"segmentation.pt")
+    cfg.lift.ppo.init_spread_multiplier = 1.
+    cfg.lift.drawer.curiosity.method = "none"
+    train(tmp_path/"continued", cfg)
+    evaluate(tmp_path/"continued", [], "final.pt", "policy")

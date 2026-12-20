@@ -24,16 +24,22 @@ from src.tasks import drawer
 from real.twin.constants import DRIVE_SESSION
 
 
-def checkpoints(folder, seconds, initial):
+def checkpoints(folder, seconds, initial, *, steps_only=False):
+    if steps_only and (not seconds or initial):
+        raise ValueError("Use --steps-only with --seconds and without --initial")
     rows = [json.loads(line) for line in (folder/"train.jsonl").read_text().splitlines()]
     result = []
     if initial:
         result.append((0, folder/"initial.pt"))
     steps = [(rows[int(p.stem[4:])-1]["seconds"], p) for p in folder.glob("step*.pt")]
     for limit in seconds:
-        if limit < rows[-1]["seconds"]:
-            result.append(max(item for item in steps if item[0] <= limit))
-    result.append((rows[-1]["seconds"], folder/"final.pt"))
+        if steps_only or limit < rows[-1]["seconds"]:
+            eligible = [item for item in steps if item[0] <= limit]
+            if not eligible:
+                raise ValueError(f"No periodic checkpoint in {folder} by {limit}s")
+            result.append(max(eligible))
+    if not steps_only:
+        result.append((rows[-1]["seconds"], folder/"final.pt"))
     return result
 
 
@@ -83,7 +89,7 @@ def trial(env, net):
     return result, win.cpu().numpy()
 
 
-def compare(env, folders, out, seconds, initial):
+def compare(env, folders, out, seconds, initial, *, steps_only=False):
     out.mkdir(parents=True, exist_ok=False)
     reference = signature = None
     for folder in folders:
@@ -91,7 +97,7 @@ def compare(env, folders, out, seconds, initial):
         if not drawer.enabled(settings) or settings.seed == env.w.eval_seed:
             raise ValueError(f"Expected a drawer policy and a fresh seed for {folder}")
         net = policy(env, settings=settings).eval()
-        for elapsed, path in checkpoints(folder, seconds, initial):
+        for elapsed, path in checkpoints(folder, seconds, initial, steps_only=steps_only):
             net.load_state_dict(load_weights(path))
             result, wins = trial(env, net)
             if reference is None:
@@ -126,8 +132,11 @@ if __name__ == "__main__":
     parser.add_argument("--worlds", type=int, required=True)
     parser.add_argument("--solver-factor", type=int, default=1)
     parser.add_argument("--initial", action="store_true")
+    parser.add_argument("--steps-only", action="store_true",
+                        help="Replay only periodic checkpoints, even on interrupted runs")
     parser.add_argument("--seconds", action="append", type=int, default=[])
     parser.add_argument("folders", type=Path, nargs="+")
     args = parser.parse_args()
     cfg = config(["recipe=drawer", f"lift.worlds={args.worlds}", f"lift.eval_seed={args.seed}"])
-    compare(reference_env(cfg, args.solver_factor), args.folders, args.out, args.seconds, args.initial)
+    compare(reference_env(cfg, args.solver_factor), args.folders, args.out, args.seconds, args.initial,
+            steps_only=args.steps_only)

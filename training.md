@@ -262,6 +262,15 @@ commands are used to estimate novelty. The GRU's detached state and motor
 feedback replace simulator inputs to the value function. Use
 `lift.init_checkpoint` alone to transfer a global-spread lift GRU.
 
+For the [closed-drawer study](research/visual_results.md), use
+`recipe=drawer_visual` with `lift.init_checkpoint` from a global-spread lift
+GRU. The CLI transfers the privileged critic and scales the inherited
+exploration spread once. Leave `lift.init_decoder` unset for this transfer.
+The new decoder predicts visible sponge, jaws, moving tray and handle.
+`lift.drawer.masks=tray` combines tray and handle into one channel. The
+default `lift.drawer.masks=lift` on other recipes keeps the original two
+channels. Only the wrist frames determine the episodic novelty bonus.
+
 ## Causal transformer for ten-second lift
 
 The [transformer recipe](conf/recipe/transformer.yaml) inherits the GRU

@@ -81,6 +81,7 @@ class Policy(nn.Module):
         self.mode = w.input_mode
         self.rgb_size = rgb_size(w.size, self.mode)
         self.drawer = drawer.enabled(w)
+        self.mask_channels = drawer.mask_channels(w)
         self.machine = sponge_machine.enabled(w)
         self.sensors_only = self.drawer and "sensors_only" in w.drawer and w.drawer.sensors_only
         self.terminate = w.episode_ticks is not None

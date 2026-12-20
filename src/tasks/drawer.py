@@ -19,6 +19,12 @@ def enabled(w):
     return "drawer" in w and w.drawer.enabled
 
 
+def mask_channels(w):
+    """Keep the rendered labels and the auxiliary decoder in sync."""
+    mode = w.drawer.masks if enabled(w) else "lift"
+    return {"lift": 2, "tray": 3, "handle": 4}[mode]
+
+
 def add_cabinet(spec, cfg, *, y):
     """Build the passive cabinet and return the moving tray as a placement target."""
     import mujoco

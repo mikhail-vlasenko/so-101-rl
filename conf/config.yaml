@@ -205,6 +205,7 @@ lift:
   drawer:
     enabled: false
     sensors_only: false  # value inputs from motor state and detached GRU, no auxiliary labels
+    masks: lift  # lift = sponge + jaws, tray adds the moving drawer, handle separates its pull
     travel_m: 0.125
     open_m: 0.100
     damping: 1.2

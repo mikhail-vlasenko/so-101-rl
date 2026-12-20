@@ -14,6 +14,7 @@ import torch
 import warp as wp
 
 from src.sim.scene import JAW_MATERIALS
+from src.tasks.drawer import mask_channels
 
 
 def enabled(w):
@@ -135,6 +136,8 @@ def _resolve(src: wp.array3d[wp.vec3], ids: wp.array2d[wp.vec2i],
     color = wp.vec3(0.0)
     sponge = float(0.0)
     jaw = float(0.0)
+    tray = float(0.0)
+    handle = float(0.0)
     for j in range(k*k):
         row = y*k+j//k
         col = x*k+j%k
@@ -161,11 +164,19 @@ def _resolve(src: wp.array3d[wp.vec3], ids: wp.array2d[wp.vec2i],
                 sponge += 1.0
             elif cls == 2:
                 jaw += 1.0
+            elif cls == 3:
+                tray += 1.0
+            elif cls == 4:
+                handle += 1.0
         color += sample
     weight = 1.0/float(k*k)
     rgb[i, y, x] = color*weight
     masks[i, y, x, 0] = sponge*weight
     masks[i, y, x, 1] = jaw*weight
+    if masks.shape[3] >= 3:
+        masks[i, y, x, 2] = tray*weight
+    if masks.shape[3] == 4:
+        masks[i, y, x, 3] = handle*weight
 
 
 class Desk:
@@ -186,7 +197,8 @@ class Desk:
         axis = (torch.arange(side, device="cuda")+0.5)*(2/side)-1
         self.grid = torch.stack(torch.meshgrid(axis, -axis, indexing="xy"), -1)
         self.rays = torch.empty((side, side, 3), device="cuda")
-        self.masks = torch.empty((env.n, w.size, w.size, 2), device="cuda")
+        channels = mask_channels(w)
+        self.masks = torch.empty((env.n, w.size, w.size, channels), device="cuda")
         self.params = torch.empty((env.n, 14), device="cuda")
         low, high = env.workspace.xy_low, env.workspace.xy_high
         self.center = (low+high)/2
@@ -194,12 +206,18 @@ class Desk:
         self.board = wp.vec2(*(w.checker.square_m*n/2 for n in c.board_cells))
         jaw_materials = {env.model.material(name).id for name in JAW_MATERIALS}
         payload = env.model.body("wrist_payload").id
+        moving = env.model.body("drawer").id if channels > 2 else None
         classes = [0]*env.model.ngeom
         for i in range(env.model.ngeom):
             if i in env.workspace.layers:
                 classes[i] = 1
             elif env.model.geom_matid[i] in jaw_materials and env.model.geom_bodyid[i] != payload:
                 classes[i] = 2
+            elif env.model.geom_bodyid[i] == moving:
+                classes[i] = 3
+        if channels == 4:
+            for name in ("pull_bar", "pull_left", "pull_right"):
+                classes[env.model.geom(name).id] = 4
         self.classes = wp.array(classes, dtype=int)
         self.evaluation = env.audit
         self.foam, self.scrub = env.workspace.layers

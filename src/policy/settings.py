@@ -3,6 +3,9 @@
 
 def policy_settings(saved):
     """Normalize a loaded run in memory. Never rewrite the original config."""
+    if "drawer" in saved:
+        # Early drawer runs reused the lift decoder for sponge and jaw pixels.
+        saved["drawer"].setdefault("masks", "lift")
     if "machine" in saved:
         saved["machine"].setdefault("single_tray", False)
         saved["machine"].setdefault("memory_weight", 0.)

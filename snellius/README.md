@@ -139,6 +139,11 @@ visual method). It needs only the policy checkpoint, skips importing the
 lift value function and does not load a segmentation decoder. Use
 `recipe=curious` for the corresponding scratch run.
 
+Use `--drawer-visual-from JOBID` with a global-spread lift GRU for the
+[episodic drawer recipe](../research/visual_results.md). This transfers the
+policy and privileged critic. Its four-channel segmentation decoder starts
+fresh because the lift decoder only predicts two channels.
+
 For a separate matched evaluation pass `--drawer-audit SEED WORLDS JOBID ...`.
 This reads the initial, 15-minute, 30-minute and final policies available
 from each run. It uses the original closed drawer for 20 seconds, checks
@@ -200,6 +205,11 @@ to a new run directory. They leave both sources untouched and skip PPO and
 W&B. Training jobs publish reference metrics alongside the candidate's scores.
 
 ### Warp kernel cache
+
+To diagnose a failed replay in isolation, put `--fresh-cache` immediately
+after the commit argument and before `--drawer-solver`. This compiles in the
+job's private temporary directory. Allow time for cold compilation. The
+job removes both temporary caches on exit and leaves shared caches alone.
 
 After a node failure, a cached Warp kernel may be corrupt. If the next job
 reports CUDA error 200 and a cached PTX file starts with zero bytes, retry

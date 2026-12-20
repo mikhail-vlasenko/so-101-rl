@@ -4,7 +4,7 @@ from torch import nn
 
 
 class Segmentation(nn.Module):
-    """Train both RGB encoders to predict visible sponge and jaw coverage.
+    """Train both RGB encoders to predict visible surface coverage.
 
     The decoder is separate from Policy and never required by a rollout.
     """
@@ -12,7 +12,7 @@ class Segmentation(nn.Module):
         super().__init__()
         channels = net.image.spatial_channels + net.correction.encoder.spatial_channels
         self.decoder = nn.Sequential(nn.Conv2d(channels, 32, 3, padding=1), nn.SiLU(),
-                                     nn.Conv2d(32, 2, 1))
+                                     nn.Conv2d(32, net.mask_channels, 1))
 
     def forward(self, net, rgb):
         """Standalone masks for raw camera frames at evaluation time."""

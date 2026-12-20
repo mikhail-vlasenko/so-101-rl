@@ -1,0 +1,16 @@
+# @package lift
+# Start from a global-spread lift GRU with lift.init_checkpoint.
+# Keep the lift-style critic and train a fresh four-class decoder.
+# Only wrist pixels determine the exploration bonus.
+defaults:
+  - drawer
+  - _self_
+drawer:
+  experiment: visual-episodic-splitPriv
+  masks: handle
+  curiosity:
+    method: episodic
+ppo:
+  adaptive_spread: false
+  init_spread_multiplier: 1.7
+  geometry_weight: 0.0

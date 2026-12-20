@@ -39,6 +39,12 @@ def test_submit_pins_source_and_evaluates_final(tmp_path):
 set -eu
 test "$(cat version)" = submitted
 test "$4" = src.train && mkdir -p "$6"
+if test "$4" = research.drawer_audit; then
+    test -d "$WARP_CACHE_PATH" && test -d "$CUDA_CACHE_PATH"
+    test "$WARP_CACHE_PATH" != "$CUDA_CACHE_PATH"
+    mkdir -p "$6"
+    printf '%s\\n' "$WARP_CACHE_PATH" "$CUDA_CACHE_PATH" > "$6/caches"
+fi
 printf '%s\\n' "$@" >> "$6/steps"
 """,
     }.items():
@@ -87,6 +93,16 @@ printf '%s\\n' "$@" >> "$6/steps"
     assert (pair/"paired-jobs.txt").read_text().splitlines() == ["42", "41"]
     assert (pair/"final.pt").read_text() == "final.pt"
 
+    env["SLURM_JOB_ID"] = "52"
+    subprocess.run(["bash", queued[0], revision, "--fresh-cache", "--drawer-solver",
+                    "823173", "1024", "42"], cwd=repo, env=env, check=True)
+    audit = repo/"outputs/policies/snellius-52"
+    assert (audit/"steps").read_text().splitlines() == [
+        "python", "-u", "-m", "research.drawer_audit", "--out", str(audit),
+        "--seed", "823173", "--worlds", "1024", "--solver-factor", "4", "--seconds", "900", str(run)]
+    for cache in (audit/"caches").read_text().splitlines():
+        assert Path(cache).parent.parent == tmp_path and not Path(cache).exists()
+
     for job, flags, recipe, replay in (
         ("44", ["--audit", "recipe=staged_drive"], ["recipe=staged_drive"], False),
         ("45", ["--reference-job", "41", "recipe=staged"], ["recipe=staged"], True),
@@ -106,6 +122,7 @@ printf '%s\\n' "$@" >> "$6/steps"
 
     for job, task, recipe in (("47", "machine", "sponge_machine"),
                               ("51", "single-tray", "single_tray"),
+                              ("53", "drawer-visual", "drawer_visual"),
                               ("48", "curious", "curious"), ("49", "drawer", "drawer")):
         env["SLURM_JOB_ID"] = job
         subprocess.run(["bash", queued[0], revision, f"--{task}-from", "41", "lift.seed=123"],
@@ -114,7 +131,7 @@ printf '%s\\n' "$@" >> "$6/steps"
         assert steps.index("src.train") < steps.index("src.eval")
         assert {f"recipe={recipe}", "+lift.parent_job=41", f'lift.init_checkpoint="{control}/final.pt"',
                 "lift.seed=123", "final.pt", "policy"} <= set(steps)
-        assert (f'lift.init_decoder="{control}/segmentation.pt"' in steps) == (task != "curious")
+        assert (f'lift.init_decoder="{control}/segmentation.pt"' in steps) == (task not in ("curious", "drawer-visual"))
 
     env["SLURM_JOB_ID"] = "50"
     (run/"train.jsonl").touch()

@@ -52,6 +52,13 @@ job_folder() {
 }
 
 evaluation=(src.eval --run "$run" --checkpoint final.pt --lift policy)
+if [[ ${1:-} == --fresh-cache ]]; then
+  # A single diagnostic can recompile without touching other jobs' caches.
+  export WARP_CACHE_PATH="$work/warp"
+  export CUDA_CACHE_PATH="$work/cuda"
+  mkdir -p "$WARP_CACHE_PATH" "$CUDA_CACHE_PATH"
+  shift
+fi
 case ${1:-} in
   --machine-eval)
     [[ $# -ge 5 && $(( ($#-3) % 2 )) == 0 ]] || {
@@ -95,9 +102,11 @@ case ${1:-} in
     printf '%s\n' "$revision" > "$run/commit.txt"
     exit 0
     ;;
-  --curious-from)
+  --curious-from|--drawer-visual-from)
+    recipe=curious
+    if [[ $1 == --drawer-visual-from ]]; then recipe=drawer_visual; fi
     control=$(job_folder "${2:?Expected a lift or drawer job ID}")
-    set -- recipe=curious "+lift.parent_job=$2" "lift.init_checkpoint=\"$control/final.pt\"" "${@:3}"
+    set -- "recipe=$recipe" "+lift.parent_job=$2" "lift.init_checkpoint=\"$control/final.pt\"" "${@:3}"
     ;;
   --machine-from|--single-tray-from|--drawer-from)
     recipe=drawer

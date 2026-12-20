@@ -1,0 +1,101 @@
+"""Rebuild the offline curiosity explainer from a saved experiment snapshot.
+
+Run python -m research.visual_report from the repository root. The snapshot
+records the time of the queue check and local training status. The job CSV
+supplies the verified W&B URLs.
+Never use the build time as a proxy for the last Slurm query.
+"""
+import csv
+import json
+from pathlib import Path
+
+from research.visual_progress import training_history
+
+STUDY = Path(__file__).resolve().parents[1] / "outputs/curiosity-study"
+
+
+def evidence():
+    data = json.loads((STUDY / "snapshot.json").read_text())
+    jobs = json.loads((STUDY / "runs.json").read_text())
+    with (STUDY / "jobs.csv").open(newline="") as stream:
+        links = {row["Slurm job"]: row["WandB"] for row in csv.DictReader(stream)}
+    if len(links) != len(jobs) or set(links) != {j["id"] for j in jobs.values()}:
+        raise ValueError("Job manifest and Slurm snapshot disagree")
+    spent = reserved = 0
+    data["jobs"] = {}
+    for key, job in jobs.items():
+        cmd = job["cmd"].split()
+        status = job["state"]
+        if "--drawer-solver" in cmd:
+            if status in ("COMPLETED", "FAILED"):
+                spent += job["elapsed"]
+            elif status in ("PENDING", "RUNNING"):
+                reserved += job["minutes"]*60
+            else:
+                raise ValueError(f"Inspect evaluation job {key} with state {status}")
+            audit = dict(id=job["id"], state=status, duration=job["minutes"])
+            if status == "COMPLETED":
+                audit["audit"] = job["audit"]
+            data.setdefault("audits", []).append(audit)
+            continue
+        script = next(i for i, arg in enumerate(cmd) if Path(arg).name == "train.sbatch")
+        row = dict(id=job["id"], state=status, url=links[job["id"]],
+                   gpu=cmd[cmd.index("-p")+1].removeprefix("gpu_").upper(),
+                   rev=cmd[script+1][:7],
+                   duration=int(next(arg.split("=")[1] for arg in cmd if arg.startswith("lift.seconds=")))//60)
+        if status == "COMPLETED":
+            result = job["eval"]
+            if (result["seed"], result["n"]) != (7849, 256):
+                raise ValueError(f"Unmatched Snellius replay for {key}")
+            spent += job["elapsed"]
+            row.update(eval=result, elapsed=job["elapsed"])
+        elif status == "CANCELLED":
+            if job["elapsed"] != 0:
+                raise ValueError(f"Unexpected charge for {key}")
+        else:
+            raise ValueError(f"Inspect {key} before publishing its status {status}")
+        data["jobs"][key] = row
+    data.update(spent=f"{spent/3600:.2f}", reserved=f"{reserved/3600:.2f}")
+    data["timing"] = training_history(STUDY, data["jobs"])
+    local = []
+    blind = []
+    fingerprints = set()
+    blind_starts = set()
+    retained = []
+    for path in STUDY.glob("*/vision-*.json"):
+        trial = json.loads(path.read_text())
+        if trial["folder"] == "vision-retain-s76853" and trial["checkpoint"] == "final.pt":
+            if (trial["worlds"], trial["iterations"], trial["ls_iterations"]) != (1024, 40, 80):
+                raise ValueError(f"Unexpected retention settings in {path}")
+            retained.append({k: trial[k] for k in ("seed", "wins", "two_s", "at_end",
+                                                   "table", "solver_limit", "median_s")})
+        if trial["seed"] == 182683:
+            blind_starts.add((trial["worlds"], trial["iterations"], trial["ls_iterations"], trial["starts"]))
+            blind.append({k: trial[k] for k in ("folder", "seconds", "opened", "wins", "median_s",
+                                                 "two_s", "at_end", "table", "solver_limit")})
+            continue
+        if trial["seed"] != 934771:
+            continue
+        fingerprints.add((trial["worlds"], trial["iterations"], trial["ls_iterations"], trial["starts"]))
+        local.append({k: trial[k] for k in ("folder", "seconds", "opened", "pinch", "wins",
+                                             "at_end", "table", "solver_limit", "worlds", "seed")})
+    if len(fingerprints) != 1 or next(iter(fingerprints))[:3] != (512, 40, 80):
+        raise ValueError("Expected matched, higher-precision desktop replays")
+    if len(blind_starts) != 1 or next(iter(blind_starts))[:3] != (1024, 40, 80):
+        raise ValueError("Expected matched fresh desktop replays")
+    if sorted(r["seed"] for r in retained) != [182683, 490711, 846271]:
+        raise ValueError("Check the three retention replays")
+    data["retained"] = sorted(retained, key=lambda x: x["seed"])
+    data["blind"] = sorted(blind, key=lambda x: (x["folder"], x["seconds"]))
+    data["local"] = sorted(local, key=lambda x: (x["folder"], x["seconds"]))
+    return data
+
+
+def main():
+    template = Path(__file__).with_suffix(".html").read_text()
+    content = json.dumps(evidence(), ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    (STUDY / "index.html").write_text(template.replace("SNAPSHOT_DATA", content.replace("<", r"\u003c")))
+
+
+if __name__ == "__main__":
+    main()

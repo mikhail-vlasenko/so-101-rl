@@ -8,6 +8,9 @@ to the external reward. The standard reaching, grasping and lifting
 rewards become available on the following tick. Success requires an
 unsupported 100 mm lift for 0.4 seconds within 20 seconds.
 
+The [training results and reproduction guide](visual_results.md) compare
+sensor-only training with additional mask supervision and a privileged critic.
+
 ## Information boundary
 
 In [the curious recipe](../conf/recipe/curious.yaml) the bonus receives

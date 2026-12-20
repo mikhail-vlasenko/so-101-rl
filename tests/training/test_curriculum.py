@@ -50,7 +50,7 @@ def test_training_overrides_keep_the_checkpoint_path(monkeypatch, tmp_path):
     assert w.drawer.enabled and w.dr.scale == .25 and w.latency.enabled
 
 
-@pytest.mark.parametrize("recipe", ["staged", "transformer", "drawer", "curious",
+@pytest.mark.parametrize("recipe", ["staged", "transformer", "drawer", "curious", "drawer_visual",
                                     "sponge_machine", "staged_drive", "continue_drive"])
 def test_fixed_motor_model(recipe):
     overrides = [f"recipe={recipe}"]

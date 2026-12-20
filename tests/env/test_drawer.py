@@ -101,6 +101,12 @@ def test_drawer_curve_respects_training_budgets(tmp_path):
         (tmp_path/f"step{i}.pt").touch()
     chosen = checkpoints(tmp_path, [300, 600, 900], True)
     assert [t for t, _ in chosen] == [0, 248, 585, 898, 1797]
+    periodic = checkpoints(tmp_path, [300, 1800], False, steps_only=True)
+    assert periodic == [(248, tmp_path/"step1.pt"), (898, tmp_path/"step4.pt")]
+    with pytest.raises(ValueError, match="No periodic checkpoint"):
+        checkpoints(tmp_path, [10], False, steps_only=True)
+    with pytest.raises(ValueError, match="--seconds"):
+        checkpoints(tmp_path, [], False, steps_only=True)
 
 
 def test_transfer_lift_preserves_actor_and_critic():
