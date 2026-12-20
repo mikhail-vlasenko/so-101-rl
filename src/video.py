@@ -37,8 +37,9 @@ def render(folder):
     if "start" in w and w.start == "workspace":
         cam.distance = 0.55
     if retrieval:
-        cam.lookat[:] = [.22, 0, .107]
-        cam.distance, cam.elevation, cam.azimuth = .56, -26, 59
+        # Include the extended arm during sustained high holds.
+        cam.lookat[:] = [.19, 0, .195]
+        cam.distance, cam.elevation, cam.azimuth = .78, -22, 59
         slide = m.joint("drawer_slide").qposadr[0]
     opt = mujoco.MjvOption()
     opt.geomgroup[:] = [1, 0, 1, 0, 0, 1]

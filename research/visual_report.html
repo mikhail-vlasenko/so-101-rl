@@ -85,11 +85,11 @@ code{font:13px ui-monospace,monospace}
 </style></head>
 <body><main>
 <header><div class="logo"><b>SO–101</b> Visual curiosity</div><div class="time">Experiment snapshot &nbsp; <strong id="asof"></strong></div></header>
-<nav><a href="#results">Findings</a><a href="#active">Jobs in flight ↓</a><a href="#masks">Mask comparisons</a><a href="#next">Next checks</a><a href="#methods">How curiosity works</a><a href="#history">Experiment log</a></nav>
+<nav><a href="#replay">Rollout</a><a href="#results">Findings</a><a href="#held">Retention</a><a href="#active">Jobs in flight ↓</a><a href="#masks">Mask comparisons</a><a href="#next">Next checks</a><a href="#methods">How curiosity works</a><a href="#history">Experiment log</a></nav>
 <div class="hero">
 <div><div class="over">Wrist RGB · Delayed reward · PPO</div>
-<h1>More drawers open.<br>Few sponges come out.</h1>
-<p class="lede">With slower PPO, rewarding a jump in visual novelty increased openings from <b>49 to 164 out of 256</b> on one training seed. Neither policy retrieved a sponge. With practice on high-return episodes, adding episodic novelty helped on one fresh seed and hurt on the other.</p></div>
+<h1>Open the drawer.<br>Keep the sponge.</h1>
+<p class="lede">After <b>29m 52s</b> of drawer training from lift, one policy retrieved <b>3,070 of 3,072</b> sponges. It still held 3,061 at the deadline. Episodic curiosity helped at the default learning rate. With slower PPO, a policy also learned retrieval without it.</p></div>
 <figure>
 <svg viewBox="0 0 490 274" role="img" aria-label="Diagram of the opened drawer. The wrist must first pull 100 millimetres, then lift the sponge and hold it for 0.4 seconds.">
 <defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto-start-reverse"><path d="M0 0 6 3 0 6" fill="#146c60"/></marker></defs>
@@ -116,7 +116,18 @@ code{font:13px ui-monospace,monospace}
 <figcaption>20 seconds per attempt · The sponge starts hidden</figcaption>
 </figure></div>
 <div class="strip" id="strip"></div>
-<section id="results"><div class="over">01 / Results</div><h2>Opening and retrieval tell different stories</h2>
+<section id="replay"><div class="over">Simulation replay / Desktop policy</div>
+<div class="side space"><video controls playsinline preload="metadata" style="width:100%;border-radius:14px;background:#10202a" poster="held.png" src="retrieval.mp4" aria-label="Two wrist policy trials with an external view and actual wrist frames"></video>
+<div><h2>From pulling to holding</h2><p>The external camera shows what the arm does. Only the wrist image on the right and motor feedback reach the policy. The cabinet starts closed and hides the sponge.</p><p class="space">The first 20 minutes used episodic novelty. Ten additional minutes required a longer hold, lowered the learning rate and removed the bonus. Both stages used training-only masks and a privileged critic.</p><p class="note space">Two real-time simulated attempts · 40 s · <a href="retrieval.mp4">Open video</a></p></div></div></section>
+<section id="results"><div class="over">01 / Results</div><h2>Which ingredients mattered?</h2>
+<p>Three A100 runs used the same lift parent, initial action spread, correlated noise, training seed 49201, default learning rate and 20-minute budget. They learned to predict visible sponge, jaw, tray and handle pixels. Only wrist RGB and motor feedback went into the actor.</p>
+<div id="breakthrough" class="card"></div>
+<p class="note space">This is one training seed on a fixed cabinet and sponge layout. The default-rate winner hit a solver limit on 74 attempts and the slow winner on 57. See <a href="#validation">higher-precision checks</a> for retention and generalization to fresh starts.</p></section>
+<section id="held"><div class="over">Independent desktop check / 1,024 fresh starts</div><h2>Getting the sponge out is only the first test</h2>
+<p>On the RTX 4090, we used a separately trained lift parent and training seed 31951. The original task counts a lift after 0.4 seconds. We continued each attempt for the full 20 seconds to see whether the sponge stayed up.</p>
+<div class="card" id="blindTable"></div>
+<p class="note space">Evaluation seed 182683 · Solver limits 40/80 · Times show drawer training only. Median time to the first qualifying lift is computed over successful attempts. The longer hold column counts any two-second continuous hold, including a retry.</p><div id="heldChecks" class="card space"></div></section>
+<section><div class="over">Earlier experiments / No drawer labels</div><h2>Opening and retrieval tell different stories</h2>
 <p>The policies in this chart started from the same 30-minute lift checkpoint. Each trained for 20 minutes on seed 49201. We tested the mean action without exploration noise on the same 256 starts. Compare bonuses within a setting.</p>
 <div class="side">
 <div class="card"><div class="row"><h3>Drawers opened</h3><select aria-label="PPO setting" id="setting"><option value="slow">Slow PPO · A100</option><option value="frozen">Frozen encoders · A100</option><option value="default">Default PPO · H100</option></select></div>
@@ -139,12 +150,12 @@ code{font:13px ui-monospace,monospace}
 <section id="active"><div class="over">02 / Compute</div>
 <h2>Jobs in flight</h2><p id="timing"></p><div id="desktop"></div>
 <div class="card"><div class="row"><h3>Snellius</h3><span class="time" id="queueLabel"></span></div>
-<div id="queue"></div></div><p id="budget" class="note space"></p></section>
+<div id="queue"></div></div><div id="validation"></div><p id="budget" class="note space"></p></section>
 <section id="masks"><div class="over">03 / New comparisons</div><h2>Can better vision and a better critic help?</h2>
 <p>We can tell the network what it sees without paying it for touching a particular object. These runs keep the same delayed reward, action noise, wrist inputs and visual exploration methods. They introduce two kinds of supervision during training.</p>
 <div class="two">
 <article><h3>Auxiliary masks</h3><p>The visual encoders learn to predict which pixels show the sponge, gripper jaws and moving drawer. In the split version the bar and its supports get their own mask. Hidden surfaces have no target pixels.</p><p>The extra loss teaches the actor a visual distinction. Choosing the handle gives it a useful prior, even without an explicit pull reward. The decoder is discarded for inference.</p></article>
-<article><h3>Privileged value function</h3><p>The lift-style critic sees the sponge pose, gripper-relative geometry, grasp and support state, time and other simulator context. It also gets drawer travel, velocity and open status. It estimates expected future return during PPO training.</p><p>These are strong clues for learning. The actor never receives them as observations. Geometry regression stays off. No mask, simulator state or event enters the curiosity bonus.</p></article>
+<article><h3>Privileged value function</h3><p>The lift-style critic sees the sponge pose, gripper-relative geometry, grasp and support state, time and other simulator context. It also gets drawer travel, velocity and open status. It estimates expected future return during PPO training. The privileged critic inherits lift weights, with the three new drawer input weights initialized to zero. The sensor critic starts fresh, so the critic comparison changes both inputs and initialization.</p><p>These are strong clues for learning. The actor never receives them as observations. Geometry regression stays off. No mask, simulator state or event enters the curiosity bonus.</p></article>
 </div>
 <div class="card space"><h3>Matched comparisons</h3><div id="pairs"></div><p class="note">Each row holds the lift parent, training seed, exploration method, learning-rate schedule and 20-minute budget fixed. Counts are openings / retrievals. Hardware differences and extra segmentation work can change the number of PPO updates. The split-mask runs use newly initialized decoders.</p></div>
 </section>
@@ -190,14 +201,14 @@ const methods=[
 const link=(text,url)=>'<a href="'+url+'">'+text+'</a>'
 const table=(heads,rows,cls='')=>'<table class="'+cls+'"><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
 const names=Object.fromEntries(methods.map(m=>m.slice(0,2)))
-const settings={default:'Default',slow:'Slow PPO',frozen:'Frozen encoders',adapt:'Adaptive lift',res:'Time offset',noCost:'No effort or table costs',adaptReplay:'Adaptive lift + practice',rawValue:'Raw physics critic',splitPriv:'Split masks + privileged critic',splitSensor:'Split masks + sensor critic',slowMasks:'Slow PPO + split masks + privileged critic',trayPriv:'Tray mask + privileged critic',noMaskPriv:'Privileged critic alone'}
+const settings={default:'Default',slow:'Slow PPO',frozen:'Frozen encoders',adapt:'Adaptive lift',res:'Time offset',noCost:'No effort or table costs',adaptReplay:'Adaptive lift + practice',rawValue:'Raw physics critic',splitPriv:'Split masks + privileged critic',splitSensor:'Split masks + sensor critic',slowMasks:'Slow PPO + split masks + privileged critic',trayPriv:'Tray mask + privileged critic',noMaskPriv:'Privileged critic alone',shuffled:'Shuffled bonus + split masks + privileged critic'}
 const entries=Object.entries(jobs).map(([k,j])=>{let [m,s,seed]=k.split('-');if(!seed){seed=s;s='default'}return {...j,k,m,s,seed,name:names[m],label:settings[s]}})
 const done=entries.filter(j=>j.eval),active=entries.filter(j=>j.state==='RUNNING'),pending=entries.filter(j=>j.state==='PENDING')
 const idlink=j=>j.url?link(j.id,j.url):j.id
 const pct=(n,total)=>Math.round(n*100/total)
 const bar=(n,ref=false)=>'<div class="track"><i class="'+(ref?'base':'')+'" style="width:'+Math.min(100,n)+'%"></i></div>'
 add('asof',asOf)
-add('strip','<div><strong>'+done.length+'</strong>Snellius runs evaluated</div><a href="#active"><strong>'+active.length+' running</strong>'+pending.length+' more queued ↗</a><a href="#active"><strong>'+desktop.title+'</strong>Desktop RTX 4090 ↗</a><a href="#results"><strong>0 / 256</strong>Retrievals per slow PPO run</a>')
+add('strip','<div><strong>'+done.length+'</strong>Snellius policies evaluated</div><a href="#active"><strong>'+active.length+' running</strong>'+pending.length+' more queued ↗</a><a href="#active"><strong>'+desktop.title+'</strong>Desktop RTX 4090 ↗</a><a href="#held"><strong>99.6%</strong>Held at deadline ↗</a>')
 function draw(){
  const setting=el('setting').value
  const list=done.filter(j=>j.s===setting&&j.seed==='49201').sort((a,b)=>a.m==='none'?-1:b.m==='none'?1:a.eval.drawer_open-b.eval.drawer_open)
@@ -209,11 +220,31 @@ el('setting').onchange=draw;draw()
 add('probe',table(['Mean bonus','Pull','Matched','First sight'],methods.slice(1).map(m=>[m[1],...m.slice(6).map(n=>(n/10000).toFixed(4))])))
 add('methodsList',methods.slice(1).map(m=>'<article><h3>'+m[1]+'</h3><p>'+m[2]+'</p><small>'+link('Original paper',m[3])+' · '+link(m[4],m[5])+'</small></article>').join(''))
 
+const triad=done.filter(j=>['splitPriv','splitSensor'].includes(j.s)&&j.seed==='49201'&&['none','episodic'].includes(j.m)).sort((a,b)=>b.eval.success-a.eval.success)
+const slow=done.filter(j=>j.s==='slowMasks').sort((a,b)=>b.eval.success-a.eval.success)
+add('breakthrough','<div class="table">'+table(['Bonus','Critic','Opened','Pinched','Retrieved','Table','Solver flags','Job'],triad.map(j=>[j.name,j.s==='splitSensor'?'Sensor':'Privileged',j.eval.drawer_open,j.eval.pinch,'<b>'+j.eval.success+' / 256</b>',j.eval.floor,j.eval.solver_limit,idlink(j)]))+'</div><p style="margin-top:14px">With novelty but a sensor critic the policy opened 107 drawers and pinched no sponges. With a privileged critic but no bonus it opened none. On this seed the combination made a large difference. </p><h3 style="margin-top:20px">Change only the learning rate</h3><div class="table">'+table(['Bonus','Opened','Pinched','Retrieved','Table','Solver flags','Job'],slow.map(j=>[j.name,j.eval.drawer_open,j.eval.pinch,'<b>'+j.eval.success+' / 256</b>',j.eval.floor,j.eval.solver_limit,idlink(j)]))+'</div><p style="margin-top:12px">Dropping the schedule from 0.00035 → 0.00008 to 0.00008 → 0.00003 let plain PPO match the best result. The slower novelty-difference run reached 197. A curiosity bonus was unnecessary on this seed with the smaller learning rate. Other training seeds could behave differently.</p>')
+if(data.blind){
+ const held=data.blind.find(x=>x.folder.startsWith("vision-retain-"))
+ add("blindTable",'<div class="table">'+table(["Policy","Drawer min","Retrieved","Held ≥2 s","Held at end","Median s","Table","Solver flags"],data.blind.map(x=>{
+ const continuation=x.folder.startsWith("vision-retain-")
+ return [continuation?'Longer hold':x.folder.startsWith('vision-none')?'No bonus':'Episodic novelty',((x.seconds+(continuation?1195.33:0))/60).toFixed(1),'<b>'+x.wins+'</b>',x.two_s,x.at_end,x.median_s??'—',x.table,x.solver_limit]}))+'</div><p style="margin-top:16px">After 20 minutes the policy retrieved 1,021 sponges. It held 582 for at least two seconds and 73 at the deadline. The no-bonus run retrieved none.</p>'+(held?'<p>For a separate continuation, we switched the bonus off, lowered the learning rate and required a two-second hold. We still evaluated against the original goal. These changes were made together.</p>':''))
+}
+if(data.retained){
+ const totals=['wins','two_s','at_end','table','solver_limit'].map(k=>data.retained.reduce((s,x)=>s+x[k],0))
+ add('heldChecks','<h3>Longer-hold policy · three sets of 1,024 starts</h3><div class="table">'+table(['Evaluation seed','Retrieved','Held ≥2 s','Held at end','Table','Solver flags'],[...data.retained.map(x=>[x.seed,x.wins,x.two_s,x.at_end,x.table,x.solver_limit]),['Combined',...totals]])+'</div><p style="margin-top:12px">The first set informed the continuation. We evaluated two further sets afterward. These are three evaluations of one trained policy. On the separate standard replay, using its saved two-second goal with lower solver limits, it reached 255/256 with 58 solver flags.</p><p class="note">The original lift checkpoint took 30 minutes to train separately. All evaluations are in simulation, with the cabinet and sponge in fixed starting positions.</p>')
+}
 add('timing','Snapshot taken <b>'+asOf+'</b>. Times are local to the Netherlands. This file does not poll Slurm. Estimates include about one minute of startup and evaluation. Queued jobs have no reliable start time.')
 add('desktop','<div class="card"><div class="row"><h3>Desktop · RTX 4090</h3><span class="badge '+(desktop.running?'run':'done')+'">'+desktop.title+'</span></div>'+desktop.detail+'</div>')
 add('queueLabel',active.length+' running · '+pending.length+' queued · '+done.length+' evaluated')
 const qrow=j=>['<span class="badge '+(j.state==='RUNNING'?'run':'pending')+'">'+(j.state==='RUNNING'?'Running':'Queued')+'</span>','<b>'+j.name+'</b><small>'+j.label+' · seed '+j.seed+'</small>',idlink(j)+' · '+j.gpu,j.duration+' min training',j.state==='RUNNING'?'~'+j.eta+' CET'+bar(j.progress):j.reason.replace(/[()]/g,'')+' · start unknown']
 add('queue',active.length+pending.length?table(['State','Experiment','Job · GPU','Budget','Finish / wait reason'],[...active,...pending].map(qrow),'mobileRows').replaceAll('</td><td><b>','</td><td class="left job"><b>'):'No outstanding cluster jobs.')
+if(data.audits){
+const checks=data.audits.map(j=>{
+ const desc='Held-out replay · job '+j.id+' · '+j.state.toLowerCase()
+ if(!j.audit)return '<article class="space"><h3>'+desc+'</h3>Replaying ~14-minute and final policies at 40/80 solver limits on fresh starts. The evaluation is tracked separately from training.</article>'
+ return '<article class="space"><h3>'+desc+'</h3>Seed '+j.audit[0].seed+' · '+j.audit[0].worlds+' starts per checkpoint · 40/80 solver limits<div class="table">'+table(['Training job','Minutes','Opened','Retrieved','Held ≥2 s','Held at end','Median s','Table','Solver flags'],j.audit.map(x=>[x.folder.replace('snellius-',''),(x.seconds/60).toFixed(1),x.opened,x.wins,x.two_s,x.at_end,x.median_s??'—',x.table,x.solver_limit]))+'</div></article>'
+});add('validation',checks.join(''))
+}
 add('budget','<b>GPU accounting.</b> Completed Snellius allocations used '+data.spent+' GPU-hours. Another '+data.reserved+' GPU-hours are reserved at full wall limits, including running jobs. Desktop training accounts for about '+data.training+' hours, excluding setup, tests and replays. We are treating the 24 GPU-hours as a shared ceiling across both machines. Queue time costs no GPU-hours.')
 const rows=local.filter(x=>x.folder.includes('-confirm'))
 const comparisons=['49201','76853'].map(s=>['none','episodic'].map(m=>rows.find(x=>x.folder.startsWith('vision-'+m+'-confirm')&&x.folder.endsWith('-s'+s)&&(s!=='76853'||x.seconds<500)))).filter(r=>r.every(Boolean))
@@ -221,7 +252,7 @@ if(comparisons.length){
  add('confirm','<div class="card space"><h3>Fresh training seeds · practice with and without novelty</h3><div class="table">'+table(['Training seed','Bonus','Opened','Pinched','Retrieved','Held at end','Table strikes'],comparisons.flatMap(pair=>pair.map((x,i)=>[x.folder.split('-s').pop()+' · '+Math.round(x.seconds/60)+' min',i?'Episodic':'None',x.opened,x.pinch,'<b>'+x.wins+' / '+x.worlds+'</b>',x.at_end,x.table])))+'</div><p>On seed 49201, adding episodic novelty increased retrievals from <b>8 to 24</b>. Table contact increased from 17 to 38 trials. Seed 76853 went the other way, from <b>28 down to 15</b>. On both seeds the curiosity policy opened more drawers. Retrieval did not improve consistently.</p><p class="note">The same 512 development starts were used for each policy. We kept the original learning-rate schedule. On 76853, the no-bonus run was restarted after a termination signal. The episodic run also stopped before saving its final weights. We compared the last matching saved checkpoints at 483 and 480 seconds. The extra nine-minute no-bonus result is shown only in the log.</p></div>')
 }
 add('nextRepeat',comparisons.length===2?data.repeat:'Complete the second pair on seed 76853. Keep the parent, learning-rate schedule and test starts fixed. The main measure is retrieval. A difference in openings alone is insufficient.')
-add('rawCheck','The desktop pilot opened 8 of 512 drawers and retrieved none. '+(done.filter(j=>j.s==='rawValue').length===2?'The cluster pair is in the experiment log.':'The matched Snellius pair is still outstanding.'))
+add('rawCheck','The desktop pilot opened 8 of 512 drawers and retrieved none. '+(done.filter(j=>j.s==='rawValue').length===2?'On Snellius, neither policy retrieved a sponge. The episodic run hit a solver limit in 144/256 trials, so interpret it cautiously.':'The matched Snellius pair is still outstanding.'))
 const count=(s,m)=>{const j=done.find(x=>x.s===s&&x.m===m);return j?j.eval.success+'/256':'awaiting evaluation'}
 add('checks','<p><b>Longer lift pretraining.</b> After a 90-minute adaptive-spread lift parent and 30 minutes on the drawer, plain PPO retrieved 4/256 and episodic novelty 3/256. Both policies opened over 180 drawers. With rehearsal added, the corresponding results are '+count('adaptReplay','none')+' and '+count('adaptReplay','episodic')+'.</p>'+
 '<p><b>Cost of elapsed time.</b> Subtracting a predictable time cost from the value target while preserving return differences gave zero openings on both Snellius runs. The local episodic run opened one of 512.</p>'+
@@ -241,13 +272,16 @@ for(const [setup,target,ms] of [['default','splitPriv',['none','episodic']],['sl
  }
 }
 const isolated=entries.find(j=>j.s==='splitSensor')
+const fresh=entries.find(j=>j.s==='splitPriv'&&j.seed==='76853')
+const shuffle=entries.find(j=>j.s==='shuffled')
 const localPairs=[]
 for(const [prefix,suffix] of [['none','splitPriv'],['rnd','splitPriv'],['episodic-slow','splitPriv'],['episodic-slow','trayPriv']]){
- const last=key=>local.filter(x=>x.folder==='vision-'+key+'-s31951'&&x.seconds>1100).at(-1)
+ const slow=prefix.endsWith('-slow')
+ const last=key=>local.find(x=>x.folder==='vision-'+key+'-s31951'&&(slow?x.seconds>1130&&x.seconds<=1150:x.seconds>1180))
  const b=last(prefix),v=last(prefix+'-'+suffix)
- if(v)localPairs.push([names[prefix.split('-')[0]],suffix==='trayPriv'?'One tray mask':'Separate handle',b.opened+' / '+b.wins,v.opened+' / '+v.wins])
+ if(v)localPairs.push([names[prefix.split('-')[0]]+(slow?' · 19 min':' · 20 min'),suffix==='trayPriv'?'One tray mask':'Separate handle',b.opened+' / '+b.wins,v.opened+' / '+v.wins])
 }
-add('pairs','<p>Snellius · seed 49201 · 256 starts</p><div class="table">'+table(['Bonus','PPO','GPU','Original','Split masks + privileged critic'],pairRows)+'</div><p><b>Critic control.</b> Episodic novelty, default PPO, split masks and sensor critic · '+summarize(isolated)+'.</p>'+(localPairs.length?'<p><b>Desktop · seed 31951 · 512 starts</b></p><div class="table">'+table(['Bonus','Mask','Original','Masks + privileged critic'],localPairs)+'</div>':''))
+add('pairs','<p>Snellius · seed 49201 · 256 starts</p><div class="table">'+table(['Bonus','PPO','GPU','Original','Split masks + privileged critic'],pairRows)+'</div><p><b>Critic control.</b> Episodic novelty, default PPO, split masks and sensor critic · '+summarize(isolated)+'.</p><p><b>Same supervision and default PPO.</b> New training seed 76853 · '+summarize(fresh)+'. Shuffled episodic bonus on seed 49201 · '+summarize(shuffle)+'. Shuffling preserves the payments within each rollout while breaking their association with particular transitions.</p>'+(localPairs.length?'<p><b>Desktop · seed 31951 · 512 starts</b></p><div class="table">'+table(['Bonus','Mask','Original','Masks + privileged critic'],localPairs)+'</div><p class="note">The single-tray run received a termination signal after 1,158 seconds. We compared all three slow PPO checkpoints at 1,140–1,144 seconds. Neither mask version preserved the opening rate on this seed.</p>':''))
 add('slurmTitle',done.length+' completed Snellius runs · open a job ID to view its W&B record')
 add('finished',table(['Bonus','Setup','Seed','Opened','Pinched','Retrieved','Solver flags','GPU min','Job','Revision'],done.map(j=>[j.name,j.label,j.seed,j.eval.drawer_open,j.eval.pinch,j.eval.success,j.eval.solver_limit,(j.elapsed/60).toFixed(1),idlink(j),'<code>'+j.rev+'</code>'])))
 add('localLog',table(['Run','Time','Starts','Opened','Pinched','Retrieved','Held at end','Table','Solver flags'],local.map(x=>[x.folder.replace('vision-',''),(x.seconds/60).toFixed(1)+' min',x.worlds,x.opened,x.pinch,x.wins,x.at_end,x.table,x.solver_limit])))

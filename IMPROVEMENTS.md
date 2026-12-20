@@ -19,6 +19,25 @@ when a faster start leaves more time for harder training.
   The critic comparison changes both inputs and initialization. Visible
   handle labels are a perception prior. The wrist bonus has no event
   labels and the original delayed external reward is unchanged.
+- **[Slower PPO also solved it without a bonus](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30762891).**
+  On the same parent and training seed, 0.00008 → 0.00003 with the split
+  masks and privileged critic also retrieved **256/256** with zero table
+  strikes and 57 solver flags. The [matched sensor-only run](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30757883)
+  opened 49 and retrieved none. With novelty difference the same change
+  took retrievals from [0/256](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30757888)
+  to [197/256](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30762876).
+  This supports the supervision package on this seed. It does not show
+  that exploration requires a curiosity bonus or isolate the effect of
+  the handle mask.
+- **[Extend the hold after retrieval](research/visual_results.md).**
+  On desktop seed 31951, the default-rate episodic policy retrieved
+  1,021/1,024 at 20 minutes but held only 73 at the deadline. Ten more
+  minutes without the bonus at a lower learning rate, requesting a two-second
+  hold, gave 1,024 retrievals and 1,023 retained on those starts. On two
+  further evaluation seeds it retrieved 2,046/2,048 and retained 2,038.
+  Fixed cabinet and sponge layout, simulator only. One training lineage
+  with three changes made together. The lift parent took a separate
+  30 minutes.
 
 ## 2026-12-20 · Snellius desktop
 

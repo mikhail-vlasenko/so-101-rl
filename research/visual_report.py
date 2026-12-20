@@ -25,6 +25,18 @@ def evidence():
     for key, job in jobs.items():
         cmd = job["cmd"].split()
         status = job["state"]
+        if "--drawer-solver" in cmd:
+            if status == "COMPLETED":
+                spent += job["elapsed"]
+            elif status in ("PENDING", "RUNNING"):
+                reserved += job["minutes"]*60
+            else:
+                raise ValueError(f"Inspect evaluation job {key} with state {status}")
+            audit = dict(id=job["id"], state=status)
+            if status == "COMPLETED":
+                audit["audit"] = job["audit"]
+            data.setdefault("audits", []).append(audit)
+            continue
         row = dict(id=job["id"], state=status, url=links[job["id"]],
                    gpu=cmd[cmd.index("-p")+1].removeprefix("gpu_").upper(),
                    rev=cmd[cmd.index(".worktrees/visual-curiosity/snellius/train.sbatch")+1][:7],
@@ -51,9 +63,22 @@ def evidence():
         data["jobs"][key] = row
     data.update(spent=f"{spent/3600:.2f}", reserved=f"{reserved/3600:.2f}")
     local = []
+    blind = []
     fingerprints = set()
+    blind_starts = set()
+    retained = []
     for path in STUDY.glob("*/vision-*.json"):
         trial = json.loads(path.read_text())
+        if trial["folder"] == "vision-retain-s76853" and trial["checkpoint"] == "final.pt":
+            if (trial["worlds"], trial["iterations"], trial["ls_iterations"]) != (1024, 40, 80):
+                raise ValueError(f"Unexpected retention settings in {path}")
+            retained.append({k: trial[k] for k in ("seed", "wins", "two_s", "at_end",
+                                                   "table", "solver_limit", "median_s")})
+        if trial["seed"] == 182683:
+            blind_starts.add((trial["worlds"], trial["iterations"], trial["ls_iterations"], trial["starts"]))
+            blind.append({k: trial[k] for k in ("folder", "seconds", "opened", "wins", "median_s",
+                                                 "two_s", "at_end", "table", "solver_limit")})
+            continue
         if trial["seed"] != 934771:
             continue
         fingerprints.add((trial["worlds"], trial["iterations"], trial["ls_iterations"], trial["starts"]))
@@ -61,6 +86,12 @@ def evidence():
                                              "at_end", "table", "solver_limit", "worlds", "seed")})
     if len(fingerprints) != 1 or next(iter(fingerprints))[:3] != (512, 40, 80):
         raise ValueError("Expected matched, higher-precision desktop replays")
+    if len(blind_starts) != 1 or next(iter(blind_starts))[:3] != (1024, 40, 80):
+        raise ValueError("Expected matched fresh desktop replays")
+    if sorted(r["seed"] for r in retained) != [182683, 490711, 846271]:
+        raise ValueError("Check the three retention replays")
+    data["retained"] = sorted(retained, key=lambda x: x["seed"])
+    data["blind"] = sorted(blind, key=lambda x: (x["folder"], x["seconds"]))
     data["local"] = sorted(local, key=lambda x: (x["folder"], x["seconds"]))
     return data
 
