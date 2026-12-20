@@ -241,6 +241,8 @@ def saved_config(out):
         saved.ppo.init_spread_multiplier = cfg.lift.ppo.init_spread_multiplier
     if "reset_spread" not in saved.ppo:
         saved.ppo.reset_spread = False
+    if "machine" in saved and "set_down" not in saved.machine.reward:
+        saved.machine.reward.set_down = 0.
     if "drawer" in saved and "curiosity" not in saved.drawer:
         saved.drawer.curiosity = cfg.lift.drawer.curiosity
     if "adaptive_spread" not in saved.ppo:

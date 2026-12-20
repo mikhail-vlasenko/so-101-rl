@@ -195,6 +195,7 @@ lift:
       grip: 1.0
       lift: 2.0
       carry: 4.0
+      set_down: 0.0  # optional progress credit for lowering, releasing and withdrawing at the machine
       deposit: 8.0
       delivery: 16.0
       effort: 0.001
