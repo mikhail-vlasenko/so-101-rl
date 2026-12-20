@@ -101,3 +101,13 @@ def test_sensor_only_ppo(tmp_path):
     train(out, cfg)
     assert not (out/"segmentation.pt").exists()
     evaluate(out, [], "final.pt", "policy")
+    cfg.lift.init_checkpoint = str(out/"final.pt")
+    cfg.lift.drawer.freeze_encoders = True
+    fixed = tmp_path/"frozen"
+    train(fixed, cfg)
+    start = torch.load(fixed/"initial.pt", weights_only=True)
+    final = torch.load(fixed/"final.pt", weights_only=True)
+    for key in start:
+        if key.startswith(("image.", "correction.encoder.")):
+            assert torch.equal(start[key], final[key])
+    assert not torch.equal(start["readout.weight"], final["readout.weight"])

@@ -440,6 +440,11 @@ def train(out, cfg):
         apply_level(env, w, 0.)
     env.reset()
     net = policy(env)
+    if net.drawer and w.drawer.freeze_encoders:
+        if w.init_checkpoint is None or not net.sensors_only:
+            raise ValueError("Frozen lift encoders require sensor-only transfer")
+        net.image.requires_grad_(False)
+        net.correction.encoder.requires_grad_(False)
     print("policy_parameters", sum(p.numel() for p in net.parameters()))
     if env.desk and (not w.alignment or w.hiwonder.segmentation_weight < 0):
         raise ValueError("Desk training needs alignment and nonnegative mask weight")
