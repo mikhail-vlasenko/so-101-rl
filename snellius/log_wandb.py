@@ -69,6 +69,15 @@ def publish(folder, done, revision):
     name = f"lift-{kind}-std{ppo['std']}-rho{ppo['noise_rho']}-s{cfg['seed']}-{job}"
     if "parent_job" in cfg:
         name = f"lift-{kind}-full-dr-from-{cfg['parent_job']}-{job}"
+    tags = ["snellius", "wrist", kind]
+    if "drawer" in cfg and cfg["drawer"]["enabled"]:
+        label = cfg["drawer"]["experiment"] if "experiment" in cfg["drawer"] else "delayed"
+        origin = f"from{cfg['parent_job']}" if "parent_job" in cfg else "scratch"
+        scale = f"std{ppo['std']}" if cfg["init_checkpoint"] is None else f"x{ppo['init_spread_multiplier']}"
+        if origin == "scratch" and cfg["init_checkpoint"] is not None:
+            origin = "warm"
+        name = f"drawer-{label}-{origin}-{kind}-{scale}-rho{ppo['noise_rho']}-s{cfg['seed']}-{job}"
+        tags.extend(["drawer", label, origin])
     if revision is None:
         revision = (folder/"commit.txt").read_text().strip()
     # Do not publish local paths to teacher or parent weights.
@@ -79,7 +88,7 @@ def publish(folder, done, revision):
     cfg.update(slurm_job=job, revision=revision)
     run = wandb.init(entity=settings["entity"], project=settings["project"], name=name,
                      id="wrist-snellius-"+job, resume="allow", mode="online", dir=str(folder),
-                     config=cfg, tags=["snellius", "wrist", kind], save_code=False,
+                     config=cfg, tags=tags, save_code=False,
                      settings=wandb.Settings(console="off", disable_git=True, init_timeout=35))
     try:
         print("W&B", run.url, flush=True)

@@ -113,6 +113,13 @@ For a [staged lift run](../training.md#gradual-lift-curriculum),
 pass `+recipe=staged lift.seconds=900` to the same job. Allow extra
 allocation time for startup and final evaluation.
 
+For [drawer retrieval](../training.md#drawer-retrieval) pass `+recipe=drawer`
+or `--drawer-from JOBID` followed by overrides. The latter initializes the
+policy and segmentation decoder from the named run with a fresh optimizer.
+Match the parent memory and spread architecture. Use `lift.drawer.experiment`
+for a short method label. W&B adds the source job, spread, correlation,
+seed and Slurm ID. Use the default live evaluation for drawers.
+
 Non-test jobs stream flushed PPO updates to the configured W&B project
 under `wrist-snellius-JOBID`. The output folder contains `wandb-url.txt`.
 The logger uses the interpreter from `~/.local/bin/wandb` or the explicit path

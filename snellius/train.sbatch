@@ -53,6 +53,12 @@ job_folder() {
 
 evaluation=(src.eval --run "$run" --checkpoint final.pt --lift policy)
 case ${1:-} in
+  --drawer-from)
+    control=$(job_folder "${2:?Expected a lift or drawer job ID}")
+    test -r "$control/segmentation.pt" || { echo "Missing $control/segmentation.pt" >&2; exit 1; }
+    set -- +recipe=drawer "+lift.parent_job=$2" "lift.init_checkpoint=$control/final.pt" \
+      "lift.init_decoder=$control/segmentation.pt" "${@:3}"
+    ;;
   --compare)
     [[ $# == 3 ]] || { echo "Expected --compare SOURCE_JOB REFERENCE_JOB" >&2; exit 2; }
     source_run=$(job_folder "$2")

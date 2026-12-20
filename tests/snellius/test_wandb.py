@@ -44,6 +44,13 @@ def test_publish(tmp_path, monkeypatch):
     assert run.summary["eval/reference_mean/ten"] == .25
     assert run.summary["eval/reference_nominal/ten"] == .75
     run.finish.assert_called_once_with(exit_code=0)
+    cfg.update(drawer=dict(enabled=True, experiment="delayed"))
+    cfg["ppo"]["init_spread_multiplier"] = 1.7
+    (folder/"config.yaml").write_text(yaml.safe_dump(cfg))
+    publish(folder, done, None)
+    args = wandb.init.call_args.kwargs
+    assert args["name"] == "drawer-delayed-from121-adaptive-fitted-x1.7-rho0.9-s10-123"
+    assert "drawer" in args["tags"]
 
 
 def test_partial_line(tmp_path, monkeypatch):
