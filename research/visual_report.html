@@ -85,7 +85,7 @@ code{font:13px ui-monospace,monospace}
 </style></head>
 <body><main>
 <header><div class="logo"><b>SO–101</b> Visual curiosity</div><div class="time">Experiment snapshot &nbsp; <strong id="asof"></strong></div></header>
-<nav><a href="#results">Findings</a><a href="#active">Jobs in flight ↓</a><a href="#next">Next checks</a><a href="#methods">How curiosity works</a><a href="#history">Experiment log</a></nav>
+<nav><a href="#results">Findings</a><a href="#active">Jobs in flight ↓</a><a href="#masks">Mask comparisons</a><a href="#next">Next checks</a><a href="#methods">How curiosity works</a><a href="#history">Experiment log</a></nav>
 <div class="hero">
 <div><div class="over">Wrist RGB · Delayed reward · PPO</div>
 <h1>More drawers open.<br>Few sponges come out.</h1>
@@ -123,7 +123,7 @@ code{font:13px ui-monospace,monospace}
 <div id="bars"></div><p id="interpret" class="callout"></p><p id="params" class="note"></p></div>
 <article class="tone"><h3>What the policy knows</h3><p>The actor sees wrist RGB and motor feedback. A separate curiosity model sees wrist images and, for some methods, commands. It gets no drawer position, contact flags, sponge labels or list of milestones.</p>
 <p>The environment charges time, effort and table contact. Only after a 100 mm pull do ordinary reach, grasp and lift rewards become available. Success requires an unsupported lift to 100 mm for 0.4 seconds within 20 seconds.</p>
-<p><b>Important prior.</b> Lift pretraining used simulator supervision. In these drawer runs we removed geometry and segmentation targets and gave the critic motor feedback and the GRU’s detached memory. The raw-physics test is a separate exception.</p></article>
+<p><b>Important prior.</b> Lift pretraining used simulator supervision. For this chart, we removed geometry and segmentation targets and gave the critic motor feedback and the GRU’s detached memory. The new mask and critic comparisons are separate.</p></article>
 </div>
 <div class="two space">
 <article><h3>Why the starting point matters</h3>
@@ -140,13 +140,21 @@ code{font:13px ui-monospace,monospace}
 <h2>Jobs in flight</h2><p id="timing"></p><div id="desktop"></div>
 <div class="card"><div class="row"><h3>Snellius</h3><span class="time" id="queueLabel"></span></div>
 <div id="queue"></div></div><p id="budget" class="note space"></p></section>
-<section id="next"><div class="over">03 / Decisions</div><h2>What would change the conclusion?</h2>
+<section id="masks"><div class="over">03 / New comparisons</div><h2>Can better vision and a better critic help?</h2>
+<p>We can tell the network what it sees without paying it for touching a particular object. These runs keep the same delayed reward, action noise, wrist inputs and visual exploration methods. They introduce two kinds of supervision during training.</p>
+<div class="two">
+<article><h3>Auxiliary masks</h3><p>The visual encoders learn to predict which pixels show the sponge, gripper jaws and moving drawer. In the split version the bar and its supports get their own mask. Hidden surfaces have no target pixels.</p><p>The extra loss teaches the actor a visual distinction. Choosing the handle gives it a useful prior, even without an explicit pull reward. The decoder is discarded for inference.</p></article>
+<article><h3>Privileged value function</h3><p>The lift-style critic sees the sponge pose, gripper-relative geometry, grasp and support state, time and other simulator context. It also gets drawer travel, velocity and open status. It estimates expected future return during PPO training.</p><p>These are strong clues for learning. The actor never receives them as observations. Geometry regression stays off. No mask, simulator state or event enters the curiosity bonus.</p></article>
+</div>
+<div class="card space"><h3>Matched comparisons</h3><div id="pairs"></div><p class="note">Each row holds the lift parent, training seed, exploration method, learning-rate schedule and 20-minute budget fixed. Counts are openings / retrievals. Hardware differences and extra segmentation work can change the number of PPO updates. The split-mask runs use newly initialized decoders.</p></div>
+</section>
+<section id="next"><div class="over">04 / Decisions</div><h2>What would change the conclusion?</h2>
 <div class="three">
 <article><span class="eyetag">01 · Repeat</span><h3>Does the early gain repeat?</h3><p id="nextRepeat"></p></article>
-<article><span class="eyetag">02 · Isolate</span><h3>Is the critic missing information?</h3><p>Compare slow PPO with and without episodic novelty using every simulator position, velocity and elapsed time in the critic. The actor and bonus stay blind to those quantities. This tests value estimation separately from curiosity.</p><p id="rawCheck"></p></article>
+<article><span class="eyetag">02 · Isolate</span><h3>Is the critic missing information?</h3><p>Compare slow PPO with and without episodic novelty using every simulator position, velocity and elapsed time in the critic. This is a separate diagnostic from the lift-style critic. Compare the two split-mask runs with identical episodic novelty to test the lift-style critic directly.</p><p id="rawCheck"></p></article>
 <article><span class="eyetag">03 · Verify</span><h3>Does surprise guide the right action?</h3><p>If a bonus consistently improves retrieval, shuffle the same payments between live transitions. Then test fresh starts at higher solver limits. Check continued holds and table strikes before selecting a policy.</p><p>If retrieval stays flat, compare practicing whole episodes with practicing the highest-return stretches. Rank those stretches by reward alone.</p></article>
 </div><details class="card"><summary>Other changes we checked</summary><div id="checks"></div></details></section>
-<section id="methods"><div class="over">04 / Methods</div><h2>What counts as surprising?</h2>
+<section id="methods"><div class="over">05 / Methods</div><h2>What counts as surprising?</h2>
 <p>We score arrivals before fitting on them. Each bonus rewards above-average surprise within the rollout, with a cap. No method is told which pixels belong to the handle or the sponge. Evaluation switches the bonus off.</p>
 <div class="side"><article><h3>A fixed batch of 256 camera rollouts</h3>
 <p>We compared a moving drawer with a nearly stationary one at the same average amount of RGB change. The table shows mean bonuses per tick after ten passes. “Matched” holds average camera change constant. “First sight” marks when the sponge first appeared. Only the analysis used these event labels.</p>
@@ -156,7 +164,7 @@ code{font:13px ui-monospace,monospace}
 <div class="gridMethods" id="methodsList"></div>
 <p class="note space">These are local adaptations. The linked follow-up studies implemented or evaluated the underlying ideas. Their results do not guarantee transfer to this wrist camera.</p>
 </section>
-<section id="history"><div class="over">05 / Evidence</div><h2>Experiment log</h2>
+<section id="history"><div class="over">06 / Evidence</div><h2>Experiment log</h2>
 <p>Counts below use the final mean policy unless a checkpoint is specified. “Opened” means at least 100 mm of travel. “Pinched” is an opposing-jaw grasp. “Retrieved” includes any qualifying hold, even if the sponge was later dropped.</p>
 <details class="card"><summary>GPU time by experiment</summary><div id="spendTable" class="table"></div><p class="note">Completed Snellius allocations only. Includes startup and evaluation. Multiple GPUs can run at the same time.</p></details><details class="card"><summary id="slurmTitle"></summary><div id="finished" class="table"></div></details>
 <details class="card"><summary>Desktop checkpoints · matched high-precision replay</summary><div id="localLog" class="table"></div></details>
@@ -182,7 +190,7 @@ const methods=[
 const link=(text,url)=>'<a href="'+url+'">'+text+'</a>'
 const table=(heads,rows,cls='')=>'<table class="'+cls+'"><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
 const names=Object.fromEntries(methods.map(m=>m.slice(0,2)))
-const settings={default:'Default',slow:'Slow PPO',frozen:'Frozen encoders',adapt:'Adaptive lift',res:'Time offset',noCost:'No effort or table costs',adaptReplay:'Adaptive lift + practice',rawValue:'Raw physics critic'}
+const settings={default:'Default',slow:'Slow PPO',frozen:'Frozen encoders',adapt:'Adaptive lift',res:'Time offset',noCost:'No effort or table costs',adaptReplay:'Adaptive lift + practice',rawValue:'Raw physics critic',splitPriv:'Split masks + privileged critic',splitSensor:'Split masks + sensor critic',slowMasks:'Slow PPO + split masks + privileged critic',trayPriv:'Tray mask + privileged critic',noMaskPriv:'Privileged critic alone'}
 const entries=Object.entries(jobs).map(([k,j])=>{let [m,s,seed]=k.split('-');if(!seed){seed=s;s='default'}return {...j,k,m,s,seed,name:names[m],label:settings[s]}})
 const done=entries.filter(j=>j.eval),active=entries.filter(j=>j.state==='RUNNING'),pending=entries.filter(j=>j.state==='PENDING')
 const idlink=j=>j.url?link(j.id,j.url):j.id
@@ -222,6 +230,24 @@ add('checks','<p><b>Longer lift pretraining.</b> After a 90-minute adaptive-spre
 '<p><b>More practice.</b> Increasing to 32 rehearsal updates on 64 trajectories gave three desktop retrievals at nine minutes and three at the end. Our return-ranked action regression is a simplified adaptation of '+link('self-imitation','https://proceedings.mlr.press/v80/oh18b.html')+', also investigated by '+link('Gangwani et al.','https://arxiv.org/pdf/1805.10309#page=17')+'.</p>')
 const spend=Object.entries(settings).map(([s,name])=>[name,done.filter(j=>j.s===s)]).filter(([,runs])=>runs.length)
 add('spendTable',table(['Setup','Runs','GPU hours'],spend.map(([name,runs])=>[name,runs.length,(runs.reduce((sum,j)=>sum+j.elapsed,0)/3600).toFixed(2)])))
+const summarize=j=>j?(j.eval?j.eval.drawer_open+' / '+j.eval.success:'<span class="badge '+(j.state==='RUNNING'?'run':'pending')+'">'+(j.state==='RUNNING'?'Running':'Queued')+'</span>')+' · '+idlink(j):'Planned'
+const pairRows=[]
+for(const [setup,target,ms] of [['default','splitPriv',['none','episodic']],['slow','slowMasks',['none','episodic','noveld','disagreement','rnd']]]){
+ for(const m of ms){
+  const find=s=>entries.find(j=>j.seed==='49201'&&j.m===m&&j.s===s)
+  const ref=find(setup),newJob=find(target)
+  if(!newJob&&m==='rnd')continue
+  pairRows.push([names[m],settings[setup],ref.gpu+(ref.gpu==='H100'?' → A100':''),summarize(ref),summarize(newJob)])
+ }
+}
+const isolated=entries.find(j=>j.s==='splitSensor')
+const localPairs=[]
+for(const [prefix,suffix] of [['none','splitPriv'],['rnd','splitPriv'],['episodic-slow','splitPriv'],['episodic-slow','trayPriv']]){
+ const last=key=>local.filter(x=>x.folder==='vision-'+key+'-s31951'&&x.seconds>1100).at(-1)
+ const b=last(prefix),v=last(prefix+'-'+suffix)
+ if(v)localPairs.push([names[prefix.split('-')[0]],suffix==='trayPriv'?'One tray mask':'Separate handle',b.opened+' / '+b.wins,v.opened+' / '+v.wins])
+}
+add('pairs','<p>Snellius · seed 49201 · 256 starts</p><div class="table">'+table(['Bonus','PPO','GPU','Original','Split masks + privileged critic'],pairRows)+'</div><p><b>Critic control.</b> Episodic novelty, default PPO, split masks and sensor critic · '+summarize(isolated)+'.</p>'+(localPairs.length?'<p><b>Desktop · seed 31951 · 512 starts</b></p><div class="table">'+table(['Bonus','Mask','Original','Masks + privileged critic'],localPairs)+'</div>':''))
 add('slurmTitle',done.length+' completed Snellius runs · open a job ID to view its W&B record')
 add('finished',table(['Bonus','Setup','Seed','Opened','Pinched','Retrieved','Solver flags','GPU min','Job','Revision'],done.map(j=>[j.name,j.label,j.seed,j.eval.drawer_open,j.eval.pinch,j.eval.success,j.eval.solver_limit,(j.elapsed/60).toFixed(1),idlink(j),'<code>'+j.rev+'</code>'])))
 add('localLog',table(['Run','Time','Starts','Opened','Pinched','Retrieved','Held at end','Table','Solver flags'],local.map(x=>[x.folder.replace('vision-',''),(x.seconds/60).toFixed(1)+' min',x.worlds,x.opened,x.pinch,x.wins,x.at_end,x.table,x.solver_limit])))
