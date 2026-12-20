@@ -479,11 +479,15 @@ def train(out, cfg):
     curiosity = None
     if env.drawer and w.drawer.curiosity.method != "none":
         from src.curiosity import Curiosity
-        if net.sensors_only:
-            raise ValueError("Sensor-only PPO excludes simulator-based bonuses")
+        from src.visual_curiosity import METHODS, VisualCuriosity
         if w.drawer.curiosity.horizon > env.limit:
             raise ValueError("Prediction horizon must fit inside the episode")
-        curiosity = Curiosity(w.drawer.curiosity, net.logstd.device, w.seed)
+        if w.drawer.curiosity.method in METHODS:
+            curiosity = VisualCuriosity(w.drawer.curiosity, net.logstd.device, w.seed)
+        elif net.sensors_only:
+            raise ValueError("Sensor-only PPO excludes simulator-based bonuses")
+        else:
+            curiosity = Curiosity(w.drawer.curiosity, net.logstd.device, w.seed)
     learner = PPO(net, w.ppo, curiosity)
     curriculum = Curriculum(w) if w.curriculum.enabled else None
     torch.save(net.state_dict(), out/'initial.pt')
@@ -504,7 +508,7 @@ def train(out, cfg):
     if env.drawer:
         keys.extend(['handle_touch', 'drawer_open', 'drawer_peak_mm'])
     if curiosity:
-        keys.extend(['bonus', 'prediction_loss'])
+        keys.extend(['bonus', 'visual_signal' if isinstance(curiosity, VisualCuriosity) else 'prediction_loss'])
     keys.extend(['loss', 'std', 'kl', 'geometry_loss', 'segmentation_loss'])
     with (out / 'train.jsonl').open('w') as log:
         while True:

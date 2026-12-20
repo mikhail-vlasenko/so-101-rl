@@ -1,0 +1,100 @@
+"""Sensor-only exploration, including the terminal image and optimizer boundary."""
+from pathlib import Path
+
+import pytest
+import torch
+from omegaconf import OmegaConf
+
+from src.visual_curiosity import METHODS, VisualCuriosity, episodic_distance
+
+
+def settings(method):
+    cfg = OmegaConf.load(Path("conf/config.yaml")).lift.drawer.curiosity
+    cfg.method = method
+    return cfg
+
+
+def test_neighbors_are_earlier_in_the_same_episode():
+    z = torch.tensor([[0., 1.], [1., 1.], [3., 1.], [0., 1.]]).unsqueeze(-1)
+    torch.testing.assert_close(episodic_distance(z, 1),
+                               torch.tensor([[1., 0.], [2., 0.], [0., 0.]]))
+    torch.testing.assert_close(episodic_distance(z, 2),
+                               torch.tensor([[1., 0.], [3., 0.], [1., 0.]]))
+
+
+@pytest.mark.parametrize("method", METHODS)
+def test_visual_scores_mask_padding_and_preserve_rng(method):
+    torch.manual_seed(77)
+    frames = torch.rand(9, 8, 32, 32, 3)
+    actions = torch.rand(8, 8, 6)*4-2
+    valid = torch.ones(8, 8, dtype=torch.bool)
+    valid[5:, 1:] = False
+    cfg = settings(method)
+    state = torch.get_rng_state()
+    aligned = VisualCuriosity(cfg, "cpu", 20)
+    weights = [x.clone() for x in aligned.models.parameters()]
+    bonus, raw = aligned.score(frames[:-1], frames[-1], actions, valid, "native")
+    assert not bonus[~valid].any() and bonus.max() > 0 and bonus.max() <= cfg.cap
+    assert raw.isfinite() and not bonus.requires_grad
+    if method in ("icm", "impact", "disagreement"):
+        assert not bonus[:cfg.horizon-1].any()
+    assert any(not torch.equal(p, q) for p, q in zip(weights, aligned.models.parameters())) == (method != "episodic")
+    frames[6:, 1:] = float("nan")
+    actions[~valid] = float("nan")
+    second = VisualCuriosity(cfg, "cpu", 20)
+    again, other = second.score(frames[:-1], frames[-1], actions.clamp(-1, 1), valid, "native")
+    torch.testing.assert_close((again, other), (bonus, raw))
+    torch.testing.assert_close(aligned.models.state_dict(), second.models.state_dict())
+    cfg.shuffle = True
+    shuffled, _ = VisualCuriosity(cfg, "cpu", 20).score(frames[:-1], frames[-1], actions, valid, "native")
+    torch.testing.assert_close(shuffled[valid].sort().values, bonus[valid].sort().values)
+    assert torch.equal(state, torch.get_rng_state())
+
+
+def test_rnd_scores_arrival_before_fit_and_learns_repeated_images():
+    torch.manual_seed(4)
+    cfg = settings("rnd")
+    cur = VisualCuriosity(cfg, "cpu", 67)
+    frames = torch.rand(5, 6, 32, 32, 3)
+    commands = torch.zeros(4, 6, 6)
+    valid = torch.ones(4, 6, dtype=torch.bool)
+    arrivals = frames[1:].flatten(0, 1).permute(0, 3, 1, 2)*2-1
+    expected = (cur.encode("student", arrivals)-cur.encode("encoder", arrivals)).square().mean()
+    _, first = cur.score(frames[:-1], frames[-1], commands, valid, "native")
+    torch.testing.assert_close(first, expected)
+    for _ in range(25):
+        _, final = cur.score(frames[:-1], frames[-1], commands, valid, "native")
+    assert final < first*.5
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+def test_sensor_only_ppo(tmp_path):
+    pytest.importorskip("mujoco_warp")
+    pytest.importorskip("torchrl")
+    from src.lift_env import config, LiftEnv
+    from src.ppo import PPO
+    from src.train import policy, setup, train
+    from src.eval import evaluate
+
+    cfg = config(["+recipe=curious", "lift.worlds=16", "lift.bank_size=256",
+                  "lift.horizon=8", "lift.episode_ticks=16", "lift.ppo.batch=256",
+                  "lift.drawer.curiosity.method=disagreement", "lift.updates=1"])
+    env = LiftEnv(cfg)
+    net = policy(env)
+    setup(15)
+    batch, metrics = PPO(net, cfg.lift.ppo).collect(env)
+    assert "labels" not in batch
+    assert batch["critic"].shape[1] == batch["state"].shape[1]+cfg.lift.network.hidden
+    torch.testing.assert_close(batch["critic"][:, :24], batch["state"])
+    for method in METHODS:
+        setup(15)
+        cur = VisualCuriosity(settings(method), "cuda", 15)
+        other, stats = PPO(net, cfg.lift.ppo, cur).collect(env)
+        torch.testing.assert_close(other["action"], batch["action"])
+        torch.testing.assert_close(metrics, stats[:-2])
+        assert stats[-2] > 0 and stats.isfinite().all()
+        assert not torch.equal(batch["value_target"], other["value_target"])
+    out = tmp_path/"sensor"
+    train(out, cfg)
+    assert not (out/"segmentation.pt").exists()
+    evaluate(out, [], "final.pt", "policy")

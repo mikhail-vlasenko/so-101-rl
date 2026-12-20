@@ -15,6 +15,8 @@ from torchrl.modules import IndependentNormal, ValueOperator
 from torchrl.objectives import ClipPPOLoss
 from torchrl.objectives.value.functional import generalized_advantage_estimate
 
+from src.visual_curiosity import VisualCuriosity
+
 
 def targets(rew, val, valid, p):
     """Time-major GAE with terminal deadlines and rollout-wide normalization."""
@@ -101,7 +103,8 @@ class PPO:
         data = []
         labels = []
         actor = net.episode()
-        trace = [self.curiosity.snapshot(env)] if self.curiosity else []
+        visual = isinstance(self.curiosity, VisualCuriosity)
+        trace = [self.curiosity.snapshot(env)] if self.curiosity and not visual else []
         noise = None
         for frame in images:
             frame.copy_(env.rgb)
@@ -121,7 +124,7 @@ class PPO:
             act = mean + noise*logstd.exp()
             val = net.critic(critic).squeeze(1)
             reward = env.step(act.masked_fill(env.success[:, None], 0) if env.terminate else act)
-            if self.curiosity:
+            if trace:
                 trace.append(self.curiosity.snapshot(env))
             data.append((state, critic, act, mean, logstd, val, reward, env.grasp,
                          env.xyz[:, 2].clone(), env.success))
@@ -135,8 +138,11 @@ class PPO:
             rew.masked_fill_(~valid, 0)
         training_reward = rew
         if self.curiosity:
-            bonus, prediction_loss = self.curiosity.score(
-                state, act, torch.stack(trace), valid, env.drawer.threshold/env.drawer.travel)
+            if visual:
+                bonus, prediction_loss = self.curiosity.score(images, env.rgb, act, valid, w.input_mode)
+            else:
+                bonus, prediction_loss = self.curiosity.score(
+                    state, act, torch.stack(trace), valid, env.drawer.threshold/env.drawer.travel)
             training_reward = rew + bonus
         returns, advantage = targets(training_reward, val, valid, self.p)
         batch = TensorDict(dict(
