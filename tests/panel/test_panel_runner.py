@@ -6,10 +6,13 @@ without a real bus; resource accounting never touches devices.
 
 import asyncio
 import time
+from dataclasses import replace
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
+from panel import registry
 from panel.app import create_app
 from panel.registry import ArgSpec, Resource, ScriptSpec, validate_registry
 from panel.runner import ResourceBusyError, Runner
@@ -157,3 +160,103 @@ def test_wait_lines_reports_finish(runner):
     wait_for(lambda: not run.running, what="exit")
     _, _, finished = run.wait_lines(idx, timeout=10.0)
     assert finished
+
+
+def test_run_link_logs_and_review_survive_panel_restart(tmp_path, monkeypatch):
+    spec = replace(DUMMY_SPEC, page="real", args=(ArgSpec("--label", "str", "Label"),))
+    monkeypatch.setattr(registry, "SCRIPTS", (*registry.SCRIPTS, spec))
+    values = {"label": "two words"}
+    first = Runner(log_dir=tmp_path, stream_ports=range(28801, 28802))
+    with TestClient(create_app(first)) as client:
+        run = first.start(spec, values, stream=True)
+        wait_for(lambda: "READY" in run.lines_since(0)[0])
+        url = f"/run/{run.run_id}"
+        assert client.get(url).status_code == 200
+        assert client.get(url).status_code == 200
+    # App shutdown must finish the log and save the exit before returning.
+    assert run.returncode == 0
+    original = run.log_path.read_bytes()
+
+    second = Runner(log_dir=tmp_path, stream_ports=range(28802, 28803))
+    with TestClient(create_app(second)) as client:
+        old = second.get(run.run_id)
+        assert old.proc is None and old.stop_requested and not old.running
+        assert old.argv == run.argv and old.values == values and old.started_at == run.started_at
+        assert not second.held_resources()
+        assert not client.get("/api/status?live_only=true").json()["runs"]
+        summary, = client.get("/api/status").json()["runs"]
+        assert summary["run_id"] == run.run_id and summary["returncode"] == 0
+        assert "exit 0" in client.get(url).text
+        stream = client.get(f"/api/logs/{run.run_id}").text
+        assert "CLEAN EXIT" in stream and stream.endswith("event: done\ndata: 0\n\n")
+        assert client.post(f"/api/restart/{run.run_id}").status_code == 409
+        response = client.post(f"/api/restart/{run.run_id}", json={"confirm_hardware": True})
+        new = second.get(response.json()["run_id"])
+        assert new.run_id == "dummy-2" and new.stream_port == 28802
+        assert new.values == values and "two words" in new.argv
+        assert run.log_path.read_bytes() == original
+        assert [r.run_id for r in second.runs()] == [new.run_id, run.run_id]
+
+
+def test_import_old_logs_read_only_and_reserve_suffixes(tmp_path):
+    log = tmp_path / "eval-42.log"
+    log.write_text("$ python -m src.eval env=lift\nold output\npanel: process exited with code -9\n")
+    (tmp_path / "retired-42.log").write_text("$ python -m gone\nincomplete\n")
+    (tmp_path / "server.log").write_text("server")
+    (tmp_path / "unrelated-1.log").write_text("unrelated log")
+    (tmp_path / "link-3.log").symlink_to(log)
+    for _ in range(2):
+        runner = Runner(log_dir=tmp_path)
+        with TestClient(create_app(runner)) as client:
+            assert {r.run_id for r in runner.runs()} == {"eval-42", "retired-42"}
+            assert "exit -9" in client.get("/run/eval-42").text
+            assert client.post("/api/restart/eval-42").status_code == 409
+            assert "old output" in client.get("/api/logs/eval-42").text
+            assert "exit unknown" in client.get("/run/retired-42").text
+            assert client.get("/api/logs/retired-42").text.endswith("event: done\ndata: null\n\n")
+            assert client.get("/run/no-such-run").status_code == 404
+    try:
+        assert runner.start(DUMMY_SPEC, {}, stream=False).run_id == "dummy-43"
+    finally:
+        runner.shutdown()
+
+
+def test_unfinished_record_is_not_a_live_process(runner, monkeypatch):
+    monkeypatch.setattr(registry, "SCRIPTS", (*registry.SCRIPTS, DUMMY_SPEC))
+    run = runner.start(DUMMY_SPEC, {}, stream=True)
+    wait_for(lambda: "READY" in run.lines_since(0)[0])
+    restored = Runner(log_dir=run.log_path.parent)
+    with TestClient(create_app(restored)) as client:
+        assert not restored.held_resources()
+        assert not restored.stop(run.run_id).running
+        assert "exit unknown" in client.get(f"/run/{run.run_id}").text
+        assert client.post(f"/api/restart/{run.run_id}").status_code == 409
+        assert client.get(f"/api/logs/{run.run_id}").text.endswith("event: done\ndata: null\n\n")
+    assert run.proc.poll() is None
+
+
+def test_removed_script_and_missing_log_leave_run_page_available(runner):
+    run = runner.start(DUMMY_SPEC, {}, stream=False)
+    runner.shutdown()
+    run.log_path.unlink()
+    with TestClient(create_app(Runner(log_dir=run.log_path.parent))) as client:
+        assert "Read-only history" in client.get(f"/run/{run.run_id}").text
+        assert "log file unavailable" in client.get(f"/api/logs/{run.run_id}").text
+        assert client.post(f"/api/restart/{run.run_id}").status_code == 409
+
+
+def test_policy_link_survives_restart_but_changed_module_cannot_restart(runner, monkeypatch):
+    spec = replace(registry.get_spec("eval"), module=DUMMY_SPEC.module)
+    scripts = tuple(spec if s.id == spec.id else s for s in registry.SCRIPTS)
+    with monkeypatch.context() as patch:
+        patch.setattr(registry, "SCRIPTS", scripts)
+        values = {"run": "outputs/policies/example", "checkpoint": "final.pt"}
+        run = runner.start(spec, values, stream=False)
+        runner.shutdown()
+        with TestClient(create_app(Runner(log_dir=run.log_path.parent))) as client:
+            summary, = client.get("/api/status").json()["runs"]
+            assert summary["policy_url"] == "/?policy=example&checkpoint=final.pt&latest=true"
+            assert "View policy" in client.get(f"/run/{run.run_id}").text
+    with TestClient(create_app(Runner(log_dir=run.log_path.parent))) as client:
+        assert client.get(f"/run/{run.run_id}").status_code == 200
+        assert client.post(f"/api/restart/{run.run_id}").status_code == 409

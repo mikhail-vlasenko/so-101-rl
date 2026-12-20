@@ -89,19 +89,19 @@ def hardware(spec: ScriptSpec) -> bool:
 
 def run_summary(run: Run) -> dict:
     query = {}
-    if run.spec.id == "video":
+    if run.spec is not None and run.spec_id == "video":
         folder = Path(run.values["folder"])
         query = {"policy": folder.parent.name, "evaluation": folder.name}
-    elif run.spec.id in ("train", "eval", "refine"):
+    elif run.spec is not None and run.spec_id in ("train", "eval", "refine"):
         query["policy"] = Path(run.values["run"]).name
         if run.values.get("checkpoint"):
             query["checkpoint"] = run.values["checkpoint"]
-        if run.spec.id == "eval":
+        if run.spec_id == "eval":
             query["latest"] = "true"
     return {
         "run_id": run.run_id,
-        "spec_id": run.spec.id,
-        "title": run.spec.title,
+        "spec_id": run.spec_id,
+        "title": run.title,
         "running": run.running,
         "returncode": run.returncode,
         "stop_requested": run.stop_requested,
@@ -109,7 +109,7 @@ def run_summary(run: Run) -> dict:
         "uptime_s": (time.time() - run.started_at) if run.running else None,
         "stream_port": run.stream_port,
         "argv": run.argv,
-        "hardware": hardware(run.spec),
+        "hardware": run.spec is not None and hardware(run.spec),
         "policy": query.get("policy"),
         "policy_url": "/?" + urlencode(query) if query else None,
     }
@@ -257,7 +257,7 @@ def create_app(runner: Runner | None = None) -> FastAPI:
         except KeyError:
             raise HTTPException(404, f"unknown run {run_id!r}")
         return templates.TemplateResponse(
-            request, "run.html", {**page_ctx(run.spec.page), "run": run,
+            request, "run.html", {**page_ctx(run.spec.page if run.spec else "runs"), "run": run,
                                   "summary": run_summary(run)})
 
     # ---- API ----
@@ -300,13 +300,15 @@ def create_app(runner: Runner | None = None) -> FastAPI:
             raise HTTPException(404, f"unknown run {run_id!r}")
         if old.running:
             raise HTTPException(409, f"run {run_id} is still running")
+        if old.spec is None or old.returncode is None:
+            raise HTTPException(409, "This run is read-only. Start a new run from its script page.")
         return launch(old.spec, Launch(values=old.values, stream=old.stream_port is not None,
                                        confirm_hardware=review is not None and review.confirm_hardware))
 
     @app.get("/api/status")
-    def api_status():
+    def api_status(live_only: bool = False):
         return {
-            "runs": [run_summary(r) for r in app.state.runner.runs()],
+            "runs": [run_summary(r) for r in app.state.runner.runs(live_only=live_only)],
             "camera_streaming": app.state.camera.is_running(),
             "camera_mode": app.state.camera.mode,
             "camera_error": app.state.camera.error,

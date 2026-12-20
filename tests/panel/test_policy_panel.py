@@ -165,7 +165,8 @@ def test_no_hardware_without_explicit_review(client, monkeypatch):
     body = {"values": {"model": "wrist.pt"}, "confirm_hardware": True}
     assert client.post("/api/run/rollout_lift", json=body).status_code == 400
     assert client.post("/api/settings", json={"field": "execute", "value": True}).status_code == 400
-    old = SimpleNamespace(spec=get_spec("rollout_lift"), values=values, running=False, stream_port=None)
+    old = SimpleNamespace(spec=get_spec("rollout_lift"), values=values,
+                          running=False, returncode=0, stream_port=None)
     monkeypatch.setattr(runner, "get", lambda run_id: old)
     assert client.post("/api/restart/old").status_code == 409
 

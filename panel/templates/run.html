@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ run.run_id }} — SO-101 panel{% endblock %}
 {% block content %}
-<h1>{{ run.spec.title }} <span class="muted">({{ run.run_id }})</span></h1>
-{% if run.spec.id in ("train", "refine") %}
+<h1>{{ run.title }} <span class="muted">({{ run.run_id }})</span></h1>
+{% if summary.policy and run.spec_id in ("train", "refine") %}
 <div id="progress" data-track="{{ summary.policy }}"></div>
 {% endif %}
 {% if summary.hardware and run.spec.page == "real" %}
@@ -14,11 +14,11 @@
   <div class="run-header">
     <code class="argv">{{ summary.argv | join(' ') }}</code>
     <span id="run-status" class="badge {{ 'running' if summary.running else 'done' }}">
-      {{ 'running' if summary.running else 'exit ' ~ summary.returncode }}
+      {{ 'running' if summary.running else 'exit unknown' if summary.returncode is none else 'exit ' ~ summary.returncode }}
     </span>
-    <button id="stop-btn" class="danger" {{ 'disabled' if not summary.running }}>{{ 'Stop & hold' if run.spec.id == 'sysid_record' else 'Stop' }}</button>
+    <button id="stop-btn" class="danger" {{ 'disabled' if not summary.running }}>{{ 'Stop & hold' if run.spec_id == 'sysid_record' else 'Stop' }}</button>
     {% if summary.policy %}<a href="{{ summary.policy_url }}">View policy →</a>{% endif %}
-    {% if run.spec.id not in ('train', 'refine') %}
+    {% if run.spec and (summary.running or summary.returncode is not none) and run.spec_id not in ('train', 'refine') %}
     <button id="restart-btn" {{ 'disabled' if summary.running }}>Restart</button>
     {% endif %}
   </div>
@@ -26,6 +26,11 @@
   <div class="stream-wrap" id="stream-wrap">
     <img id="sim-stream" alt="sim stream (waiting for first frame…)">
   </div>
+  {% endif %}
+  {% if not summary.running and summary.returncode is none %}
+  <p class="notice">No exit was recorded. Check whether the process is still running before launching another job.</p>
+  {% elif not run.spec %}
+  <p class="muted">Read-only history. The original launch settings or script are unavailable for this project.</p>
   {% endif %}
   <pre id="log" class="log"></pre>
 </section>

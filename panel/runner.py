@@ -8,6 +8,10 @@ ring buffer plus a log file under `logs/panel/`, and implements the two-stage
 stop: SIGINT to the child's process group first (so the scripts' own handlers
 can finish cleanup and save results), SIGKILL only after a grace period.
 
+SQLite keeps the launch and exit record across sessions. A restored run
+never owns a process, device or stream. A missing exit code means the panel
+lost contact. Do not infer liveness or send signals from saved metadata.
+
 Children run with `start_new_session=True`, so panel-process signals never
 reach them, and with PYTHONUNBUFFERED so log lines arrive as they happen.
 Their stdin is `/dev/null`; terminal-interactive tools must be launched from a
@@ -18,6 +22,7 @@ not depend on the panel host's display.
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 import subprocess
@@ -28,7 +33,8 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from panel.registry import PANEL_ROOT, REPO_ROOT, Resource, ScriptSpec, build_command
+from panel.history import EXIT_PREFIX, RunHistory
+from panel.registry import PANEL_ROOT, REPO_ROOT, Resource, ScriptSpec, build_command, get_spec
 
 PANEL_LOG_DIR = PANEL_ROOT / "logs" / "panel"
 STREAM_PORTS = range(8801, 8820)
@@ -43,10 +49,11 @@ class ResourceBusyError(Exception):
 @dataclass
 class Run:
     run_id: str
-    spec: ScriptSpec
+    title: str
+    spec: ScriptSpec | None  # unavailable for log-only history and incompatible projects
     argv: list[str]            # full argv including the interpreter
     values: dict[str, str]     # original form values, kept for restart
-    proc: subprocess.Popen
+    proc: subprocess.Popen | None
     log_path: Path
     started_at: float
     stream_port: int | None
@@ -57,8 +64,12 @@ class Run:
     stop_requested: bool = False
 
     @property
+    def spec_id(self) -> str:
+        return self.run_id.rsplit("-", 1)[0]
+
+    @property
     def running(self) -> bool:
-        return self.returncode is None
+        return self.proc is not None and self.returncode is None
 
     def append_line(self, line: str) -> None:
         with self.cond:
@@ -68,11 +79,21 @@ class Run:
 
     def lines_since(self, idx: int) -> tuple[list[str], int]:
         """Lines with index >= idx (clamped to what the ring still holds)."""
+        if self.proc is None:
+            # Read only on demand. Don't keep a 2,000-line buffer per archived job.
+            if not self.log_path.is_file() or self.log_path.is_symlink():
+                return (["panel: log file unavailable"] if idx == 0 else []), 1
+            tail = deque(maxlen=RING_BUFFER_LINES)
+            count = 0
+            with self.log_path.open(errors="replace") as log:
+                for count, line in enumerate(log, 1):
+                    if count > idx:
+                        tail.append(line.rstrip("\n"))
+            return list(tail), count
         with self.cond:
             first = self.total_lines - len(self.lines)
             skip = max(0, idx - first)
-            new = list(self.lines)[skip:]
-            return new, self.total_lines
+            return list(self.lines)[skip:], self.total_lines
 
     def wait_lines(self, idx: int, timeout: float) -> tuple[list[str], int, bool]:
         """Block until lines beyond idx exist or the run finishes.
@@ -80,24 +101,40 @@ class Run:
         Returns (new_lines, next_idx, finished)."""
         with self.cond:
             self.cond.wait_for(
-                lambda: self.total_lines > idx or self.returncode is not None,
+                lambda: self.total_lines > idx or not self.running,
                 timeout=timeout)
-        new, next_idx = self.lines_since(idx)
-        return new, next_idx, self.returncode is not None
+            new, next_idx = self.lines_since(idx)
+            return new, next_idx, not self.running
 
 
 class Runner:
     def __init__(self, python: str = sys.executable,
-                 log_dir: Path = PANEL_LOG_DIR,
+                 log_dir: Path | None = None,
                  stream_ports: range = STREAM_PORTS,
                  stop_grace_s: float = STOP_GRACE_S) -> None:
         self._python = python
-        self._log_dir = log_dir
+        self._history = RunHistory(PANEL_LOG_DIR if log_dir is None else log_dir)
         self._stream_ports = stream_ports
         self._stop_grace_s = stop_grace_s
         self._lock = threading.RLock()
         self._runs: dict[str, Run] = {}
-        self._counter = 0
+        for row in self._history.load():
+            run_id = row["run_id"]
+            run = Run(
+                run_id=run_id, title=row["title"], spec=None, argv=json.loads(row["argv"]),
+                values=json.loads(row["form"]) if row["form"] is not None else {},
+                proc=None, log_path=self._history.directory / f"{run_id}.log",
+                started_at=row["started_at"], stream_port=row["stream_port"],
+                returncode=row["returncode"], stop_requested=bool(row["stop_requested"]))
+            self._runs[run_id] = run
+            if row["project"] != str(REPO_ROOT):
+                continue
+            try:
+                current = get_spec(run.spec_id)
+            except KeyError:
+                continue  # A removed script can still be viewed.
+            if run.argv[1:3] == ["-m", current.module]:
+                run.spec = current
         # Non-subprocess holders (the in-server camera stream). name -> resources.
         self._external_holders: dict[str, frozenset[Resource]] = {}
 
@@ -155,18 +192,21 @@ class Runner:
         if stream_port is not None or spec.id == "video":
             env["MUJOCO_GL"] = "egl"
 
-        self._counter += 1
-        run_id = f"{spec.id}-{self._counter}"
-        self._log_dir.mkdir(parents=True, exist_ok=True)
-        log_path = self._log_dir / f"{run_id}.log"
+        started_at = time.time()
+        run_id = self._history.reserve(spec, argv, values, started_at, stream_port)
+        log_path = self._history.directory / f"{run_id}.log"
+        header = f"$ {' '.join(argv)}"
+        with log_path.open("x") as log:
+            log.write(header + "\n")
 
         proc = subprocess.Popen(
             argv, cwd=REPO_ROOT, env=env, start_new_session=True,
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, text=True)
-        run = Run(run_id=run_id, spec=spec, argv=argv, values=values,
-                  proc=proc, log_path=log_path, started_at=time.time(),
+        run = Run(run_id=run_id, title=spec.title, spec=spec, argv=argv, values=values,
+                  proc=proc, log_path=log_path, started_at=started_at,
                   stream_port=stream_port)
+        run.append_line(header)
         self._runs[run_id] = run
         threading.Thread(target=self._read_output, args=(run,),
                          name=f"panel-reader-{run_id}", daemon=True).start()
@@ -182,36 +222,37 @@ class Runner:
             f"no free stream ports in {self._stream_ports.start}-{self._stream_ports.stop - 1}")
 
     def _read_output(self, run: Run) -> None:
-        with run.log_path.open("w") as log_file:
-            header = f"$ {' '.join(run.argv)}"
-            log_file.write(header + "\n")
-            run.append_line(header)
+        with run.log_path.open("a") as log_file:
             for line in run.proc.stdout:
                 line = line.rstrip("\n")
                 log_file.write(line + "\n")
                 log_file.flush()
                 run.append_line(line)
             code = run.proc.wait()
-            footer = f"panel: process exited with code {code}"
+            footer = f"{EXIT_PREFIX}{code}"
             log_file.write(footer + "\n")
-        with run.cond:
-            run.returncode = code
-            run.cond.notify_all()
-        run.append_line(footer)
+        try:
+            self._history.finish(run.run_id, code)
+        finally:
+            with run.cond:
+                run.returncode = code
+                run.append_line(footer)
 
     def stop(self, run_id: str) -> Run:
         """SIGINT the run's process group; SIGKILL after the grace period."""
         run = self.get(run_id)
-        if not run.running:
+        if not run.running or run.proc.returncode is not None:
             return run
         run.stop_requested = True
         run.append_line("panel: stop requested, sending SIGINT")
         try:
             os.killpg(run.proc.pid, signal.SIGINT)
         except ProcessLookupError:
-            return run  # exited between the running check and the signal
-        threading.Thread(target=self._kill_after_grace, args=(run,),
-                         name=f"panel-grace-{run_id}", daemon=True).start()
+            pass  # exited between the running check and the signal
+        else:
+            threading.Thread(target=self._kill_after_grace, args=(run,),
+                             name=f"panel-grace-{run_id}", daemon=True).start()
+        self._history.request_stop(run_id)
         return run
 
     def _kill_after_grace(self, run: Run) -> None:
@@ -220,7 +261,7 @@ class Runner:
             if not run.running:
                 return
             time.sleep(0.1)
-        if run.running:
+        if run.running and run.proc.returncode is None:
             run.append_line(
                 f"panel: still alive {self._stop_grace_s:.0f}s after SIGINT, sending SIGKILL")
             try:
@@ -232,14 +273,19 @@ class Runner:
         with self._lock:
             return self._runs[run_id]
 
-    def runs(self) -> list[Run]:
-        """All runs, newest first."""
+    def runs(self, live_only: bool = False) -> list[Run]:
+        """Newest first. Most status polls need only the live jobs."""
         with self._lock:
-            return sorted(self._runs.values(),
+            return sorted((r for r in self._runs.values() if not live_only or r.running),
                           key=lambda r: r.started_at, reverse=True)
 
     def shutdown(self) -> None:
         """Stop every live run (used at panel exit)."""
-        for run in self.runs():
-            if run.running:
-                self.stop(run.run_id)
+        live = self.runs(live_only=True)
+        for run in live:
+            self.stop(run.run_id)
+        # Give readers time to commit exits before uvicorn discards this worker.
+        deadline = time.monotonic() + self._stop_grace_s + 2
+        for run in live:
+            with run.cond:
+                run.cond.wait_for(lambda: not run.running, timeout=deadline - time.monotonic())

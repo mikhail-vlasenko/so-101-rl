@@ -47,7 +47,7 @@ function showReading(runId) {
   link.href = "/run/" + runId;
   box.hidden = false;
   followLog(runId, box.querySelector("pre"), code => {
-    box.querySelector("span").textContent = code ? "Failed · exit " + code : "Complete";
+    box.querySelector("span").textContent = code === 0 ? "Complete" : "Reading ended · " + exitLabel(code);
   });
   box.querySelector("span").textContent = "Reading…";
 }
@@ -210,22 +210,27 @@ async function fillCheckpointList(card, input) {
 
 // ---------- dashboard ----------
 
+function exitLabel(code) {
+  return code === null ? "exit unknown" : "exit " + code;
+}
+
 function drawRuns(runs) {
   const table = document.getElementById("runs-table");
   if (!table) return;
   const tbody = table.querySelector("tbody");
 
   if (!runs.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="muted">No jobs yet. Start training or evaluate a policy from the library.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="muted">No jobs yet. Start training or evaluate a policy from the library.</td></tr>';
     return;
   }
   tbody.replaceChildren(...runs.map((r) => {
     const tr = document.createElement("tr");
     const status = r.running
       ? (r.stop_requested ? "stopping…" : "running")
-      : `exit ${r.returncode}`;
+      : exitLabel(r.returncode);
     tr.innerHTML = `
       <td><a href="/run/${r.run_id}">${r.run_id}</a> <span class="muted">${r.title}</span></td>
+      <td>${new Date(r.started_at * 1000).toLocaleString()}</td>
       <td><span class="badge ${r.running ? "running" : "done"}">${status}</span></td>
       <td>${fmtUptime(r.uptime_s)}</td>
       <td>${r.running && r.stream_port ? `<a href="http://${location.hostname}:${r.stream_port}/stream" target="_blank">:${r.stream_port}</a>` : ""}</td>
@@ -251,7 +256,8 @@ function drawRuns(runs) {
 }
 
 async function refreshStatus() {
-  const response = await fetch("/api/status");
+  const history = document.getElementById("runs-table");
+  const response = await fetch(history ? "/api/status" : "/api/status?live_only=true");
   if (!response.ok) throw new Error("Cannot read panel status");
   const status = await response.json();
   drawRuns(status.runs);
@@ -312,11 +318,11 @@ function initRunPage() {
 
   followLog(runId, log, code => {
     endStream();
-    statusBadge.textContent = "exit " + code;
+    statusBadge.textContent = exitLabel(code);
     statusBadge.classList.remove("running");
     statusBadge.classList.add("done");
     stopBtn.disabled = true;
-    if (restartBtn) restartBtn.disabled = false;
+    if (restartBtn) restartBtn.disabled = code === null;
   });
 
   stopBtn.addEventListener("click", async () => {

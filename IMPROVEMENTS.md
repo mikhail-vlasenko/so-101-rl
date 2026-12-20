@@ -4,6 +4,15 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-20 · Panel run history
+
+- **[Keep run links across restarts](tests/panel/test_panel_runner.py).**
+  Previously a panel restart lost every run URL and could reuse a log filename.
+  SQLite now preserves launch details and exit codes beside the logs. Two
+  startup checks recovered all 118 existing log files with their exit codes.
+  Those older runs are read-only because the command echoes lack the original
+  form values. A restart still stops live jobs and never reattaches to a process.
+
 ## 2026-12-19 · Wrist-camera lift
 
 ### Learning the task from scratch
