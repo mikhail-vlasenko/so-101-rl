@@ -20,7 +20,7 @@ import mujoco
 import numpy as np
 from omegaconf import OmegaConf
 
-from src.base_env import JOINT_NAMES
+from src.robot_spec import JOINT_NAMES
 from src.servo_profile import ServoProfile
 from src.units import clamp_target_delta, max_raw_delta_per_step, raw_units_to_rad
 from sysid.io import OUT_DIR_SIM, REPO_ROOT, write_log

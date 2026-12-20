@@ -106,7 +106,7 @@ def basis_points(config: BPSConfig) -> np.ndarray:
 
 
 def bps_fingerprint(config: BPSConfig) -> str:
-    """SHA-256 identity stored by future BPS policy checkpoints.
+    """Identity of the BPS basis and distance scale used in tracking reports.
 
     Include the fully expanded ordered basis rather than merely its four axis
     values, making ordering part of the compatibility contract.
@@ -117,23 +117,6 @@ def bps_fingerprint(config: BPSConfig) -> str:
     }
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(encoded).hexdigest()
-
-
-def checkpoint_bps_fingerprint(model) -> str | None:
-    """Return the BPS identity persisted in an SB3 policy checkpoint."""
-    return model.policy_kwargs.get("bps_fingerprint")
-
-
-def validate_checkpoint_bps(model, config: BPSConfig) -> None:
-    """Fail loudly if a policy was built for a different BPS contract."""
-    expected = bps_fingerprint(config)
-    actual = checkpoint_bps_fingerprint(model)
-    if actual != expected:
-        raise ValueError(
-            "BPS checkpoint mismatch: policy has "
-            f"{actual!r}, runtime requires {expected!r}. Distill the policy "
-            "onto the current observation layout; do not edit the checkpoint."
-        )
 
 
 def voxel_first_indices(points: np.ndarray, voxel_size_m: float) -> np.ndarray:

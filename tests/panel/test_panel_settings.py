@@ -15,10 +15,10 @@ def test_store_persists_and_reloads(tmp_path):
 
     store.set("camera", "exposure", "500")
     store.set("camera", "gain", 80)
-    store.set("script:rollout_real", "__stream__", True)
+    store.set("script:probe_backlash", "__stream__", True)
 
     expected = {"camera": {"exposure": "500", "gain": 80},
-                "script:rollout_real": {"__stream__": True}}
+                "script:probe_backlash": {"__stream__": True}}
     assert store.all() == expected
     assert SettingsStore(path=path).all() == expected  # reload from disk
 

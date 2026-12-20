@@ -13,7 +13,6 @@ from src.lift_env import ANGLE_SCALE, ERROR_SCALE
 
 
 def reopening(angles, remaining, cfg):
-    """The same encoder-only demonstration is used in evaluation and imitation."""
     retry = (angles[:, -1] < cfg.empty_rad) & (remaining == 0)
     remaining = torch.where(retry, cfg.reopen_ticks, remaining)
     return remaining > 0, (remaining-1).clamp_min(0), retry

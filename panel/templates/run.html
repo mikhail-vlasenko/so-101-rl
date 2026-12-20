@@ -2,7 +2,7 @@
 {% block title %}{{ run.run_id }} — SO-101 panel{% endblock %}
 {% block content %}
 <h1>{{ run.title }} <span class="muted">({{ run.run_id }})</span></h1>
-{% if summary.policy and run.spec_id in ("train", "refine") %}
+{% if summary.policy and run.spec_id == "train" %}
 <div id="progress" data-track="{{ summary.policy }}"></div>
 {% endif %}
 {% if summary.hardware and run.spec.page == "real" %}
@@ -18,7 +18,7 @@
     </span>
     <button id="stop-btn" class="danger" {{ 'disabled' if not summary.running }}>{{ 'Stop & hold' if run.spec_id == 'sysid_record' else 'Stop' }}</button>
     {% if summary.policy %}<a href="{{ summary.policy_url }}">View policy →</a>{% endif %}
-    {% if run.spec and (summary.running or summary.returncode is not none) and run.spec_id not in ('train', 'refine') %}
+    {% if run.spec and (summary.running or summary.returncode is not none) and run.spec_id != "train" %}
     <button id="restart-btn" {{ 'disabled' if summary.running }}>Restart</button>
     {% endif %}
   </div>

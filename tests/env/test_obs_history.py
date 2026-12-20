@@ -1,13 +1,4 @@
-"""Lag-tap observation history contract (src/obs_history.py +
-SO101BaseEnv._serve_obs).
-
-A tap-indexing or reset-convention mismatch between training and the real
-rollout scripts is invisible at deploy — the policy just silently reads
-shifted history — so these tests pin the shared convention both sides use:
-tap ordering (newest first), reset padding with the boot frame, ring
-wraparound past the deepest lag, and the env layout
-[state block per tap | current BPS block | single privileged tail].
-"""
+"""Test history ordering, reset padding and the current BPS and control blocks."""
 
 from dataclasses import replace
 
@@ -15,11 +6,10 @@ import numpy as np
 import pytest
 from hydra import compose, initialize
 
-from src.bps_lift_env import SO101LiftEnv
 from src.obs_history import ObsHistory
 from src.bps import BPS_OBS_DIM
 from src.controller_state import CONTROLLER_OBS_DIM
-from src.bps_train import runtime_cfg_from_hydra
+from src.base_env import SO101LiftEnv, runtime_cfg_from_hydra
 
 
 # ---------------------------------------------------------------- class contract
@@ -83,18 +73,18 @@ def _lift_env(cfg, taps):
                         cfg=runtime)
 
 
-def test_env_serves_tapped_actor_blocks_and_single_tail():
+def test_env_serves_tapped_state_and_current_bps_and_controller():
     """A tapped env against an identically-seeded taps=(0,) twin: tap 0 and
     the tail must match the twin's obs exactly, and each deeper tap must be
     the twin's actor block from that many ticks ago (boot frame before
     that) — under full DR, so the held/noisy tag path is exercised too."""
     with initialize(config_path="../../conf", version_base=None):
-        cfg = compose(config_name="config", overrides=["env=lift"])
+        cfg = compose(config_name="config")
     env1 = _lift_env(cfg, (0,))
     envN = _lift_env(cfg, TAPS)
     state_dim = env1.state_dim
     assert envN.observation_space.shape == (state_dim * len(TAPS) + BPS_OBS_DIM
-                                             + CONTROLLER_OBS_DIM + envN.priv_dim,)
+                                             + CONTROLLER_OBS_DIM,)
 
     obs1, _ = env1.reset(seed=5)
     obsN, _ = envN.reset(seed=5)

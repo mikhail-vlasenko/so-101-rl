@@ -73,7 +73,7 @@ bash -l snellius/setup.sh
 ```
 
 This creates a dedicated Python 3.12 environment for MuJoCo Warp, TorchRL and CUDA
-PyTorch, separate from SB3. It needs pip download access during installation.
+PyTorch. It needs pip download access during installation.
 Check the modules with `module spider Python` if setup fails. Keep this
 environment fixed while jobs are queued or running.
 
@@ -145,6 +145,7 @@ Use `--drawer-curve` for early acquisition. It adds the last checkpoints
 saved within five and ten minutes of training to the 15-minute and final
 comparison, including the initial policy. Use runs of at least five minutes.
 
+See [comparing tasks](../training.md#comparing-tasks-in-wb) for metric definitions.
 Non-test jobs stream flushed PPO updates to the configured W&B project
 under `wrist-snellius-JOBID`. The output folder contains `wandb-url.txt`.
 The logger uses the interpreter from `~/.local/bin/wandb` or the explicit path

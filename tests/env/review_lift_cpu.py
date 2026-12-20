@@ -9,14 +9,13 @@ from omegaconf import OmegaConf
 import pytest
 
 from src.table import LAYERS, resize_sponge, lift_scene
-from src.base_env import GRASP_MAX_DISTANCE_M
-from src.bps_lift_env import SO101LiftEnv
-from src.bps_train import runtime_cfg_from_hydra
+from src.lift_geometry import GRASP_MAX_DISTANCE_M
+from src.base_env import SO101LiftEnv, runtime_cfg_from_hydra
 
 
 def test_offline_checker_pitch():
     with initialize(config_path="../../conf", version_base=None):
-        cfg = compose(config_name="config", overrides=["env=lift", "lift.checker.enabled=true"])
+        cfg = compose(config_name="config", overrides=["lift.checker.enabled=true"])
     spec = lift_scene(cfg.lift)
     spec.worldbody.add_camera(name="down", pos=[1, 1, 8*cfg.lift.checker.square_m], fovy=90)
     model = spec.compile()
@@ -40,7 +39,7 @@ def _replay_env(cfg, w, tmp_path):
 
 def test_payload_and_layers(tmp_path):
     with initialize(config_path="../../conf", version_base=None):
-        cfg = compose(config_name="config", overrides=["env=lift", "dr=none", "shaping=none"])
+        cfg = compose(config_name="config", overrides=["dr=none"])
     w = cfg.lift
     mass = w.mount.bracket_kg + w.mount.board_kg + w.mount.lens_kg
     env = _replay_env(cfg, w, tmp_path)
@@ -70,7 +69,7 @@ def test_replay(tmp_path):
     if not path.exists():
         pytest.skip("Run src.eval first")
     with initialize(config_path="../../conf", version_base=None):
-        cfg = compose(config_name="config", overrides=["env=lift", "dr=none", "shaping=none"])
+        cfg = compose(config_name="config", overrides=["dr=none"])
     folder = out if (out/"config.yaml").exists() else out.parent
     w = OmegaConf.load(folder/"config.yaml")
     env = _replay_env(cfg, w, tmp_path)

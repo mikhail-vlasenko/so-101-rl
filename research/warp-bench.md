@@ -184,36 +184,13 @@ vs 3.5 to 0.412 rad. That flag alone cannot reproduce the old physics.
 
 From the repository root, using the existing Linux x86-64 Python 3.12
 `mujoco_env`. The three pinned wheels are isolated in an ignored directory.
-Skip the install when that target is already populated. Regenerate CPU
-traces whenever the model, calibration or configuration changes.
+Skip the install when that target is already populated.
 
 ```bash
 conda run -n mujoco_env python -m pip install --only-binary=:all: --no-deps \
   --require-hashes -r requirements/warp.txt --target outputs/warp_bench/packages
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 conda run --no-capture-output -n mujoco_env \
-  python -u -m pytest -sv tests/env/review_warp_cpu.py
-PYTHONPATH="$PWD/outputs/warp_bench/packages" OPENBLAS_NUM_THREADS=1 \
-  conda run --no-capture-output -n mujoco_env python -u -m pytest -sv tests/env/review_warp.py
 ```
 
-The optional contact tests require the local
-`logs/ppo_lift/bps_grasp_only_full_20m_20260919/final_model.zip`
-checkpoint to generate `contact.npz`. No wrist experiment code is needed.
-The local logs in `outputs/warp_bench/` are `cpu_final.log`, `gpu_final.log`,
-`extras.log` (8,192-world 64×64 timing and initial export mismatch) and
-`reward_check.log` (corrected comparison). Use the original MuJoCo installation for ordinary
-training and tests. The GPU overlay contains MuJoCo Core 4.2.0,
-MuJoCo Warp 4.2.0 and Warp 1.20.1.
-
-To reproduce the contact investigation after generating the trace, run
-the GPU probes first to record the CPU 4.2 states, then the two CPU versions
-in order. Logs are in `outputs/warp_bench/{parityfinal2,boxes,version35,version42}.log`.
-
-```bash
-PYTHONPATH="$PWD/outputs/warp_bench/packages" OPENBLAS_NUM_THREADS=1 \
-  conda run --no-capture-output -n mujoco_env python -m pytest -sv \
-  tests/env/review_warp_parity.py tests/env/review_warp.py::test_box_timing
-conda run -n mujoco_env python -m pytest -sv tests/env/review_warp_versions.py
-PYTHONPATH="$PWD/outputs/warp_bench/packages" OPENBLAS_NUM_THREADS=1 \
-  conda run -n mujoco_env python -m pytest -sv tests/env/review_warp_versions.py
-```
+The benchmark above used the older CPU learner. Its trace generators,
+version comparisons and reproduction commands are preserved at revision
+`a023ced`. For current wrist tests see [training.md](../training.md).

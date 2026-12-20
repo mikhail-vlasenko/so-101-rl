@@ -65,7 +65,8 @@ from real.twin.constants import INTERP_HZ, SERVO_ACCEL, SERVO_SPEED
 from real.twin.control import clamp_raw_delta, stream_sub_targets
 from real.twin.mapping import load_joint_maps, rad_to_raw, raw_to_rad
 from real.twin.servo_io import ServoBus
-from src.base_env import JOINT_NAMES, MARKER_SITE_NAMES
+from src.base_env import MARKER_SITE_NAMES
+from src.robot_spec import JOINT_NAMES
 from src.units import max_raw_delta_per_step
 from sysid.io import OUT_DIR, REPO_ROOT
 from sysid.trajectories import SYSID_DT, SYSID_HZ

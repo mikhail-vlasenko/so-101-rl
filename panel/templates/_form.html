@@ -3,7 +3,7 @@
   <summary>
     <h2>{{ spec.title }}</h2>
     {% if spec.native_gui %}<span class="badge native">native window</span>{% endif %}
-    {% for r in spec.resources %}<span class="badge resource">{{ r.value }}{{ " in camera mode" if spec.id == "rollout_lift" and r.value == "camera" }}</span>{% endfor %}
+    {% for r in spec.resources %}<span class="badge resource">{{ r.value }}</span>{% endfor %}
   </summary>
   <code class="module">python -m {{ spec.module }}</code>
   <p class="description">{{ spec.description }}</p>
@@ -14,15 +14,10 @@
       {% if arg.kind == 'flag' %}
         <input type="checkbox" name="{{ arg.field_name }}" value="on" autocomplete="off">
       {% elif arg.kind == 'choice' %}
-        <select name="{{ arg.field_name }}" data-default="{{ arg.default }}">
+        <select name="{{ arg.field_name }}">
           {% if not arg.default %}<option value="">(default)</option>{% endif %}
           {% for c in arg.choices %}<option value="{{ c }}"{{ ' selected' if c == arg.default }}>{{ c }}</option>{% endfor %}
         </select>
-      {% elif arg.checkpoint_picker %}
-        <input type="text" name="{{ arg.field_name }}" placeholder="{{ arg.default }}"
-               list="ckpt-{{ spec.id }}-{{ arg.field_name }}"
-               class="ckpt-input" data-logdir-template="{{ arg.checkpoint_picker }}">
-        <datalist id="ckpt-{{ spec.id }}-{{ arg.field_name }}"></datalist>
       {% else %}
         <input type="text" name="{{ arg.field_name }}" placeholder="{{ arg.default }}"
                {% if arg.kind in ('int', 'float') %}inputmode="numeric"{% endif %}>

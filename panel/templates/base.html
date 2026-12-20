@@ -17,9 +17,8 @@
     <a href="{{ url }}" {{ 'aria-current=page' if active == key }}>{{ icon(glyph) }}{{ label }}{% if key == 'runs' %}<span id="run-count" hidden></span>{% endif %}</a>
     {% endfor %}
     <details class="tools">
-      <summary class="{{ 'active' if active in ['train','sim','sysid','artifacts','cluster'] }}">{{ icon('sliders') }} Tools ⌄</summary>
+      <summary class="{{ 'active' if active in ['sim','sysid','artifacts','cluster'] }}">{{ icon('sliders') }} Tools ⌄</summary>
       <div>
-        <a href="/page/train">SB3 training</a>
         <a href="/cluster" {{ 'aria-current=page' if active == 'cluster' }}>Snellius cluster</a>
         <a href="/page/sim">Simulation tools</a>
         <a href="/page/sysid">System ID</a>

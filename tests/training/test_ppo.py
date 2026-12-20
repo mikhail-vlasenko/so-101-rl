@@ -105,3 +105,53 @@ def test_minibatches_replay_valid_prefixes_once_per_epoch():
         assert sorted(seen) == valid.flatten().nonzero().flatten().tolist()
     with pytest.raises(ValueError, match="complete sequences"):
         list(minibatches(batch, 4, p))
+
+
+def test_named_metrics_mask_finished_worlds():
+    """A two-tick drawer rollout, with one world done after its first tick."""
+    pytest.importorskip("mujoco_warp")
+    from src.lift_env import config
+    from src.train import Policy
+    from src.ppo import PPO
+
+    w = config(["+recipe=drawer", "lift.horizon=1", "lift.episode_ticks=2",
+                "lift.ppo.epochs=1", "lift.ppo.batch=4"]).lift
+
+    class Rollout:
+        n, limit, height, terminate, desk = 2, 2, .1, True, None
+        rgb = torch.zeros(2, w.size, w.size, 3)
+        xyz = torch.zeros(2, 3)
+        drawer = SimpleNamespace(touched=torch.tensor([True, True]),
+                                 opened=torch.tensor([True, False]),
+                                 peak=torch.tensor([.1, .02]))
+
+        def reset(self):
+            self.success = torch.zeros(2, dtype=torch.bool)
+            self.done = self.success
+            self.tick = 0
+
+        def observe(self):
+            return torch.zeros(2, 24), torch.zeros(2, 51)
+
+        def step(self, action):
+            self.tick += 1
+            self.xyz[0, 2] = .12 if self.tick == 1 else .9
+            self.grasp = torch.tensor([True, False])
+            self.done = self.success = self.grasp.clone()
+            return torch.tensor([2., 1.])
+
+        def check(self):
+            assert self.tick == self.limit
+
+    env = Rollout()
+    env.w = w
+    net = Policy(w, 24, 51)
+    learner = PPO(net, w.ppo)
+    batch, metrics = learner.collect(env)
+    assert metrics["success"] == metrics["short"] == metrics["grasp"] == .5
+    assert metrics["active_steps"] == 3 and metrics["return"] == 2.
+    assert metrics["peak_z"].item() == pytest.approx(.06)
+    assert metrics["drawer_peak_mm"].item() == pytest.approx(60)
+    assert metrics["handle_touch"] == 1. and metrics["drawer_open"] == .5
+    stats = learner.update(torch.optim.Adam(net.parameters()), batch)
+    assert stats["std"] > 0 and stats["kl"] >= 0 and stats["loss"].isfinite()

@@ -4,6 +4,21 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-20 · Training and evaluation metrics
+
+- **[Use one success measure per evaluation condition](tests/snellius/test_wandb.py).**
+  Lift audits previously emitted counts converted to fractions under
+  `eval/mean/ten` and full episodes used `eval/policy/success`. The W&B
+  logger now reports `eval/success` at the training deadline across tasks.
+  A test with 50% success by the deadline, 75% over the full episode and
+  87.5% nominal keeps all three scores distinct. Existing W&B histories
+  retain their previous keys. This changes reporting only.
+- **[Keep panel training independent of saved weights](tests/panel/test_policy_panel.py).**
+  The old form inferred a recipe from partial settings. A local CPU check
+  on 21 final policies found 17 exploration changes, including six shortened
+  holds and one critic mismatch. The panel now accepts fresh training,
+  evaluation and video rendering. Explicit transfers remain available by CLI.
+
 ## 2026-12-20 · Drawer retrieval
 
 - **[Transfer the lift GRU with correlated exploration](research/drawer.md#initial-spread-and-correlated-noise).**
@@ -87,7 +102,7 @@ demonstrations. Recoveries count lifts after an empty closure and reopening.
 - **Correlation helped early.** At ten minutes, B averaged 64.7% lifts over
   ten training updates versus 43.9% with independent noise.
   Independent noise then passed the workspace gate sooner and finished ahead
-  of B. The [frozen-policy result](training.md#frozen-gru-exploration-audit)
+  of B. The [frozen-policy result](research/wrist.md#frozen-gru-exploration-audit)
   shows improved discovery after a miss. It does not establish a general
   training advantage.
 - **Earlier progress bought more practice under DR.** Over just the first
@@ -127,7 +142,7 @@ demonstrations. Recoveries count lifts after an empty closure and reopening.
   domain randomization (DR). At 90% lifts over ten training updates, replace
   close starts with workspace starts over 25 updates. At 90% again, gradually
   add extra shaping and DR over 100 updates.
-  [All 16 runs starting at full difficulty](training.md#starting-with-the-final-reward-and-full-randomization)
+  [All 16 runs starting at full difficulty](research/wrist.md#starting-with-the-final-reward-and-full-randomization)
   finished with zero evaluation lifts. With the new reward and curriculum,
   [B](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749111)
   reached 90% workspace training success in **26 min 41 s**, then scored
@@ -143,13 +158,13 @@ demonstrations. Recoveries count lifts after an empty closure and reopening.
 
 ### Finding useful actions
 
-- **[Keep exploration noise correlated across ticks](training.md#frozen-gru-exploration-audit).**
+- **[Keep exploration noise correlated across ticks](research/wrist.md#frozen-gru-exploration-audit).**
   At the same 6× spread, independent noise rescued **49/2,840** failed
   continuations. Correlated noise (ρ = 0.9) rescued **191/2,840**. This
   diagnostic intervened after a miss with frozen weights on 284 failed
-  starts × 10 draws. [Short fine-tuning at low spread](training.md#learning-the-exploration-spread)
+  starts × 10 draws. [Short fine-tuning at low spread](research/wrist.md#learning-the-exploration-spread)
   showed little lift gain from correlation alone.
-- **[Widen exploration when fine-tuning](training.md#wider-initial-exploration).**
+- **[Widen exploration when fine-tuning](research/wrist.md#wider-initial-exploration).**
   With correlation fixed at 0.9 and learned state-dependent spread, multiplying
   the checkpoint spread by six once raised mean-action lifts from **63.35%
   to 78.39%**. Recoveries after empty closure rose from **8.7 to 31.3** per
@@ -175,7 +190,7 @@ demonstrations. Recoveries count lifts after an empty closure and reopening.
   Both used the original close starts and seed 31951. The new run also varied
   motor and payload parameters and reached full DR sooner. These results
   cannot isolate the acceleration setting.
-- **[Train with camera and control delays](training.md#timing-randomization).**
+- **[Train with camera and control delays](research/wrist.md#timing-randomization).**
   On 2,048 delayed starts, fine-tuning raised 10 s lifts from **87.6% to
   90.2%** and reduced mean sliding from **50.3 to 42.8 mm**. Table contact
   rose from 51.2% to 54.2%. This earlier controller used scripted recovery

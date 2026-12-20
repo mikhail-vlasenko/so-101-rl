@@ -15,10 +15,10 @@ import mujoco
 from hydra import compose, initialize
 
 from src.base_env import (
+    SO101LiftEnv,
     RuntimeEnvConfig, cube_surface_points_world, cube_visible_surface,
     marker_world_poses, markers_visible, obs_dim_for, sample_cube_orientation,
 )
-from src.bps_lift_env import SO101LiftEnv
 from src.shape_obs import VISIBLE_FRACTION_MIN
 
 
@@ -33,7 +33,7 @@ HALF = np.array([0.03, 0.02, 0.0125])
 @pytest.fixture(scope="module")
 def env():
     with initialize(config_path="../../conf", version_base=None):
-        cfg = compose(config_name="config", overrides=["env=lift"])
+        cfg = compose(config_name="config")
     # marker_include_rot=True so the MARKER_*_ROT obs slices below are populated.
     return SO101LiftEnv(env_cfg=cfg.lift_env, xml_path="so101/scene_lift.xml",
                         cfg=RuntimeEnvConfig(obs_noise=None, obs_bias=None,
@@ -192,7 +192,7 @@ def test_default_obs_drops_marker_rotations():
     6 dims shorter than the rot-included layout, and the marker section equals the
     two FK positions back-to-back (the live centroid follows the marker ages)."""
     with initialize(config_path="../../conf", version_base=None):
-        cfg = compose(config_name="config", overrides=["env=lift"])
+        cfg = compose(config_name="config")
     # marker_always_visible so neither pose goes stale regardless of the spawn
     # pose — and the live channel serves the clean true center.
     env = SO101LiftEnv(env_cfg=cfg.lift_env, xml_path="so101/scene_lift.xml",
@@ -202,7 +202,7 @@ def test_default_obs_drops_marker_rotations():
     assert env.obs_dim == obs_dim_for(env.prev_actions_n, marker_include_rot=True) - 6
 
     obs, _ = env.reset(seed=0)
-    assert obs.shape == (env.obs_dim + env.priv_dim,)
+    assert obs.shape == (env.obs_dim,)
     marker_pos, _ = marker_world_poses(env.data, env.marker_site_ids)
     # qpos(6)+qvel(6)=12, then pos_finger(3), pos_wrist(3), marker_age(2),
     # then live(3).

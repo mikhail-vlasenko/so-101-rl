@@ -1,14 +1,10 @@
 """Shared dense-stereo preprocessing, SGBM matching and metric cloud geometry.
 
-Stage 2 evaluates stereo matchers offline, but every backend must consume the
-same rectified/inpainted images and pass through this module's mask,
-left-right-consistency, base-frame and outlier filters. Coordinates returned by
-OpenCV's Q matrix are in the rectified main-camera frame; ``T_base_rectified``
-is the only conversion into the arm base frame.
+Offline evaluation and live detection share mask, consistency and outlier
+filters. OpenCV's Q matrix returns points in the rectified main-camera frame.
+Use ``T_base_rectified_main`` to convert them into the arm base frame.
 
-The cache identity includes the accepted stereo-calibration bytes and every
-preprocessing/matcher setting. Changing either creates a new cache rather than
-silently mixing incompatible disparity or cloud files.
+Cache keys include both the stereo calibration and processing settings.
 """
 
 from __future__ import annotations
@@ -46,12 +42,6 @@ class SGBMCandidate:
 
 
 @dataclass(frozen=True)
-class FastFoundationCandidate:
-    checkpoint: str
-    valid_iters: int
-
-
-@dataclass(frozen=True)
 class DenseStereoConfig:
     processing_scale: float
     processing_height_multiple: int
@@ -63,7 +53,6 @@ class DenseStereoConfig:
     development_frame_stride: int
     disparity_margin_px: int
     lr_max_error_px: float
-    point_sample_count: int
     voxel_size_m: float
     workspace_z_m: tuple[float, float]
     depth_mad_scale: float
@@ -72,8 +61,6 @@ class DenseStereoConfig:
     sgbm_candidates: tuple[SGBMCandidate, ...]
     frozen_sgbm_candidate: SGBMCandidate
     min_deployment_valid_points: int
-    fast_max_disp_multiple: int
-    fast_candidates: tuple[FastFoundationCandidate, ...]
 
 
 @dataclass(frozen=True)
@@ -95,8 +82,6 @@ def load_config(path: Path = CONFIG_PATH) -> DenseStereoConfig:
     with path.open() as stream:
         data = yaml.safe_load(stream)["dense_stereo_feasibility"]
     candidates = tuple(SGBMCandidate(**entry) for entry in data["sgbm_candidates"])
-    fast_candidates = tuple(
-        FastFoundationCandidate(**entry) for entry in data["fast_candidates"])
     frozen_number = int(data["frozen_sgbm_candidate"])
     if not 1 <= frozen_number <= len(candidates):
         raise ValueError(
@@ -113,7 +98,6 @@ def load_config(path: Path = CONFIG_PATH) -> DenseStereoConfig:
         development_frame_stride=int(data["development_frame_stride"]),
         disparity_margin_px=int(data["disparity_margin_px"]),
         lr_max_error_px=float(data["lr_max_error_px"]),
-        point_sample_count=int(data["point_sample_count"]),
         voxel_size_m=float(data["voxel_size_m"]),
         workspace_z_m=tuple(float(v) for v in data["workspace_z_m"]),
         depth_mad_scale=float(data["depth_mad_scale"]),
@@ -122,8 +106,6 @@ def load_config(path: Path = CONFIG_PATH) -> DenseStereoConfig:
         sgbm_candidates=candidates,
         frozen_sgbm_candidate=candidates[frozen_number - 1],
         min_deployment_valid_points=int(data["min_deployment_valid_points"]),
-        fast_max_disp_multiple=int(data["fast_max_disp_multiple"]),
-        fast_candidates=fast_candidates,
     )
     assert 0.0 < config.processing_scale <= 1.0
     assert config.processing_height_multiple > 0
@@ -132,7 +114,7 @@ def load_config(path: Path = CONFIG_PATH) -> DenseStereoConfig:
     assert config.development_frame_stride >= 1
     assert config.disparity_margin_px >= 0
     assert config.lr_max_error_px > 0.0
-    assert config.point_sample_count > 0 and config.voxel_size_m > 0.0
+    assert config.voxel_size_m > 0.0
     assert config.workspace_z_m[0] < config.workspace_z_m[1]
     assert config.depth_mad_scale > 0.0 and config.depth_mad_floor_m > 0.0
     assert config.min_mask_area_px > 0
@@ -140,10 +122,6 @@ def load_config(path: Path = CONFIG_PATH) -> DenseStereoConfig:
     assert config.min_deployment_valid_points > 0
     for candidate in candidates:
         assert candidate.block_size >= 3 and candidate.block_size % 2 == 1
-    assert config.fast_max_disp_multiple > 0
-    assert fast_candidates
-    for candidate in fast_candidates:
-        assert candidate.checkpoint and candidate.valid_iters > 0
     return config
 
 
@@ -166,23 +144,6 @@ def sgbm_backend_key(config: DenseStereoConfig,
                      candidate: SGBMCandidate) -> str:
     payload = {
         "candidate": asdict(candidate),
-        "preprocessing": preprocessing_key(config),
-        "lr_max_error_px": config.lr_max_error_px,
-        "voxel_size_m": config.voxel_size_m,
-        "workspace_z_m": config.workspace_z_m,
-        "depth_mad_scale": config.depth_mad_scale,
-        "depth_mad_floor_m": config.depth_mad_floor_m,
-    }
-    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
-    return hashlib.sha256(encoded).hexdigest()[:16]
-
-
-def fast_foundation_backend_key(config: DenseStereoConfig,
-                                candidate: FastFoundationCandidate,
-                                max_disparity: int) -> str:
-    payload = {
-        "candidate": asdict(candidate),
-        "max_disparity": max_disparity,
         "preprocessing": preprocessing_key(config),
         "lr_max_error_px": config.lr_max_error_px,
         "voxel_size_m": config.voxel_size_m,
@@ -432,22 +393,3 @@ def cloud_to_bps(points_base: np.ndarray, valid_fraction: float,
                  config: BPSConfig) -> BPSMeasurement:
     """Real-cloud entry point for the shared fixed BPS transform."""
     return encode_bps(points_base, valid_fraction, config)
-
-
-def sample_cloud(points: np.ndarray, confidence: np.ndarray, count: int):
-    """Deterministically sample/pad the Stage 2 cloud tensor contract."""
-    points = np.asarray(points, dtype=np.float64).reshape(-1, 3)
-    confidence = np.asarray(confidence, dtype=np.float32).reshape(-1)
-    output = np.zeros((count, 5), dtype=np.float32)
-    if points.shape[0] == 0:
-        return output, np.zeros(3, dtype=np.float64)
-    center = np.median(points, axis=0)
-    if points.shape[0] <= count:
-        chosen = np.arange(points.shape[0])
-    else:
-        chosen = np.linspace(0, points.shape[0] - 1, count).round().astype(int)
-    n = chosen.size
-    output[:n, :3] = (points[chosen] - center).astype(np.float32)
-    output[:n, 3] = confidence[chosen]
-    output[:n, 4] = 1.0
-    return output, center

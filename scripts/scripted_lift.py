@@ -14,13 +14,12 @@ import time
 import numpy as np
 from hydra import compose, initialize
 
-from src.base_env import RuntimeEnvConfig
-from src.bps_lift_env import SO101LiftEnv
+from src.base_env import SO101LiftEnv, RuntimeEnvConfig
 
 
 def make_env(render=False):
     with initialize(config_path="../conf", version_base=None):
-        cfg = compose(config_name="config", overrides=["env=lift"])
+        cfg = compose(config_name="config")
     env = SO101LiftEnv(
         env_cfg=cfg.lift_env,
         xml_path="so101/scene_lift.xml",

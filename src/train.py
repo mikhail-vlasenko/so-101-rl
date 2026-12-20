@@ -1,7 +1,7 @@
 """Budgeted asymmetric TorchRL PPO from scratch or saved weights.
 
 Run from the repository root. Import the learner only for training so that
-evaluation, imitation tools and rollout scripts can load plain PyTorch weights.
+evaluation and rollout scripts can load plain PyTorch weights.
 """
 from time import perf_counter
 
@@ -18,10 +18,7 @@ import torch
 from torch import nn
 
 from src import drawer, sponge_machine
-from src.lift_env import ANGLE_SCALE, ConstraintOverflow, LiftEnv, config
-from src.recovery import reopening
-from src.desk import add_props, enabled
-from src.table import lift_scene
+from src.lift_env import ConstraintOverflow, LiftEnv, config
 from src.temporal import TemporalTransformer
 from real.twin.constants import DRIVE_SESSION
 
@@ -224,18 +221,6 @@ class Policy(nn.Module):
         if self.spread is not None and "spread.0.weight" not in weights:
             for name, value in self.spread.state_dict().items():
                 weights["spread."+name] = value
-        if self.mode == "detail2" and weights["image.0.weight"].shape[1] == 3:
-            for key in ("image.0.weight", "correction.encoder.0.weight"):
-                if key in weights:
-                    weights[key] = weights[key].repeat_interleave(4, dim=1)
-        if self.memory is not None and "readout.weight" not in weights:
-            weights.update({k: v for k, v in self.state_dict().items()
-                            if k.startswith(("gru.", "transformer.", "readout."))})
-        if self.correction is not None and "correction.encoder.0.weight" not in weights:
-            # Preserve the old value function exactly until PPO fits the new features.
-            weights["critic.0.weight"] = nn.functional.pad(weights["critic.0.weight"], (0, 8))
-            for name, value in self.correction.state_dict().items():
-                weights["correction."+name] = value
         if self.sensors_only and weights["critic.0.weight"].shape != self.critic[0].weight.shape:
             # A privileged lift value function has no corresponding sensor inputs.
             weights.update({"critic."+k: v for k, v in self.critic.state_dict().items()})
@@ -307,118 +292,6 @@ def arguments(*, evaluation=False):
     return args
 
 
-def transfer_checker(cfg, env, net, decoder=None):
-    """Fit the two visual encoders to the original policy on paired wrist images."""
-    w = cfg.lift
-    if not w.checker.enabled or not w.init_checkpoint or not w.alignment:
-        raise ValueError("Checker transfer needs a coarse-table alignment checkpoint and a checker")
-    coarse = copy.deepcopy(cfg)
-    if enabled(w):
-        # The mounted 90 degree teacher sees the same pose and exposure.
-        coarse.lift.hiwonder.enabled = False
-    else:
-        coarse.lift.checker.enabled = False
-        coarse.lift.mount.enabled = False
-    scene = lift_scene(coarse.lift)
-    if env.desk and env.desk.props:
-        add_props(scene, visible=False)
-    reference = LiftEnv(coarse, scene=scene)
-    teacher = copy.deepcopy(net).eval().requires_grad_(False)
-    if enabled(w) and w.hiwonder.teacher is not None:
-        teacher.load_state_dict(torch.load(w.hiwonder.teacher, weights_only=True))
-    params = [*net.image.parameters(), *net.correction.encoder.parameters()]
-    if decoder is not None:
-        params.extend(decoder.parameters())
-    opt = torch.optim.Adam(params, lr=w.checker.transfer_lr, fused=True)
-    for batch in range(w.checker.transfer_batches):
-        rows = []
-        with torch.no_grad():
-            env.reset()
-            # Include student mistakes after the initial teacher demonstrations.
-            student = torch.arange(env.n, device="cuda") < env.n*batch/w.checker.transfer_batches
-            for _ in range(w.horizon):
-                state, _ = env.observe()
-                rgb = reference.paired_frame(env)
-                action, features, base = teacher.predict(rgb, state)
-                row = (env.rgb.clone(), state, action, base, features)
-                if decoder is not None:
-                    row += (env.desk.labels,)
-                rows.append(row)
-                mean = torch.where(student[:, None], net.mean(env.rgb, state), action)
-                env.step(mean + torch.randn_like(mean)*net.logstd.exp())
-            env.check()
-            data = [torch.cat(x) for x in zip(*rows, strict=True)]
-        for _ in range(w.ppo.epochs):
-            errors = []
-            for idx in torch.randperm(len(data[0]), device="cuda").split(w.ppo.batch):
-                rgb, state, action, base, features = [x[idx] for x in data[:5]]
-                pred, hidden, visual = net.predict(rgb, state)
-                error = (action-pred).square().mean()
-                loss = error + (visual-base).square().mean() + (hidden-features).square().mean()
-                if decoder is not None:
-                    loss = loss + w.hiwonder.segmentation_weight*decoder.loss(net, rgb, data[5][idx])
-                opt.zero_grad(set_to_none=True)
-                loss.backward(inputs=params)
-                opt.step()
-                errors.append(error.detach())
-        print("checker transfer", batch+1, "action RMSE", torch.stack(errors).mean().sqrt().item(), flush=True)
-
-
-def imitate_reopening(env, net):
-    """Distill just the opening rule. Only the recurrent residual is updated.
-
-    Mix in student trajectories to expose the teacher to off-course attempts.
-    Match the original residual on all other frames to preserve approaches.
-    """
-    w, p = env.w, env.w.ppo
-    if not (w.gru and env.terminate and w.init_checkpoint and p.batch % env.limit == 0):
-        raise ValueError("Reopening needs a trained GRU and whole long episodes")
-    teacher_gru = copy.deepcopy(net.gru)
-    teacher_gru.flatten_parameters()
-    teacher_readout = copy.deepcopy(net.readout)
-    params = [*net.gru.parameters(), *net.readout.parameters()]
-    opt = torch.optim.Adam(params, lr=w.reopen_lr, fused=True)
-    reopen = env.origin.new_tensor(list(w.recovery.reopen_action))
-    for batch in range(w.reopen_batches):
-        rows = []
-        with torch.no_grad():
-            env.reset()
-            teacher_h = student_h = None
-            remaining = torch.zeros_like(env.streak)
-            student = torch.arange(env.n, device="cuda") < env.n*batch/w.reopen_batches
-            for _ in range(env.limit):
-                state, _ = env.observe()
-                base, features, visual, delta = net.encode(env.rgb, state)
-                inputs = torch.cat((visual, features, state), 1)
-                _, teacher_h = teacher_gru(inputs[None], teacher_h)
-                _, student_h = net.gru(inputs[None], student_h)
-                angles = state[:, :6]/ANGLE_SCALE + env.origin
-                opening, remaining, _ = reopening(angles, remaining, w.recovery)
-                # Fit the pre-clamp correction even when the student saturates
-                # closed. A clamped motor loss would have zero gradient there.
-                target = torch.where(opening[:, None], (reopen-base)/net.scale-delta,
-                                     teacher_readout(teacher_h[0]))
-                rows.append((inputs, target, ~env.success))
-                residual = torch.where(student[:, None], net.readout(student_h[0]), target)
-                action = base + net.scale*(delta+residual)
-                env.step(action.masked_fill(env.success[:, None], 0))
-            env.check()
-            x, y, valid = map(torch.stack, zip(*rows, strict=True))
-        losses = []
-        for _ in range(p.epochs):
-            for idx in torch.randperm(env.n, device="cuda").split(p.batch//env.limit):
-                seq, _ = net.gru(x[:, idx])
-                error = net.scale*(net.readout(seq)-y[:, idx])
-                mask = valid[:, idx]
-                loss = (error.square().mean(2)*mask).sum()/mask.sum()
-                opt.zero_grad(set_to_none=True)
-                loss.backward()
-                nn.utils.clip_grad_norm_(params, p.grad_clip)
-                opt.step()
-                losses.append(loss.detach())
-        print("reopen", batch+1, "RMSE", torch.stack(losses).mean().sqrt().item(), flush=True)
-
-
 def save_config(out, w):
     settings = OmegaConf.to_container(w, resolve=True)
     settings["drive_session"] = DRIVE_SESSION
@@ -435,12 +308,6 @@ def train(out, cfg):
         raise ValueError("Check training duration, resolution and hold length")
     if w.episode_ticks is not None and (type(w.episode_ticks) is not int or w.episode_ticks < w.horizon):
         raise ValueError("lift.episode_ticks must cover the short horizon")
-    if type(w.reopen_batches) is not int or w.reopen_batches < 0:
-        raise ValueError("lift.reopen_batches must be a nonnegative integer")
-    if type(w.checker.transfer_batches) is not int or w.checker.transfer_batches < 0:
-        raise ValueError("lift.checker.transfer_batches must be a nonnegative integer")
-    if enabled(w) and w.hiwonder.teacher is not None and not w.checker.transfer_batches:
-        raise ValueError("Set lift.checker.transfer_batches to use the mounted teacher")
     out.mkdir(parents=True, exist_ok=False)
     save_config(out, w)
     setup(w.seed)
@@ -460,13 +327,6 @@ def train(out, cfg):
     weight = w.hiwonder.segmentation_weight if env.desk else 0.
     # Initialize even for zero weight to match the ablation RNG stream.
     decoder = Segmentation(net).cuda().to(memory_format=torch.channels_last) if env.desk else None
-    transfer_masks = env.desk is not None and w.hiwonder.transfer_masks
-    if transfer_masks and not (weight and w.checker.transfer_batches):
-        raise ValueError("Mask transfer needs a positive segmentation weight and paired batches")
-    if w.checker.transfer_batches:
-        if net.sequence != 1:
-            raise ValueError("Paired teacher transfer is supported only for native feedforward policies")
-        transfer_checker(cfg, env, net, decoder if transfer_masks else None)
     if w.alignment:
         groups = [dict(params=[*net.critic.parameters(), *net.correction.parameters(), net.logstd]),
                   dict(params=[*net.image.parameters(), *net.actor.parameters()])]
@@ -482,8 +342,6 @@ def train(out, cfg):
         groups[0]["params"].extend([*net.memory.parameters(), *net.readout.parameters()])
     if net.spread is not None:
         groups[0]["params"].extend(net.spread.parameters())
-    if w.reopen_batches:
-        imitate_reopening(env, net)
     opt = torch.optim.Adam(groups, lr=w.ppo.lr, fused=True)
     curiosity = None
     if env.drawer and w.drawer.curiosity.method != "none":
@@ -511,14 +369,6 @@ def train(out, cfg):
     skipped = 0
     level = 0.
     easy_fraction = None
-    keys = ['return', 'grasp', 'high', 'success', 'peak_z']
-    if env.terminate:
-        keys.extend(['active_steps', 'short'])
-    if env.drawer:
-        keys.extend(['handle_touch', 'drawer_open', 'drawer_peak_mm'])
-    if curiosity:
-        keys.extend(['bonus', 'visual_signal' if isinstance(curiosity, VisualCuriosity) else 'prediction_loss'])
-    keys.extend(['loss', 'std', 'kl', 'geometry_loss', 'segmentation_loss'])
     with (out / 'train.jsonl').open('w') as log:
         while True:
             fraction = progress(w, iteration, steps, elapsed, longest)
@@ -555,8 +405,9 @@ def train(out, cfg):
                 opt.param_groups[1]["lr"] = lr*w.ppo.base_lr_ratio
             stats = learner.update(opt, batch, decoder, weight)
             del batch
-            values = torch.cat([metrics, stats]).tolist()
-            metrics_row = dict(zip(keys, values, strict=True))
+            metrics.update(stats)
+            values = torch.stack(tuple(metrics.values())).tolist()
+            metrics_row = dict(zip(metrics, values, strict=True))
             promoted = False
             if env.machine:
                 task = env.machine

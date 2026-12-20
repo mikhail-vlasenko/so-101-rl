@@ -1,36 +1,13 @@
-"""Tests for per-sample Gaussian observation noise (sim2real domain randomization).
-
-Noise is applied at the source values: qpos per served policy observation,
-marker poses and the cube channels per camera frame (_process_frame, frozen at
-capture). Derived task obs (e.g. pickplace's cube_to_target) must inherit the
-noise via the noisy live centroid rather than re-noising independently. There is
-no qvel sigma: the qvel obs is the backward difference of consecutive noisy qpos
-over the control tick (the real pipeline), so its noise is
-sqrt(2)*qpos_sigma/control_dt.
-"""
+"""Encoder noise is sampled per tick. Marker and object noise follow capture times."""
 
 import numpy as np
 import pytest
 
 from hydra import compose, initialize
-from omegaconf import OmegaConf
 
-from src.base_env import RuntimeEnvConfig, markers_visible, obs_dim_for, priv_dim_for, state_dim_for
-from src.bps_lift_env import SO101LiftEnv
+from src.base_env import SO101LiftEnv, RuntimeEnvConfig, markers_visible, obs_dim_for, state_dim_for
 from src.marker_noise import pos_noise_sigmas
-from src.pickplace_env import SO101PickPlaceEnv
 
-
-# The obs_noise block conf/dr/full.yaml carries — the deployment DR default the
-# config-match smoke test pins.
-DEFAULT_OBS_NOISE = {
-    "qpos_sigma": 0.005,
-    "marker_rot_sigma": 0.02,
-    "tag_px_noise": 0.2,
-    "tag_depth_factor": 2.0,
-    "live_sigma": 0.003,
-    "precise_sigma": 0.003,
-}
 
 # Behavioral tests use distinct values per knob so the per-channel oracles
 # catch a key mix-up.
@@ -43,59 +20,39 @@ SIGMAS = {
     "precise_sigma": 0.002,
 }
 
-# Actor-block layout (marker_include_rot=True, prev_actions_n=2):
-# [qpos(6), qvel(6), markers(2*6), marker_age(2), live(3), live_age(1),
-#  task_extra(4), prev_actions(2*6), BPS(64), center(3), age, valid_fraction];
-# the privileged tail follows.
+# Two previous actions and both position and rotation for each marker.
 QPOS = slice(0, 6)
 QVEL = slice(6, 12)
 MARKER_AGE = slice(24, 26)
 LIVE = slice(26, 29)
 LIVE_AGE = 29
-C2T = slice(30, 32)
-RING_H = 32
-TASK_ID = 33
-PREV_ACTIONS = slice(34, 46)
+PREV_ACTIONS = slice(30, 42)
 _STATE_DIM = state_dim_for(2, True)
 CENTER = slice(_STATE_DIM + 64, _STATE_DIM + 67)
 PRECISE_AGE = CENTER.stop
-OBS_DIM = obs_dim_for(2, True) + priv_dim_for(True)
+OBS_DIM = obs_dim_for(2, True)
 
 
 @pytest.fixture(scope="module")
 def cfg():
     with initialize(config_path="../../conf", version_base=None):
-        return compose(config_name="config", overrides=["env=pickplace"])
-
-
-@pytest.fixture(scope="module")
-def lift_cfg():
-    with initialize(config_path="../../conf", version_base=None):
-        return compose(config_name="config", overrides=["env=lift"])
+        return compose(config_name="config")
 
 
 # These tests exercise the marker-rotation obs slices, so they pin the (non-default)
 # marker_include_rot=True layout; the indices/OBS_DIM below assume it.
-def _pickplace(cfg, obs_noise):
+def _lift(cfg, obs_noise):
     runtime = RuntimeEnvConfig(obs_noise=obs_noise, marker_include_rot=True)
-    return SO101PickPlaceEnv(env_cfg=cfg.pickplace_env,
-                             xml_path="so101/scene_pickplace.xml",
-                             cfg=runtime)
+    return SO101LiftEnv(env_cfg=cfg.lift_env, cfg=runtime)
 
 
 def _zero_action():
     return np.zeros(6, dtype=np.float32)
 
 
-def test_default_config_matches_expected_sigmas(cfg):
-    """Smoke check that conf/config.yaml (dr=full) carries the documented knobs."""
-    obs_noise = OmegaConf.to_container(cfg.obs_noise, resolve=True)
-    assert obs_noise == DEFAULT_OBS_NOISE
-
-
 def test_no_noise_produces_deterministic_obs(cfg):
     """obs_noise=None → identical obs from identical seeds."""
-    env = _pickplace(cfg, obs_noise=None)
+    env = _lift(cfg, obs_noise=None)
     env.reset(seed=0)
     obs_a, *_ = env.step(_zero_action())
     env.reset(seed=0)
@@ -105,8 +62,8 @@ def test_no_noise_produces_deterministic_obs(cfg):
 
 def test_noise_perturbs_obs_relative_to_clean(cfg):
     """With noise enabled, obs differs from the clean obs at the same true state."""
-    env_clean = _pickplace(cfg, obs_noise=None)
-    env_noisy = _pickplace(cfg, obs_noise=SIGMAS)
+    env_clean = _lift(cfg, obs_noise=None)
+    env_noisy = _lift(cfg, obs_noise=SIGMAS)
 
     env_clean.reset(seed=0)
     env_noisy.reset(seed=0)
@@ -117,17 +74,14 @@ def test_noise_perturbs_obs_relative_to_clean(cfg):
 
 
 def test_constant_obs_dims_are_not_noised(cfg):
-    """ring_height and task_id are passed straight through and must stay clean."""
-    env_clean = _pickplace(cfg, obs_noise=None)
-    env_noisy = _pickplace(cfg, obs_noise=SIGMAS)
+    env_clean = _lift(cfg, obs_noise=None)
+    env_noisy = _lift(cfg, obs_noise=SIGMAS)
 
     env_clean.reset(seed=0)
     env_noisy.reset(seed=0)
     obs_clean, *_ = env_clean.step(_zero_action())
     obs_noisy, *_ = env_noisy.step(_zero_action())
 
-    assert obs_clean[RING_H] == obs_noisy[RING_H]
-    assert obs_clean[TASK_ID] == obs_noisy[TASK_ID]
     # Prev actions are commanded values, not measurements — must not be noised.
     assert np.array_equal(obs_clean[PREV_ACTIONS], obs_noisy[PREV_ACTIONS])
     # Marker/channel ages are frame-schedule timing, not measurements — identical
@@ -137,18 +91,6 @@ def test_constant_obs_dims_are_not_noised(cfg):
     assert obs_clean[PRECISE_AGE] == obs_noisy[PRECISE_AGE]
 
 
-def test_cube_to_target_uses_noisy_live_centroid(cfg):
-    """cube_to_target must be derived from the same noisy live centroid the agent
-    sees, not re-noised or computed from ground truth."""
-    env = _pickplace(cfg, obs_noise=SIGMAS)
-    env.reset(seed=0)
-    obs, *_ = env.step(_zero_action())
-
-    place_target_xy = env.place_target[:2]
-    expected_c2t = obs[LIVE][:2] - place_target_xy
-    np.testing.assert_allclose(obs[C2T], expected_c2t, atol=1e-7)
-
-
 def test_per_step_noise_magnitude_matches_derived_sigmas(cfg):
     """Per-tag position noise is anisotropic in the camera frame: projected onto
     each tag's own ray, the depth component matches the depth sigma and the
@@ -156,8 +98,8 @@ def test_per_step_noise_magnitude_matches_derived_sigmas(cfg):
     tag's live distance and size. The cube channels are isotropic: live and
     precise-center noise match their own sigmas per axis. qpos/qvel and the
     rotation channels stay isotropic too."""
-    env_clean = _pickplace(cfg, obs_noise=None)
-    env_noisy = _pickplace(cfg, obs_noise=SIGMAS)
+    env_clean = _lift(cfg, obs_noise=None)
+    env_noisy = _lift(cfg, obs_noise=SIGMAS)
 
     cam = env_noisy.tag_cam_pos       # position, for the camera-frame noise geometry
     focal = env_noisy._focal_px
@@ -230,8 +172,8 @@ def test_per_step_noise_magnitude_matches_derived_sigmas(cfg):
 def test_depth_noise_dominates_lateral(cfg):
     """The whole point of the anisotropy: along the camera ray the position noise
     is many times larger than in the image plane."""
-    env_clean = _pickplace(cfg, obs_noise=None)
-    env_noisy = _pickplace(cfg, obs_noise=SIGMAS)
+    env_clean = _lift(cfg, obs_noise=None)
+    env_noisy = _lift(cfg, obs_noise=SIGMAS)
     cam = env_noisy.tag_cam_pos       # position, for the camera-frame noise geometry
     depth_abs, lat_abs = [], []
     for i in range(150):
@@ -253,7 +195,7 @@ def test_depth_noise_dominates_lateral(cfg):
 
 def test_noise_does_not_corrupt_true_state(cfg):
     """The reward path uses true cube/ee state; noise must not leak into self.data."""
-    env = _pickplace(cfg, obs_noise=SIGMAS)
+    env = _lift(cfg, obs_noise=SIGMAS)
     env.reset(seed=0)
     pre_cube = env._get_cube_pos().copy()
     env.step(_zero_action())  # serving the observation adds encoder noise
@@ -267,24 +209,17 @@ def test_noise_does_not_corrupt_true_state(cfg):
     assert isinstance(info["grasped"], (bool, np.bool_))
 
 
-def test_lift_env_compatible_with_noise(lift_cfg):
-    """Lift env must accept obs_noise and produce correctly-shaped obs."""
-    env = SO101LiftEnv(env_cfg=lift_cfg.lift_env, xml_path="so101/scene_lift.xml",
-                       cfg=RuntimeEnvConfig(obs_noise=SIGMAS, marker_include_rot=True))
+def test_lift_env_compatible_with_noise(cfg):
+    env = _lift(cfg, obs_noise=SIGMAS)
     obs, _ = env.reset(seed=0)
     assert obs.shape == (OBS_DIM,)
-    # Lift's _obs_extra returns zeros + task_id: [40:43] zero, [43]=lift TASK_ID=0.0
-    assert np.array_equal(obs[40:43], np.zeros(3, dtype=np.float32))
-    assert obs[TASK_ID] == 0.0
     # Prev actions are zero immediately after reset (no action has been taken yet).
     assert np.array_equal(obs[PREV_ACTIONS], np.zeros(12, dtype=np.float32))
 
 
 def test_prev_actions_track_last_two_actions(cfg):
     """After stepping, obs[PREV_ACTIONS] = [a(t-1), a(t)] (12 dims = 2 actions * 6 joints)."""
-    env = SO101PickPlaceEnv(env_cfg=cfg.pickplace_env,
-                            xml_path="so101/scene_pickplace.xml",
-                            cfg=RuntimeEnvConfig(obs_noise=None, marker_include_rot=True))
+    env = _lift(cfg, obs_noise=None)
     env.reset(seed=0)
     a0 = np.array([0.1, -0.2, 0.3, -0.4, 0.5, -0.6], dtype=np.float32)
     a1 = np.array([-0.7, 0.8, -0.9, 0.4, -0.3, 0.2], dtype=np.float32)

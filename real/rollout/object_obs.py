@@ -4,17 +4,15 @@
 it never opens a camera and therefore cannot contend with the arm-marker
 consumer.  SAM3 and both SAM2 trackers remain resident on the GPU after the
 initial text prompt. During an active episode, one SAM2 tracker per view
-follows the sponge at camera rate; interactive rollouts pause inference while
-waiting at the warm prompt. The mask centroids provide the held live position
-and its static gate.
+follows the sponge at camera rate. Mask centroids provide the held live
+position and its static gate.
 
 When that gate opens, the newest eligible full-resolution frame pair replaces
 any older pending pair.  A separate CPU worker rectifies the images and masks,
 runs the frozen Stage 2 StereoSGBM candidate, filters and voxel-downsamples the
-cloud, then publishes the shared :class:`src.bps.BPSObsState`.  This work never
-blocks ``ArmLoop``.  Empty masks and clouds below the configured validity gate
-are ordinary misses; a dead camera, model error, or dense-worker exception is
-re-raised by every public read and aborts the rollout.
+cloud, then publishes the shared :class:`src.bps.BPSObsState`.  Empty masks
+and clouds below the configured validity gate count as misses. Public reads
+re-raise camera, model, and dense-worker failures.
 
 Both cameras solve the complete two-tag table board.  Dense jobs remain
 withheld until their relative pose passes the stereo calibration's known-good

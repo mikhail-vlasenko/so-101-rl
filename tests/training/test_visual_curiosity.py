@@ -91,8 +91,8 @@ def test_sensor_only_ppo(tmp_path):
         cur = VisualCuriosity(settings(method), "cuda", 15)
         other, stats = PPO(net, cfg.lift.ppo, cur).collect(env)
         torch.testing.assert_close(other["action"], batch["action"])
-        torch.testing.assert_close(metrics, stats[:-2])
-        assert stats[-2] > 0 and stats.isfinite().all()
+        torch.testing.assert_close(metrics, {k: stats[k] for k in metrics})
+        assert stats["bonus"] > 0 and all(x.isfinite() for x in stats.values())
         assert not torch.equal(batch["value_target"], other["value_target"])
     out = tmp_path/"sensor"
     train(out, cfg)

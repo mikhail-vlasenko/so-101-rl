@@ -1,5 +1,7 @@
 # SO-101 wrist policy — implementation brief
 
+Historical design brief. See [training.md](training.md) for current workflows.
+
 **First experiment** — Train a policy in GPU simulation to lift the existing sponge using one moving wrist camera and joint feedback. Can it correct a reach from fresh images? Can we iterate fast enough on one A100?
 
 The long-term goal is one controllable policy for everyday tabletop tasks such as picking up selected objects and placing them in selected bins. The SO-101 is our hardware. Prefer methods that generalize to other arms.
@@ -27,7 +29,7 @@ Start in `~/so-101-rl` and read `AGENTS.md`. Keep CPU MuJoCo as a behavioral ref
 1. **Port one lift.** Try MuJoCo Warp first to preserve the model investment. Check representative motion and grasp retention against CPU MuJoCo. Inspect wrist renders through closure. Genesis and ManiSkill 3 are alternatives if compatibility or throughput disappoints.
 2. **Train a simple baseline.** Start with single-frame RGB, a small spatial CNN, joint state, previous action and an MLP trained with asymmetric PPO. Consider the last limited motor target. Leave resolution, network sizes and PPO implementation open.
 3. **Vary the approach.** Randomize sponge position and starting pose. Mix in valid near-grasp resets if exploration stalls. These require no expert action labels. Introduce variation in appearance, camera pose, latency, actuation and contact so transfer doesn’t depend on replicating the room.
-4. **Score sustained lifts.** Require the sponge to stay grasped and clear of the table. Track first-attempt success, sliding and drops. The existing height threshold can count a fleeting lift. See `tests/env/test_review_regressions.py`.
+4. **Score sustained lifts.** Require the sponge to stay grasped and clear of the table. Track first-attempt success, sliding and drops. The existing height threshold can count a fleeting lift. See the counterexamples in `tests/env/test_review_regressions.py` at revision `a023ced`.
 
 **Test for visual correction.** On matched held-out starts, shift the simulated sponge sideways mid-reach before contact. Compare live video with the last pre-shift image frozen, keeping joint feedback live. Repeat both conditions without the shift. Look for a larger live-video advantage on shifted trials and visible corrections toward the new location.
 

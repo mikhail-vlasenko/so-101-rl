@@ -19,9 +19,7 @@ recording at its own measured speed and acceleration.
 The profile is open-loop in the MuJoCo state: like the firmware, it plans
 from its own setpoint, not from the measured joint position.
 
-Used by the training envs (src.base_env, src.reach_env) and by
-sysid.replay_sim, so training, eval, and sysid replay all share one model of
-the command shaping.
+Used by the CPU lift reference and sysid.replay_sim.
 """
 
 import numpy as np

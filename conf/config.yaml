@@ -1,48 +1,12 @@
-# SB3 defaults target refinement/deployment. See lift below for the default RGB trainer. From-scratch lift acquisition uses
-# dr=none shaping=none marker_always_visible=true; advance on deterministic
-# pickup competence, since elapsed time and contact reward can improve without lifts.
 defaults:
   - _self_
-  - env: pickplace
-  - dr: full          # domain randomization preset: full (default) | light (lower cube/marker noise) | none (curriculum stage 1)
-  - shaping: full     # lift careful-behavior shaping: full (default) | none (curriculum stage 1)
+  - env: lift
+  - dr: full
 
-algorithm: ppo
-# Checkpoint .zip to resume from. The composed config's hyperparameters (lr,
-# gamma, batch_size, ppo.*/sac.*) are re-applied onto the loaded model — SB3's
-# load() would otherwise silently restore the zip's values (see
-# src/bps_train.py:resume_overrides). Obs-dim settings (prev_actions_n,
-# history_taps, marker_include_rot) and net_arch must still match the checkpoint.
-resume: null
-deterministic: true
-seed: null  # explicit seeds also override the saved seed on resume; null retains it
-slow_factor: 2
-render: true   # bps_eval.py only: false for headless metric collection
-stream_port: null  # eval/show_starts: serve sim view as MJPEG on this port (web panel)
-# bps_eval.py only: adapt the current env to a migration teacher's observation.
-# null evaluates a current BPS checkpoint; pre_ee_delta evaluates a BPS
-# checkpoint from before the derived EE-object vector; legacy_tag evaluates
-# the final pre-BPS tag policy family through the distillation bridge.
-teacher_obs: null
-
-# Per-step joint-space delta (rad) when |action|=1. Shared across all envs so
-# the policy's notion of "one step" is uniform — env yamls reference this as
-# ${action_scale}, and the twin reuses it as the manual-control target leash.
-# All derived quantities (raw-unit conversion, per-tick real-bus clamp, joint
-# speed limits) come from src/units.py — don't hand-compute them in comments.
+# Per-tick command delta shared by Warp, CPU MuJoCo and hardware.
 action_scale: 0.07
-# Joint actions always integrate from the last limited command. Observations
-# include command/profile state; update older checkpoints' input layout and
-# normalization before resuming, then fine-tune for the changed mechanics.
 
-# Simulation matches the real previous-command clamp in raw encoder units,
-# including follower_calibration.json and calib/calibration.yaml conversion.
-# The clamp runs before the servo profile and can bind on valid action reversals
-# when the joints lag. Calibration changes therefore affect simulated commands.
-# prev_actions stores requested clipped actions; it does not expose clamp state.
-
-# Executed reach and lift rollouts park at FOLDED_REST_QPOS, then hold
-# torque. --slow also stretches this cosine ramp and settling interval.
+# Parking ramp for ArmLoop.
 real_rest:
   duration_s: 5.0
   action_scale: 0.025
@@ -110,48 +74,12 @@ motion_trials:
     - joint: wrist_roll
       steps: [[150, 300], [240, 500], [320, 650]]
 
-cube_motion_deadzone: 0.002  # m/s horizontal cube-table sliding; applied at physics substeps
-lift_time_penalty: -0.01  # per control tick in every shaping stage; allow slower, careful approaches
-
-# obs_noise / obs_bias / cam_latency / marker_dropout are the domain-randomization
-# knobs and live in the `dr` config group (conf/dr/{full,light,none}.yaml), selected
-# via the defaults list above. They differ between curriculum stages; prev_actions_n /
-# history_taps below do NOT (they change obs dim and must match across a resume).
-
-# Easy-mode crutch for training from scratch: when true, every AprilTag pose is
-# always fed fresh to the policy — neither the >70° camera-physics occlusion nor the
-# `dr` group's stochastic marker_dropout hide it (a hidden tag otherwise keeps its
-# last measured pose while its age channel grows). Leave false (the default) for any
-# policy you'll deploy, where the real camera genuinely loses tags. Doesn't change obs
-# dim, so it's safe to flip between resume stages (e.g. on for stage 1, off when refining).
-# This also serves the true sponge center (plus configured noise/bias), bypasses
-# live-object occlusion and the dense static gate. Turning it off therefore
-# introduces visible-surface centroid bias and held shape observations as well
-# as arm-marker dropout; measure pickup success across that transition.
+# CPU reference camera and spawn controls.
 marker_always_visible: false
-
-# Simplified-starts crutch for training from scratch: when true, the cube always
-# spawns standing upright on its smallest (hy*hz) face — the same easy-to-grasp
-# pose every episode — instead of a random resting face + yaw. Leave false
-# (the default) for any policy you'll deploy. Env yamls reference this as
-# ${cube_smallest_face_only}. Doesn't change obs dim, so safe to flip between
-# resume stages (e.g. on for stage 1, off when refining).
 cube_smallest_face_only: false
-
-# Milder spawn crutch: when true, the cube never spawns lying flat on a largest
-# (hx*hy) face — only the historic side-standing poses, which present a graspable
-# narrow face at every yaw. Leave false (the default) for any policy you'll
-# deploy: with tag-free tracking the real sponge rests flat all the time. Env
-# yamls reference this as ${cube_no_flat_spawns}. Doesn't change obs dim, so
-# safe to flip between resume stages (stage the flags off in the order
-# smallest_face_only -> no_flat_spawns -> none).
 cube_no_flat_spawns: false
 
-# Runtime camera anchoring uses tags 10 and 11 as one planar board. A camera pose
-# is accepted only when both tags are present and their independent square-PnP
-# poses agree; accepted board solves feed this EMA. Missing/rejected frames hold
-# the last EMA value exactly. The board itself is calibrated in the arm base at
-# z=0 with +z as its normal, so tag rvec bias cannot tilt the virtual table.
+# Both table tags must agree before the anchor EMA advances.
 table_anchor:
   ema_alpha: 0.05
   max_reprojection_rmse_px: 1.5
@@ -159,7 +87,7 @@ table_anchor:
   max_camera_rotation_disagreement_deg: 1.0
 
 # Mechanical gates for `python -m real.calib.align_stereo_rig`. The checker
-# projects the union of the lift/pickplace `cube_low`/`cube_high` boxes from the
+# projects the lift `cube_low`/`cube_high` boxes from the
 # env configs through each live table-anchored camera pose. These are raw-image
 # margins: stereo rectification consumes some border area later, so merely
 # keeping the workspace inside the unrectified frame is insufficient.
@@ -192,12 +120,6 @@ stereo_calibration:
   # Stable repeated joint-board checks span 0.080-0.108 deg from the reference.
   camera_movement_warning_rotation_deg: 0.15
 
-# Shared offline/deployment dense-stereo pipeline. These settings describe
-# cached preprocessing, the deliberately small Stage 2 StereoSGBM development
-# grid, and the frozen online validity gate. Held-out placement windows are
-# never used to choose a candidate. The input is half-resolution rectified
-# video padded vertically for neural backends that require dimensions divisible
-# by 32.
 dense_stereo_feasibility:
   processing_scale: 0.5
   processing_height_multiple: 32
@@ -209,7 +131,6 @@ dense_stereo_feasibility:
   development_frame_stride: 8
   disparity_margin_px: 16
   lr_max_error_px: 1.5
-  point_sample_count: 256
   voxel_size_m: 0.002
   workspace_z_m: [-0.005, 0.20]
   depth_mad_scale: 4.0
@@ -226,18 +147,6 @@ dense_stereo_feasibility:
   # Deployment resolves this selector; it does not copy the matcher parameters.
   frozen_sgbm_candidate: 6
   min_deployment_valid_points: 128
-  fast_max_disp_multiple: 32
-  fast_candidates:
-    - {checkpoint: 23-36-37, valid_iters: 8}
-    - {checkpoint: 23-36-37, valid_iters: 4}
-    - {checkpoint: 20-30-48, valid_iters: 4}
-
-# Frozen visible-surface Basis Point Set contract. The 64 basis coordinates are
-# the lexicographically ordered Cartesian product of basis_axis_m on base x/y/z.
-# Distances are divided by distance_cap_m and clipped to [0, 1]. Changing either
-# value invalidates BPS policy checkpoints; src/bps.py fingerprints the fully
-# resolved basis and cap. The synthetic grid is deterministic face sampling for
-# scheduled static captures, not per-step rendering and not policy input itself.
 bps:
   basis_axis_m: [-0.04, -0.01, 0.01, 0.04]
   distance_cap_m: 0.08
@@ -246,189 +155,16 @@ bps:
   # avoiding 864 redundant visibility rays on every simulated capture.
   synthetic_surface_grid_size: 9
 
-# Number of past actions appended to the observation. 0 = disabled; N=2 lets the
-# policy infer velocity / action smoothness from its own recent commands.
+# CPU camera observation layout. History is newest first.
 prev_actions_n: 1
-
-# Whether each AprilTag marker's world rotation vector (axis-angle, 3 dims) is fed
-# to the policy alongside its world xyz. Default false: marker positions alone are
-# enough to localize the gripper, and the rotation estimate is the noisiest part of
-# the real camera's pose recovery. Changes obs dim (markers go 2*6 -> 2*3), so it
-# must match across a resume and between training and real rollout.
 marker_include_rot: false
-
-# Lag taps served as observation history (src/obs_history.py): the policy
-# input carries the state block at [t - tap] control ticks for each entry —
-# each state ends with FK EE position minus the held live sponge centroid —
-# computed from the same noisy/bias-shifted observed motor positions. Passive
-# joints use model defaults, matching real camera rollout. Existing EE-delta
-# checkpoints keep their layout/normalization but should be PPO-refined after
-# this observation-distribution correction.
-# Geometric spacing per .claude/plans/obs_history_features.md, e.g.
-# [0, 4, 16, 48] ≈ 0/0.27/1.07/3.2 s at 15 Hz — while the privileged tail
-# and current BPS block each stay a single copy. Must start at 0, strictly
-# ascending. [0] = no history.
-# Changes obs dim: it must match the checkpoint across resume/eval/real
-# rollout; migrate a checkpoint onto new taps with src/distill.py
-# (distill.teacher_obs=current) followed by the mandatory PPO fine-tune.
 history_taps: [0]
-
-train:
-  # Policy observation returned by training envs. bps is the deployable path.
-  # legacy_tag exists only to PPO-refine the final 37-input tag teacher before
-  # distilling it; it requires env=lift, algorithm=ppo, resume=, and [0] history.
-  policy_obs: bps
-  # Optional subdirectory below logs/<algorithm>_<env>/, useful for isolated
-  # migration/refinement runs that must not overwrite the main final_model.zip.
-  run_name: null
-  time_limit_minutes: 20
-  # Deliberately oversubscribed (the box has 16 cores): at one worker per core
-  # the learner has none, so every vec-step waits on a descheduled straggler.
-  # 32 measured +16% throughput over 16 at an unchanged rollout size. Costs
-  # ~0.8 GB resident per worker (~28 GB here) — raising this further is a
-  # memory decision before it is a speed one, and overshooting OOMs the box.
-  # Keep n_envs * ppo.n_steps == 32768 so the PPO update size stays put.
-  n_envs: 32
-  # Policy input is normalized by a fixed physically-derived affine
-  # (src/obs_norm.py) baked into the network — not configurable, and changing
-  # its constants invalidates checkpoints like an obs-dim change would.
-  net_arch: [256, 256, 256, 256]
-  total_timesteps: 40_000_000
-  learning_rate: 3e-4
-  lr_schedule: constant
-  lr_min: 3e-4
-  batch_size: 4096
-  gamma: 0.99
-  log_interval: 1
-  checkpoint_freq: 1_000_000
-  eval_freq: 1_000_000
-  n_eval_episodes: 32
-
-sac:
-  buffer_size: 100_000
-  learning_starts: 100_000
-  train_freq: 1
-  gradient_steps: 1
-  tau: 0.005
-
-ppo:
-  n_steps: 1024          # * train.n_envs = 32768 samples per update
-  n_epochs: 5
-  clip_range: 0.2
-  ent_coef: 0.001
-  gae_lambda: 0.95
-  vf_coef: 1.0
 
 wandb:
   project: robot-arm
   entity: mvlasenko
   enabled: true
 
-# DAgger distillation (src/distill.py): migrate a trained teacher checkpoint
-# onto a fresh student with a new architecture or observation layout without a
-# curriculum restart. The student is regressed onto the teacher's deterministic
-# action + value on states the (annealed teacher->student) rollout visits under
-# the student's deployment DR. Output is a resume-compatible checkpoint — always
-# follow distillation with a short PPO fine-tune via resume=. Only consulted by
-# src.distill; inert for src.bps_train / src.bps_eval.
-distill:
-  teacher: null          # REQUIRED: path to the trained teacher checkpoint .zip
-  # Which observation the teacher is queried on at each visited state:
-  #   identical  — teacher sees the student's own obs (architecture-only change,
-  #                e.g. wider net). Teacher and student obs spaces must match.
-  #   current    — teacher sees [tap-0 state | current BPS | priv tail]
-  #                sliced out of the student's lag-tapped obs — its own trained
-  #                single-frame layout. The warm start for a history_taps
-  #                migration; the teacher must be a single-frame checkpoint.
-  #   pre_ee_delta — teacher sees the current single-frame BPS layout with the
-  #                new final (EE - held live sponge centroid) vector removed.
-  #                Use this to migrate the last checkpoint from before that
-  #                derived feature was added.
-  #   privileged — teacher sees the always-fresh-tag privileged view
-  #                (SO101BaseEnv.privileged_obs), i.e. what a
-  #                marker_always_visible=true policy sees, while the student
-  #                trains on the camera obs with dropout/hold-last-pose. The
-  #                teacher must be a single-frame checkpoint.
-  #   legacy_tag — teacher sees the final pre-BPS sponge-tag layout. This is
-  #                the only supported migration from a pre-BPS checkpoint.
-  teacher_obs: identical
-  net_arch: null         # student hidden widths; null = reuse cfg.train.net_arch
-  iterations: 10         # DAgger rounds (collect -> aggregate -> regress)
-  steps_per_iter: 50_000 # env steps collected per round, across all envs
-  epochs: 4              # SGD passes over the aggregated dataset per round
-  batch_size: 4096
-  lr: 3.0e-4
-  vf_coef: 1.0           # weight on the value-distillation MSE (fresh critic trap)
-  beta_start: 1.0        # teacher's share of control at round 0 (pure teacher)
-  beta_end: 0.0          # teacher's share of control at the last round (pure student)
-  buffer_cap: 1_000_000  # max aggregated transitions retained (DAgger dataset, FIFO)
-  eval_episodes: 32      # paired teacher/student eval episodes (bug tripwire)
-  out: distilled.zip     # student checkpoint path (relative to repo root)
-
-# Sim-only interface ablations (python -m research.interface_ablation).
-# Oracle observations expose exact object/servo state and are intentionally
-# incompatible with deployment checkpoints. No production loader uses this block.
-interface_experiment:
-  observation: oracle       # bps | bps_controller (BPS + 18 command/profile values) | oracle
-  action: current          # current | target (previous-command delta) | cartesian
-  cartesian_translation_m: 0.01
-  cartesian_rotation_rad: 0.07
-  ik_rotation_weight_m: 0.05
-  ik_damping_m: 0.01
-  position_scale_m: 0.10
-  output_dir: outputs/interface_ablation_20261024/oracle_current
-  eval_seed: 734000
-  eval_episodes: 64
-  retention_steps: 30       # diagnostic zero-action hold after first successful lift
-
-# Offline supervised inverse-kinematics capacity experiment. The dataset
-# generator uses MuJoCo only for static kinematics, Jacobians, and terminal-pose
-# collision checks; the sweep itself reads the saved arrays and never imports
-# MuJoCo. Inputs are [current six-joint pose, desired gripperframe xyz], and the
-# label is the closest five-arm-joint displacement under joint-range-normalized
-# distance. The gripper opening is held at its current value because it cannot
-# move gripperframe. Validation and test have identical structure: each combines
-# samples held out inside training cells with every sample from disjoint spatial
-# cells. Architecture selection uses validation only; src.ik_report evaluates
-# the selected depth/width on test.
-ik_capacity:
-  dataset_path: datasets/ik_capacity.npz
-  results_dir: outputs/ik_capacity
-  seed: 20260816
-  dataset:
-    mode: generate       # generate | resplit (reuse labels, replace split arrays only)
-    samples: 100_000
-    workers: 12
-    model_path: so101/scene.xml
-    target_low_m: [0.10, -0.10, 0.03]
-    target_high_m: [0.30, 0.10, 0.20]
-    target_offset_m: [0.0, 0.0, 0.0]
-    spatial_cells: [5, 5, 4]
-    validation_cell_fraction: 0.10
-    test_cell_fraction: 0.10
-    validation_sample_fraction: 0.10
-    test_sample_fraction: 0.10
-    position_tolerance_m: 0.0005
-    joint_limit_margin_fraction: 0.01
-    ik_restarts: 3
-    ik_max_iterations: 80
-    max_sample_attempts: 100
-  sweep:
-    depths: [1, 2, 4, 6]
-    widths: [16, 32, 64, 128, 256]
-    seeds: [0, 1, 2, 3, 4]
-    activation: silu
-    learning_rate: 0.003
-    learning_rate_min: 0.00003
-    batch_size: 4096
-    max_epochs: 300
-    early_stopping_patience: 30
-    early_stopping_min_delta: 1.0e-7
-    device: cuda          # fail fast if unavailable; never silently fall back to CPU
-    parallel_jobs: 1      # one process owns the single GPU
-    threads_per_job: 4
-
-# Default RGB lift trainer (src/train.py). The SB3 trainer uses train/ppo above.
 lift:
   machine:
     enabled: false
@@ -530,9 +266,6 @@ lift:
   # so continued near-lifts cannot earn more by postponing the hold.
   # Keep horizon as the short evaluation window for historical comparisons.
   episode_ticks: null
-  # Optional imitation warm-up for empty closures before unassisted PPO.
-  reopen_batches: 0
-  reopen_lr: 0.003
   hold_ticks: 6
   size: 32
   # For matched experiments, both modes use the same 64² sensor. Area2 averages
@@ -552,7 +285,7 @@ lift:
     control: [256, 128]
     critic: [256, 256]
   init_decoder: null
-  # Earlier virtual camera, used for paired supervision and legacy runs.
+  # Virtual camera for unmounted runs.
   camera_pos: [0.018, 0.05436, -0.0531]
   camera_axes: [1, 0, 0, 0, 0.77, -0.64]
   fovy: 90  # square pinhole vertical angle, pending camera calibration
@@ -571,8 +304,6 @@ lift:
     board_offset_m: 0.025
     blur_max: 0.45        # maximum blend with a 3x3 box filter
     segmentation_weight: 0.12
-    transfer_masks: false  # also supervise the encoder during paired transfer
-    teacher: null  # original mounted weights when continuing paired transfer
   mount:
     enabled: true  # SO-101 wrist assembly, white jaws and layered sponge
     camera_pos: [-0.00296, 0.05436, -0.05310]
@@ -596,8 +327,6 @@ lift:
     square_m: 0.020
     dark: 0.055
     light: 0.78
-    transfer_batches: 0  # optional paired renders for adapting a coarse-table checkpoint
-    transfer_lr: 0.001
   bank_size: 512
   init_checkpoint: null  # optional wrist .pt weights, new optimizer and rollout seed
   alignment: false  # add an RGB correction network with training-only grasp geometry labels
@@ -629,8 +358,8 @@ lift:
   workspace:
     xy_low: ${lift_env.cube_low}
     xy_high: ${lift_env.cube_high}
-    ee_low: ${ik_capacity.dataset.target_low_m}
-    ee_high: ${ik_capacity.dataset.target_high_m}
+    ee_low: [0.10, -0.10, 0.03]
+    ee_high: [0.30, 0.10, 0.20]
     size_jitter: ${cube_size_jitter}  # full side lengths, as in CPU lift
     min_pixels: 4   # unoccluded sponge pixels in the actual wrist frame
     max_attempts: 32
@@ -679,17 +408,3 @@ lift:
     grad_clip: 1.0
     value_weight: 0.5
     entropy: 0.0005
-  # Optional population search around a trained policy (src.refine).
-  refine:
-    generations: 12
-    population: 14
-    elites: 4
-    gain_start: [0.96, 0.96, 0.96, 0.96, 1.0, 0.75]
-    log_gain_sigma: 0.14
-    bias_sigma: 0.025
-    sigma_floor: 0.2       # fraction of initial search width
-    first: 0.20
-    retained: 0.30
-    drop_cost: 0.25
-    table_cost: 0.10
-    slide_cost_per_m: 2.0

@@ -29,7 +29,6 @@ def staged():
 def test_staged_recipe_is_opt_in():
     w = config().lift
     assert not w.curriculum.enabled and w.total_steps is None
-    assert not w.reopen_batches and not w.checker.transfer_batches
     w = config(["+recipe=staged", "lift.reward.table=0.2"]).lift
     validate(w)
     assert w.curriculum.enabled and w.reward.table == .2
@@ -37,15 +36,18 @@ def test_staged_recipe_is_opt_in():
     assert w.worlds*w.episode_ticks % w.ppo.batch == 0
     assert w.ppo.batch % w.episode_ticks == 0
     assert w.init_checkpoint is None and w.init_decoder is None
-    assert not w.reopen_batches and not w.checker.transfer_batches
     assert w.ppo.adaptive_spread and w.latency.enabled and w.hiwonder.enabled
     assert w.curriculum.easy_start_updates == 25
 
 
-@pytest.mark.parametrize("recipe", [None, "staged", "transformer", "drawer", "curious", "staged_drive", "continue_drive"])
+@pytest.mark.parametrize("recipe", [None, "staged", "transformer", "drawer", "curious", "sponge_machine", "staged_drive", "continue_drive"])
 def test_fixed_motor_model(recipe):
     overrides = [f"+recipe={recipe}"] if recipe else []
-    w = config(overrides).lift
+    if recipe == "continue_drive":
+        overrides.append("lift.parent_job=12")
+    cfg = config(overrides)
+    OmegaConf.to_container(cfg, resolve=True, throw_on_missing=True)
+    w = cfg.lift
     assert "drive_fit" not in w and "drive_session" not in w
     assert w.dynamics.scale == (1. if recipe in ("staged_drive", "continue_drive") else 0.)
 

@@ -20,7 +20,7 @@ from src.dynamics import Dynamics, dynamics_batches
 from src.desk import Desk, add_props, enabled
 from src.latency import Latency
 from src.table import mounted, lift_scene
-from src.base_env import FIXED_JAW_NAMES, MOVING_JAW_NAMES, GRASP_MAX_DISTANCE_M
+from src.lift_geometry import FIXED_JAW_NAMES, MOVING_JAW_NAMES, GRASP_MAX_DISTANCE_M
 
 ANGLE_SCALE = 4.
 ERROR_SCALE = 10.
@@ -28,7 +28,7 @@ ERROR_SCALE = 10.
 
 def config(overrides=()):
     with hydra.initialize_config_dir(config_dir=str(Path('conf').resolve()), version_base=None):
-        return hydra.compose(config_name='config', overrides=['env=lift', *overrides])
+        return hydra.compose(config_name='config', overrides=list(overrides))
 
 
 @wp.kernel
@@ -112,7 +112,7 @@ class LiftEnv:
         if not evaluation and enabled(w) and w.hiwonder.raised_probability:
             if not 0 < w.hiwonder.raised_probability <= 1:
                 raise ValueError("Invalid raised object probability")
-            add_props(scene, visible=True)
+            add_props(scene)
         model = self.model = scene.compile()
         # Warp 4.2 uses primitive box-box contacts with this flag.
         model.opt.disableflags |= int(mujoco.mjtDisableBit.mjDSBL_NATIVECCD)
@@ -122,7 +122,7 @@ class LiftEnv:
         randomized = w.start == "workspace"
         is_drawer = drawer.enabled(w)
         if is_drawer and (not randomized or w.curriculum.enabled or w.episode_ticks is None
-                          or w.reopen_batches or w.checker.transfer_batches or not w.alignment):
+                          or not w.alignment):
             raise ValueError("Use +recipe=drawer with unassisted workspace lift settings")
         use_desk = enabled(w)
         if use_desk and not (randomized and mounted(w) and w.checker.enabled and w.hiwonder.samples >= 1):
@@ -259,28 +259,6 @@ class LiftEnv:
             self.desk.resolve(self, data)
         else:
             mjw.get_rgb(self.rc, 0, self.image)
-
-    def paired_frame(self, source):
-        """Render the same exposure, including when the teacher has a different camera."""
-        same_mount = mounted(self.w) == mounted(source.w)
-        if source.tick == 0 and source.workspace:
-            self.half.copy_(source.half)
-            self.workspace.resize(self)
-            if same_mount and self.lighting:
-                wp.copy(self.m.light_diffuse, source.m.light_diffuse)
-                wp.copy(self.m.mat_rgba, source.m.mat_rgba)
-        delayed = source.latency and source.tick > 0
-        exposed = source.latency.camera if delayed else source.d
-        if same_mount:
-            self._render_geometry(exposed)
-        else:
-            wp.copy(self.d.qpos, exposed.qpos)
-            self.render()
-        image = source.noise_model.image(self.rendered) if source.noise_model else self.rendered.clone()
-        if delayed:
-            image = torch.where(source.latency.dropped[:, None, None, None], self.delivered, image)
-        self.delivered = image
-        return image
 
     def _advance(self):
         d = self.d

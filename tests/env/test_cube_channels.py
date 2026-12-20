@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from src.base_env import (
+    SO101LiftEnv,
     EE_OBJECT_DELTA_DIM,
     MARKER_AGE_CAP_S,
     _OCCLUDER_GEOMGROUP,
@@ -14,25 +15,7 @@ from src.base_env import (
     state_dim_for,
 )
 from src.bps import BPS_DISTANCE_DIM
-from src.bps_lift_env import SO101LiftEnv
 from src.shape_obs import STATIC_DWELL_S
-
-
-def _cfg():
-    return {
-        "action_scale": 0.07, "max_steps": 300,
-        "n_substeps": 10, "cube_low": [0.15, -0.15],
-        "cube_high": [0.30, 0.15], "cube_smallest_face_only": False,
-        "cube_no_flat_spawns": False, "floor_contact_penalty": 0.0,
-        "floor_proximity_thresh": 0.003, "floor_proximity_penalty": 0.0,
-        "floor_force_coeff": 0.0, "poke_force_coeff": 0.0,
-        "cube_tip_coeff": 0.0, "target_height": 0.10,
-        "cube_motion_coeff": 0.0, "cube_motion_deadzone": 0.0,
-        "ee_cube_coeff": 0.0,
-        "jaw_contact_reward": 0.0,
-        "gripper_close_coeff": 0.0,
-        "time_penalty": 0.0,
-    }
 
 
 STATE_DIM = state_dim_for(2, False)
@@ -46,8 +29,8 @@ VALID_FRACTION = PRECISE_AGE + 1
 
 
 @pytest.fixture(scope="module")
-def env():
-    return SO101LiftEnv(env_cfg=_cfg(), cfg=RuntimeEnvConfig())
+def env(cpu_lift_cfg):
+    return SO101LiftEnv(env_cfg=cpu_lift_cfg, cfg=RuntimeEnvConfig())
 
 
 def _zero(env):
@@ -131,8 +114,8 @@ def test_single_view_loss_stales_live(env):
                        live_detected=False)).live_detected
 
 
-def test_bps_refreshes_only_when_static():
-    env = SO101LiftEnv(env_cfg=_cfg(), cfg=RuntimeEnvConfig())
+def test_bps_refreshes_only_when_static(cpu_lift_cfg):
+    env = SO101LiftEnv(env_cfg=cpu_lift_cfg, cfg=RuntimeEnvConfig())
     obs0, _ = env.reset(seed=1)
     held = obs0[BPS].copy()
     env.data.qvel[env.cube_dofadr:env.cube_dofadr + 3] = (0.4, 0.0, 0.0)
@@ -148,9 +131,9 @@ def test_bps_refreshes_only_when_static():
     assert not np.array_equal(obs[BPS], held)
 
 
-def test_full_dropout_never_seen_reads_zero_with_capped_age():
+def test_full_dropout_never_seen_reads_zero_with_capped_age(cpu_lift_cfg):
     env = SO101LiftEnv(
-        env_cfg=_cfg(),
+        env_cfg=cpu_lift_cfg,
         cfg=RuntimeEnvConfig(marker_dropout={"near": 1.0, "far": 1.0}),
     )
     obs, _ = env.reset(seed=0)

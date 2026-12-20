@@ -133,6 +133,12 @@ class Runner:
                 current = get_spec(run.spec_id)
             except KeyError:
                 continue  # A removed script can still be viewed.
+            # A script can keep its module name while retiring a launch mode.
+            # Only restore restart controls for forms the current CLI accepts.
+            try:
+                build_command(current, run.values, stream_port=run.stream_port)
+            except ValueError:
+                continue
             if run.argv[1:3] == ["-m", current.module]:
                 run.spec = current
         # Non-subprocess holders (the in-server camera stream). name -> resources.
@@ -146,7 +152,7 @@ class Runner:
             held: dict[Resource, str] = {}
             for run in self._runs.values():
                 if run.running:
-                    for r in run.spec.resources_for(run.values):
+                    for r in run.spec.resources:
                         held[r] = f"run {run.run_id} ({run.spec.title})"
             for name, resources in self._external_holders.items():
                 for r in resources:
@@ -169,7 +175,7 @@ class Runner:
         # Check, allocate and publish atomically against concurrent requests
         # and camera claims, including while Popen releases the GIL.
         with self._lock:
-            self._check_available(spec.resources_for(values))
+            self._check_available(spec.resources)
             return self._spawn(spec, values, stream)
 
     def _check_available(self, resources: set[Resource] | tuple[Resource, ...]) -> None:
@@ -184,7 +190,7 @@ class Runner:
 
         env = os.environ.copy()
         env["PYTHONUNBUFFERED"] = "1"
-        if spec.id in {"train", "eval", "refine"}:
+        if spec.id in {"train", "eval"}:
             overlay = REPO_ROOT / "outputs/warp_bench/packages"
             if overlay.is_dir():
                 env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(overlay), env.get("PYTHONPATH"))))

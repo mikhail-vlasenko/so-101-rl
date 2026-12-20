@@ -17,9 +17,9 @@ import yaml
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import FileResponse
 
-from panel.registry import OLD_PROJECT, REPO_ROOT, REFINEMENT, ScriptSpec
+from panel.registry import REPO_ROOT, ScriptSpec
 
-ROOT = REPO_ROOT / ("outputs/wrist" if OLD_PROJECT else "outputs/policies")
+ROOT = REPO_ROOT / "outputs/policies"
 CONDITIONS = ("live", "shift_live", "shift_frozen")
 router = APIRouter()
 
@@ -44,7 +44,7 @@ def checkpoints(folder: Path) -> list[str]:
 def policy_folder(name: str) -> Path:
     """Prefer current runs on name collisions, including unfinished runs."""
     path = child(ROOT, name)
-    if path.exists() or OLD_PROJECT:
+    if path.exists():
         return path
     legacy = ROOT.with_name("wrist")
     if legacy.is_dir() and not legacy.is_symlink():
@@ -59,7 +59,7 @@ def library() -> list[dict]:
     items = []
     legacy = ROOT.with_name("wrist")
     paths = list(ROOT.glob("*/config.yaml"))
-    if not OLD_PROJECT and not legacy.is_symlink():
+    if not legacy.is_symlink():
         paths.extend(p for p in legacy.glob("*/config.yaml")
                      if not (ROOT / p.parent.name).exists() and not (ROOT / p.parent.name).is_symlink())
     for path in paths:
@@ -88,6 +88,10 @@ def training(folder: Path, checkpoint: str | None = None) -> dict | None:
     if not lines:
         return None
     rows = [json.loads(line) for line in lines]
+    for row in rows:
+        if "stage_success" in row:
+            # Show the current machine objective without easier rehearsal trials.
+            row["success"] = row["stage_success"]
     last = rows[-1]
     if last["seconds"] <= 0:
         raise ValueError("Invalid training time")
@@ -162,7 +166,7 @@ def dashboard(policy: str | None, checkpoint: str | None, evaluation: str | None
     policies = library()
     for item in policies:
         item["aliases"] = aliases.get(REPO_ROOT / item["path"], [])
-    context = dict(policies=policies, modern=REFINEMENT, root=ROOT.relative_to(REPO_ROOT))
+    context = dict(policies=policies, root=ROOT.relative_to(REPO_ROOT))
     if not policies and policy is None:
         return context
     current = next((p for p in policies if p["name"] == policy), None) if policy else policies[0]
@@ -223,37 +227,16 @@ def check_launch(spec: ScriptSpec, values: dict[str, str]) -> None:
     if spec.id == "eval":
         if not child(folder, "config.yaml").is_file() or not child(folder, "train.jsonl").is_file():
             raise ValueError("Missing training log")
-        files = checkpoints(folder)
-        if REFINEMENT:
-            if values.get("checkpoint") not in files:
-                raise ValueError("Select an existing checkpoint")
-        elif not {"initial.pt", "final.pt"}.issubset(files):
-            raise ValueError("The original evaluator requires initial.pt and final.pt")
+        if values.get("checkpoint") not in checkpoints(folder):
+            raise ValueError("Select an existing checkpoint")
         return
     if values.get("recipe") and values.get("lift.start") == "close":
         raise ValueError("Staged recipes require workspace starts")
-    job = values.get("lift.parent_job", "").strip()
-    if values.get("recipe") == "continue_drive":
-        if not re.fullmatch(r"[1-9][0-9]*", job) or values.get("init"):
-            raise ValueError("Select a parent Snellius job for full-DR continuation")
-        parent = child(ROOT, f"snellius-{job}")
-        if not all(child(parent, name).is_file() for name in ("final.pt", "segmentation.pt")):
-            raise ValueError("Parent job requires final.pt and segmentation.pt")
-    elif job:
-        raise ValueError("Parent job requires the full-DR continuation recipe")
-    if values.get("lift.alignment") == "true" and values.get("lift.start") == "close":
-        raise ValueError("The correction network requires workspace starts")
     if folder.exists():
         raise ValueError("Run directory already exists. Choose a new name.")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", run.name):
         raise ValueError("Use letters, numbers, dots, dashes or underscores in the run name")
-    init = values.get("init", "").strip()
-    if init or spec.id == "refine":
-        path = Path(init)
-        source = policy_folder(path.parent.name)
-        if path.parent != source.relative_to(REPO_ROOT) or path.name not in checkpoints(source):
-            raise ValueError("Select an existing policy checkpoint")
-    for field in ("lift.seconds", "lift.ppo.lr", "lift.refine.generations", "lift.bank_size"):
+    for field in ("lift.seconds", "lift.ppo.lr", "lift.bank_size"):
         if values.get(field) and float(values[field]) <= 0:
             raise ValueError(f"{field} must be positive")
 

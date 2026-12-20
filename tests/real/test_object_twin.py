@@ -13,9 +13,8 @@ import numpy as np
 import pytest
 from hydra import compose, initialize
 
-from src.base_env import RuntimeEnvConfig, state_dim_for
+from src.base_env import SO101LiftEnv, RuntimeEnvConfig, state_dim_for
 from src.bps import BPS_DISTANCE_DIM, BPSObsState
-from src.bps_lift_env import SO101LiftEnv
 from src.shape_obs import STATIC_DWELL_S, ObjectChannelDriver
 
 # Default layout (marker_include_rot=False): see tests/env/test_cube_channels.py.
@@ -43,7 +42,7 @@ class RecordingLiftEnv(SO101LiftEnv):
 @pytest.fixture(scope="module")
 def lift_env_cfg():
     with initialize(config_path="../../conf", version_base=None):
-        return compose(config_name="config", overrides=["env=lift"]).lift_env
+        return compose(config_name="config").lift_env
 
 
 def test_env_channels_match_standalone_driver_replay(lift_env_cfg):

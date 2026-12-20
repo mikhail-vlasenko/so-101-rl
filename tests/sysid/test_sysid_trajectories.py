@@ -18,7 +18,7 @@ import mujoco
 import numpy as np
 import pytest
 
-from src.base_env import JOINT_NAMES
+from src.robot_spec import JOINT_NAMES
 from sysid.trajectories import HOME, STRETCH, TRAJECTORIES
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent

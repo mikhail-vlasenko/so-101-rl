@@ -39,6 +39,6 @@ def test_transfer_candidates():
         torch.testing.assert_close(frames, ref, rtol=0, atol=0)
         row = dict(name=name, std=float(net.logstd.exp().mean().detach()), worlds=w.worlds,
                    touch=int(env.drawer.touched.sum()), opened=int(env.drawer.opened.sum()),
-                   grasp=round(metrics[1].item()*w.worlds), lift=int(env.success.sum()))
+                   grasp=round(metrics["grasp"].item()*w.worlds), lift=int(env.success.sum()))
         print("PARENT", json.dumps(row), flush=True)
         del batch

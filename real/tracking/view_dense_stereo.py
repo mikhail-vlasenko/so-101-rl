@@ -45,8 +45,7 @@ from real.tracking.eval_dense_stereo import (
     static_windows,
     visible_windows,
 )
-from real.tracking.shape_dataset import gt_pose, load_dataset
-from real.tracking.record_shapes import load_workspace_bounds
+from real.tracking.shape_dataset import gt_pose, load_dataset, load_workspace_bounds
 
 
 WINDOW_NAME = "frozen StereoSGBM diagnostic"

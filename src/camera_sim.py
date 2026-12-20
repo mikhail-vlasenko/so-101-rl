@@ -114,7 +114,7 @@ class CameraSim:
 
     @property
     def pipeline_delay_s(self) -> float:
-        """Sampled marker delay retained as the critic's camera-delay latent."""
+        """Capture-to-detection delay sampled for the arm markers this episode."""
         return self._marker_delay
 
     @property

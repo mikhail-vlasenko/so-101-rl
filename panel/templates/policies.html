@@ -50,7 +50,6 @@
         <select id="checkpoint" aria-label="Checkpoint">
           {% for file in current.files %}<option {{ 'selected' if file == checkpoint }}>{{ file }}</option>{% endfor %}
         </select>
-        {% if modern and checkpoint %}<button class="secondary" data-open="tune">{{ icon("sliders") }} Fine-tune</button>{% endif %}
         <button data-open="evaluate" {{ 'disabled' if not checkpoint }}>{{ icon("play") }} Evaluate</button>
       </div>
     </div>
@@ -66,9 +65,6 @@
       </form>
     </dialog>
     {% include "_checkpoint.html" %}
-    {% if not modern %}
-    <p class="notice">This checkout supports scratch training and all-checkpoint evaluation. Use <code>--project</code> with a checkout with refinement support for fine-tuning and single-checkpoint evaluation.</p>
-    {% endif %}
     {% if trial %}
       {% set metrics = trial.metrics %}
       {% set score = trial.score %}

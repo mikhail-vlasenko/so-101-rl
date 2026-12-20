@@ -19,7 +19,7 @@ from panel.runner import ResourceBusyError, Runner
 
 DUMMY_SPEC = ScriptSpec(
     id="dummy", title="Dummy", page="sim",
-    module="tests.panel.dummy_panel_script", arg_style="argparse",
+    module="tests.panel.dummy_panel_script",
     description="test stand-in",
     args=(ArgSpec("--stubborn", "flag", "Ignore SIGINT"),),
     resources=(Resource.SERIAL,),
@@ -107,7 +107,7 @@ def test_external_holder_blocks_and_releases(runner):
 def test_stream_port_allocation_and_exhaustion(tmp_path):
     spec_free = ScriptSpec(
         id="dummy_free", title="Dummy (no hardware)", page="sim",
-        module="tests.panel.dummy_panel_script", arg_style="argparse",
+        module="tests.panel.dummy_panel_script",
         description="test stand-in", supports_stream=True)
     runner = Runner(log_dir=tmp_path / "panel_logs",
                     stream_ports=range(28801, 28803), stop_grace_s=1.0)
@@ -260,3 +260,14 @@ def test_policy_link_survives_restart_but_changed_module_cannot_restart(runner, 
     with TestClient(create_app(Runner(log_dir=run.log_path.parent))) as client:
         assert client.get(f"/run/{run.run_id}").status_code == 200
         assert client.post(f"/api/restart/{run.run_id}").status_code == 409
+
+
+@pytest.mark.parametrize("form", [{"init": "old.pt"}, {"recipe": "continue_drive"}])
+def test_retired_training_modes_remain_read_only(tmp_path, form):
+    history = Runner(log_dir=tmp_path).history
+    run_id = history.reserve(registry.get_spec("train"), ["python", "-m", "src.train"],
+                             {"run": "outputs/policies/old", **form}, time.time(), None)
+    history.finish(run_id, 0)
+    with TestClient(create_app(Runner(log_dir=tmp_path))) as client:
+        assert "Read-only history" in client.get(f"/run/{run_id}").text
+        assert client.post(f"/api/restart/{run_id}").status_code == 409

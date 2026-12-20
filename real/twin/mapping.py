@@ -1,9 +1,5 @@
 """Transparent rad <-> raw mapping for the SO-101 digital-twin tool.
 
-Built from scratch on purpose — the existing `real/arm_bridge.py` is suspected
-of having wrong direction signs and/or mismatched calibration semantics, and
-this tool exists to debug that. Do not import from `real/arm_bridge.py`.
-
 Mapping convention (linear, two-point):
     frac = (raw - cal_min) / (cal_max - cal_min)
     if direction == -1: frac = 1 - frac
@@ -11,7 +7,7 @@ Mapping convention (linear, two-point):
 
 `calibration.json` stores software-defined raw min/max chosen so the midpoint
 should land at ~2048 after the Feetech recenter procedure. Those values are
-NOT measurements at mechanical limits — see the project memory.
+not measurements at mechanical limits.
 """
 
 import json
@@ -21,12 +17,12 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
+from src import robot_spec
+
 FOLLOWER_CALIBRATION_PATH = Path(__file__).resolve().parents[1] / "follower_calibration.json"
 
-JOINT_NAMES = [
-    "shoulder_pan", "shoulder_lift", "elbow_flex",
-    "wrist_flex", "wrist_roll", "gripper",
-]
+# System ID compares these names directly with JSON arrays and actuator lists.
+JOINT_NAMES = list(robot_spec.JOINT_NAMES)
 
 JOINT_TO_SERVO: dict[str, tuple[int, str]] = {
     "shoulder_pan":  (1, "base"),

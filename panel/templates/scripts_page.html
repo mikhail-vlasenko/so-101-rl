@@ -21,8 +21,8 @@
 {% if active == "real" %}
 <p><a href="/motion">Open motion trials →</a></p>
 {% include "_camera.html" %}
-<p class="notice">Wrist policies are simulation-only. Lift and reach use SB3 checkpoints. Lift and reach park on completion. Stop interrupts motion and holds the arm. Torque stays on after rollouts and shake probes. Stay with the arm and support it before releasing torque or starting the twin.</p>
-{% for group, ids in [('Arm tools', ['read_qpos','read_kp','release_torque','digital_twin']), ('SB3 rollouts and motion probes', ['rollout_lift','rollout_reach','shake_probe'])] %}
+<p class="notice">Real-arm policy execution has been retired. Wrist policies run in simulation only. Stop interrupts motion and holds the arm. Torque stays on after shake probes. Stay with the arm and support it before releasing torque or starting the twin.</p>
+{% for group, ids in [('Arm tools', ['read_qpos','read_kp','release_torque','digital_twin']), ('Motion probes', ['shake_probe'])] %}
 <h2 class="section-title">{{ group }}</h2>
 <div class="cards">
   {% for id in ids %}{{ script_card(specs|selectattr('id','equalto',id)|first) }}{% endfor %}

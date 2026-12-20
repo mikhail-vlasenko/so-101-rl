@@ -1,26 +1,9 @@
-"""Live AprilTag marker observations in the arm base frame for real rollouts.
+"""Arm marker poses in the base frame, shared by camera diagnostics and stereo.
 
-Replaces the FK stand-in in the rollout loop: one consumer per camera detects
-the arm tags and maps them into the base frame through each view's table-board
-anchor. :class:`StereoCameraMarkerSource` averages base-frame positions when
-both cameras currently see a tag and uses the sole measurement when only one
-does. The policy therefore consumes measured poses in the exact
-``(xyz, axis-angle)`` form it saw in sim
-(`src/base_env.py::marker_world_poses`).
-
-Per frame the two fixed table tags jointly re-anchor the camera through an
-EMA-smoothed board solve, so a bumped camera self-corrects. Frames that miss
-either tag coast on the last smoothed anchor — the camera is bolted down, so its
-pose is a static property of the session, and an occluding sponge or arm must
-not stale every arm marker at once (only a session that has never seen the
-anchor pair has nothing to map through). A tag the camera can't see keeps its
-last measured pose while its age grows, the same hold-last-pose + age
-convention training used for undetected tags (src/base_env.py); a tag never
-seen this session reads all-zero with age pinned at MARKER_AGE_CAP_S.
-
-This source serves the ARM tags and the table anchor only. The dense-stereo
-object source consumes the same frame bus independently. Interactive rollouts
-pause both consumers at the warm prompt while leaving camera capture running.
+Each camera re-anchors from both table tags and coasts on the smoothed
+transform through occlusions. The stereo source fuses visible detections
+and holds the last fused pose while a tag is hidden. Never-seen tags have
+zero pose and age MARKER_AGE_CAP_S.
 """
 import threading
 import time
@@ -87,7 +70,7 @@ def fuse_marker_views(positions: np.ndarray, rotations: np.ndarray,
 
 
 class CameraMarkerSource:
-    """Frame-feed consumer → base-frame marker poses. start() → marker_poses() → stop().
+    """Frame-feed consumer → base-frame marker poses. start() → latest_marker_frame() → stop().
 
     `feed` is one started rig CameraFeed; the capture settings (per-unit
     calibrated focus, marker exposure/gain) are the feed's concern
@@ -107,14 +90,8 @@ class CameraMarkerSource:
         # undetected tags zeroed. Lets a recorder (sysid/probe_cam_latency.py)
         # timestamp every frame instead of polling for the newest one.
         self._on_frame = on_frame
-        # Hold-last-pose state (training convention, src/base_env.py): each
-        # tag's most recent detection and its capture time; -inf = never seen
-        # (zero pose, age pinned at MARKER_AGE_CAP_S). Written under _lock
-        # together with the frame telemetry so a reader gets a consistent
-        # snapshot.
         self._pos = np.zeros((N_MARKERS, 3))
         self._rot = np.zeros((N_MARKERS, 3))
-        self._last_capture_t = np.full(N_MARKERS, -np.inf)
         self._detected = np.zeros(N_MARKERS, dtype=bool)
         self._frame_capture_t: float | None = None
         # Capture time of the last frame the table anchor tag was seen in; -inf =
@@ -181,7 +158,6 @@ class CameraMarkerSource:
                 with self._lock:
                     self._pos[detected] = pos[detected]
                     self._rot[detected] = rot[detected]
-                    self._last_capture_t[detected] = t_capture
                     self._detected = detected
                     self._frame_capture_t = t_capture
                     if anchor_updated:
@@ -212,21 +188,6 @@ class CameraMarkerSource:
                 pos[i], rot[i] = mat_to_pos_rotvec(T_base_cam @ T_cam_tag)
                 detected[i] = True
         return pos, rot, detected
-
-    def marker_poses(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """(pos (N,3), rot (N,3), age_s (N,)) in the base frame: each tag's
-        most recent detection and its age at this instant, capped at
-        MARKER_AGE_CAP_S like training; never-seen tags are zero with age at
-        the cap. Re-raises any exception that killed the consumer thread —
-        otherwise a dead camera would silently serve the held poses forever."""
-        if self.error is not None:
-            raise self.error
-        with self._lock:
-            pos = self._pos.copy()
-            rot = self._rot.copy()
-            last_capture_t = self._last_capture_t.copy()
-        age = np.minimum(MARKER_AGE_CAP_S, time.monotonic() - last_capture_t)
-        return pos, rot, age
 
     def latest_marker_frame(
             self) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
@@ -342,10 +303,6 @@ class StereoCameraMarkerSource:
         age = np.minimum(
             MARKER_AGE_CAP_S, time.monotonic() - self._last_capture_t)
         return self._pos.copy(), self._rot.copy(), age, detected
-
-    def marker_poses(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        pos, rot, age, _ = self.marker_observation()
-        return pos, rot, age
 
     def frame_stats(self) -> tuple[float, float, float]:
         """Worst per-camera staleness/read/detection latency for the pair."""

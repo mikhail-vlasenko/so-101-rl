@@ -9,13 +9,18 @@ from pathlib import Path
 
 import numpy as np
 
-from src.base_env import JOINT_NAMES
+from src.robot_spec import JOINT_NAMES
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = REPO_ROOT / "sysid_logs"
-OUT_DIR_REAL = OUT_DIR / "real"
 OUT_DIR_SIM = OUT_DIR / "sim"
 OUT_DIR_PLOTS = OUT_DIR / "plots"
+
+
+def session_folder(name: str) -> Path:
+    if not name.replace("-", "").isdigit():
+        raise ValueError("Expected the timestamp of a recorded System ID session")
+    return OUT_DIR / "sessions" / name
 
 
 def csv_header() -> list[str]:

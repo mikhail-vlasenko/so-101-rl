@@ -22,11 +22,12 @@ import torch
 import warp as wp
 
 from src.eval import report, rollout, saved_config
-from research.summarize_factorial import CLUTTER
 from src.train import policy, policy_rgb, setup
 from src.lift_env import LiftEnv, config
 from src.desk import enabled
 from src.table import JAW_MATERIALS, mounted, lift_scene
+
+CLUTTER = ("notes and rings", "boxes and cups", "busy oak")
 
 
 @dataclass(frozen=True)

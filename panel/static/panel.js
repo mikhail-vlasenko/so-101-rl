@@ -181,31 +181,7 @@ function initScriptCards() {
   }
   for (const card of document.querySelectorAll(".script-card")) {
     card.querySelector(".launch-btn").addEventListener("click", () => launchScript(card));
-    for (const input of card.querySelectorAll(".ckpt-input")) {
-      input.addEventListener("focus", () => fillCheckpointList(card, input), { once: false });
-    }
   }
-}
-
-async function fillCheckpointList(card, input) {
-  // Resolve {field} placeholders in the log-dir template from the card's
-  // current form values, falling back to each field's placeholder default.
-  let logDir = input.dataset.logdirTemplate;
-  for (const m of logDir.matchAll(/\{(\w+)\}/g)) {
-    const field = card.querySelector(`[name="${m[1]}"]`);
-    const value = field ? (field.value || field.dataset.default || field.placeholder) : "";
-    logDir = logDir.replace(m[0], value || "");
-  }
-  if (!logDir || logDir.includes("{")) return;
-  const resp = await fetch(`/api/checkpoints/${logDir}`);
-  if (!resp.ok) return;
-  const data = await resp.json();
-  const list = document.getElementById(input.getAttribute("list"));
-  list.replaceChildren(...data.options.map((o) => {
-    const opt = document.createElement("option");
-    opt.value = o;
-    return opt;
-  }));
 }
 
 // ---------- dashboard ----------

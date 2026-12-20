@@ -167,7 +167,7 @@ def test_margin_guidance_maps_image_edges_to_physical_aiming():
     assert coverage_guidance(result, 50.0, (1280, 720)) == "aim right, tilt down"
 
 
-def test_workspace_xy_comes_from_task_configs():
+def test_workspace_covers_lift_spawn_box():
     limits = load_alignment_limits()
     corners = load_workspace_corners(limits)
     np.testing.assert_allclose(corners.min(axis=0), (0.10, -0.10, 0.0))

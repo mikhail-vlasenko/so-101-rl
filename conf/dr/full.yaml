@@ -1,15 +1,6 @@
 # @package _global_
-# Full domain randomization — the sim2real target for deployment-ready policies.
-# This is the default; curriculum stage 1 trains clean via `dr=none`, then
-# stage 2 fine-tunes the resulting checkpoint back under `dr=full`.
-
-# Per-sample Gaussian noise added to observations during training (sim2real domain
-# randomization): qpos per step (encoder read), markers/cube channels per camera frame,
-# frozen into the frame at capture. Derived obs (cube_to_target) inherit the noise via
-# the noisy live centroid. Reward always uses true state. No qvel_sigma: the qvel obs is
-# the backward difference of consecutive noisy qpos over the control tick — exactly the
-# real pipeline (ArmLoop.tick) — so its noise is sqrt(2)*qpos_sigma/control_dt
-# (~0.11 rad/s), inherited rather than configured.
+# Camera and encoder variation in the CPU reference. Velocity noise follows
+# from differencing the observed positions at the control rate.
 obs_noise:
   qpos_sigma: 0.005        # rad,   joint encoder jitter (~0.3°)
   marker_rot_sigma: 0.02   # rad,   per-frame AprilTag orientation jitter (~1°)
@@ -114,12 +105,5 @@ marker_dropout:
   near: 0.02
   far: 0.01
 
-# Per-episode sponge resize (physical DR, not vision): each of the box's three
-# full side lengths is jittered by an independent uniform +/- cube_size_jitter
-# (resampled every reset), so the policy sees a range of sponge sizes — and,
-# through the BPS distances, must actually read the episode's shape. The
-# nominal 6x4x2.5 cm box is the center; draws that would break the strict
-# long>mid>short face ordering (required by sample_cube_orientation) are
-# reject-sampled. Applies to every cube env (lift + pickplace) since it's the
-# same physical sponge. Meters.
+# Jitter each full sponge dimension independently in metres.
 cube_size_jitter: 0.01

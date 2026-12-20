@@ -6,7 +6,7 @@ stereo needs before calibration: horizontal baseline, matched camera height,
 nearly parallel optical frames, stable anchoring, shared configured-workspace
 coverage and border margin for the later rectification crop.
 
-The optional viewer draws the configured lift/pickplace cube workspace as a 3-D
+The optional viewer draws the configured lift workspace as a 3-D
 wire box in both raw images. Green means that camera has enough margin; red and
 the per-camera instruction say which way to aim it. The header reports the
 auxiliary camera's pitch/yaw/roll relative to main, so all three should converge
@@ -54,6 +54,7 @@ from real.calib.table_anchor import (
     load_table_anchor_limits,
 )
 from real.marker_spec import TABLE_TAG_IDS
+from real.tracking.shape_dataset import load_workspace_bounds
 from real.vision.detect import make_detector
 from real.vision.overlay import (
     GREEN,
@@ -70,10 +71,6 @@ from real.vision.stereo_rig import CAMERA_NAMES, open_rig_camera
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CONFIG_PATH = REPO_ROOT / "conf" / "config.yaml"
-ENV_CONFIG_PATHS = (
-    REPO_ROOT / "conf" / "env" / "lift.yaml",
-    REPO_ROOT / "conf" / "env" / "pickplace.yaml",
-)
 
 MARGIN_NAMES = ("left", "right", "top", "bottom")
 RELATIVE_AXIS_NAMES = ("pitch", "yaw", "roll")
@@ -157,17 +154,8 @@ def load_alignment_limits(path: Path = CONFIG_PATH) -> AlignmentLimits:
 
 
 def load_workspace_corners(limits: AlignmentLimits) -> np.ndarray:
-    """Eight base-frame corners of the union of configured task spawn boxes."""
-    lows, highs = [], []
-    for path in ENV_CONFIG_PATHS:
-        with path.open() as stream:
-            cfg = yaml.safe_load(stream)
-        task_key = "lift_env" if path.stem == "lift" else "pickplace_env"
-        task = cfg[task_key]
-        lows.append(np.asarray(task["cube_low"], dtype=np.float64))
-        highs.append(np.asarray(task["cube_high"], dtype=np.float64))
-    low_xy = np.min(np.stack(lows), axis=0)
-    high_xy = np.max(np.stack(highs), axis=0)
+    """Eight base-frame corners of the dense stereo workspace."""
+    low_xy, high_xy = load_workspace_bounds()
     return np.array([
         [x, y, z]
         for x in (low_xy[0], high_xy[0])

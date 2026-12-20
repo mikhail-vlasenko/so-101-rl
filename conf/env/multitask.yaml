@@ -1,7 +1,0 @@
-# @package _global_
-defaults:
-  - lift
-  - pickplace
-
-env_name: multitask
-lift_ratio: 0.25  # fraction of workers assigned to lift (rest are pickplace)

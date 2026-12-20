@@ -1,48 +1,21 @@
-"""reset(options=...) state override: sysid/replay_rollout.py relies on this to
-restart a sim episode from a recorded real-arm pose."""
+"""Pinned arm and sponge reset states in the CPU reference."""
 
 import numpy as np
 import pytest
+from hydra import compose, initialize
 
-from src.base_env import RuntimeEnvConfig, sample_cube_orientation
-from src.bps_lift_env import SO101LiftEnv
-from src.bps_train import make_env
-from real.rollout.rollout_common import load_env_cfg
+from src.base_env import SO101LiftEnv, RuntimeEnvConfig, sample_cube_orientation
 
 QPOS = np.array([0.3, -1.5, 1.57, -0.4, 1.45, -0.01])
 
 
 @pytest.fixture(scope="module")
 def env():
-    env_cfg, prev_actions_n, marker_include_rot, history_taps = load_env_cfg("lift")
-    return make_env(SO101LiftEnv, env_cfg, SO101LiftEnv.XML_PATH,
-                    cfg=RuntimeEnvConfig(marker_include_rot=marker_include_rot,
-                                         prev_actions_n=prev_actions_n,
-                                         history_taps=history_taps))
-
-
-def test_make_env_can_map_runtime_cfg():
-    env_cfg, _, _, _ = load_env_cfg("lift")
-    runtime_cfg = {
-        "obs_noise": {"qpos_sigma": 0.0, "marker_rot_sigma": 0.0,
-                      "tag_px_noise": 0.0, "tag_depth_factor": 2.0,
-                      "live_sigma": 0.0, "precise_sigma": 0.0},
-        "cam_latency": None,
-        "obs_bias": {"qpos_sigma": 0.0, "marker_pos_sigma": 0.0,
-                     "marker_rot_sigma": 0.0, "live_sigma": 0.0, "precise_sigma": 0.0,
-                     "marker_common_sigma": 0.0},
-        "marker_dropout": {"near": 0.0, "far": 0.0},
-        "marker_always_visible": True,
-        "marker_include_rot": False,
-        "prev_actions_n": 1,
-        "cube_size_jitter": 0.0,
-        "history_taps": (0,),
-    }
-    env = make_env(SO101LiftEnv, env_cfg, SO101LiftEnv.XML_PATH,
-                   cfg=RuntimeEnvConfig(**runtime_cfg))
-    assert env.marker_always_visible is True
-    assert env.prev_actions_n == 1
-    env.close()
+    with initialize(config_path="../../conf", version_base=None):
+        cfg = compose(config_name="config")
+    instance = SO101LiftEnv(env_cfg=cfg.lift_env, cfg=RuntimeEnvConfig())
+    yield instance
+    instance.close()
 
 
 def test_reset_pins_qpos_and_cube(env):

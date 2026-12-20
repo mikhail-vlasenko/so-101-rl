@@ -16,9 +16,8 @@ import pytest
 
 from hydra import compose, initialize
 
-from src.base_env import RuntimeEnvConfig, marker_world_poses
+from src.base_env import SO101LiftEnv, RuntimeEnvConfig, marker_world_poses
 from src.camera_sim import CameraSim
-from src.pickplace_env import SO101PickPlaceEnv
 
 CONTROL_DT = 1.0 / 15.0
 SUBSTEP = CONTROL_DT / 10.0
@@ -37,15 +36,13 @@ CAM = {
 @pytest.fixture(scope="module")
 def cfg():
     with initialize(config_path="../../conf", version_base=None):
-        return compose(config_name="config", overrides=["env=pickplace"])
+        return compose(config_name="config")
 
 
-def _pickplace(cfg, cam_latency, **kwargs):
+def _lift(cfg, cam_latency, **kwargs):
     # Disable noise so observations can be compared by exact equality.
     runtime = RuntimeEnvConfig(obs_noise=None, cam_latency=cam_latency, **kwargs)
-    return SO101PickPlaceEnv(env_cfg=cfg.pickplace_env,
-                             xml_path="so101/scene_pickplace.xml",
-                             cfg=runtime)
+    return SO101LiftEnv(env_cfg=cfg.lift_env, cfg=runtime)
 
 
 def _move_action():
@@ -331,7 +328,7 @@ def test_default_config_has_cam_latency(cfg):
 
 def test_synchronous_camera_markers_are_fresh(cfg):
     """Synchronous arm markers/live/BPS all have zero capture age."""
-    env = _pickplace(cfg, cam_latency=None, marker_always_visible=True)
+    env = _lift(cfg, cam_latency=None, marker_always_visible=True)
     env.reset(seed=0)
     for _ in range(5):
         obs, *_ = env.step(_move_action())
@@ -351,7 +348,7 @@ def test_delayed_camera_markers_lag_current_state(cfg):
     """With the camera model on, marker obs must come from a recorded past state
     whose age is within [delay_lo, delay_hi + frame_ms], never the current pose
     while the arm moves."""
-    env = _pickplace(cfg, cam_latency=CAM, marker_always_visible=True)
+    env = _lift(cfg, cam_latency=CAM, marker_always_visible=True)
     env.reset(seed=0)
     delay_s = CAM["marker_delay_ms"][0] * 1e-3
     frame_s = CAM["frame_ms"] * 1e-3
@@ -376,7 +373,7 @@ def test_marker_age_obs_matches_latency_window(cfg):
     """The marker-age obs is obs-time minus the consumed frame's capture time:
     with a fixed pipeline delay and always-visible tags it must stay inside the
     [delay, delay + frame_ms) sawtooth — from the very first obs at reset on."""
-    env = _pickplace(cfg, cam_latency=CAM, marker_always_visible=True)
+    env = _lift(cfg, cam_latency=CAM, marker_always_visible=True)
     delay_s = CAM["marker_delay_ms"][0] * 1e-3
     frame_s = CAM["frame_ms"] * 1e-3
     obs, _ = env.reset(seed=0)
@@ -394,7 +391,7 @@ def test_marker_age_obs_matches_latency_window(cfg):
 def test_object_ages_use_sam_and_dense_delay_windows(cfg):
     """Live and BPS ages follow their longer measured processing pipelines,
     rather than becoming available with the earlier AprilTag result."""
-    env = _pickplace(cfg, cam_latency=CAM, marker_always_visible=True)
+    env = _lift(cfg, cam_latency=CAM, marker_always_visible=True)
     obs, _ = env.reset(seed=0)
     live_ages = [obs[23]]
     precise_ages = [obs[env.state_dim + 67]]
@@ -421,7 +418,7 @@ def test_object_ages_use_sam_and_dense_delay_windows(cfg):
 def test_qpos_is_fresh_under_camera_latency(cfg):
     """Joint encoders don't go through the camera: qpos obs equals the current
     joint state even with the latency model on."""
-    env = _pickplace(cfg, cam_latency=CAM)
+    env = _lift(cfg, cam_latency=CAM)
     env.reset(seed=0)
     for _ in range(5):
         obs, *_ = env.step(_move_action())
@@ -432,7 +429,7 @@ def test_qpos_is_fresh_under_camera_latency(cfg):
 def test_qvel_is_backward_difference_of_qpos_obs(cfg):
     """qvel obs = (qpos_t - qpos_{t-1}) / control_dt, exactly the real pipeline
     (ArmLoop.tick); the first obs after reset is zero (ArmLoop.boot)."""
-    env = _pickplace(cfg, cam_latency=CAM)
+    env = _lift(cfg, cam_latency=CAM)
     obs_prev, _ = env.reset(seed=0)
     assert np.all(obs_prev[6:12] == 0.0)
     for _ in range(5):
@@ -446,7 +443,7 @@ def test_reset_gives_fresh_initial_frame(cfg):
     """The pre-episode world is static, so the frame in flight at reset shows the
     reset state: initial marker obs must match the reset pose exactly, with no
     leftover frames from the previous episode."""
-    env = _pickplace(cfg, cam_latency=CAM, marker_always_visible=True)
+    env = _lift(cfg, cam_latency=CAM, marker_always_visible=True)
     env.reset(seed=0)
     for _ in range(5):
         env.step(_move_action())
@@ -459,7 +456,7 @@ def test_reset_gives_fresh_initial_frame(cfg):
 
 def test_reward_uses_true_state_under_latency(cfg):
     """Reward path reads self.data, not the lagged obs — so reward stays sane."""
-    env = _pickplace(cfg, cam_latency=CAM)
+    env = _lift(cfg, cam_latency=CAM)
     env.reset(seed=0)
     for _ in range(3):
         _, reward, _, _, info = env.step(_move_action())

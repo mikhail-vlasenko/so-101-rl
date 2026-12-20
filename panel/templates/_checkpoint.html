@@ -21,6 +21,7 @@
       ('Dynamics scale', config.dynamics.scale if config.dynamics else none),
       ('Learning rate at update', row.lr if row else none),
       ('Steps per second', "{:,.0f}".format(row.sps) if row and row.sps is number else none),
+      ('Machine stage', row.stage if row else none),
       ('Curriculum level', progress.metrics.curriculum_level if row else none),
       ('Mean return', "%.2f"|format(progress.metrics['return']) if row and progress.metrics['return'] is number else none)
     ] %}
@@ -29,7 +30,6 @@
     {% if config.latency and config.latency.enabled is defined %}<div><dt>Simulated delays</dt><dd>{{ 'On' if config.latency.enabled else 'Off' }}</dd></div>{% endif %}
   </dl>
   <p class="muted">Folder &nbsp; <code>{{ current.path }}</code></p>
-  {% if config.init_checkpoint %}<p class="muted">Initialized from &nbsp; <code>{{ config.init_checkpoint }}</code></p>{% endif %}
   <details class="advanced">
     <summary>Saved config.yaml</summary>
     <pre>{{ raw_config }}</pre>

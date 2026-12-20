@@ -111,8 +111,8 @@ def test_ppo_bonus_keeps_same_first_actions_and_task_returns():
         cur = Curiosity(settings(method), net.logstd.device, cfg.lift.seed)
         other, stats = PPO(net, cfg.lift.ppo, cur).collect(env)
         torch.testing.assert_close(batch["action"], other["action"])
-        torch.testing.assert_close(metrics, stats[:-2])
-        assert stats[-2] >= 0 and torch.isfinite(stats).all()
+        torch.testing.assert_close(metrics, {k: stats[k] for k in metrics})
+        assert stats["bonus"] >= 0 and all(x.isfinite() for x in stats.values())
         if method == "ensemble":
-            assert stats[-2] > 0
+            assert stats["bonus"] > 0
             assert not torch.equal(batch["value_target"], other["value_target"])

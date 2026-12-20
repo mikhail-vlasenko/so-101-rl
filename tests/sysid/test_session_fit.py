@@ -85,3 +85,19 @@ def test_payload_separate_from_fitted_drive(tmp_path):
     path.write_text(json.dumps(fit))
     with pytest.raises(ValueError, match="bare-arm"):
         load_drive(model, path)
+
+
+def test_analysis_uses_recorded_commands(tmp_path, monkeypatch):
+    import csv
+    import sys
+    from sysid import analyze
+
+    monkeypatch.setattr(analyze, "OUT_DIR", tmp_path)
+    monkeypatch.setattr(analyze, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["analyze", "--session", ARM_FIT.parent.name, "--no-plots"])
+    assert analyze.main() == 0
+    with (tmp_path/"report.tsv").open() as report:
+        rows = list(csv.DictReader(report, delimiter="\t"))
+    assert {row["session"] for row in rows} == {ARM_FIT.parent.name}
+    assert len(rows) == (len(TRAJECTORIES) + 1) * len(JOINT_NAMES)
+    assert all(np.isfinite(float(row["rmse_real_vs_sim"])) for row in rows)

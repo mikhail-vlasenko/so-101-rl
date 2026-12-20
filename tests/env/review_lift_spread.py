@@ -87,7 +87,7 @@ def test_spread_update(rho):
         torch.testing.assert_close((new-old[live]).exp(), torch.ones_like(new), atol=.002, rtol=.002)
     opt = torch.optim.Adam(net.parameters(), lr=.0001)
     stats = learner.update(opt, batch)
-    assert torch.isfinite(stats).all()
+    assert all(x.isfinite() for x in stats.values())
     assert net.spread[-1].weight.abs().max() > 0
     assert net.spread[0].weight.grad.norm() > 0
     assert net(env.rgb, state)[-1].std(0).mean() > 0

@@ -1,16 +1,5 @@
 # @package _global_
-# Light domain randomization — an intermediate curriculum stage between `dr=none`
-# (clean stage 1) and `dr=full` (the sim2real deployment target). Vision is the
-# noisiest part of the real pipeline, so this profile keeps the joint-encoder
-# noise at the full level but lowers the cube and marker (AprilTag) noise and
-# biases, easing the policy into perception error before the full DR refine.
-# Only the DR knobs differ from full; prev_actions_n / history_taps live in
-# config.yaml and MUST stay identical across stages (they change obs dim).
-
-# Anisotropic marker position noise (src/marker_noise.py): same shape as dr=full,
-# lower magnitude on the arm markers (tag_px_noise scaled down; depth_factor kept, it is
-# a geometry ratio). The cube channels keep the full-level sigmas — the curriculum eases
-# the arm's self-perception, not the manipulated object.
+# Reduced marker noise and sponge variation at measured camera timing.
 obs_noise:
   qpos_sigma: 0.005
   marker_rot_sigma: 0.01

@@ -41,21 +41,4 @@
   <pre class="log">{{ report_text }}</pre>
   {% endif %}
 </section>
-
-<section class="card">
-  <h2>Checkpoints</h2>
-  {% if checkpoints %}
-  <table>
-    <thead><tr><th>Log dir</th><th>Checkpoints</th><th>Latest</th><th>Best</th></tr></thead>
-    <tbody>
-      {% for c in checkpoints %}
-      <tr>
-        <td>{{ c.log_dir }}</td><td>{{ c.count }}</td>
-        <td>{{ c.latest or '—' }}</td><td>{{ '✓' if c.has_best else '—' }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}<p class="muted">no checkpoints</p>{% endif %}
-</section>
 {% endblock %}

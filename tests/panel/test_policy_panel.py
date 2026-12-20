@@ -57,7 +57,7 @@ def test_empty_library_and_tools(project, client):
     assert "lift.curriculum.threshold" in response.text
     assert "lift.curriculum.easy_start_updates" in response.text
     assert "lift.total_steps" in response.text
-    for url in ("/runs", "/page/real", "/page/train", "/page/sim", "/camera", "/page/sysid"):
+    for url in ("/runs", "/page/real", "/artifacts", "/page/sim", "/camera", "/page/sysid"):
         assert client.get(url).status_code == 200
     assert "Read joint positions" in client.get("/page/real").text
 
@@ -128,38 +128,35 @@ def test_wrist_destination_must_be_fresh_and_local(policy, client, run):
     assert not client.app.state.runner.runs()
 
 
-def test_refinement_contract(policy, monkeypatch):
-    # Exercise the newer checkout interface even on the first wrist32 commit.
-    monkeypatch.setattr(policies, "REFINEMENT", True)
-    specs = {spec.id: spec for spec in registry._project_scripts(refinement=True)}
-    for name in ("train", "refine"):
-        spec = specs[name]
-        values = {"init": "outputs/policies/aligned/step2.pt", "dr": "1", "latency": "false",
-                  "run": "outputs/policies/new", "lift.alignment": "true", "lift.size": "32"}
-        policies.check_launch(spec, values)
-        assert build_command(spec, values) == [
-            "-m", "src." + name, "--run", "outputs/policies/new",
-            "--init", values["init"], "--dr", "1", "--latency", "false",
-            "lift.alignment=true", "lift.size=32"]
-        with pytest.raises(ValueError, match="existing policy checkpoint"):
-            policies.check_launch(spec, dict(values, init="outputs/policies/aligned/unknown.pt"))
+def test_scratch_training_and_historical_evaluation(policy, client):
+    html = client.get("/").text
+    assert 'data-open="tune"' not in html and 'name="init"' not in html
+    assert 'value="continue_drive"' not in html
+    assert all(f'value="{recipe}"' in html for recipe in registry.RECIPES)
+    for url in ("/page/train", "/api/checkpoints/ppo_lift"):
+        assert client.get(url).status_code == 404
+    for script in ("bps_train", "bps_eval", "distill", "show_starts", "refine",
+                   "rollout_lift", "rollout_reach", "eval_fast_foundation"):
+        assert client.post(f"/api/run/{script}", json={"values": {}}).status_code == 404
+    for form in ({"init": "outputs/policies/aligned/final.pt"}, {"recipe": "continue_drive"}):
+        values = {"run": "outputs/policies/new", **form}
+        assert client.post("/api/run/train", json={"values": values}).status_code == 400
+    assert not client.app.state.runner.runs()
+    spec = get_spec("eval")
     values = {"run": "outputs/policies/aligned", "checkpoint": "step2.pt",
               "lift": "recovery", "lift.eval_seed": "7"}
-    policies.check_launch(specs["eval"], values)
-    assert build_command(specs["eval"], values)[2:] == [
+    policies.check_launch(spec, values)
+    assert build_command(spec, values)[2:] == [
         "--run", values["run"], "--checkpoint", "step2.pt", "--lift", "recovery", "lift.eval_seed=7"]
 
 
 def test_no_hardware_without_explicit_review(client, monkeypatch):
     runner = client.app.state.runner
     monkeypatch.setattr(runner, "start", lambda *args, **kwargs: pytest.fail("unexpected launch"))
-    values = {"execute": "on", "model": "latest"}
-    assert client.post("/api/run/rollout_lift", json={"values": values}).status_code == 409
-    assert client.post("/api/run/shake_probe", json={"values": {}}).status_code == 409
-    body = {"values": {"model": "wrist.pt"}, "confirm_hardware": True}
-    assert client.post("/api/run/rollout_lift", json=body).status_code == 400
+    values = {"execute": "on"}
+    assert client.post("/api/run/shake_probe", json={"values": values}).status_code == 409
     assert client.post("/api/settings", json={"field": "execute", "value": True}).status_code == 400
-    old = SimpleNamespace(spec=get_spec("rollout_lift"), values=values,
+    old = SimpleNamespace(spec=get_spec("shake_probe"), values=values,
                           running=False, returncode=0, stream_port=None)
     monkeypatch.setattr(runner, "get", lambda run_id: old)
     assert client.post("/api/restart/old").status_code == 409
@@ -252,37 +249,20 @@ def test_failed_stereo_setup_releases_first_device_and_claim(monkeypatch):
     assert not runner.held_resources() and not cap.open
 
 
-def test_wrist_preview_can_remain_open_during_explicit_fk_rollout():
-    spec = get_spec("rollout_lift")
-    assert spec.resources_for({"marker-source": "fk"}) == (Resource.SERIAL,)
-    assert Resource.CAMERA in spec.resources_for({"marker-source": "camera"})
-    assert Resource.CAMERA in spec.resources_for({})
-
-
 def test_existing_policy_remains_available_after_migration(policy, client):
     old = policy.parent.with_name("wrist") / policy.name
     old.parent.mkdir()
     policy.rename(old)
     html = client.get("/").text
-    assert 'value="outputs/wrist/aligned/final.pt"' in html
+    assert 'name="run" value="outputs/wrist/aligned"' in html
     assert 'data-root="outputs/policies"' in html
     policies.check_launch(get_spec("eval"), {"run": "outputs/wrist/aligned", "checkpoint": "final.pt"})
-    policies.check_launch(get_spec("train"), {"run": "outputs/policies/new",
-                                             "init": "outputs/wrist/aligned/final.pt"})
     with pytest.raises(ValueError):
         policies.check_launch(get_spec("train"), {"run": "outputs/policies/aligned"})
     assert client.get("/wrist/aligned/progress").status_code == 200
 
 
-def test_pre_migration_project_uses_its_own_commands(monkeypatch):
-    monkeypatch.setattr(registry, "OLD_PROJECT", True)
-    specs = {s.id: s for s in registry._project_scripts(True)}
-    assert build_command(specs["train"], {"run": "example", "lift.seed": "7"}) == [
-        "-m", "research.train_wrist", "--run", "example", "wrist.seed=7"]
-    assert specs["bps_train"].module == "src.train"
-
-
-def test_fitted_recipes_and_paired_audit(policy, client):
+def test_paired_audit(policy, client):
     dest = policy/"eval_unassisted"
     dest.mkdir()
     (dest/"metrics.json").write_text(json.dumps(dict(
@@ -292,19 +272,6 @@ def test_fitted_recipes_and_paired_audit(policy, client):
     html = client.get("/?policy=aligned&checkpoint=final.pt&evaluation=eval_unassisted").text
     assert "Policy audit" in html and "Seed 23" in html
     assert "65.2%" in html and "36.7%" in html and "33 / 88" in html
-    assert 'value="staged_drive"' in html and 'value="continue_drive"' in html
-    spec = get_spec("train")
-    values = {"recipe": "continue_drive", "run": "outputs/policies/new", "lift.parent_job": "12"}
-    with pytest.raises(ValueError, match="segmentation.pt"):
-        policies.check_launch(spec, values)
-    parent = policy.parent/"snellius-12"
-    parent.mkdir()
-    (parent/"final.pt").touch()
-    (parent/"segmentation.pt").touch()
-    policies.check_launch(spec, values)
-    assert build_command(spec, values)[-2:] == ["lift.parent_job=12", "+recipe=continue_drive"]
-    with pytest.raises(ValueError, match="continuation recipe"):
-        policies.check_launch(spec, {**values, "recipe": "staged_drive"})
 
 
 def test_transformer_recipe_and_nominal_deadline(policy, client):
@@ -318,7 +285,6 @@ def test_transformer_recipe_and_nominal_deadline(policy, client):
     path.write_text(json.dumps(metrics))
     html = client.get("/?policy=aligned&checkpoint=step2.pt").text
     assert "Transformer · 32 × 32 RGB" in html
-    assert 'name="recipe" value="transformer"' in html
     assert 'name="nominal"' in html and "nominal workspace" in html
     assert "By training deadline (150 ticks)" in html and "83.0%" in html
     assert 'value="transformer">Staged lift' in html
@@ -341,7 +307,7 @@ def test_drawer_recipe_and_live_only_replay(policy, client):
     (dest/"metrics.json").write_text(json.dumps({"history": [score], "checkpoint": "final.pt"}))
     np.savez(dest/"live.npz", rows=[0], rgb=np.zeros((3, 1, 4, 4, 3), dtype=np.uint8), success=[False])
     html = client.get("/?policy=aligned").text
-    assert 'name="recipe" value="drawer"' in html
+    assert "Drawer retrieval · policy only" in html and "Full lift · with recovery" not in html
     assert "Drawer opened" in html and "40.0%" in html
     assert "Drawer · live" in html and "Shift · live" not in html
     assert "Render video" in html
@@ -380,7 +346,7 @@ def test_policy_aliases_survive_restart_without_changing_artifacts(policy, clien
         page = restored.get("/?policy=aligned&checkpoint=step2.pt")
         assert "Stable grip · &lt;demo&gt;" in page.text
         assert "<demo>" not in page.text
-        assert 'value="outputs/policies/aligned/step2.pt"' in page.text
+        assert 'name="checkpoint" value="step2.pt"' in page.text
         assert 'href="/?policy=aligned"' in page.text
         assert restored.post(url, json={"aliases": "Better grip"}).is_success
         assert client.get("/").context["current"]["aliases"] == ["Better grip"]
@@ -426,13 +392,17 @@ def test_checkpoint_summary_matches_update_and_never_uses_last_for_missing_step(
 def test_machine_forms_and_metrics(policy, client):
     with (policy/"config.yaml").open("a") as out:
         out.write("machine:\n  enabled: true\ngru: true\n")
+    (policy/"train.jsonl").write_text(
+        '{"seconds":3,"steps":120,"stage":"deliver","success":0.5,"stage_success":0.25}\n')
+    assert policies.training(policy, "final.pt")["success"] == .25
     folder = policy/"eval_machine_final_1_rule_8"
     folder.mkdir()
     score = dict(stage="rule", success=.5, machine_deposit=.64, destination_accuracy=.75)
     (folder/"metrics.json").write_text(json.dumps(dict(checkpoint="final.pt", lift="rule", history=[score])))
     html = client.get("/?policy=aligned&checkpoint=final.pt").text
     assert "Sponge machine" in html and "Accuracy when placed" in html and "75.0%" in html
-    assert 'name="recipe" value="sponge_machine"' in html
+    assert '<option value="sponge_machine"' in html
+    assert html.count('name="lift.machine.stage"') == 2
     assert policies.replay_conditions(folder.name) == ("live",)
     args = build_command(get_spec("train"), dict(recipe="sponge_machine", run="demo"))
     assert "+recipe=sponge_machine" in args

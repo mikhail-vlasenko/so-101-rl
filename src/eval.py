@@ -12,7 +12,7 @@ from omegaconf import OmegaConf
 import torch
 import warp as wp
 
-from src import sponge_machine
+from src import drawer, sponge_machine
 from src.curriculum import apply_level
 from src.train import arguments, policy, policy_rgb, setup
 from src.lift_env import LiftEnv, config
@@ -222,9 +222,6 @@ def saved_config(out):
         saved.ppo.noise_rho = 0.
     if "episode_ticks" not in saved:
         saved.episode_ticks = None
-    if "reopen_batches" not in saved:
-        saved.reopen_batches = 0
-        saved.reopen_lr = cfg.lift.reopen_lr
     if "transformer" not in saved:
         saved.transformer = False
     if "network" not in saved:
@@ -288,7 +285,7 @@ def evaluate(out, overrides, checkpoint=None, lift=None, *, nominal=False):
     w = cfg.lift
     assert 0 < w.shift_tick < w.horizon and w.shift_m > 0
     setup(w.eval_seed)
-    if nominal and not w.curriculum.enabled and "parent_job" not in w:
+    if nominal and (drawer.enabled(w) or not (w.curriculum.enabled or "parent_job" in w)):
         raise ValueError("Nominal evaluation requires a staged lift run")
     env = LiftEnv(cfg, evaluation=True)
     if env.drawer:

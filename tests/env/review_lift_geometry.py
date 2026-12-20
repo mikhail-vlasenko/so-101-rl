@@ -134,21 +134,17 @@ def test_one_update(cfg):
     learner = PPO(net, cfg.lift.ppo)
     batch, metrics = learner.collect(sim)
     stats = learner.update(opt, batch)
-    assert torch.isfinite(metrics).all() and torch.isfinite(stats).all()
+    assert all(x.isfinite() for x in (*metrics.values(), *stats.values()))
     assert not torch.equal(before, net.image[0].weight)
 
 
-def test_alignment_transfer_and_labels(env):
+def test_alignment_labels_and_update():
     cfg = config(["lift.worlds=64", "lift.ppo.batch=512", "lift.dr.scale=1",
                   "lift.alignment=true"])
     sim = LiftEnv(cfg)
     sim.reset()
-    base = policy(env)
     net = policy(sim)
-    net.initialize(base.state_dict())
-    state, critic = sim.observe()
-    torch.testing.assert_close(net.mean(sim.rgb, state), base.mean(sim.rgb, state))
-    torch.testing.assert_close(net.critic(critic), base.critic(critic[:, :-8]))
+    _, critic = sim.observe()
     data = mujoco.MjData(sim.model)
     for q, half, labels in zip(sim.q.cpu().numpy(), sim.half.cpu().numpy(),
                                critic[:, -8:].cpu().numpy(), strict=True):
@@ -165,7 +161,7 @@ def test_alignment_transfer_and_labels(env):
     learner = PPO(net, cfg.lift.ppo)
     batch, metrics = learner.collect(sim)
     stats = learner.update(opt, batch)
-    assert torch.isfinite(metrics).all() and torch.isfinite(stats).all()
+    assert all(x.isfinite() for x in (*metrics.values(), *stats.values()))
     assert net.correction.control[-1].weight.abs().max() > 0
 
 

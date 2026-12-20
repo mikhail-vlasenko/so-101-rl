@@ -13,7 +13,7 @@ import numpy as np
 import torch
 import warp as wp
 
-from src.base_env import CUBE_TAG_SITE_NAME, _REST_FACES
+from src.lift_geometry import CUBE_TAG_SITE_NAME, REST_FACES
 from src.table import LAYERS, layer_shapes, mounted
 
 
@@ -76,7 +76,7 @@ class Workspace:
         self.xy_high = torch.tensor(list(cfg.xy_high), device="cuda")
         self.poses, self.transforms = _arm_bank(env, rng)
         self.tangent = math.tan(math.radians(env.w.fovy)/2)
-        tilts, vertical = zip(*_REST_FACES.values())
+        tilts, vertical = zip(*REST_FACES.values())
         self.tilts = torch.tensor(np.array(tilts), device="cuda", dtype=torch.float32)
         self.vertical = torch.tensor(vertical, device="cuda")
         self.blocked = wp.zeros(env.n, dtype=int)

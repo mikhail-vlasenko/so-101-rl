@@ -6,38 +6,13 @@ import mujoco
 
 from real.tracking.dense_stereo import cloud_to_bps
 from src.base_env import (
+    SO101LiftEnv,
     RuntimeEnvConfig,
     cube_surface_points_world,
     cube_visible_surface,
 )
 from src.bps import BPSObsState, load_bps_config
-from src.bps_lift_env import SO101LiftEnv
 from src.sim_bps import SyntheticBPSGenerator, SyntheticCloudConfig
-
-
-def _env_config():
-    return {
-        "action_scale": 0.07,
-        "max_steps": 20,
-        "n_substeps": 10,
-        "cube_low": [0.15, -0.15],
-        "cube_high": [0.30, 0.15],
-        "cube_smallest_face_only": False,
-        "cube_no_flat_spawns": False,
-        "floor_contact_penalty": 0.0,
-        "floor_proximity_thresh": 0.003,
-        "floor_proximity_penalty": 0.0,
-        "floor_force_coeff": 0.0,
-        "poke_force_coeff": 0.0,
-        "cube_tip_coeff": 0.0,
-        "cube_motion_coeff": 0.0,
-        "ee_cube_coeff": 0.0,
-        "jaw_contact_reward": 0.0,
-        "gripper_close_coeff": 0.0,
-        "cube_motion_deadzone": 0.0,
-        "time_penalty": 0.0,
-        "target_height": 0.10,
-    }
 
 
 def _generator(**overrides):
@@ -51,8 +26,8 @@ def _generator(**overrides):
     return SyntheticBPSGenerator(load_bps_config(), SyntheticCloudConfig(**values))
 
 
-def test_synthetic_cloud_uses_randomized_physical_faces_and_real_transform():
-    env = SO101LiftEnv(env_cfg=_env_config(), cfg=RuntimeEnvConfig())
+def test_synthetic_cloud_uses_randomized_physical_faces_and_real_transform(cpu_lift_cfg):
+    env = SO101LiftEnv(env_cfg=cpu_lift_cfg, cfg=RuntimeEnvConfig())
     env.reset(seed=4)
     capture = _generator().capture(
         env.model, env.data, env.cube_cams, env.cube_geom_id,
@@ -80,8 +55,8 @@ def test_synthetic_cloud_uses_randomized_physical_faces_and_real_transform():
     env.close()
 
 
-def test_dropout_noise_whole_loss_and_held_age_are_configurable():
-    env = SO101LiftEnv(env_cfg=_env_config(), cfg=RuntimeEnvConfig())
+def test_dropout_noise_whole_loss_and_held_age_are_configurable(cpu_lift_cfg):
+    env = SO101LiftEnv(env_cfg=cpu_lift_cfg, cfg=RuntimeEnvConfig())
     env.reset(seed=8)
     args = (env.model, env.data, env.cube_cams, env.cube_geom_id,
             env.cube_body_id, env.cube_half_extents)
@@ -107,8 +82,8 @@ def test_dropout_noise_whole_loss_and_held_age_are_configurable():
     env.close()
 
 
-def test_env_batches_live_and_dense_visibility_per_camera(monkeypatch):
-    env = SO101LiftEnv(env_cfg=_env_config(), cfg=RuntimeEnvConfig())
+def test_env_batches_live_and_dense_visibility_per_camera(cpu_lift_cfg, monkeypatch):
+    env = SO101LiftEnv(env_cfg=cpu_lift_cfg, cfg=RuntimeEnvConfig())
     env.reset(seed=12)
     point_counts = []
     from src import base_env
@@ -136,8 +111,8 @@ def test_env_batches_live_and_dense_visibility_per_camera(monkeypatch):
     env.close()
 
 
-def test_capture_gate_skips_dense_rays_while_object_moves(monkeypatch):
-    env = SO101LiftEnv(env_cfg=_env_config(), cfg=RuntimeEnvConfig())
+def test_capture_gate_skips_dense_rays_while_object_moves(cpu_lift_cfg, monkeypatch):
+    env = SO101LiftEnv(env_cfg=cpu_lift_cfg, cfg=RuntimeEnvConfig())
     env.reset(seed=13)
     point_counts = []
     from src import base_env

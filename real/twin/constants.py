@@ -1,9 +1,7 @@
 """Shared servo-side safety / control constants for the real-arm tools.
 
-Imported by `digital_twin.py` (CONTROL-mode writes) and the policy rollouts.
-Single source of truth for bus-level settings. Anything derived from
-`action_scale` (per-tick raw-delta clamp, speed limits) lives in `src.units`
-and is computed at runtime from the composed config — not hard-coded here.
+ArmLoop, the digital twin and diagnostics share these settings. The command
+limits derived from the configured action scale live in src.units.
 """
 
 # Folded pose used when a real-arm rollout parks the arm. Captured from the
@@ -35,7 +33,6 @@ SERVO_TORQUE_LIMITS = (SERVO_TORQUE_LIMIT,) * 5 + (500,)
 
 # Nominal bus schedule for normal-speed rollouts, coordinated probes and
 # System ID. Keep the packet count aligned with the simulated profile.
-# Explicit --slow and --interp-hz overrides still adjust the wall schedule.
 POLICY_HZ = 15.0
 PACKETS_PER_TICK = 10
 INTERP_HZ = POLICY_HZ * PACKETS_PER_TICK

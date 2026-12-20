@@ -28,8 +28,6 @@ def validate(w):
         raise ValueError("Choose zero or at least two lift.curriculum.easy_start_updates")
     if c.easy_start_updates and w.start != "workspace":
         raise ValueError("Fading easy starts requires lift.start=workspace")
-    if w.reopen_batches or w.checker.transfer_batches:
-        raise ValueError("The lift curriculum uses unassisted PPO without imitation")
 
 
 def progress(w, iteration, steps, elapsed, longest):

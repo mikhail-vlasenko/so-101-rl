@@ -17,7 +17,7 @@ from panel.motion import observation, recordings
 from panel.trial_plan import CONFIG
 from real.calib.compliance import encoder_raw_to_true
 from real.diagnostics.trial_config import COORDINATED, pan_gains
-from real.rollout.rollout_common import load_env_cfg
+from real.rollout.rollout_common import load_lift_config
 from src.servo_target import ServoTargetLimiter
 from src.units import max_joint_speed_rad_s
 from sysid.replay_sim import DEFAULT_XML, max_delta_rad_from_config, n_substeps_for, run_one
@@ -33,7 +33,7 @@ def decode(limiter, center, axes, samples):
 
 def test_motion_transfer():
     model = mujoco.MjModel.from_xml_path(str(DEFAULT_XML))
-    env = load_env_cfg("lift")[0]
+    env = load_lift_config()
     steps = n_substeps_for(model)
     assert steps == env["n_substeps"]
     dt = model.opt.timestep
@@ -116,7 +116,7 @@ def test_coordinated_transfer():
     path = Path(os.environ["DRIVE_FIT"])
     settings = json.loads(path.read_text())["servo_settings"]
     model = bare_model()
-    env = load_env_cfg("lift")[0]
+    env = load_lift_config()
     limiter = ServoTargetLimiter(model, env["action_scale"])
     np.testing.assert_allclose(limiter.qpos_bias, settings["bias"])
     np.testing.assert_allclose(limiter.compliance, settings["compliance"])

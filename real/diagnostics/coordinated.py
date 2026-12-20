@@ -15,7 +15,7 @@ from real.calib.calibration import load_calibration, load_compliance
 from real.diagnostics.trial_config import (
     COORDINATED, COORDINATED_PROFILES, braking_fraction, coordinated_ranges,
 )
-from real.rollout.rollout_common import ArmLoop, load_env_cfg
+from real.rollout.rollout_common import ArmLoop, load_lift_config
 from real.twin.constants import INTERP_HZ, PACKETS_PER_TICK
 from real.twin.control import stream_sub_targets
 from real.twin.mapping import JOINT_NAMES
@@ -33,8 +33,8 @@ class Route:
 def plan_route(model, jm, bus, center, config, profile):
     if profile not in COORDINATED_PROFILES:
         raise ValueError(f"Unknown coordinated profile: {profile}")
-    env, history, _, _ = load_env_cfg("lift")
-    loop = ArmLoop(model, env["n_substeps"], jm, bus, env["action_scale"], history,
+    env = load_lift_config()
+    loop = ArmLoop(model, env["n_substeps"], jm, bus, env["action_scale"], 0,
                    False, 1.0, 1.0, INTERP_HZ, load_calibration(), load_compliance())
     if loop.n_interp != PACKETS_PER_TICK or loop.n_interp != loop.n_substeps:
         raise ValueError("Coordinated trial packet count disagrees with the policy and simulation")

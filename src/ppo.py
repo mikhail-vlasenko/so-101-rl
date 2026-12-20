@@ -3,7 +3,7 @@
 One TensorDict row is one raw action, before the simulator's clamp. Only
 the memory module sees padded sequences. Score the live rows together so the CNN,
 critic, PPO reductions and auxiliary supervision all see the same samples.
-The policy stays a plain PyTorch module for imitation, checkpoints and eval.
+The policy stays a plain PyTorch module for checkpoints and eval.
 """
 import math
 
@@ -165,17 +165,23 @@ class PPO:
         batch = batch.exclude("loc", "scale")
         if labels:
             batch["labels"] = torch.cat(labels)
-        metrics = torch.stack([rew.sum(0).mean(), grip.any(0).float().mean(),
-                               ((z >= env.height) & grip).any(0).float().mean(),
-                               won[-1].float().mean(), z.amax(0).mean()])
+        metrics = {
+            "return": rew.sum(0).mean(),
+            "grasp": grip.any(0).float().mean(),
+            "high": ((z >= env.height) & grip).any(0).float().mean(),
+            "success": won[-1].float().mean(),
+            "peak_z": z.amax(0).mean(),
+        }
         if env.terminate:
             batch["valid"] = valid.flatten()
-            metrics = torch.cat([metrics, torch.stack([valid.sum(), won[w.horizon-1].float().mean()])])
+            metrics.update(active_steps=valid.sum(), short=won[w.horizon-1].float().mean())
         if env.drawer:
-            metrics = torch.cat([metrics, torch.stack([env.drawer.touched.float().mean(),
-                env.drawer.opened.float().mean(), env.drawer.peak.mean()*1000])])
+            metrics.update(handle_touch=env.drawer.touched.float().mean(),
+                           drawer_open=env.drawer.opened.float().mean(),
+                           drawer_peak_mm=env.drawer.peak.mean()*1000)
         if self.curiosity:
-            metrics = torch.cat([metrics, torch.stack([bonus.sum(0).mean(), prediction_loss])])
+            metrics["bonus"] = bonus.sum(0).mean()
+            metrics["visual_signal" if visual else "prediction_loss"] = prediction_loss
         return batch, metrics
 
     def update(self, opt, batch, decoder=None, weight=0.):
@@ -210,4 +216,5 @@ class PPO:
             loss.backward()
             nn.utils.clip_grad_norm_(net.parameters(), p.grad_clip)
             opt.step()
-        return torch.stack(stats).mean(0)
+        loss, std, kl, geometry, segmentation = torch.stack(stats).mean(0)
+        return dict(loss=loss, std=std, kl=kl, geometry_loss=geometry, segmentation_loss=segmentation)

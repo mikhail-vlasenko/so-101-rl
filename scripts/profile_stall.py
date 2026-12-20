@@ -11,8 +11,8 @@ from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
 from real.twin.constants import POLICY_HZ
-from src.base_env import JOINT_NAMES, RuntimeEnvConfig
-from src.bps_lift_env import SO101LiftEnv
+from src.base_env import SO101LiftEnv, RuntimeEnvConfig
+from src.robot_spec import JOINT_NAMES
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIFT_IDX = JOINT_NAMES.index("shoulder_lift")
@@ -22,7 +22,7 @@ GRIP_IDX = JOINT_NAMES.index("gripper")
 
 def _make_env(action_scale=None):
     with initialize_config_dir(config_dir=os.path.join(REPO_ROOT, "conf"), version_base=None):
-        cfg = compose(config_name="config", overrides=["env=lift", "shaping=none"])
+        cfg = compose(config_name="config")
     env_cfg = OmegaConf.to_container(cfg.lift_env, resolve=True)
     if action_scale is not None:
         env_cfg["action_scale"] = action_scale

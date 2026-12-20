@@ -27,9 +27,10 @@ from real.diagnostics.trial_config import PROBE_ACCEL, pan_gains
 from src.units import raw_units_to_rad
 from panel.camera_service import CameraService, default_settings
 from panel.registry import (
-    PAGES,
+    MACHINE_STAGE,
+    RECIPES,
     REPO_ROOT,
-    SCRIPTS, OLD_PROJECT, POLICY_ACTIONS,
+    SCRIPTS,
     Resource,
     ScriptSpec,
     get_spec,
@@ -42,10 +43,8 @@ from panel.streamer import STREAM_BOUNDARY
 PANEL_DIR = Path(__file__).resolve().parent
 
 PAGE_TITLES = {
-    "train": "Train",
     "sim": "Sim",
     "real": "Real arm",
-    "camera": "Camera",
     "sysid": "System ID",
 }
 
@@ -53,7 +52,6 @@ PAGE_TITLES = {
 FILE_ROOTS = {
     "rollouts": REPO_ROOT / "rollouts",
     "sysid_logs": REPO_ROOT / "sysid_logs",
-    "logs": REPO_ROOT / "logs",
 }
 
 SSE_KEEPALIVE_S = 15.0
@@ -96,7 +94,7 @@ def run_summary(run: Run) -> dict:
     if run.spec is not None and run.spec_id == "video":
         folder = Path(run.values["folder"])
         query = {"policy": folder.parent.name, "evaluation": folder.name}
-    elif run.spec is not None and run.spec_id in ("train", "eval", "refine"):
+    elif run.spec is not None and run.spec_id in ("train", "eval"):
         query["policy"] = Path(run.values["run"]).name
         if run.values.get("checkpoint"):
             query["checkpoint"] = run.values["checkpoint"]
@@ -134,9 +132,9 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     app.state.runner = runner if runner is not None else Runner()
     app.include_router(policies.router)
     app.include_router(motion.router)
-    defaults = yaml.safe_load((REPO_ROOT / "conf/config.yaml").read_text())["wrist" if OLD_PROJECT else "lift"]
+    defaults = yaml.safe_load((REPO_ROOT / "conf/config.yaml").read_text())["lift"]
     rewards = [arg for arg in get_spec("train").args
-               if arg.name.startswith("lift.reward.") and arg.name.split(".")[-1] in defaults["reward"]]
+               if arg.name.startswith("lift.reward.")]
     app.state.camera = CameraService(app.state.runner)
     app.state.settings = SettingsStore()
 
@@ -145,7 +143,8 @@ def create_app(runner: Runner | None = None) -> FastAPI:
         "%d %b %Y · %H:%M", time.localtime(stamp))
     templates.env.globals.update(static_v=static_version(), hardware=hardware,
                                  project=REPO_ROOT, wrist_size=defaults["size"],
-                                 defaults=defaults, rewards=rewards)
+                                 defaults=defaults, rewards=rewards, recipes=RECIPES,
+                                 machine_stages=MACHINE_STAGE.choices)
     app.mount("/static", StaticFiles(directory=str(PANEL_DIR / "static")), name="static")
 
     @app.exception_handler(ResourceBusyError)
@@ -155,7 +154,7 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     # ---- pages ----
 
     def page_ctx(active: str) -> dict:
-        return {"active": active, "page_titles": PAGE_TITLES}
+        return {"active": active}
 
     @app.get("/")
     def dashboard(request: Request, policy: str | None = None,
@@ -213,9 +212,9 @@ def create_app(runner: Runner | None = None) -> FastAPI:
 
     @app.get("/page/{page}")
     def scripts_page(request: Request, page: str):
-        if page not in PAGES or page == "camera":
+        if page not in PAGE_TITLES:
             raise HTTPException(404, f"unknown page {page!r}")
-        specs = [s for s in SCRIPTS if s.page == page and s.id not in POLICY_ACTIONS]
+        specs = [s for s in SCRIPTS if s.page == page]
         return templates.TemplateResponse(
             request, "scripts_page.html",
             {**page_ctx(page), "specs": specs, "page_title": PAGE_TITLES[page]})
@@ -257,24 +256,10 @@ def create_app(runner: Runner | None = None) -> FastAPI:
         report = sysid_dir / "report.tsv"
         report_text = report.read_text() if report.exists() else None
 
-        checkpoints = []
-        logs_dir = FILE_ROOTS["logs"]
-        for d in sorted(logs_dir.glob("*_*")):
-            ckpt_dir = d / "checkpoints"
-            if not ckpt_dir.is_dir():
-                continue
-            zips = sorted(ckpt_dir.glob("*.zip"), key=lambda p: p.stat().st_mtime)
-            checkpoints.append({
-                "log_dir": d.name,
-                "count": len(zips),
-                "latest": zips[-1].name if zips else None,
-                "has_best": (d / "best_model.zip").exists(),
-            })
         return templates.TemplateResponse(
             request, "artifacts.html",
             {**page_ctx("artifacts"), "rollouts": rollouts,
-             "sysid_plots": sysid_plots, "report_text": report_text,
-             "checkpoints": checkpoints})
+             "sysid_plots": sysid_plots, "report_text": report_text})
 
     @app.get("/run/{run_id}")
     def run_page(request: Request, run_id: str):
@@ -291,10 +276,8 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     def launch(spec: ScriptSpec, body: Launch):
         if hardware(spec) and not body.confirm_hardware:
             raise HTTPException(409, "Confirm the serial device and hardware action first")
-        if hardware(spec) and body.values.get("model", "").strip().lower().endswith(".pt"):
-            raise HTTPException(400, "Wrist weights are simulation-only. Select an SB3 .zip checkpoint.")
         try:
-            if spec.id in POLICY_ACTIONS:
+            if spec.page == "policies":
                 policies.check_launch(spec, body.values)
             run = app.state.runner.start(spec, body.values, stream=body.stream)
         except ValueError as exc:
@@ -361,23 +344,6 @@ def create_app(runner: Runner | None = None) -> FastAPI:
                     yield ": keepalive\n\n"
 
         return StreamingResponse(event_stream(), media_type="text/event-stream")
-
-    @app.get("/api/checkpoints/{log_dir}")
-    def api_checkpoints(log_dir: str):
-        if "/" in log_dir or log_dir.startswith("."):
-            raise HTTPException(400, "bad log dir")
-        base = FILE_ROOTS["logs"] / log_dir
-        options = ["latest", "best"]
-        # Promoted/named checkpoints live directly in the log dir (e.g.
-        # stage4_light_run222.zip); auto-saved ones live under checkpoints/.
-        # List both so either is selectable, newest first within each group.
-        for src in (base, base / "checkpoints"):
-            if src.is_dir():
-                zips = sorted((p for p in src.glob("*.zip") if p.name != "best_model.zip"),
-                              key=lambda p: p.stat().st_mtime, reverse=True)
-                options += [str(p.relative_to(REPO_ROOT)) for p in zips]
-        return {"log_dir": log_dir, "options": options,
-                "exists": base.is_dir(), "has_best": (base / "best_model.zip").exists()}
 
     # ---- ui settings (form-field persistence) ----
 

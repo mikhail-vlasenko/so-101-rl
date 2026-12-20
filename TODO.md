@@ -19,8 +19,7 @@
   on matched seeds with the same reward. Track first-attempt lifts and table sliding.
 - Compare feedforward and recurrent recovery under identical 10 s training
   budgets. Track loss of sponge visibility and repeated empty closures on
-  cluttered desks. Test whether a shorter demonstration improves recovery
-  without cutting off a loaded grasp.
+  cluttered desks.
 - Include mid-reach shifts during training and compare live, frozen and
   constant frames on held-out shifts in both directions.
 - Inspect the highest-force table strikes and peak penetration on missed
@@ -45,8 +44,6 @@
 - Check the wrist-flex setpoint drift on matched CPU and Warp commands near
   saturation. Isolate gravity precision from the braking law and compare
   loaded grasp timing on the recorded commands.
-- Resolve the two legacy lift regressions in tests/env/test_review_regressions.py
-  for continuous retention and repeated height credit after dropping.
 - Compare learning curves for 16- and 32-channel encoders with native 32²
   and averaged 64² inputs at 4,096 worlds and minibatches of 6,144. Track
   held-out lift success per hour and per step against the 1,024-world
@@ -101,8 +98,7 @@
 ## After wrist lift
 
 - Start wrist pick-and-place with one fixed bin. Score release,
-  withdrawal and settling and resolve the placement regression in
-  tests/env/test_review_regressions.py.
+  withdrawal and settling. Test that a held sponge cannot score placement.
 - Randomize the bin position and provide deployable goal observations. Let
   the bin leave the wrist view during pickup.
   Measure time to placement, initial travel toward the bin after grasping

@@ -845,7 +845,7 @@ def main():
     print(yaml.safe_dump(final, sort_keys=False))
     print(f"report: {root / 'sgbm_report.yaml'}")
     if not final["passes_all_gates"]:
-        print("StereoSGBM did not pass every gate; Fast-FoundationStereo is next.")
+        print("StereoSGBM did not pass every gate.")
 
 
 if __name__ == "__main__":

@@ -39,9 +39,10 @@ def test_saved_architecture(tmp_path):
     path = tmp_path / "config.yaml"
     OmegaConf.save(w, path, resolve=True)
     net = Policy(saved_config(tmp_path).lift, 12, 24)
-    assert net.actor[0].out_features == 64
-    assert len(net.correction.control) == 7
-    assert net.critic[0].out_features == 512
+    expected = Policy(w, 12, 24)
+    net.load_state_dict(expected.state_dict())
+    rgb, state = torch.rand(2, w.size, w.size, 3), torch.rand(2, 12)
+    torch.testing.assert_close(net.mean(rgb, state), expected.mean(rgb, state))
     old = OmegaConf.load(path)
     del old.network
     OmegaConf.save(old, path)

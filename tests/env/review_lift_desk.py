@@ -10,10 +10,8 @@ import torch
 import warp as wp
 
 from src.eval import saved_config
-from src.train import Segmentation, policy, policy_rgb, setup, train
+from src.train import Segmentation, policy, policy_rgb, setup
 from src.lift_env import LiftEnv, config
-from src.desk import add_props
-from src.table import lift_scene
 
 
 def test_raised_objects_are_visual_only():
@@ -28,17 +26,10 @@ def test_raised_objects_are_visual_only():
                                    wp.to_torch(env.d.geom_xpos)[:, ids])
     assert (env.model.geom_contype[ids] == 0).all()
     assert (env.model.geom_conaffinity[ids] == 0).all()
-    cfg.lift.hiwonder.enabled = False
-    scene = lift_scene(cfg.lift)
-    add_props(scene, visible=False)
-    teacher = LiftEnv(cfg, scene=scene)
-    assert env.obj == teacher.obj and env.workspace.layers == teacher.workspace.layers
     student = env.rendered.clone()
-    clean = teacher.paired_frame(env)
     wp.to_torch(env.d.geom_xpos)[:, ids, 2] = -1.
     env.render()
     assert (student-env.rendered).abs().mean() > 0.001
-    torch.testing.assert_close(teacher.paired_frame(env), clean, atol=0, rtol=0)
 
 
 def test_masks_and_gradients():
@@ -100,27 +91,6 @@ def test_masks_and_gradients():
     desk.expose(env, None)
     torch.testing.assert_close(env.rendered, captured)
     assert env.rc.render_seg.numpy().all()
-
-
-def test_paired_mask_training(tmp_path):
-    cfg = config(["lift.worlds=32", "lift.bank_size=256", "lift.horizon=8",
-                  "lift.ppo.batch=128", "lift.ppo.epochs=1", "lift.updates=1",
-                  "lift.latency.enabled=true", "lift.dr.scale=1", "lift.alignment=true",
-                  "lift.checker.transfer_batches=1", "lift.hiwonder.transfer_masks=true",
-                  "lift.hiwonder.raised_probability=0.6"])
-    setup(cfg.lift.seed)
-    net = policy(LiftEnv(cfg))
-    cfg.lift.init_checkpoint = str(tmp_path/"mounted.pt")
-    torch.save(net.state_dict(), cfg.lift.init_checkpoint)
-    cfg.lift.hiwonder.enabled = True
-    cfg.lift.hiwonder.teacher = cfg.lift.init_checkpoint
-    out = tmp_path/"adapted"
-    train(out, cfg)
-    assert json.loads((out/"train.jsonl").read_text())["segmentation_loss"] > 0
-    adapted = torch.load(out/"initial.pt", weights_only=True)
-    assert not torch.equal(net.image[0].weight, adapted["image.0.weight"])
-    net.load_state_dict(torch.load(out/"final.pt", weights_only=True))
-    Segmentation(net).load_state_dict(torch.load(out/"segmentation.pt", weights_only=True))
 
 
 @pytest.mark.skipif("WRIST_MASK_RUN" not in os.environ, reason="requires trained decoder")

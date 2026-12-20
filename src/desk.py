@@ -33,14 +33,13 @@ _PROPS = (
 )
 
 
-def add_props(scene, *, visible):
-    """Keep geom IDs identical for paired renderers, hiding props from the teacher."""
+def add_props(scene):
     for i, (_, size) in enumerate(_PROPS):
         cylinder = size[1] is None
         kind = mujoco.mjtGeom.mjGEOM_CYLINDER if cylinder else mujoco.mjtGeom.mjGEOM_BOX
         dims = [size[0], size[2], 0.] if cylinder else size
         scene.worldbody.add_geom(name=f"desk_item_{i}", type=kind, size=dims, pos=[0, 0, -1],
-                                 group=2 if visible else 5, contype=0, conaffinity=0)
+                                 group=2, contype=0, conaffinity=0)
 
 
 class RaisedObjects:

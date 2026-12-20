@@ -9,12 +9,12 @@ import numpy as np
 import pytest
 
 from src.base_env import (
+    SO101LiftEnv,
     MARKER_AGE_CAP_S, MARKER_VIS_MAX_ANGLE_DEG,
     MARKER_VIS_NEAR_ANGLE_DEG, N_MARKERS, CameraModel, RuntimeEnvConfig,
     marker_dropout_prob, marker_world_normals, marker_world_poses, markers_visible,
     tag_cam_model,
 )
-from src.bps_lift_env import SO101LiftEnv
 from src.marker_noise import load_camera_intrinsics
 
 
@@ -48,41 +48,14 @@ def _refresh_detection(env):
     return frame
 
 
-def _cfg():
-    return {
-        "action_scale": 0.07,
-        "max_steps": 300,
-        "n_substeps": 10,
-        "cube_low": [0.15, -0.15],
-        "cube_high": [0.30, 0.15],
-        "cube_smallest_face_only": False,
-        "cube_no_flat_spawns": False,
-        "floor_contact_penalty": 0.0,
-        "floor_proximity_thresh": 0.003,
-        "floor_proximity_penalty": 0.0,
-        "floor_force_coeff": 0.0,
-        "poke_force_coeff": 0.0,
-        "cube_tip_coeff": 0.0,
-        "cube_motion_coeff": 0.0,
-        "ee_cube_coeff": 0.0,
-        "jaw_contact_reward": 0.0,
-        "gripper_close_coeff": 0.0,
-        "cube_motion_deadzone": 0.0,
-        "time_penalty": 0.0,
-        "target_height": 0.10,
-    }
-
-
 # The obs-slice assertions below assume marker rotations are in the obs, so the
 # envs here pin the (non-default) marker_include_rot=True layout.
 @pytest.fixture(scope="module")
-def env():
-    return SO101LiftEnv(env_cfg=_cfg(),
+def env(cpu_lift_cfg):
+    return SO101LiftEnv(env_cfg=cpu_lift_cfg,
                         cfg=RuntimeEnvConfig(marker_include_rot=True))
 
 
-# Obs layout: [qpos(6), qvel(6), pos_finger(3), rot_finger(3), pos_wrist(3),
-# rot_wrist(3), marker_age(2), cube_tag(6), cube_age(1), extra(4), prev_actions]
 MARKER_OBS_START = 12
 
 # Geometric-visibility tests pose the arm so both tags face the tag camera and sit
@@ -191,7 +164,7 @@ def test_wrist_roll_sweep_flips_finger_visibility(env):
     assert seen == {True, False}, "wrist_roll sweep should cover both visibility states"
 
 
-def test_hidden_marker_holds_last_measurement():
+def test_hidden_marker_holds_last_measurement(cpu_lift_cfg):
     """An undetected tag's obs slice stays frozen at its last measured value —
     noise and bias included, no re-noising of held poses — while its age
     channel grows; a freshly detected tag reads age 0 (synchronous camera)."""
@@ -201,7 +174,7 @@ def test_hidden_marker_holds_last_measurement():
     bias = {"qpos_sigma": 0.01, "marker_pos_sigma": 0.005,
             "marker_rot_sigma": 0.02, "live_sigma": 0.005, "precise_sigma": 0.005,
             "marker_common_sigma": 0.003}
-    env = SO101LiftEnv(env_cfg=_cfg(),
+    env = SO101LiftEnv(env_cfg=cpu_lift_cfg,
                        cfg=RuntimeEnvConfig(obs_noise=noise, obs_bias=bias,
                                             marker_include_rot=True))
     env.reset(seed=0)
@@ -251,11 +224,11 @@ def test_dropout_prob_bands(env):
     assert MARKER_VIS_NEAR_ANGLE_DEG == 65.0
 
 
-def test_dropout_one_starves_even_facing_tags():
+def test_dropout_one_starves_even_facing_tags(cpu_lift_cfg):
     """marker_dropout near=far=1.0 means no tag is ever detected, even ones
     facing the camera (the geometric-visibility path alone would detect them):
     never-seen tags read all-zero poses with ages pinned at MARKER_AGE_CAP_S."""
-    env = SO101LiftEnv(env_cfg=_cfg(),
+    env = SO101LiftEnv(env_cfg=cpu_lift_cfg,
                        cfg=RuntimeEnvConfig(marker_dropout={"near": 1.0, "far": 1.0},
                                             marker_include_rot=True))
     env.reset(seed=0)
@@ -271,11 +244,11 @@ def test_dropout_one_starves_even_facing_tags():
             break
 
 
-def test_dropout_rate_matches_prob():
+def test_dropout_rate_matches_prob(cpu_lift_cfg):
     """Across many draws at a fixed pose, each tag's empirical drop rate matches
     marker_dropout_prob for that pose (whatever band it falls in)."""
     probs = {"near": 0.3, "far": 0.15}
-    env = SO101LiftEnv(env_cfg=_cfg(),
+    env = SO101LiftEnv(env_cfg=cpu_lift_cfg,
                        cfg=RuntimeEnvConfig(marker_dropout=probs))
     env.reset(seed=2)
     expected = _prob(env.data, env.marker_site_ids, env.tag_cam,
@@ -288,12 +261,12 @@ def test_dropout_rate_matches_prob():
     np.testing.assert_allclose(drops / n, expected, atol=0.05)
 
 
-def test_marker_always_visible_disables_staleness():
+def test_marker_always_visible_disables_staleness(cpu_lift_cfg):
     """marker_always_visible feeds every tag fresh (never held) even when
     geometry hides it and dropout would drop it — the easy-mode crutch for
     training from scratch."""
     env = SO101LiftEnv(
-        env_cfg=_cfg(),
+        env_cfg=cpu_lift_cfg,
         cfg=RuntimeEnvConfig(marker_dropout={"near": 1.0, "far": 1.0},
                              marker_always_visible=True, marker_include_rot=True),
     )
@@ -313,8 +286,8 @@ def test_marker_always_visible_disables_staleness():
         assert np.all(obs[age_start:age_start + N_MARKERS] < 1e-4)
 
 
-def test_marker_hidden_ratio_in_info():
-    env = SO101LiftEnv(env_cfg=_cfg(), cfg=RuntimeEnvConfig())
+def test_marker_hidden_ratio_in_info(cpu_lift_cfg):
+    env = SO101LiftEnv(env_cfg=cpu_lift_cfg, cfg=RuntimeEnvConfig())
     env.reset(seed=0)
     info = {}
     for _ in range(env.max_steps):

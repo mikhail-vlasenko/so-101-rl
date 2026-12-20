@@ -21,8 +21,7 @@ from src.units import (
 from real.twin.control import clamp_raw_delta
 from real.calib.calibration import load_calibration, load_compliance
 from sysid.fitted_drive import ARM_FIT
-from src.base_env import RuntimeEnvConfig
-from src.bps_train import ENV_REGISTRY
+from src.base_env import SO101LiftEnv, RuntimeEnvConfig
 from hydra import compose, initialize
 
 
@@ -58,12 +57,10 @@ class StalledBus(FakeBus):
         self.writes.append(np.array(raw, dtype=np.int64))
 
 
-@pytest.mark.parametrize("env_name", ["lift", "pickplace", "reach"])
-def test_sim_targets_match_stalled_real_loop(env_name, monkeypatch):
+def test_sim_targets_match_stalled_real_loop(monkeypatch):
     with initialize(config_path="../../conf", version_base=None):
-        cfg = compose(config_name="config", overrides=[f"env={env_name}"])
-    env_cfg = cfg[f"{env_name}_env"]
-    env = ENV_REGISTRY[env_name](env_cfg=env_cfg, cfg=RuntimeEnvConfig())
+        cfg = compose(config_name="config")
+    env = SO101LiftEnv(env_cfg=cfg.lift_env, cfg=RuntimeEnvConfig())
     jm = load_joint_maps(env.model, DEFAULT_CAL)
     bus = StalledBus(_mid_raw(jm))
     loop = _make_loop(env.model, jm, bus, qpos_bias=load_calibration(),
@@ -107,8 +104,8 @@ def test_sim_targets_match_stalled_real_loop(env_name, monkeypatch):
 def test_policy_rounding_boundaries_match_bus(monkeypatch):
     """A count lost at a quantization edge also shifts every subsequent target."""
     with initialize(config_path="../../conf", version_base=None):
-        cfg = compose(config_name="config", overrides=["env=reach"])
-    env = ENV_REGISTRY["reach"](env_cfg=cfg.reach_env, cfg=RuntimeEnvConfig())
+        cfg = compose(config_name="config")
+    env = SO101LiftEnv(env_cfg=cfg.lift_env, cfg=RuntimeEnvConfig())
     jm = load_joint_maps(env.model, DEFAULT_CAL)
     bus = StalledBus(_mid_raw(jm))
     loop = _make_loop(env.model, jm, bus, qpos_bias=load_calibration(),
@@ -408,12 +405,11 @@ def test_interrupted_rollout_cancels_pending_motion(model, jm):
     assert bus.torque_on
 
 
-@pytest.mark.parametrize("env_name", ["reach", "lift"])
-def test_normal_finish_parks_and_holds(model, jm, env_name):
-    from real.rollout.rollout_common import load_env_cfg
+def test_normal_finish_parks_and_holds(model, jm):
+    from real.rollout.rollout_common import load_lift_config
     from real.twin.constants import FOLDED_REST_QPOS
 
-    cfg, _, _, _ = load_env_cfg(env_name)
+    cfg = load_lift_config()
     bus = FakeBus(_mid_raw(jm))
     loop = _make_loop(model, jm, bus)
     loop.boot()

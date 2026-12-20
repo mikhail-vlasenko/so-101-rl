@@ -1,51 +1,37 @@
-"""Shared real-arm rollout core.
+"""Control and safety for SO-101 motion, independent of any policy loader.
 
-Everything that must behave identically across every policy rollout script
-lives here: Hydra config composition, policy loading with the obs-dim check,
-the common CLI arguments, the boot-time calibration sanity check, and — most
-importantly — the per-tick command shaping in `ArmLoop.tick`:
-
-    optional EMA → ServoTargetLimiter.policy_tick (the CPU training path)
-    → raw sub-target streaming across the wall tick → encoder read-back
-    → sim-time qvel.
-
-Task scripts (rollout_lift, rollout_real) own only what genuinely differs:
-observation construction, termination, and logging/plots. ArmLoop owns bus
-pacing and feedback. The firmware runs the physical profile. The shared
-profile estimate is only used for the policy observation on hardware.
+ArmLoop streams clamped raw commands and reads back the encoders. The servo
+firmware runs the physical profile. The shared CPU profile estimates its
+state for observations in policy time.
 """
 
 from __future__ import annotations
 
-import argparse
 from collections.abc import Callable
-import signal
-import time
 from pathlib import Path
+import time
+from typing import TYPE_CHECKING
 
 import mujoco
 import numpy as np
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
-from stable_baselines3 import PPO
 
-from src.bps import BPSConfig, validate_checkpoint_bps
-from src.checkpoints import resolve_model_path
 from src.controller_state import controller_state
 from src.servo_profile import ServoProfile
 from src.servo_target import ServoTargetLimiter
-from src.units import max_joint_speed_rad_s, max_raw_delta_per_step
+from src.units import max_raw_delta_per_step
 
 from ..twin.constants import (
     FOLDED_REST_QPOS,
-    INTERP_HZ,
     SERVO_ACCEL,
     SERVO_SPEED,
-    SERVO_TORQUE_LIMITS,
 )
 from ..twin.control import clamp_raw_delta, stream_sub_targets
 from ..twin.mapping import FOLLOWER_CALIBRATION_PATH, JointMaps
-from ..twin.servo_io import ServoBus
+
+if TYPE_CHECKING:
+    from ..twin.servo_io import ServoBus
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_CAL = FOLLOWER_CALIBRATION_PATH
@@ -55,81 +41,11 @@ DEFAULT_CAL = FOLLOWER_CALIBRATION_PATH
 INIT_RANGE_SLACK = 0.05
 
 
-def load_env_cfg(env_name: str) -> tuple[dict, int, bool, tuple[int, ...]]:
-    """Compose the full Hydra config with env=<env_name> so ${action_scale}
-    (and any other top-level interpolations) resolve. Returns
-    (env cfg dict, prev_actions_n, marker_include_rot, history_taps); the
-    latter three affect obs dim and must match the trained policy."""
+def load_lift_config() -> dict:
+    """Resolve the CPU lift scene, command timing and rest pose."""
     with initialize_config_dir(config_dir=str(REPO_ROOT / "conf"), version_base=None):
-        cfg = compose(config_name="config", overrides=[f"env={env_name}"])
-    env_cfg = OmegaConf.to_container(cfg[f"{env_name}_env"], resolve=True)
-    return (env_cfg,
-            int(cfg.prev_actions_n), bool(cfg.marker_include_rot),
-            tuple(int(t) for t in cfg.history_taps))
-
-
-def add_common_args(p: argparse.ArgumentParser, default_xml: Path,
-                    default_max_steps: int) -> None:
-    """CLI arguments every rollout script shares."""
-    p.add_argument("--model", default="latest",
-                   help="'latest' (newest checkpoint), 'best', or a path to a .zip")
-    p.add_argument("--execute", action="store_true",
-                   help="Actually send servo commands. Default: dry-run.")
-    p.add_argument("--max-steps", type=int, default=default_max_steps)
-    p.add_argument("--ema-alpha", type=float, default=1.0,
-                   help="EMA smoothing on policy action: a_t = alpha*a + (1-alpha)*a_{t-1}. "
-                        "1.0 = off (default), lower = smoother but laggier.")
-    p.add_argument("--slow", type=float, default=1.0,
-                   help="Time-dilation factor >= 1: stretch each control tick "
-                        "to slow*control_dt of wall time, so the arm executes "
-                        "the same per-tick position deltas at 1/slow physical "
-                        "speed. Observations stay in sim-time units (qvel uses "
-                        "the sim tick), so the policy sees its training "
-                        "distribution — no retraining needed.")
-    p.add_argument("--interp-hz", type=float, default=INTERP_HZ,
-                   help="Rate at which interpolated sub-targets are written to "
-                        "the bus between policy ticks. Linearly slides from the "
-                        "previous commanded target to the new one across each "
-                        "control period, so the servo's trapezoidal trajectory "
-                        "tracks a moving setpoint instead of restarting from "
-                        "rest every tick. Set to the control rate (15) to "
-                        "disable.")
-    p.add_argument("--port", default="/dev/ttyACM0")
-    p.add_argument("--xml", default=str(default_xml))
-    p.add_argument("--cal", default=str(DEFAULT_CAL))
-    p.add_argument("--stream-port", type=int, default=None,
-                   help="Serve the sim view as MJPEG on this port "
-                        "(http://host:PORT/stream); used by the web panel.")
-
-
-def load_policy(model_arg: str, log_dir: Path, expected_obs: int,
-                bps_config: BPSConfig | None = None) -> PPO:
-    """Resolve and load a checkpoint, failing loud on an obs-dim mismatch."""
-    model_path = resolve_model_path(model_arg, str(log_dir))
-    print(f"loading model: {model_path}")
-    # Force CPU: at batch size 1 this MLP infers in ~0.2 ms on CPU, faster than
-    # the GPU once the host<->device copy is counted, and it skips the one-time
-    # ~90 ms CUDA warmup. The rollout never benefits from the GPU at this size.
-    policy = PPO.load(model_path, device="cpu")
-    assert policy.observation_space.shape[0] == expected_obs, (
-        f"Obs dim mismatch: model expects {policy.observation_space.shape}, "
-        f"env produces {expected_obs}-dim."
-    )
-    if bps_config is not None:
-        validate_checkpoint_bps(policy, bps_config)
-    return policy
-
-
-def install_sigint_flag() -> dict:
-    """Ctrl-C sets a flag instead of raising, so the control loop exits at a
-    tick boundary and can hold the measured pose without parking."""
-    stopped = {"flag": False}
-
-    def stop(_sig, _frame) -> None:
-        stopped["flag"] = True
-
-    signal.signal(signal.SIGINT, stop)
-    return stopped
+        cfg = compose(config_name="config")
+    return OmegaConf.to_container(cfg.lift_env, resolve=True)
 
 
 class ArmLoop:
@@ -159,11 +75,8 @@ class ArmLoop:
         self.action_scale = self.limiter.action_scale
         self.execute = execute
         self.ema_alpha = ema_alpha
-        self.slow = slow
 
-        # Control period is (timestep * n_substeps) — same definition the sim
-        # env uses. The wall tick is sim time stretched by --slow; the policy
-        # and all observations keep working in sim time (control_dt).
+        # Slowing down changes bus pacing. Feedback stays in simulation time.
         self.control_dt = float(model.opt.timestep) * n_substeps
         self.control_hz = 1.0 / self.control_dt
         self.wall_tick = slow * self.control_dt
@@ -190,17 +103,6 @@ class ArmLoop:
         # Streaming window this tick actually got (wall_tick minus the
         # inter-tick overhead) — the headroom gauge before the loop saturates.
         self.last_window_ms = float("nan")
-
-    def describe(self) -> str:
-        return (f"execute={self.execute} {self.control_hz:.1f}Hz "
-                f"action_scale={self.action_scale} ema={self.ema_alpha} "
-                f"slow={self.slow}x (max joint speed "
-                f"{max_joint_speed_rad_s(self.action_scale, self.control_hz) / self.slow:.2f} rad/s, "
-                f"raw clamp ±{self.max_raw_delta}/tick, "
-                f"arm torque≤{SERVO_TORQUE_LIMITS[0]/10:g}%, gripper≤{SERVO_TORQUE_LIMITS[-1]/10:g}% stall, "
-                f"{self.n_interp} sub-targets/tick @ {1.0 / self.sub_dt:.0f} Hz, "
-                f"qpos_bias≤{np.degrees(np.abs(self.limiter.qpos_bias)).max():.1f}deg, "
-                f"compliance≤{np.degrees(np.abs(self.limiter.compliance)).max():.0f}deg/N·m)")
 
     @property
     def prev_raw_target(self) -> np.ndarray | None:
@@ -238,7 +140,7 @@ class ArmLoop:
         return qpos
 
     def controller_obs(self) -> np.ndarray:
-        """Command/profile estimate in policy time, including under --slow."""
+        """Command/profile estimate in policy time, including when slowed."""
         return controller_state(self.qpos, self.ctrl_target,
                                 self.profile.pos, self.profile.vel)
 
@@ -383,7 +285,7 @@ class ArmLoop:
         raw = self.bus.read_all()
         self.last_read_ms = (time.perf_counter() - t0) * 1e3
         new_qpos = self.limiter.decode(raw)
-        # Divide by the SIM tick, not the wall tick: under --slow the arm
+        # Divide by the SIM tick, not the wall tick: when slowed the arm
         # covers the same per-tick delta in more wall time, and sim-time
         # velocities are what the policy saw in training.
         self.qvel = (new_qpos - self.qpos) / self.control_dt

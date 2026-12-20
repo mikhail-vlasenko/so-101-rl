@@ -80,31 +80,25 @@ if (checkpoint) checkpoint.onchange = () => {
 for (const button of document.querySelectorAll("[data-open]")) {
   button.onclick = () => document.getElementById(button.dataset.open).showModal();
 }
-const method = document.querySelector("#method");
-if (method) method.onchange = () => {
-  for (const group of method.form.querySelectorAll("[data-method]")) {
-    group.hidden = group.disabled = group.dataset.method !== method.value;
-  }
-};
-
 for (const form of document.querySelectorAll(".policy-form")) {
-  const parentJob = form.elements.namedItem("lift.parent_job");
-  if (parentJob) {
-    const recipe = form.elements.namedItem("recipe");
-    const selectRecipe = () => {
-      const continuing = recipe.value === "continue_drive";
-      parentJob.disabled = !continuing;
-      parentJob.closest("label").hidden = !continuing;
+  const recipe = form.elements.namedItem("recipe");
+  if (recipe) {
+    const starts = form.elements.namedItem("lift.start");
+    const curriculum = form.querySelector("#curriculum");
+    const narrow = form.elements.namedItem("lift.reward.narrow");
+    const update = () => {
       const machine = recipe.value === "sponge_machine";
       const field = form.querySelector("[data-machine]");
-      if (field) {
-        field.hidden = !machine;
-        field.querySelector("select").disabled = !machine;
-      }
-      form.elements.namedItem("lift.curriculum.enabled").disabled = continuing || machine;
+      field.hidden = field.querySelector("select").disabled = !machine;
+      for (const key of ["dr", "latency", "lift.dynamics.scale"]) form.elements.namedItem(key).disabled = machine;
+      starts.disabled = Boolean(recipe.value);
+      for (const reward of form.querySelectorAll('[name^="lift.reward."]')) reward.disabled = machine;
+      narrow.disabled = machine || !recipe.value;
+      curriculum.hidden = curriculum.querySelector("fieldset").disabled =
+        machine || ["drawer", "curious"].includes(recipe.value) || (!starts.disabled && starts.value === "close");
     };
-    recipe.addEventListener("change", selectRecipe);
-    selectRecipe();
+    recipe.onchange = starts.onchange = update;
+    update();
   }
   const nominal = form.elements.namedItem("nominal");
   if (nominal) nominal.onchange = () => {
@@ -115,8 +109,8 @@ for (const form of document.querySelectorAll(".policy-form")) {
   form.onsubmit = async event => {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(form));
-    const action = form.querySelector("#method")?.value || form.dataset.action;
-    if (action !== "eval") values.run = form.dataset.root + "/" + values.run;
+    const action = form.dataset.action;
+    if (action === "train") values.run = form.dataset.root + "/" + values.run;
     await startJob(action, { values }, form.querySelector("[type=submit]"), form.querySelector(".form-error"));
   };
 }

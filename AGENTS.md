@@ -36,15 +36,14 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
 
 - `src/` — default RGB lift pipeline (`lift_env.py`, `train.py`, `eval.py`,
   `ppo.py`, `curriculum.py`). See [training.md](training.md) for setup.
-  Older SB3 pipeline (`bps_train.py`, `bps_eval.py`, `bps_lift_env.py`,
-  `base_env.py`, `distill.py`), obs pipeline (`obs_history.py`,
-  `obs_norm.py`, `camera_sim.py`, `marker_noise.py`), control chain (`units.py`,
-  `servo_profile.py`)
-- `conf/` — Hydra config. `config.yaml` owns all hyperparameters; groups: `recipe` (lift), `env`
-  (reach/lift/pickplace/multitask), `dr` + `shaping` (curriculum stages)
+  CPU reference scene and camera diagnostics live in `base_env.py`.
+  Shared command shaping lives in `units.py`, `servo_target.py` and `servo_profile.py`.
+- `conf/` — Hydra config. `config.yaml` owns the defaults. `recipe` selects
+  wrist experiments, `env/lift.yaml` defines the scene and control settings,
+  and `dr` supplies CPU sensor and sponge variation.
 - `real/` — `vision/` (camera + marker detection/pose primitives), `calib/`
   (calibration stack), `tracking/` (stereo/SAM tracking, shape dataset + dense
-  evaluation), `rollout/` (rollout scripts, `rollout_common.py` core,
+  evaluation), `rollout/` (`ArmLoop` in `rollout_common.py`,
   `frame_bus.py` camera fan-out, `object_obs.py` asynchronous SAM+dense BPS),
   `diagnostics/` (one-off reads), `twin/` (digital twin,
   `python -m real.twin.digital_twin`); `marker_spec.py` stays at the top — the
@@ -60,28 +59,18 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
 - **Default lift** uses MuJoCo Warp and TorchRL. The actor sees wrist RGB
   and motor feedback. Keep simulator truth in the critic and auxiliary labels.
   Use `lift.*` overrides and `+recipe=staged` for success-based progression.
-  Store the resolved lift block with the run and keep `.pt` weights separate
-  from SB3 `.zip` checkpoints.
-- **BPS observation**: `[state block per history tap | current BPS block | current controller state | privileged tail]`; the tail is
-  critic-only and zero-padded on the real arm (layout doc:
-  `src/base_env.obs_dim_for` / `priv_dim_for`). The policy sees AprilTag poses for
-  the arm markers and the tag-free dual-channel cube obs (live triangulated
-  centroid + one current/held dense-surface BPS block,
-  `src/{shape_obs,bps}.py`), never GT state; a hidden tag or channel
-  holds its last value while its age channel grows. The sponge's tag id 1 is
-  EVAL-ONLY (dataset GT / legacy distillation), never on the obs path.
-- **SB3 checkpoint compatibility**: anything that changes obs dim (`history_taps`,
-  `prev_actions_n`, `marker_include_rot`) or the `src/obs_norm.py` constants
-  requires adapting checkpoints. Use distillation or explicit observation-space
-  surgery that updates actor/critic inputs, normalization and saved spaces
-  together, then PPO fine-tune (`resume=`) for the new inputs and mechanics.
+  Store the resolved lift block with the run. Wrist `.pt` weights are
+  simulation-only. No policy execution is exposed on hardware.
+- **CPU observation** uses state history, one current BPS block and the
+  current controller state. Hidden channels hold their last value while
+  their age increases. Sponge tag 1 is for dataset evaluation only.
 - **Camera poses**: the real pipeline never stores one — every camera re-anchors
   per frame from the table tag, coasting on the last EMA'd anchor while the tag
   is occluded (`real/rollout/marker_obs.py`; the dense worker follows the same
   anchor contract). The sim mounts
   (`so101.xml` `tag_cam_mount` / `tag_cam_aux_mount`) are snapshots of that
   anchoring, so **re-run `real.diagnostics.snapshot_cam_mount --camera <main|aux>`
-  after any remount** — otherwise sim visibility, spawn rejection and the fk twin
+  after any remount** — otherwise sim visibility, spawn rejection and CPU replay
   model a camera that isn't there. **Geom group 1 is reserved** for the cameras'
   visible stand-ins: the cube-visibility raycasts start inside those geoms and
   mask the group out (`src/base_env._OCCLUDER_GEOMGROUP`), so anything else put
@@ -93,15 +82,10 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
   not the substep loop.
 - **Sim/real twins**: some behavior is implemented twice and must stay identical —
   marker hold-last-pose/age (`src/base_env.py` ↔ `real/rollout/marker_obs.py`),
-  `ObsHistory` feeding, `action_to_target`. Change one side, change the other;
-  contract tests in `tests/` pin them. The cube channels are single-sourced:
-  both sides drive `src/shape_obs.ObjectChannelDriver` and
+  and `action_to_target`. Change one side, change the other.
+  Both sides drive `src/shape_obs.ObjectChannelDriver` and
   `src/bps.BPSObsState` — never fork them
   (pinned by `tests/real/test_object_twin.py`).
-- **BPS controller interface**: actions integrate from the previous limited command.
-  The 18 command/profile features are current-only: after BPS in cube tasks,
-  after previous actions in reach. Hardware estimates the profile from issued
-  commands in policy time, matching simulation.
 - `src/units.py` is the single source of the action → rad → servo-raw chain; never
   hand-derive the raw clamp.
 - CPU, Warp and hardware share the calibrated servo profile in
@@ -109,12 +93,6 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
   drive fits confined to System ID and motor DR centered on the XML.
 - New real rollout scripts must build on `ArmLoop` (`real/rollout/rollout_common.py`) —
   never reimplement the per-tick command shaping.
-- **SB3 curriculum** = the `dr`/`shaping` config groups + the crutch flags
-  (`marker_always_visible`, `cube_smallest_face_only`, `cube_no_flat_spawns`).
-  None change obs dim, so
-  they can flip across `resume` (which re-applies the composed config's
-  hyperparameters — see `conf/config.yaml`). Shaping goes `none → light → full`;
-  skipping `light` makes the policy stop touching the cube.
 - The manipulated object is a 6×4×2.5 cm sponge, still named `cube_*` everywhere.
 - The panel has **no auth** — `--host 0.0.0.0` only on trusted networks. Keep
   `panel/registry.py` updated when adding scripts or args. `--reload` SIGINTs every
@@ -129,14 +107,6 @@ All commands run in the `mujoco_env` conda env:
 python -m src.train --run outputs/policies/example +recipe=staged
 python -m src.eval --run outputs/policies/example --checkpoint final.pt --lift policy
 python -m panel
-
-# Older SB3 workflows
-python -m src.bps_train env=lift                     # or pickplace (default), reach, multitask
-python -m src.bps_train env=lift wandb.enabled=false train.total_timesteps=200000
-python -m src.bps_train resume=path/to/ckpt.zip
-python -m src.bps_eval model=best                    # or latest / path/to/model.zip
-python -m src.show_starts                        # visualize spawn positions
-python -m src.distill env=lift distill.teacher=old.zip   # regimes: distill block in config.yaml
 ```
 
 When launching training from an agent (no interactive shell), use
@@ -165,7 +135,7 @@ as you go so future experiments take fewer manual steps.
 
 ## Stack
 
-Hydra + MuJoCo Warp + TorchRL (PPO), legacy Stable-Baselines3 (PPO/SAC) + W&B (`mvlasenko/robot-arm`), conda env
+Hydra + MuJoCo Warp + TorchRL (PPO) + W&B (`mvlasenko/robot-arm`), conda env
 `mujoco_env`. Real-arm extras: `pip install -r requirements.txt`. The twin's
 tkinter needs the conda-forge Xft tk build (default `noxft` tk renders unreadably
 small): `conda install -n mujoco_env -c conda-forge 'tk=8.6.13=xft_*'`.
