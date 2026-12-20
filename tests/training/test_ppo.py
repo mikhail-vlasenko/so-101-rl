@@ -37,6 +37,19 @@ def test_single_live_tick_cannot_estimate_variance():
         targets(torch.ones(2, 1), torch.zeros(2, 1), torch.tensor([[True], [False]]), p)
 
 
+def test_tick_baseline_uses_only_live_worlds_and_preserves_critic_targets():
+    p = SimpleNamespace(gamma=.99, gae_lambda=.99)
+    valid = torch.tensor([[True, True, True], [True, True, False], [True, False, False],
+                          [False, False, False]])
+    rewards = torch.arange(12.).view(4, 3).masked_fill(~valid, torch.nan)
+    values = torch.zeros_like(rewards)
+    ordinary, _ = targets(rewards, values, valid, p)
+    same, centered = targets(rewards, values, valid, p, center_by_tick=True)
+    torch.testing.assert_close(ordinary, same)
+    torch.testing.assert_close(centered.masked_fill(~valid, 0).sum(1), torch.zeros(4))
+    torch.testing.assert_close(centered[valid].std(), torch.tensor(1.))
+
+
 @pytest.mark.parametrize("gamma", [.99, .995])
 @pytest.mark.parametrize("gae_lambda", [.95, .99])
 def test_delayed_reward_credit(gamma, gae_lambda):
