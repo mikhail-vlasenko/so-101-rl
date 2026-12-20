@@ -127,6 +127,51 @@ def test_sensor_only_ppo(tmp_path):
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+def test_drawer_masks_are_visible_only_and_never_actor_inputs(tmp_path):
+    pytest.importorskip("mujoco_warp")
+    pytest.importorskip("torchrl")
+    from src.lift_env import config, LiftEnv
+    from src.train import policy, setup, train, Segmentation
+    from src.eval import evaluate
+
+    frames, labels, actions = [], [], []
+    for mode, channels in (("lift", 2), ("tray", 3), ("handle", 4)):
+        cfg = config(["+recipe=curious", "lift.worlds=16", "lift.bank_size=256",
+                      "lift.horizon=8", "lift.episode_ticks=16", "lift.ppo.batch=256",
+                      "lift.hiwonder.segmentation_weight=0.12", "lift.updates=1",
+                      f"lift.drawer.masks={mode}", "lift.drawer.curiosity.method=episodic"])
+        setup(91)
+        env = LiftEnv(cfg)
+        # Graph capture advances the renderer beyond the initial exposure.
+        env.reset()
+        net = policy(env)
+        frames.append(env.rgb.clone())
+        labels.append(env.desk.labels.clone())
+        actions.append(net.mean(env.rgb, env.observe()[0]).detach())
+        assert labels[-1].shape == (16, channels, 16, 16)
+        assert labels[-1].sum(1).max() <= 1
+        assert not labels[-1][:, 0].any()
+        assert Segmentation(net).cuda()(net, env.rgb).shape == labels[-1].shape
+    for i in (1, 2):
+        torch.testing.assert_close(frames[0], frames[i])
+        torch.testing.assert_close(actions[0], actions[i])
+        torch.testing.assert_close(labels[0], labels[i][:, :2])
+    torch.testing.assert_close(labels[1][:, 2], labels[2][:, 2:].sum(1))
+    ids = env.workspace.seg[..., 0]
+    pull = torch.tensor([env.model.geom(n).id for n in ("pull_bar", "pull_left", "pull_right")],
+                        device=ids.device, dtype=ids.dtype)
+    pixels = torch.isin(ids, pull).sum(1)
+    assert pixels.min() > 0
+    torch.testing.assert_close(labels[2][:, 3].sum((1, 2))*16, pixels.float())
+    for sensor in (True, False):
+        cfg.lift.drawer.sensors_only = sensor
+        out = tmp_path/str(sensor)
+        train(out, cfg)
+        assert (out/"segmentation.pt").is_file()
+        evaluate(out, [], "final.pt", "policy")
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
 def test_raw_critic_keeps_the_actor_and_bonus_blind(tmp_path):
     pytest.importorskip("mujoco_warp")
     pytest.importorskip("torchrl")

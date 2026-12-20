@@ -20,7 +20,7 @@ from torch import nn
 from src import drawer
 from src.lift_env import ANGLE_SCALE, ConstraintOverflow, LiftEnv, config
 from src.recovery import reopening
-from src.desk import add_props, enabled
+from src.desk import add_props, enabled, mask_channels
 from src.table import lift_scene
 from src.temporal import TemporalTransformer
 
@@ -33,7 +33,7 @@ def policy_rgb(rgb, mode):
 
 
 class Segmentation(nn.Module):
-    """Train both RGB encoders to predict visible sponge and jaw coverage.
+    """Train both RGB encoders to predict visible surface coverage.
 
     The decoder is separate from Policy and never required by a rollout.
     """
@@ -41,7 +41,7 @@ class Segmentation(nn.Module):
         super().__init__()
         channels = net.image[0].out_channels + net.correction.encoder[0].out_channels
         self.decoder = nn.Sequential(nn.Conv2d(channels, 32, 3, padding=1), nn.SiLU(),
-                                     nn.Conv2d(32, 2, 1))
+                                     nn.Conv2d(32, net.mask_channels, 1))
 
     def forward(self, net, rgb):
         pixels = net.pixels(rgb)
@@ -99,6 +99,7 @@ class Policy(nn.Module):
         p = w.ppo
         self.mode = w.input_mode
         self.drawer = drawer.enabled(w)
+        self.mask_channels = mask_channels(w)
         self.sensors_only = self.drawer and "sensors_only" in w.drawer and w.drawer.sensors_only
         self.raw_critic = self.drawer and "raw_critic" in w.drawer and w.drawer.raw_critic
         if self.raw_critic and (self.sensors_only or p.geometry_weight or w.hiwonder.segmentation_weight):
@@ -129,8 +130,8 @@ class Policy(nn.Module):
             nn.Flatten(), nn.Linear(c*(size//8)**2, 64), nn.Tanh())
         self.actor = nn.Sequential(*dense_layers(64+state_dim, network.actor, nn.ELU, 6), nn.Tanh())
         if self.sensors_only:
-            if not w.gru or p.geometry_weight or w.hiwonder.segmentation_weight:
-                raise ValueError("Sensor-only drawer PPO needs a GRU and zero auxiliary weights")
+            if not w.gru or p.geometry_weight:
+                raise ValueError("A sensor critic needs a GRU and no geometry regression")
             critic_dim = state_dim + network.hidden
         self.critic = nn.Sequential(*dense_layers(critic_dim, network.critic, nn.ELU, 1))
         self.logstd = nn.Parameter(torch.full((6,), p.std).log())

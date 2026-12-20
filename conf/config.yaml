@@ -442,7 +442,8 @@ ik_capacity:
 lift:
   drawer:
     enabled: false
-    sensors_only: false  # value inputs from motor state and detached GRU, no auxiliary labels
+    sensors_only: false  # critic uses only motor state and detached GRU, no geometry regression
+    masks: lift  # lift = sponge + jaws, tray adds sliding assembly, handle separates its pull
     raw_critic: false  # diagnostic with all generalized coordinates, velocities and time
     freeze_encoders: false  # keep the two lift vision encoders fixed during transfer
     travel_m: 0.125
