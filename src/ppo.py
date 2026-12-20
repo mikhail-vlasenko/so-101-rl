@@ -86,8 +86,9 @@ def minibatches(batch, steps, p):
 
 
 class PPO:
-    def __init__(self, net, p):
+    def __init__(self, net, p, curiosity=None):
         self.net = net
+        self.curiosity = curiosity
         self.p = p
         self.loss_fn = objective(net.critic, p)
 
@@ -100,6 +101,7 @@ class PPO:
         data = []
         labels = []
         actor = net.episode()
+        trace = [self.curiosity.snapshot(env)] if self.curiosity else []
         noise = None
         for frame in images:
             frame.copy_(env.rgb)
@@ -115,6 +117,8 @@ class PPO:
             act = mean + noise*logstd.exp()
             val = net.critic(critic).squeeze(1)
             reward = env.step(act.masked_fill(env.success[:, None], 0) if env.terminate else act)
+            if self.curiosity:
+                trace.append(self.curiosity.snapshot(env))
             data.append((state, critic, act, mean, logstd, val, reward, env.grasp,
                          env.xyz[:, 2].clone(), env.success))
         env.check()
@@ -125,7 +129,12 @@ class PPO:
             grip &= valid
             z.masked_fill_(~valid, 0)
             rew.masked_fill_(~valid, 0)
-        returns, advantage = targets(rew, val, valid, self.p)
+        training_reward = rew
+        if self.curiosity:
+            bonus, prediction_loss = self.curiosity.score(
+                state, act, torch.stack(trace), valid, env.drawer.threshold/env.drawer.travel)
+            training_reward = rew + bonus
+        returns, advantage = targets(training_reward, val, valid, self.p)
         batch = TensorDict(dict(
             rgb=images, state=state, critic=critic, action=act,
             value_target=returns.unsqueeze(-1), advantage=advantage.unsqueeze(-1)),
@@ -145,6 +154,8 @@ class PPO:
         if env.drawer:
             metrics = torch.cat([metrics, torch.stack([env.drawer.touched.float().mean(),
                 env.drawer.opened.float().mean(), env.drawer.peak.mean()*1000])])
+        if self.curiosity:
+            metrics = torch.cat([metrics, torch.stack([bonus.sum(0).mean(), prediction_loss])])
         return batch, metrics
 
     def update(self, opt, batch, decoder=None, weight=0.):

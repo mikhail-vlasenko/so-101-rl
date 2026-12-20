@@ -463,7 +463,13 @@ def train(out, cfg):
     if w.reopen_batches:
         imitate_reopening(env, net)
     opt = torch.optim.Adam(groups, lr=w.ppo.lr, fused=True)
-    learner = PPO(net, w.ppo)
+    curiosity = None
+    if env.drawer and w.drawer.curiosity.method != "none":
+        from src.curiosity import Curiosity
+        if w.drawer.curiosity.horizon > env.limit:
+            raise ValueError("Prediction horizon must fit inside the episode")
+        curiosity = Curiosity(w.drawer.curiosity, net.logstd.device, w.seed)
+    learner = PPO(net, w.ppo, curiosity)
     curriculum = Curriculum(w) if w.curriculum.enabled else None
     torch.save(net.state_dict(), out/'initial.pt')
     torch.cuda.synchronize()
@@ -482,6 +488,8 @@ def train(out, cfg):
         keys.extend(['active_steps', 'short'])
     if env.drawer:
         keys.extend(['handle_touch', 'drawer_open', 'drawer_peak_mm'])
+    if curiosity:
+        keys.extend(['bonus', 'prediction_loss'])
     keys.extend(['loss', 'std', 'kl', 'geometry_loss', 'segmentation_loss'])
     with (out / 'train.jsonl').open('w') as log:
         while True:

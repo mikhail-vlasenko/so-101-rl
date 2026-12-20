@@ -446,6 +446,19 @@ lift:
     open_m: 0.100
     damping: 1.2
     friction_n: 0.15
+    curiosity:
+      method: none  # ensemble, counts or fixed milestones
+      shuffle: false
+      weight: 1.0
+      bins: 10
+      prior: 256
+      horizon: 3
+      members: 5
+      width: 64
+      keep: 0.7
+      lr: 0.002
+      batch: 4096
+      cap: 0.15
   # Optional sysid_logs/sessions/<timestamp>/fit.json from the bare arm.
   # This changes the actuator model and profile. mount owns the payload.
   drive_fit: null

@@ -66,10 +66,12 @@ class Drawer:
         self.opened = self.peak.bool()
         self.unlocked = self.opened
         self.touched = self.peak.bool()
+        self.contact = self.peak.bool()
 
     def update(self, flags):
         # A hold can only start on the tick *after* crossing the threshold.
         self.unlocked = self.opened
         self.peak = torch.maximum(self.peak, self.position)
         self.opened = self.peak >= self.threshold
-        self.touched |= ((flags & 32) != 0).any(0)
+        self.contact = ((flags & 32) != 0).any(0)
+        self.touched |= self.contact
