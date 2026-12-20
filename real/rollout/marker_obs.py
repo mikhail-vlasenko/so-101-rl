@@ -23,7 +23,7 @@ from real.rollout.frame_bus import CAPTURE_TO_READ_S
 from real.vision.detect import make_detector
 from real.vision.pose import PoseEstimator
 from real.vision.stereo_rig import CAMERA_NAMES
-from src.base_env import MARKER_AGE_CAP_S, MARKER_SITE_NAMES, N_MARKERS
+from src.observations.cpu_env import MARKER_AGE_CAP_S, MARKER_SITE_NAMES, N_MARKERS
 
 
 def fuse_marker_views(positions: np.ndarray, rotations: np.ndarray,

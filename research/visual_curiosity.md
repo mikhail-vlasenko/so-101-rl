@@ -29,7 +29,7 @@ reward. Physical labels in our analyses are diagnostics only.
 
 The selection criterion was actual implementation or evaluation in a
 later project. Benchmark results elsewhere cannot establish transfer to
-a moving wrist camera. These are [local adaptations](../src/visual_curiosity.py).
+a moving wrist camera. These are [local adaptations](../src/training/visual_curiosity.py).
 
 | Bonus | What the local learner measures | Evidence of subsequent use |
 |---|---|---|

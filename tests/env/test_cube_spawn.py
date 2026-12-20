@@ -14,12 +14,12 @@ import pytest
 import mujoco
 from hydra import compose, initialize
 
-from src.base_env import (
+from src.observations.cpu_env import (
     SO101LiftEnv,
     RuntimeEnvConfig, cube_surface_points_world, cube_visible_surface,
     marker_world_poses, markers_visible, obs_dim_for, sample_cube_orientation,
 )
-from src.shape_obs import VISIBLE_FRACTION_MIN
+from src.observations.shape_obs import VISIBLE_FRACTION_MIN
 
 
 MARKER_FINGER_POS = slice(12, 15)

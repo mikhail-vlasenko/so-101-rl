@@ -4,7 +4,7 @@ poses into the base frame the policy was trained in.
 The camera (`real/vision/pose.py`) reports every tag in its own frame as a solvePnP
 ``(rvec, tvec)``. The policy, however, consumes marker poses in the arm **base**
 frame (MuJoCo world = the `base` body), as xyz + axis-angle rotation vector
-(`src/base_env.py::marker_world_poses`). The single missing link is the camera's
+(`src/observations/cpu_env.py::marker_world_poses`). The single missing link is the camera's
 pose in the base frame, `T_base_cam`.
 
 We never touch MuJoCo's OpenGL camera matrix here, so the OpenCV camera
@@ -60,7 +60,7 @@ def mat_to_pos_rotvec(T):
     """4×4 transform -> (pos (3,), rotvec (3,)).
 
     `rotvec` is an axis-angle vector, the exact output format of
-    `src/base_env.py::marker_world_poses`, so a base-frame tag pose built here is
+    `src/observations/cpu_env.py::marker_world_poses`, so a base-frame tag pose built here is
     interchangeable with the sim's marker observation.
     """
     pos = T[:3, 3].copy()

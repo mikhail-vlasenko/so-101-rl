@@ -13,7 +13,7 @@ import mujoco_warp as mjw
 import torch
 import warp as wp
 
-from src.table import JAW_MATERIALS
+from src.sim.scene import JAW_MATERIALS
 
 
 def enabled(w):

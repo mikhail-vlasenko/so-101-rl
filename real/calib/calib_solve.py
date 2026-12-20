@@ -41,7 +41,7 @@ from real.calib.extrinsics import (
 )
 from real.marker_spec import TABLE_TAG_IDS
 from real.vision.stereo_rig import CAMERA_NAMES
-from src.base_env import TAG_CAM_NAME
+from src.observations.cpu_env import TAG_CAM_NAME
 
 
 def site_mat(data, site_id):

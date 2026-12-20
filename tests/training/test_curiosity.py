@@ -5,7 +5,7 @@ import pytest
 import torch
 from omegaconf import OmegaConf
 
-from src.curiosity import Curiosity
+from src.training.curiosity import Curiosity
 
 
 def settings(method):
@@ -96,8 +96,8 @@ def test_shuffle_preserves_live_rewards(method):
 def test_ppo_bonus_keeps_same_first_actions_and_task_returns():
     pytest.importorskip("mujoco_warp")
     pytest.importorskip("torchrl")
-    from src.lift_env import config, LiftEnv
-    from src.ppo import PPO
+    from src.sim.env import config, LiftEnv
+    from src.training.ppo import PPO
     from src.train import policy, setup
 
     cfg = config(["recipe=drawer", "lift.worlds=16", "lift.bank_size=256",

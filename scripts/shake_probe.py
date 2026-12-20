@@ -48,7 +48,7 @@ from real.twin.constants import (
 )
 from real.twin.mapping import FOLLOWER_CALIBRATION_PATH, JOINT_NAMES, load_joint_maps
 from real.twin.servo_io import ServoBus
-from src.units import raw_units_to_rad
+from src.control.units import raw_units_to_rad
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 

@@ -16,8 +16,8 @@ import pytest
 
 from hydra import compose, initialize
 
-from src.base_env import SO101LiftEnv, RuntimeEnvConfig, marker_world_poses
-from src.camera_sim import CameraSim
+from src.observations.cpu_env import SO101LiftEnv, RuntimeEnvConfig, marker_world_poses
+from src.observations.camera_sim import CameraSim
 
 CONTROL_DT = 1.0 / 15.0
 SUBSTEP = CONTROL_DT / 10.0
@@ -126,7 +126,7 @@ def test_camera_sim_jitter_makes_age_drift():
 def test_snapshots_are_taken_per_capture_not_per_substep():
     """needs_state must claim one substep per scheduled capture, not one per
     substep. The caller's snapshot resolves occlusion against every camera and
-    dominates the cost of a step (src/base_env._capture_camera_state), while
+    dominates the cost of a step (src/observations/cpu_env._capture_camera_state), while
     the schedule only ever consumes one state per frame."""
     frame_s = CAM["frame_ms"] * 1e-3
     cam = _camera(frame_s, (0.045, 0.045))

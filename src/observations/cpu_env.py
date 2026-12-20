@@ -9,35 +9,35 @@ import gymnasium as gym
 from gymnasium import spaces
 from omegaconf import DictConfig, OmegaConf
 
-from src.lift_geometry import (
+from src.sim.geometry import (
     CUBE_TAG_SITE_NAME, FIXED_JAW_NAMES, GRASP_MAX_DISTANCE_M, MOVING_JAW_NAMES, REST_FACES,
 )
-from src.camera_sim import CameraSim
-from src.controller_state import CONTROLLER_OBS_DIM, controller_state
-from src.bps import (
+from src.observations.camera_sim import CameraSim
+from src.control.controller_state import CONTROLLER_OBS_DIM, controller_state
+from src.observations.bps import (
     BPS_OBS_DIM,
     BPSConfig,
     BPSMeasurement,
     BPSObsState,
     load_bps_config,
 )
-from src.marker_noise import CameraIntrinsics, anisotropic_pos_noise, load_camera_intrinsics
-from src.obs_history import ObsHistory
-from src.robot_spec import EE_SITE_NAME, JOINT_NAMES
-from src.servo_profile import ServoProfile
-from src.servo_target import ServoTargetLimiter
-from src.shape_obs import (
+from src.observations.marker_noise import CameraIntrinsics, anisotropic_pos_noise, load_camera_intrinsics
+from src.observations.history import ObsHistory
+from src.control.robot_spec import EE_SITE_NAME, JOINT_NAMES
+from src.control.servo_profile import ServoProfile
+from src.control.servo_target import ServoTargetLimiter
+from src.observations.shape_obs import (
     MARKER_AGE_CAP_S,
     STATIC_DWELL_S,
     VISIBLE_FRACTION_MIN,
     ObjectChannelDriver,
 )
-from src.sim_bps import (
+from src.observations.sim_bps import (
     SyntheticBPSGenerator,
     SyntheticCloudConfig,
     clean_synthetic_cloud_config,
 )
-from src.surface_cloud import (
+from src.observations.surface_cloud import (
     OCCLUDER_GEOMGROUP as _OCCLUDER_GEOMGROUP,
     transform_box_surface_points_world,
     unit_box_surface_points,
@@ -390,7 +390,7 @@ def sample_cube_orientation(rng, half_extents, smallest_face_only=False,
 class SO101LiftEnv(gym.Env):
     """CPU diagnostic scene. The Gym reward indicates a grasped height crossing.
 
-    Wrist training and its sustained-hold metric live in src.lift_env.
+    Wrist training and its sustained-hold metric live in src.sim.env.
     """
 
     metadata = {"render_modes": ["human"], "render_fps": 20}
@@ -427,7 +427,7 @@ class SO101LiftEnv(gym.Env):
         self._prev_actions = np.zeros((self.prev_actions_n, self.n_joints), dtype=np.float32)
 
         # Firmware motion-profile model: ctrl carries the profiled setpoint,
-        # not the raw tick target (see src/servo_profile.py).
+        # not the raw tick target (see src/control/servo_profile.py).
         self._servo_profile = ServoProfile(self.n_joints)
         self._target_limiter = ServoTargetLimiter(self.model, self.action_scale)
         self._ctrl_target = None
@@ -488,7 +488,7 @@ class SO101LiftEnv(gym.Env):
         self.cube_cams = (self.tag_cam, self.tag_cam_aux)
         # Camera geometry for the anisotropic (camera-frame) marker noise: focal
         # length from the solved intrinsics and each obs tag's printed edge length,
-        # both the same calibration the real solvePnP pipeline uses (src/marker_noise.py,
+        # both the same calibration the real solvePnP pipeline uses (src/observations/marker_noise.py,
         # real/marker_spec.py). All arm tags happen to be 20 mm, but map through
         # marker_spec so the obs slots stay the single source of truth.
         self._focal_px = self.tag_cam.intr.focal_px
@@ -535,7 +535,7 @@ class SO101LiftEnv(gym.Env):
         self.cube_high = np.array(env_cfg["cube_high"])
         self.cube_smallest_face_only = bool(env_cfg["cube_smallest_face_only"])
         self.cube_no_flat_spawns = bool(env_cfg["cube_no_flat_spawns"])
-        # Marker/cube obs come from simulated camera frames (src/camera_sim.py);
+        # Marker/cube obs come from simulated camera frames (src/observations/camera_sim.py);
         # qpos/qvel are encoder-path and stay fresh. _cam_frame is the frame the
         # policy currently sees; _prev_qpos_obs feeds the differenced qvel obs.
         if self.cam_latency is None:

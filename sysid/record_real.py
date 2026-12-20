@@ -38,7 +38,7 @@ from real.twin.constants import (
 from real.twin.control import clamp_raw_delta, stream_sub_targets
 from real.twin.mapping import FOLLOWER_CALIBRATION_PATH, JointMaps, load_joint_maps, rad_to_raw, raw_to_rad
 from real.twin.servo_io import ServoBus
-from src.units import max_raw_delta_per_step
+from src.control.units import max_raw_delta_per_step
 from sysid.io import OUT_DIR, REPO_ROOT, write_log
 from sysid.trajectories import SETTLE_S, SYSID_DT, SYSID_HZ, TRAJECTORIES
 

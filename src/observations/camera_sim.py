@@ -22,7 +22,7 @@ state (detector dropout and measurement noise freeze per frame, like real
 capture).
 
 The env only snapshots the substeps `needs_state` claims. A snapshot is
-expensive (occlusion raycasts against every camera, src/base_env.py
+expensive (occlusion raycasts against every camera, src/observations/cpu_env.py
 `_capture_camera_state`) while the schedule consumes one per frame: at 30 fps
 against a 150 Hz substep rate, snapshotting unconditionally built and threw
 away four of every five.

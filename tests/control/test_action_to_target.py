@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from omegaconf import OmegaConf
 
-from src.units import (
+from src.control.units import (
     SERVO_DEADZONE_RAW,
     SERVO_RAW_UNIT_RAD,
     action_to_target,

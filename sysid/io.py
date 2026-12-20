@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from src.robot_spec import JOINT_NAMES
+from src.control.robot_spec import JOINT_NAMES
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = REPO_ROOT / "sysid_logs"

@@ -123,7 +123,7 @@ def test_promotion_needs_distinct_shapes_and_no_wobble_in_the_group():
 
 
 def test_encoder_peak_uses_timed_window_even_with_uneven_reads(tmp_path):
-    from src.units import raw_units_to_rad
+    from src.control.units import raw_units_to_rad
 
     path = tmp_path / "probe_shoulder_pan_trial_1234567890.csv"
     path.write_text(
@@ -317,7 +317,7 @@ def test_pan_acceleration_matches_only_poses_with_slight_wobble():
 
 
 def test_late_motion_counts_final_center_hold_not_earlier_crossings(tmp_path):
-    from src.units import raw_units_to_rad
+    from src.control.units import raw_units_to_rad
 
     path = tmp_path / "probe_shoulder_pan_trial_1000.csv"
     with path.open("w") as f:

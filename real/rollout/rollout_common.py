@@ -17,10 +17,10 @@ import numpy as np
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
-from src.controller_state import controller_state
-from src.servo_profile import ServoProfile
-from src.servo_target import ServoTargetLimiter
-from src.units import max_raw_delta_per_step
+from src.control.controller_state import controller_state
+from src.control.servo_profile import ServoProfile
+from src.control.servo_target import ServoTargetLimiter
+from src.control.units import max_raw_delta_per_step
 
 from ..twin.constants import (
     FOLDED_REST_QPOS,

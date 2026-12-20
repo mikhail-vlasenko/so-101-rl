@@ -19,7 +19,7 @@ from real.rollout.rollout_common import ArmLoop, load_lift_config
 from real.twin.constants import INTERP_HZ, PACKETS_PER_TICK
 from real.twin.control import stream_sub_targets
 from real.twin.mapping import JOINT_NAMES
-from src.units import SERVO_DEADZONE_RAW
+from src.control.units import SERVO_DEADZONE_RAW
 
 
 @dataclass(frozen=True)

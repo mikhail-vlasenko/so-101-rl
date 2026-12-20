@@ -11,7 +11,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from src import drawer, sponge_machine
+from src.tasks import drawer, sponge_machine
 
 
 JAW_MATERIALS = ("wrist_roll_follower_so101_v1_material", "moving_jaw_so101_v1_material")

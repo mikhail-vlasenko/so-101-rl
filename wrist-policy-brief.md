@@ -20,7 +20,7 @@ Start in `~/so-101-rl` and read `AGENTS.md`. Keep CPU MuJoCo as a behavioral ref
 | Area | Suggested approach |
 |---|---|
 | Robot | Reuse the fitted `so101/so101.xml` and `so101/scene_lift.xml`. The sponge is called `cube`. Attach the camera to the fixed gripper body. |
-| Control | Keep six bounded joint deltas at 15 Hz, including the jaw. Preserve the limits and servo response in `src/units.py`, `src/servo_target.py`, `src/servo_profile.py` and `ArmLoop` in `real/rollout/rollout_common.py`. |
+| Control | Keep six bounded joint deltas at 15 Hz, including the jaw. Preserve the limits and servo response in `src/control/units.py`, `src/control/servo_target.py`, `src/control/servo_profile.py` and `ArmLoop` in `real/rollout/rollout_common.py`. |
 | Perception | Replace arm tags, stereo triangulation, point-cloud features (BPS) and the derived 3D object vector. Keep exact poses and contacts available to the critic, rewards and evaluation only. |
 | Training | The Stable-Baselines3 subprocess setup steps CPU environments. Build a batched GPU path for physics, images, rewards and resets. Reuse configuration, logging and tests where practical. |
 

@@ -68,7 +68,7 @@ Freed tag mounts: each arm tag's XML site position starts as a by-hand estimate 
 the tag is taped, so its 3D centre offset is solved jointly with the bias (strong XML
 prior; see MOUNT_PRIOR_W) to keep a mis-taped tag from being absorbed as a fake encoder
 offset. The solved site centres are written back into so101/so101.xml: training's marker
-observations are FK of those sites (src/base_env.py), so a site that doesn't match the
+observations are FK of those sites (src/observations/cpu_env.py), so a site that doesn't match the
 physical tag is a systematic sim-vs-real offset in the marker channels (measured ~1.5 mm
 mean / ~3 mm at the tails before this write-back existed).
 
@@ -130,8 +130,8 @@ from real.vision.pose import PoseEstimator
 from real.vision.stereo_rig import CAMERA_NAMES, open_rig_camera
 from real.twin.mapping import JOINT_NAMES, load_joint_maps, raw_to_rad
 from real.twin.servo_io import ServoBus
-from src.base_env import MARKER_SITE_NAMES, markers_visible, tag_cam_model
-from src.units import max_raw_delta_per_step
+from src.observations.cpu_env import MARKER_SITE_NAMES, markers_visible, tag_cam_model
+from src.control.units import max_raw_delta_per_step
 from sysid.record_real import CONFIG_YAML, HOMING_S, SETTLE_S, smooth_ramp, stream
 from sysid.trajectories import SYSID_HZ
 

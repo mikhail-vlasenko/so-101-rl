@@ -18,7 +18,7 @@ import cv2
 import numpy as np
 import yaml
 
-from src.bps import BPSConfig, BPSMeasurement, encode_bps, voxel_first_indices
+from src.observations.bps import BPSConfig, BPSMeasurement, encode_bps, voxel_first_indices
 
 from real.calib.calibrate_stereo import StereoRectification, load_stereo_rectification
 from real.marker_spec import SPONGE_TAG_IDS

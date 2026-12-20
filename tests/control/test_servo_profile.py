@@ -1,4 +1,4 @@
-"""Contract tests for the firmware motion-profile model (src/servo_profile.py).
+"""Contract tests for the firmware motion-profile model (src/control/servo_profile.py).
 
 The profile must behave like the Feetech trapezoidal planner: velocity ramps
 at the accel-register rate, is capped at the speed-register rate, decelerates
@@ -9,8 +9,8 @@ when the limits are far from binding.
 import numpy as np
 import pytest
 
-from src.servo_profile import ServoProfile
-from src.units import SERVO_ACCEL_UNIT_RAD_S2, SERVO_SPEED_UNIT_RAD_S
+from src.control.servo_profile import ServoProfile
+from src.control.units import SERVO_ACCEL_UNIT_RAD_S2, SERVO_SPEED_UNIT_RAD_S
 
 DT = 1.0 / 150.0  # so101.xml timestep
 N_SUBSTEPS = 10   # 15 Hz control tick

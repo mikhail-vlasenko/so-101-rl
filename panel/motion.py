@@ -18,7 +18,7 @@ from panel.registry import REPO_ROOT
 from panel.trial_plan import CONFIG, Observation, Sweep, recommend
 from real.diagnostics.trial_config import COORDINATED, coordinated_ranges
 from real.twin.constants import INTERP_HZ, PACKETS_PER_TICK
-from src.units import raw_units_to_rad
+from src.control.units import raw_units_to_rad
 
 router = APIRouter()
 ROOT = REPO_ROOT / "rollouts"

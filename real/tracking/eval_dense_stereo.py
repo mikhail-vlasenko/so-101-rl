@@ -64,7 +64,7 @@ from real.tracking.shape_dataset import (
     load_mask,
     load_workspace_bounds,
 )
-from src.shape_obs import STATIC_DWELL_S, VISIBLE_FRACTION_MIN, is_static
+from src.observations.shape_obs import STATIC_DWELL_S, VISIBLE_FRACTION_MIN, is_static
 
 
 def relabel_static(records: list[dict], config: DenseStereoConfig) -> list[bool]:

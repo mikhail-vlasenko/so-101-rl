@@ -9,9 +9,9 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from omegaconf import OmegaConf
 
-from src import drawer, sponge_machine
-from src.run_config import policy_settings
-from src.table import LAYERS, mounted, resize_sponge, lift_scene
+from src.tasks import drawer, sponge_machine
+from src.policy.checkpoint import policy_settings
+from src.sim.scene import LAYERS, mounted, resize_sponge, lift_scene
 
 
 def drawer_framing(z):

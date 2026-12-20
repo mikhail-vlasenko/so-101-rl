@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 import torch
 
-from src.lift_env import LiftEnv, config
-from src.ppo import PPO
+from src.sim.env import LiftEnv, config
+from src.training.ppo import PPO
 from src.train import policy, setup
 
 

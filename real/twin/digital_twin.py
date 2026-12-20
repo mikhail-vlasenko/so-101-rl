@@ -21,7 +21,7 @@ import mujoco.viewer
 import numpy as np
 from omegaconf import OmegaConf
 
-from src.units import max_raw_delta_per_step
+from src.control.units import max_raw_delta_per_step
 
 from .constants import (
     INTERP_HZ,

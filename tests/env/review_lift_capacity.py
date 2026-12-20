@@ -11,10 +11,10 @@ from statistics import median
 import pytest
 import torch
 
-from src import lift_env
+from src.sim import env as lift_env
 from src.train import policy, setup
-from src.lift_env import LiftEnv, config
-from src.curriculum import apply_level
+from src.sim.env import LiftEnv, config
+from src.training.curriculum import apply_level
 
 
 @pytest.mark.skipif("WRIST_CAPACITY_POLICY" not in os.environ, reason="needs compatible weights")

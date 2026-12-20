@@ -25,7 +25,7 @@ Used by the CPU lift reference and sysid.replay_sim.
 import numpy as np
 
 from real.twin.constants import SERVO_ACCEL, SERVO_SPEED
-from src.units import SERVO_ACCEL_UNIT_RAD_S2, SERVO_SPEED_UNIT_RAD_S
+from src.control.units import SERVO_ACCEL_UNIT_RAD_S2, SERVO_SPEED_UNIT_RAD_S
 
 
 class ServoProfile:

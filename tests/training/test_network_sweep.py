@@ -5,7 +5,7 @@ from omegaconf import OmegaConf
 
 from src.eval import saved_config
 from src.train import Policy, Segmentation
-from src.lift_env import config
+from src.sim.env import config
 
 
 @pytest.mark.parametrize("channels,extra,hidden,layers", [

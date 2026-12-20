@@ -3,7 +3,7 @@ import numpy as np
 import mujoco
 import pytest
 
-from src.base_env import (
+from src.observations.cpu_env import (
     RuntimeEnvConfig, SO101LiftEnv, _cube_faces_opposed, _dominant_loaded_cube_face,
 )
 

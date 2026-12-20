@@ -50,7 +50,7 @@ ROLES = {
 }
 
 # Tag id -> the so101.xml site modelling the same physical tag, named exactly as
-# in src.base_env.MARKER_SITE_NAMES. The calibrator uses each site's FK pose as
+# in src.observations.cpu_env.MARKER_SITE_NAMES. The calibrator uses each site's FK pose as
 # the base-frame anchor for its tag; the rollout writes a measured tag into the
 # observation slot of its site. Keep the ids in sync with ROLES.
 ARM_TAG_TO_SITE = {0: "marker_finger", 2: "marker_wrist"}

@@ -4,7 +4,7 @@ import mujoco
 import numpy as np
 import pytest
 
-from src.base_env import (
+from src.observations.cpu_env import (
     SO101LiftEnv,
     EE_OBJECT_DELTA_DIM,
     MARKER_AGE_CAP_S,
@@ -14,8 +14,8 @@ from src.base_env import (
     cube_visible_surface,
     state_dim_for,
 )
-from src.bps import BPS_DISTANCE_DIM
-from src.shape_obs import STATIC_DWELL_S
+from src.observations.bps import BPS_DISTANCE_DIM
+from src.observations.shape_obs import STATIC_DWELL_S
 
 
 STATE_DIM = state_dim_for(2, False)

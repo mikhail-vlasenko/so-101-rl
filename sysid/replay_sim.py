@@ -6,7 +6,7 @@ command shaping as the real bus: the per-tick raw-delta clamp
 (real/twin/control.clamp_raw_delta — binding whenever a trajectory commands
 more than ~1.1 rad/s, e.g. the large-amplitude chirp segments), per-tick
 sub-target interpolation, and the firmware's trapezoidal setpoint profile
-(src/servo_profile.py).
+(src/control/servo_profile.py).
 
 Usage:
     python -m sysid.replay_sim --traj sweep_shoulder_pan
@@ -20,9 +20,9 @@ import mujoco
 import numpy as np
 from omegaconf import OmegaConf
 
-from src.robot_spec import JOINT_NAMES
-from src.servo_profile import ServoProfile
-from src.units import clamp_target_delta, max_raw_delta_per_step, raw_units_to_rad
+from src.control.robot_spec import JOINT_NAMES
+from src.control.servo_profile import ServoProfile
+from src.control.units import clamp_target_delta, max_raw_delta_per_step, raw_units_to_rad
 from sysid.io import OUT_DIR_SIM, REPO_ROOT, write_log
 from sysid.trajectories import SETTLE_S, SYSID_DT, SYSID_HZ, TRAJECTORIES
 

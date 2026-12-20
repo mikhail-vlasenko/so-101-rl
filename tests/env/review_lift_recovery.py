@@ -9,7 +9,7 @@ import torch
 
 from src.eval import report, rollout, saved_config
 from src.train import policy, setup
-from src.lift_env import LiftEnv
+from src.sim.env import LiftEnv
 
 
 @pytest.mark.skipif("WRIST_CHECKPOINT" not in os.environ, reason="Set WRIST_CHECKPOINT for the grip sweep")

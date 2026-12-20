@@ -14,7 +14,7 @@ import time
 import numpy as np
 from hydra import compose, initialize
 
-from src.base_env import SO101LiftEnv, RuntimeEnvConfig
+from src.observations.cpu_env import SO101LiftEnv, RuntimeEnvConfig
 
 
 def make_env(render=False):

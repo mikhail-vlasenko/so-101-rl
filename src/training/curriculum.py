@@ -6,7 +6,7 @@ moments, exploration and the captured physics graph intact.
 """
 from collections import deque
 
-from src.lift_env import dense_ceiling
+from src.sim.env import dense_ceiling
 
 
 def validate(w):

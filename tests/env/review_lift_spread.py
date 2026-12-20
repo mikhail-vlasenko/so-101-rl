@@ -4,8 +4,8 @@ import torch
 from torchrl.modules import IndependentNormal
 
 from src.train import Policy, policy, setup
-from src.lift_env import LiftEnv, config
-from src.ppo import PPO, action_params
+from src.sim.env import LiftEnv, config
+from src.training.ppo import PPO, action_params
 
 
 @pytest.mark.parametrize("adaptive", [False, True])

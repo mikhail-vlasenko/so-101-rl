@@ -9,10 +9,10 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from src import drawer
-from src.curriculum import apply_level
+from src.tasks import drawer
+from src.training.curriculum import apply_level
 from src.eval import hold_events, jaw_events, reset_trial, saved_config
-from src.lift_env import LiftEnv
+from src.sim.env import LiftEnv
 from src.train import policy, setup
 from real.twin.constants import DRIVE_SESSION
 

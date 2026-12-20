@@ -11,7 +11,7 @@ import warp as wp
 
 from src.eval import saved_config
 from src.train import Segmentation, policy, policy_rgb, setup
-from src.lift_env import LiftEnv, config
+from src.sim.env import LiftEnv, config
 
 
 def test_raised_objects_are_visual_only():

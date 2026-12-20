@@ -10,8 +10,8 @@ import pytest
 
 from real.twin.constants import SERVO_ACCEL, SERVO_SPEED, STS3215_STALL_TORQUE_NM
 from real.twin.mapping import JOINT_NAMES
-from src.table import lift_scene
-from src.servo_profile import ServoProfile
+from src.sim.scene import lift_scene
+from src.control.servo_profile import ServoProfile
 from sysid.fitted_drive import ARM_FIT, load_drive
 from sysid.replay_sim import n_substeps_for, run_one
 from sysid.session_fit import Replay, Trace, bare_model, metrics, read_session

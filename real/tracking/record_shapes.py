@@ -9,7 +9,7 @@ cache (real/tracking/shape_dataset.py), so the dataset stays estimator-agnostic
 and one recording session serves every candidate.
 
 Static/moving is auto-labeled from the GT body track with the same
-`is_static` gate the online pipeline uses (src/shape_obs.py). A live coverage
+`is_static` gate the online pipeline uses (src/observations/shape_obs.py). A live coverage
 checklist (resting-face class x yaw bin x workspace region, static/moving,
 settle events) prints as you go; occlusion coverage (park the arm over the
 sponge at roughly 0/25/50/75 percent per camera) is a manual protocol step —
@@ -52,7 +52,7 @@ from real.vision.overlay import (
 )
 from real.vision.pose import PoseEstimator
 from real.vision.stereo_rig import CAMERA_NAMES, open_rig_camera
-from src.shape_obs import STATIC_DWELL_S, is_static
+from src.observations.shape_obs import STATIC_DWELL_S, is_static
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 

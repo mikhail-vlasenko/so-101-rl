@@ -8,7 +8,7 @@ import torch
 pytest.importorskip("torchrl", reason="install requirements/torchrl.txt for wrist training")
 from tensordict import TensorDict
 
-from src.ppo import Rehearsal, minibatches, objective, targets
+from src.training.ppo import Rehearsal, minibatches, objective, targets
 
 
 def test_rehearsal_tracks_top_returns_and_keeps_temporal_order():
@@ -123,7 +123,7 @@ def test_minibatches_replay_valid_prefixes_once_per_epoch():
 def test_prepared_replay_shares_mask_features_and_gradients(mode):
     """The joint pass must match separately scoring the raw policy and decoder."""
     pytest.importorskip("mujoco_warp")
-    from src.lift_env import config
+    from src.sim.env import config
     from src.train import Policy, Segmentation
 
     torch.manual_seed(3)
@@ -165,9 +165,9 @@ def test_prepared_replay_shares_mask_features_and_gradients(mode):
 def test_named_metrics_mask_finished_worlds():
     """A two-tick drawer rollout, with one world done after its first tick."""
     pytest.importorskip("mujoco_warp")
-    from src.lift_env import config
+    from src.sim.env import config
     from src.train import Policy
-    from src.ppo import PPO
+    from src.training.ppo import PPO
 
     w = config(["recipe=drawer", "lift.horizon=1", "lift.episode_ticks=2",
                 "lift.ppo.epochs=1", "lift.ppo.batch=4"]).lift

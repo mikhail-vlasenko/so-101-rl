@@ -13,7 +13,7 @@ import mujoco
 import mujoco.viewer
 from hydra import compose, initialize_config_dir
 
-from src.base_env import SO101LiftEnv, runtime_cfg_from_hydra
+from src.observations.cpu_env import SO101LiftEnv, runtime_cfg_from_hydra
 
 
 def build_lift_env():

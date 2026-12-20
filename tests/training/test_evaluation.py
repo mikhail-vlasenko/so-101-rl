@@ -5,7 +5,7 @@ import torch
 
 from research import drawer_audit
 from src.eval import hold_events, jaw_events, reset_trial
-from src.lift_env import hold_progress
+from src.sim.env import hold_progress
 from src.lift_replay import trial
 
 

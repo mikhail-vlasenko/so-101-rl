@@ -8,9 +8,9 @@ import numpy as np
 from omegaconf import OmegaConf
 import pytest
 
-from src.table import LAYERS, resize_sponge, lift_scene
-from src.lift_geometry import GRASP_MAX_DISTANCE_M
-from src.base_env import SO101LiftEnv, runtime_cfg_from_hydra
+from src.sim.scene import LAYERS, resize_sponge, lift_scene
+from src.sim.geometry import GRASP_MAX_DISTANCE_M
+from src.observations.cpu_env import SO101LiftEnv, runtime_cfg_from_hydra
 
 
 def test_offline_checker_pitch():

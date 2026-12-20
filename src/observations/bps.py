@@ -24,10 +24,10 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from src.shape_obs import MARKER_AGE_CAP_S
+from src.observations.shape_obs import MARKER_AGE_CAP_S
 
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = REPO_ROOT / "conf" / "config.yaml"
 BPS_DISTANCE_DIM = 64
 BPS_AGE_CAP_S = MARKER_AGE_CAP_S

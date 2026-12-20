@@ -6,10 +6,10 @@ import numpy as np
 import pytest
 from hydra import compose, initialize
 
-from src.obs_history import ObsHistory
-from src.bps import BPS_OBS_DIM
-from src.controller_state import CONTROLLER_OBS_DIM
-from src.base_env import SO101LiftEnv, runtime_cfg_from_hydra
+from src.observations.history import ObsHistory
+from src.observations.bps import BPS_OBS_DIM
+from src.control.controller_state import CONTROLLER_OBS_DIM
+from src.observations.cpu_env import SO101LiftEnv, runtime_cfg_from_hydra
 
 
 # ---------------------------------------------------------------- class contract

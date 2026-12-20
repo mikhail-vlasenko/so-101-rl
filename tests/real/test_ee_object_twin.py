@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from hydra import compose, initialize
 
-from src.base_env import SO101LiftEnv, EE_OBJECT_DELTA_DIM, runtime_cfg_from_hydra
+from src.observations.cpu_env import SO101LiftEnv, EE_OBJECT_DELTA_DIM, runtime_cfg_from_hydra
 
 
 @pytest.mark.parametrize("error_source", ["bias", "noise", "passive_play"])

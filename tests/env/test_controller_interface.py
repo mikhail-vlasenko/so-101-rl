@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 from hydra import compose, initialize
 
-from src.base_env import SO101LiftEnv, runtime_cfg_from_hydra
-from src.controller_state import CONTROLLER_OBS_DIM
+from src.observations.cpu_env import SO101LiftEnv, runtime_cfg_from_hydra
+from src.control.controller_state import CONTROLLER_OBS_DIM
 
 
 def config():

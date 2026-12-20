@@ -11,7 +11,7 @@ import mujoco_warp as mjw
 import torch
 import warp as wp
 
-from src.table import mounted
+from src.sim.scene import mounted
 
 
 def dynamics_batches(w):

@@ -8,14 +8,14 @@ import mujoco
 import numpy as np
 import pytest
 
-from src.base_env import (
+from src.observations.cpu_env import (
     SO101LiftEnv,
     MARKER_AGE_CAP_S, MARKER_VIS_MAX_ANGLE_DEG,
     MARKER_VIS_NEAR_ANGLE_DEG, N_MARKERS, CameraModel, RuntimeEnvConfig,
     marker_dropout_prob, marker_world_normals, marker_world_poses, markers_visible,
     tag_cam_model,
 )
-from src.marker_noise import load_camera_intrinsics
+from src.observations.marker_noise import load_camera_intrinsics
 
 
 def _prob(data, site_ids, cam, p_near, p_far):
@@ -324,7 +324,7 @@ def test_marker_render_colors_track_detection(env):
     """Each marker site's render rgba is green when detected this frame, red when
     not — retinted with each camera frame (visual only). Swept over wrist_roll so
     the finger tag deterministically passes through both states."""
-    from src.base_env import MARKER_HIDDEN_RGBA, MARKER_VISIBLE_RGBA
+    from src.observations.cpu_env import MARKER_HIDDEN_RGBA, MARKER_VISIBLE_RGBA
 
     env.reset(seed=0)
     _pose_low(env)

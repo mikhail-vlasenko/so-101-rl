@@ -13,8 +13,8 @@ import warp as wp
 from src.eval import saved_config
 from src.lift_replay import audit
 from src.train import arguments, setup, train
-from src.lift_env import LiftEnv, config, dense_ceiling
-from src.curriculum import Curriculum, apply_level, progress, validate
+from src.sim.env import LiftEnv, config, dense_ceiling
+from src.training.curriculum import Curriculum, apply_level, progress, validate
 from sysid.fitted_drive import ARM_FIT
 
 

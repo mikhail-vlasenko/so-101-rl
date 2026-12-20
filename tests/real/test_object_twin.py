@@ -1,6 +1,6 @@
 """Sim/real twin contract for live gating and held BPS publication.
 
-The sim env (src/base_env._ingest_frame) and the real rollout
+The sim env (src/observations/cpu_env._ingest_frame) and the real rollout
 (the Stage 5 real worker) must drive the same live gate and BPS hold state.
 This test records one sim
 episode's raw measurement sequence and pushes it through a standalone driver
@@ -13,9 +13,9 @@ import numpy as np
 import pytest
 from hydra import compose, initialize
 
-from src.base_env import SO101LiftEnv, RuntimeEnvConfig, state_dim_for
-from src.bps import BPS_DISTANCE_DIM, BPSObsState
-from src.shape_obs import STATIC_DWELL_S, ObjectChannelDriver
+from src.observations.cpu_env import SO101LiftEnv, RuntimeEnvConfig, state_dim_for
+from src.observations.bps import BPS_DISTANCE_DIM, BPSObsState
+from src.observations.shape_obs import STATIC_DWELL_S, ObjectChannelDriver
 
 # Default layout (marker_include_rot=False): see tests/env/test_cube_channels.py.
 LIVE = slice(20, 23)

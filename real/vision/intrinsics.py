@@ -1,6 +1,6 @@
 """Camera-name -> per-unit intrinsics-file mapping (cv2-free).
 
-Split out of real/vision/pose.py so the sim side (src/marker_noise.py, which
+Split out of real/vision/pose.py so the sim side (src/observations/marker_noise.py, which
 builds its CameraIntrinsics view of the same YAMLs) can share the single path
 mapping without importing cv2.
 """

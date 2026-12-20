@@ -16,8 +16,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from real.rollout.rollout_common import REPO_ROOT, load_lift_config
-from src.base_env import SO101LiftEnv, RuntimeEnvConfig
-from src.robot_spec import JOINT_NAMES
+from src.observations.cpu_env import SO101LiftEnv, RuntimeEnvConfig
+from src.control.robot_spec import JOINT_NAMES
 
 
 def load_rollout(path: Path) -> dict:

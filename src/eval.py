@@ -12,12 +12,12 @@ from omegaconf import OmegaConf
 import torch
 import warp as wp
 
-from src import drawer, sponge_machine
-from src.curriculum import apply_level
+from src.tasks import drawer, sponge_machine
+from src.training.curriculum import apply_level
 from src.train import arguments, policy, policy_rgb, setup
-from src.lift_env import LiftEnv, config
-from src.recovery import Recovery
-from src.run_config import policy_settings
+from src.sim.env import LiftEnv, config
+from src.evaluation.recovery import Recovery
+from src.policy.checkpoint import policy_settings
 from real.twin.constants import DRIVE_SESSION
 
 
@@ -331,7 +331,7 @@ def evaluate(out, overrides, checkpoint=None, lift=None, *, nominal=False):
             raise ValueError(f"No checkpoint {checkpoint} in {out}")
     progress = [json.loads(row) for row in (out/"train.jsonl").read_text().splitlines()]
     if machine:
-        from src.machine_eval import evaluate_machine
+        from src.evaluation.machine import evaluate_machine
         return evaluate_machine(out, env, net, checkpoints, progress, stage)
     history = []
     for path in checkpoints:

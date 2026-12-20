@@ -62,7 +62,7 @@ from real.calib.extrinsics import load_extrinsics
 from real.marker_spec import ARM_TAG_TO_SITE, TABLE_TAG_IDS
 from real.twin.mapping import JOINT_NAMES, load_joint_maps, raw_to_rad
 from real.twin.servo_io import ServoBus
-from src.units import max_raw_delta_per_step
+from src.control.units import max_raw_delta_per_step
 from sysid.io import OUT_DIR
 from sysid.record_real import CONFIG_YAML
 

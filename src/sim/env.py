@@ -11,16 +11,16 @@ import torch
 import warp as wp
 from mujoco_warp._src.math import quat_to_mat
 
-from src import drawer, sponge_machine
-from src.warp_drive import Drive
-from src.warp_lift import contacts, PULL_BAR, TRAY
-from src.reset import Workspace
-from src.dr import SceneLighting, SensorNoise
-from src.dynamics import Dynamics, dynamics_batches
-from src.desk import Desk, add_props, enabled
-from src.latency import Latency
-from src.table import mounted, lift_scene
-from src.lift_geometry import FIXED_JAW_NAMES, MOVING_JAW_NAMES, GRASP_MAX_DISTANCE_M
+from src.tasks import drawer, sponge_machine
+from src.sim.drive import Drive
+from src.sim.contacts import contacts, PULL_BAR, TRAY
+from src.sim.reset import Workspace
+from src.sim.sensors import SceneLighting, SensorNoise
+from src.sim.dynamics import Dynamics, dynamics_batches
+from src.sim.desk import Desk, add_props, enabled
+from src.sim.latency import Latency
+from src.sim.scene import mounted, lift_scene
+from src.sim.geometry import FIXED_JAW_NAMES, MOVING_JAW_NAMES, GRASP_MAX_DISTANCE_M
 
 ANGLE_SCALE = 4.
 ERROR_SCALE = 10.

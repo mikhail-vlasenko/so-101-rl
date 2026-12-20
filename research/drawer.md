@@ -234,7 +234,7 @@ DRAWER_RUN="$hold" python -m pytest -sv tests/env/review_drawer_feedback.py
 
 ## What the exploration rewards measure
 
-The [optional bonuses](../src/curiosity.py) use simulator labels during
+The [optional bonuses](../src/training/curiosity.py) use simulator labels during
 training. Each rollout is scored before its observations update estimates.
 The bonus enters advantage and value targets, with the same single critic.
 Evaluation uses no bonuses. All runs start with fresh bonus estimators.

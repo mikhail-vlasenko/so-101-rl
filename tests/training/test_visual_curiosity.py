@@ -6,7 +6,7 @@ import pytest
 import torch
 from omegaconf import OmegaConf
 
-from src.visual_curiosity import METHODS, VisualCuriosity, episodic_distance
+from src.training.visual_curiosity import METHODS, VisualCuriosity, episodic_distance
 
 
 def settings(method):
@@ -72,8 +72,8 @@ def test_rnd_scores_arrival_before_fit_and_learns_repeated_images():
 def test_sensor_only_ppo(tmp_path):
     pytest.importorskip("mujoco_warp")
     pytest.importorskip("torchrl")
-    from src.lift_env import config, LiftEnv
-    from src.ppo import PPO
+    from src.sim.env import config, LiftEnv
+    from src.training.ppo import PPO
     from src.train import policy, setup, train
     from src.eval import evaluate
 

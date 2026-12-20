@@ -9,11 +9,11 @@ import warp as wp
 
 from src.eval import compare, sustained
 from src.train import policy, setup
-from src.warp_lift import contacts
-from src.lift_env import ANGLE_SCALE, ERROR_SCALE, LiftEnv, config, grasped
-from src.ppo import PPO
-from src.units import SERVO_RAW_UNIT_RAD
-from src.recovery import Recovery
+from src.sim.contacts import contacts
+from src.sim.env import ANGLE_SCALE, ERROR_SCALE, LiftEnv, config, grasped
+from src.training.ppo import PPO
+from src.control.units import SERVO_RAW_UNIT_RAD
+from src.evaluation.recovery import Recovery
 
 
 def scene(*overrides):

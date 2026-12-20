@@ -5,7 +5,7 @@ import itertools
 import numpy as np
 import pytest
 
-from src.bps import (
+from src.observations.bps import (
     BPS_DISTANCE_DIM,
     BPS_AGE_CAP_S,
     BPSConfig,

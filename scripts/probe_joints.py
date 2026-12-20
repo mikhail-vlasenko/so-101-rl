@@ -5,7 +5,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from src.robot_spec import EE_SITE_NAME, JOINT_NAMES
+from src.control.robot_spec import EE_SITE_NAME, JOINT_NAMES
 
 
 CANDIDATES = [

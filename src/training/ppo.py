@@ -15,7 +15,7 @@ from torchrl.modules import IndependentNormal, ValueOperator
 from torchrl.objectives import ClipPPOLoss
 from torchrl.objectives.value.functional import generalized_advantage_estimate
 
-from src.visual_curiosity import VisualCuriosity
+from src.training.visual_curiosity import VisualCuriosity
 
 
 def targets(rew, val, valid, p, *, center_by_tick=False):

@@ -5,7 +5,7 @@ import numpy as np
 import torch
 
 from src.train import setup
-from src.lift_env import LiftEnv, config
+from src.sim.env import LiftEnv, config
 
 
 def test_reset_throughput():

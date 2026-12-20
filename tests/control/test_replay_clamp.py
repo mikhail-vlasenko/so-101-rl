@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from real.twin.control import clamp_raw_delta
-from src.units import SERVO_RAW_UNIT_RAD, rad_to_raw_units
+from src.control.units import SERVO_RAW_UNIT_RAD, rad_to_raw_units
 from sysid.replay_sim import clamp_traj, max_delta_rad_from_config
 
 MAX_DELTA_RAD = max_delta_rad_from_config()

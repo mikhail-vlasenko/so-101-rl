@@ -34,10 +34,12 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
 
 ## Map
 
-- `src/` — default RGB lift pipeline (`lift_env.py`, `train.py`, `eval.py`,
-  `ppo.py`, `curriculum.py`). See [training.md](training.md) for setup.
-  CPU reference scene and camera diagnostics live in `base_env.py`.
-  Shared command shaping lives in `units.py`, `servo_target.py` and `servo_profile.py`.
+- `src/` — wrist commands (`train`, `eval`, `lift_replay`, `video`). See
+  [training.md](training.md) for setup. `policy/` owns network and run
+  settings, `training/` owns PPO and curricula, `evaluation/` owns audits.
+  `sim/` contains Warp physics and rendering, `tasks/` contains task rules,
+  `control/` shares servo commands with hardware and `observations/` contains
+  the CPU reference scene and camera pipeline.
 - `conf/` — Hydra config. `config.yaml` owns the defaults. `recipe` selects
   wrist experiments, `env/lift.yaml` defines the scene and control settings,
   and `dr` supplies CPU sensor and sponge variation.
@@ -74,7 +76,7 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
   after any remount** — otherwise sim visibility, spawn rejection and CPU replay
   model a camera that isn't there. **Geom group 1 is reserved** for the cameras'
   visible stand-ins: the cube-visibility raycasts start inside those geoms and
-  mask the group out (`src/base_env._OCCLUDER_GEOMGROUP`), so anything else put
+  mask the group out (`src/observations/cpu_env._OCCLUDER_GEOMGROUP`), so anything else put
   there silently stops occluding.
 - **Camera snapshot rate**: the env only snapshots a substep when
   `CameraSim.needs_state` claims it for a scheduled capture — the snapshot
@@ -82,12 +84,12 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
   Anything that consumes world state per *frame* must go through the schedule,
   not the substep loop.
 - **Sim/real twins**: some behavior is implemented twice and must stay identical —
-  marker hold-last-pose/age (`src/base_env.py` ↔ `real/rollout/marker_obs.py`),
+  marker hold-last-pose/age (`src/observations/cpu_env.py` ↔ `real/rollout/marker_obs.py`),
   and `action_to_target`. Change one side, change the other.
-  Both sides drive `src/shape_obs.ObjectChannelDriver` and
-  `src/bps.BPSObsState` — never fork them
+  Both sides drive `src/observations/shape_obs.ObjectChannelDriver` and
+  `src/observations/bps.BPSObsState` — never fork them
   (pinned by `tests/real/test_object_twin.py`).
-- `src/units.py` is the single source of the action → rad → servo-raw chain; never
+- `src/control/units.py` is the single source of the action → rad → servo-raw chain; never
   hand-derive the raw clamp.
 - CPU, Warp and hardware share the calibrated servo profile in
   `real/twin/constants.py`. Use the compiled XML directly. Keep candidate

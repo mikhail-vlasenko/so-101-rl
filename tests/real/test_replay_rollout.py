@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 from real.rollout.rollout_common import load_lift_config
-from src.base_env import SO101LiftEnv, RuntimeEnvConfig
-from src.robot_spec import JOINT_NAMES
+from src.observations.cpu_env import SO101LiftEnv, RuntimeEnvConfig
+from src.control.robot_spec import JOINT_NAMES
 from sysid.replay_rollout import load_rollout, run_replay
 
 

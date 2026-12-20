@@ -9,7 +9,7 @@ import mujoco_warp as mjw
 import torch
 import warp as wp
 
-from src.lift_env import ANGLE_SCALE, ERROR_SCALE
+from src.sim.env import ANGLE_SCALE, ERROR_SCALE
 
 
 def reopening(angles, remaining, cfg):

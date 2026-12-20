@@ -5,8 +5,8 @@ import pytest
 
 from hydra import compose, initialize
 
-from src.base_env import SO101LiftEnv, RuntimeEnvConfig, markers_visible, obs_dim_for, state_dim_for
-from src.marker_noise import pos_noise_sigmas
+from src.observations.cpu_env import SO101LiftEnv, RuntimeEnvConfig, markers_visible, obs_dim_for, state_dim_for
+from src.observations.marker_noise import pos_noise_sigmas
 
 
 # Behavioral tests use distinct values per knob so the per-channel oracles
@@ -94,7 +94,7 @@ def test_constant_obs_dims_are_not_noised(cfg):
 def test_per_step_noise_magnitude_matches_derived_sigmas(cfg):
     """Per-tag position noise is anisotropic in the camera frame: projected onto
     each tag's own ray, the depth component matches the depth sigma and the
-    lateral component the lateral sigma that src.marker_noise derives from that
+    lateral component the lateral sigma that src.observations.marker_noise derives from that
     tag's live distance and size. The cube channels are isotropic: live and
     precise-center noise match their own sigmas per axis. qpos/qvel and the
     rotation channels stay isotropic too."""

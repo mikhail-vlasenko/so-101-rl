@@ -10,9 +10,9 @@ import numpy as np
 import warp as wp
 
 from real.calib.compliance import _INVERT_ITERS, motor_dofadr
-from src.servo_profile import ServoProfile
-from src.servo_target import ServoTargetLimiter
-from src.units import SERVO_DEADZONE_RAW, SERVO_RAW_UNIT_RAD
+from src.control.servo_profile import ServoProfile
+from src.control.servo_target import ServoTargetLimiter
+from src.control.units import SERVO_DEADZONE_RAW, SERVO_RAW_UNIT_RAD
 
 
 @wp.kernel

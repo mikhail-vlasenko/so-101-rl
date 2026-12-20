@@ -12,7 +12,7 @@ import numpy as np
 
 from real.twin.constants import DRIVE_SESSION, STS3215_STALL_TORQUE_NM
 from real.twin.mapping import JOINT_NAMES
-from src.servo_profile import ServoProfile
+from src.control.servo_profile import ServoProfile
 
 
 # Reference for offline validation. Normal runs use the compiled XML directly.

@@ -12,7 +12,7 @@ import time
 
 import yaml
 
-from src.run_config import policy_settings
+from src.policy.checkpoint import policy_settings
 
 
 def history(path, done):

@@ -4,7 +4,7 @@
 obs_noise:
   qpos_sigma: 0.005        # rad,   joint encoder jitter (~0.3°)
   marker_rot_sigma: 0.02   # rad,   per-frame AprilTag orientation jitter (~1°)
-  # Marker position noise is anisotropic in the camera frame (src/marker_noise.py):
+  # Marker position noise is anisotropic in the camera frame (src/observations/marker_noise.py):
   # small in the image plane, large along each tag's own camera ray (solvePnP range from
   # apparent size). lateral = (Z/f)*tag_px_noise, depth = (Z**2/(f*W))*tag_px_noise*tag_depth_factor,
   # with f (~968 px) from camera_intrinsics.yaml and W (0.02 m) the printed tag edge.

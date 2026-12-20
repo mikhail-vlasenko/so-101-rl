@@ -1,7 +1,7 @@
 """Shared servo-side safety / control constants for the real-arm tools.
 
 ArmLoop, the digital twin and diagnostics share these settings. The command
-limits derived from the configured action scale live in src.units.
+limits derived from the configured action scale live in src.control.units.
 """
 
 # Folded pose used when a real-arm rollout parks the arm. Captured from the

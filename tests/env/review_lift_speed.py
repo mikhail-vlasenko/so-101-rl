@@ -7,7 +7,7 @@ import torch
 
 from src.eval import report, rollout, saved_config
 from src.train import policy, setup
-from src.lift_env import LiftEnv
+from src.sim.env import LiftEnv
 
 
 class Scaled:

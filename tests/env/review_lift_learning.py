@@ -15,7 +15,7 @@ import torch
 
 from src.eval import by_start, report, rollout, saved_config
 from src.train import policy, setup
-from src.lift_env import LiftEnv
+from src.sim.env import LiftEnv
 
 
 def test_checkpoint_progress():

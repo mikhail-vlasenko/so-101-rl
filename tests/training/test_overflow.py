@@ -7,7 +7,7 @@ import torch
 
 mjw = pytest.importorskip("mujoco_warp")
 from src.train import train
-from src.lift_env import CONSTRAINT_ROWS, SOLVER_LIMITS, ConstraintOverflow, LiftEnv, config
+from src.sim.env import CONSTRAINT_ROWS, SOLVER_LIMITS, ConstraintOverflow, LiftEnv, config
 
 
 def test_overflow_classification():

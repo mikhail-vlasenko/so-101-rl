@@ -1,9 +1,9 @@
-"""Unit tests for src.marker_noise: anisotropic camera-frame AprilTag position
+"""Unit tests for src.observations.marker_noise: anisotropic camera-frame AprilTag position
 noise. The env-level behaviour (per-tag diffs in a real obs) is covered in
 test_obs_noise.py; here we pin the pure geometry."""
 import numpy as np
 
-from src.marker_noise import anisotropic_pos_noise, load_focal_px, pos_noise_sigmas
+from src.observations.marker_noise import anisotropic_pos_noise, load_focal_px, pos_noise_sigmas
 
 
 def test_load_focal_px_matches_intrinsics():

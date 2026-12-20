@@ -12,11 +12,11 @@ from scipy.optimize import least_squares
 pytest.importorskip("mujoco_warp")
 import warp as wp
 
-from src.lift_env import LiftEnv, config
-from src.table import lift_scene, LAYERS
+from src.sim.env import LiftEnv, config
+from src.sim.scene import lift_scene, LAYERS
 from src.train import Policy, train
 from src.eval import evaluate
-from src.sponge_machine import Schedule, destination, footprint, EXTRA
+from src.tasks.sponge_machine import Schedule, destination, footprint, EXTRA
 
 gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
 

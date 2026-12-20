@@ -5,7 +5,7 @@ import pytest
 
 from hydra import compose, initialize
 
-from src.base_env import SO101LiftEnv, RuntimeEnvConfig, state_dim_for
+from src.observations.cpu_env import SO101LiftEnv, RuntimeEnvConfig, state_dim_for
 
 
 SIGMAS = {

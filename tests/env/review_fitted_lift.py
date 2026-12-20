@@ -7,9 +7,9 @@ import numpy as np
 import pytest
 import torch
 
-from src.lift_env import LiftEnv, config
-from src.servo_profile import ServoProfile
-from src.units import SERVO_DEADZONE_RAW, SERVO_RAW_UNIT_RAD
+from src.sim.env import LiftEnv, config
+from src.control.servo_profile import ServoProfile
+from src.control.units import SERVO_DEADZONE_RAW, SERVO_RAW_UNIT_RAD
 from sysid.fitted_drive import ARM_FIT
 
 

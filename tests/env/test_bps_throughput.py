@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from hydra import compose, initialize
 
-from src.base_env import SO101LiftEnv, runtime_cfg_from_hydra
+from src.observations.cpu_env import SO101LiftEnv, runtime_cfg_from_hydra
 
 
 def test_light_dr_constructs_dense_clouds_at_worker_rate(monkeypatch):

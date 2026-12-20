@@ -37,7 +37,7 @@ from real.calib.compliance import COMP_JOINTS, gravity_deflection
 from real.calib.extrinsics import mat_inv, mat_to_rt, rt_to_mat
 from real.marker_spec import ARM_TAG_TO_SITE
 from real.twin.mapping import load_joint_maps
-from src.base_env import MARKER_SITE_NAMES, markers_visible, tag_cam_model
+from src.observations.cpu_env import MARKER_SITE_NAMES, markers_visible, tag_cam_model
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 XML = REPO_ROOT / "so101" / "scene.xml"

@@ -3,7 +3,7 @@
 import numpy as np
 
 from real.tracking.shape_dataset import CausalMeanPosition
-from src.shape_obs import STATIC_DWELL_S, is_static
+from src.observations.shape_obs import STATIC_DWELL_S, is_static
 
 
 def _filtered_track(points, dt=1.0 / 30.0):

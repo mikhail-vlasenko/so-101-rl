@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from src.shape_obs import (
+from src.observations.shape_obs import (
     MARKER_AGE_CAP_S,
     STATIC_DWELL_S,
     STATIC_SPEED_MAX_M_S,

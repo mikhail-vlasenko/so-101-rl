@@ -30,7 +30,7 @@ from real.tracking.dense_stereo import (
     preprocessing_key,
     sgbm_backend_key,
 )
-from src.bps import bps_fingerprint, encode_bps, load_bps_config
+from src.observations.bps import bps_fingerprint, encode_bps, load_bps_config
 
 
 DEFAULT_JITTER_M = 0.0005

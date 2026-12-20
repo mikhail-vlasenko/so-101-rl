@@ -7,7 +7,7 @@ history and estimate of the firmware profile in policy time.
 
 The physics loop consumes the estimated setpoints. The serial loop streams
 raw targets and lets the firmware generate the physical setpoints. Warp
-runs equivalent batched kernels on device (src/warp_drive.py).
+runs equivalent batched kernels on device (src/sim/drive.py).
 """
 
 import mujoco
@@ -17,8 +17,8 @@ from real.calib.calibration import load_calibration, load_compliance
 from real.calib.compliance import encoder_raw_to_true, true_to_encoder_raw
 from real.twin.control import clamp_raw_delta
 from real.twin.mapping import FOLLOWER_CALIBRATION_PATH, JointMaps, load_joint_maps
-from src.servo_profile import ServoProfile
-from src.units import action_to_target, max_raw_delta_per_step
+from src.control.servo_profile import ServoProfile
+from src.control.units import action_to_target, max_raw_delta_per_step
 
 
 class ServoTargetLimiter:

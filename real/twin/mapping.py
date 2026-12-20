@@ -17,7 +17,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from src import robot_spec
+from src.control import robot_spec
 
 FOLLOWER_CALIBRATION_PATH = Path(__file__).resolve().parents[1] / "follower_calibration.json"
 

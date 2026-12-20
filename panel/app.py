@@ -24,8 +24,8 @@ from panel import motion, policies
 from snellius import ledger
 from panel.trial_plan import CONFIG as TRIAL_CONFIG, MANUAL
 from real.diagnostics.trial_config import PROBE_ACCEL, pan_gains
-from src.run_config import rgb_size
-from src.units import raw_units_to_rad
+from src.policy.checkpoint import rgb_size
+from src.control.units import raw_units_to_rad
 from panel.camera_service import CameraService, default_settings
 from panel.registry import (
     MACHINE_STAGE,

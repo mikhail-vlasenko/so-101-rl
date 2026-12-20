@@ -6,7 +6,7 @@ same commands. Fit one effective stiffness per axis (a common register P
 does not imply equal joint stiffness), plus shared damping, friction, rotor
 inertia and filter time. Hold out the reach and extended hold. Never change
 link inertias to absorb a missing payload. The camera and bracket are a
-separate welded body added by src.table for mounted training.
+separate welded body added by src.sim.scene for mounted training.
 """
 
 from dataclasses import dataclass
@@ -20,7 +20,7 @@ from scipy.optimize import least_squares
 
 from real.twin.constants import SERVO_ACCEL, SERVO_POSITION_KP, SERVO_SPEED
 from real.twin.mapping import JOINT_NAMES
-from src.servo_profile import ServoProfile
+from src.control.servo_profile import ServoProfile
 from sysid.fitted_drive import configure
 from sysid.io import read_log
 from sysid.replay_sim import DEFAULT_XML, n_substeps_for

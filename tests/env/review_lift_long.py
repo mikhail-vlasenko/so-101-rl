@@ -3,8 +3,8 @@ import pytest
 import torch
 
 from src.train import Segmentation, policy, setup
-from src.lift_env import LiftEnv, config, hold_progress
-from src.ppo import PPO, targets
+from src.sim.env import LiftEnv, config, hold_progress
+from src.training.ppo import PPO, targets
 
 
 def test_hold_progress():

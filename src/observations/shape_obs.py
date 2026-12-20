@@ -3,7 +3,7 @@
 The fast object channel is the triangulated centroid of the two cameras'
 segmentation masks.  Sim and real both feed this module so hold-last/age and
 the static gate cannot drift between them.  The precise visible-surface
-observation is owned separately by :mod:`src.bps`; this module deliberately
+observation is owned separately by :mod:`src.observations.bps`; this module deliberately
 contains no shape estimator or precise-channel representation.
 """
 
@@ -68,7 +68,7 @@ class ObjectChannelDriver:
     ``ingest_live`` refreshes the held centroid and extends the gate history.
     ``gate_open`` combines the history decision with per-view visibility.  A
     caller that gets a true result may publish a BPS measurement to its own
-    :class:`src.bps.BPSObsState`.
+    :class:`src.observations.bps.BPSObsState`.
     """
 
     def __init__(self):

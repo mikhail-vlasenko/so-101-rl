@@ -40,7 +40,7 @@ from real.calib.calibration import load_calibration, load_compliance
 from real.calib.extrinsics import load_extrinsics
 from real.marker_spec import ARM_TAG_TO_SITE
 from real.twin.mapping import JOINT_NAMES, load_joint_maps
-from src.base_env import tag_cam_world_pos
+from src.observations.cpu_env import tag_cam_world_pos
 
 DEFAULT_OUT = Path(__file__).resolve().parent / "calib_residuals.png"
 TAG_COLORS = {0: "#1f77b4", 2: "#d62728"}   # marker_finger, marker_wrist

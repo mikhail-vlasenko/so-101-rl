@@ -13,8 +13,8 @@ import numpy as np
 import torch
 import warp as wp
 
-from src.lift_geometry import CUBE_TAG_SITE_NAME, REST_FACES
-from src.table import LAYERS, layer_shapes, mounted
+from src.sim.geometry import CUBE_TAG_SITE_NAME, REST_FACES
+from src.sim.scene import LAYERS, layer_shapes, mounted
 
 
 @wp.kernel

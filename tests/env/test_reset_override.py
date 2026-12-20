@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from hydra import compose, initialize
 
-from src.base_env import SO101LiftEnv, RuntimeEnvConfig, sample_cube_orientation
+from src.observations.cpu_env import SO101LiftEnv, RuntimeEnvConfig, sample_cube_orientation
 
 QPOS = np.array([0.3, -1.5, 1.57, -0.4, 1.45, -0.01])
 

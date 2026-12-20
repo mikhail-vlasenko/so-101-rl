@@ -12,11 +12,11 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from src import drawer
+from src.tasks import drawer
 from src.eval import hold_events, reset_trial, saved_config
-from src.lift_env import config
+from src.sim.env import config
 from src.lift_replay import ReplayLift, fingerprint
-from src.table import lift_scene
+from src.sim.scene import lift_scene
 from src.train import policy, setup
 from real.twin.constants import DRIVE_SESSION
 

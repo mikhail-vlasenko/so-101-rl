@@ -9,7 +9,7 @@ import numpy as np
 from real.rollout.rollout_common import ArmLoop
 from real.twin.constants import FOLDED_REST_QPOS
 from real.twin.mapping import JOINT_NAMES
-from src.units import max_raw_delta_per_step
+from src.control.units import max_raw_delta_per_step
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent

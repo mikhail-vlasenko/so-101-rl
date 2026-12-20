@@ -14,7 +14,7 @@ import torch
 
 from research.drawer_audit import reference_env
 from src.eval import rollout, saved_config
-from src.lift_env import config
+from src.sim.env import config
 from src.train import policy
 
 

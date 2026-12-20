@@ -13,10 +13,10 @@ from pathlib import Path
 import pytest
 import torch
 
-from src.lift_env import config, LiftEnv
-from src.ppo import PPO
+from src.sim.env import config, LiftEnv
+from src.training.ppo import PPO
 from src.train import policy, policy_rgb, setup
-from src.visual_curiosity import METHODS, VisualCuriosity
+from src.training.visual_curiosity import METHODS, VisualCuriosity
 
 
 class Probe(LiftEnv):

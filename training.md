@@ -24,7 +24,7 @@ can apply candidate fits offline. The scene adds the wrist payload separately.
 RGB runs record the calibration as `drive_session`. Older policies now run
 on the same calibration, so historical scores may differ.
 
-The [servo profile](src/servo_profile.py) and real control loop share
+The [servo profile](src/control/servo_profile.py) and real control loop share
 [the recorded register settings](real/twin/constants.py). Speed is 1500,
 acceleration is 254, and the torque limits are 667 for arm joints and 500
 for the gripper. MuJoCo stiffness differs from the hardware P register.
@@ -54,7 +54,7 @@ python -m pytest -v tests/training/test_ppo.py tests/env/review_lift_long.py
 python -m src.train --run outputs/policies/torchrl-example lift.updates=2
 ```
 
-`src/ppo.py` uses TorchRL for GAE, Gaussian log probabilities,
+`src/training/ppo.py` uses TorchRL for GAE, Gaussian log probabilities,
 clipped policy loss, entropy and squared critic error. It keeps whole GRU and transformer
 episodes together and removes padding before evaluating the losses.
 The actor sees RGB and motor feedback. Simulator state enters the value
@@ -119,7 +119,7 @@ updates before the next gate can count. Processing initially takes eight
 ticks, then 2, 5, 10 and 15 seconds. The output waits for a clear gripper.
 These delays consume part of the same 30-second budget.
 
-The [machine](src/sponge_machine.py) scores opposed, unsupported pickups,
+The [machine](src/tasks/sponge_machine.py) scores opposed, unsupported pickups,
 transport into the target tray, full box containment, support, low motion
 and six consecutive release ticks with the gripper withdrawn. Only new
 best progress on each leg earns shaping. The test-only motion in
@@ -133,7 +133,7 @@ delay, pickups, deposit, placement, time and case counts are logged to
 `train.jsonl`. Read `destination_accuracy` only when there were placements.
 `correct_placement` counts correct deliveries over all trials.
 
-[Evaluation](src/machine_eval.py) defaults to the checkpoint's logged stage.
+[Evaluation](src/evaluation/machine.py) defaults to the checkpoint's logged stage.
 For complete tasks it repeats the same starts and colors with the GRU
 cleared at deposit. The `reset/` metrics retain the physical posture and
 motor feedback. This tests dependence on the GRU while allowing physical
@@ -226,7 +226,7 @@ use four heads and a 256-wide feedforward layer. The output supplies the
 action residual and state-dependent exploration spread. Both output heads
 start at zero. The critic and auxiliary labels remain separate.
 
-[TemporalTransformer](src/temporal.py) uses a causal mask and head-specific
+[TemporalTransformer](src/policy/temporal.py) uses a causal mask and head-specific
 linear biases on tick distance (ALiBi). The key/value cache belongs to one
 episode and is discarded at reset. Each layer attends to at most 150 ticks,
 including the current observation, during longer audits. PPO recomputes
@@ -480,7 +480,7 @@ WRIST_CAPACITY_POLICY=outputs/wrist/wider/31951/adaptive-ar-6x/final.pt \
 
 ## CPU reference and older studies
 
-`src.base_env.SO101LiftEnv` provides camera, contact and actuator diagnostics.
+`src.observations.cpu_env.SO101LiftEnv` provides camera, contact and actuator diagnostics.
 Its binary Gym reward indicates a grasped height crossing. Use the Warp
 evaluator for sustained holds. For replay of archived FK recordings,
 `python -m sysid.replay_rollout --csv PATH --seed N` compares the issued

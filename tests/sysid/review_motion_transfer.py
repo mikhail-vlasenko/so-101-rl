@@ -18,8 +18,8 @@ from panel.trial_plan import CONFIG
 from real.calib.compliance import encoder_raw_to_true
 from real.diagnostics.trial_config import COORDINATED, pan_gains
 from real.rollout.rollout_common import load_lift_config
-from src.servo_target import ServoTargetLimiter
-from src.units import max_joint_speed_rad_s
+from src.control.servo_target import ServoTargetLimiter
+from src.control.units import max_joint_speed_rad_s
 from sysid.replay_sim import DEFAULT_XML, max_delta_rad_from_config, n_substeps_for, run_one
 
 

@@ -18,10 +18,10 @@ from omegaconf import OmegaConf
 import torch
 from torch import nn
 
-from src import drawer, sponge_machine
-from src.lift_env import ConstraintOverflow, LiftEnv, config
-from src.run_config import rgb_size
-from src.temporal import TemporalTransformer
+from src.tasks import drawer, sponge_machine
+from src.sim.env import ConstraintOverflow, LiftEnv, config
+from src.policy.checkpoint import rgb_size
+from src.policy.temporal import TemporalTransformer
 from real.twin.constants import DRIVE_SESSION
 
 
@@ -314,8 +314,8 @@ def save_config(out, w):
 
 
 def train(out, cfg):
-    from src.curriculum import Curriculum, apply_level, progress, validate
-    from src.ppo import PPO
+    from src.training.curriculum import Curriculum, apply_level, progress, validate
+    from src.training.ppo import PPO
 
     w = cfg.lift
     validate(w)
@@ -352,8 +352,8 @@ def train(out, cfg):
     opt = torch.optim.Adam(params, lr=w.ppo.lr, fused=True)
     curiosity = None
     if env.drawer and w.drawer.curiosity.method != "none":
-        from src.curiosity import Curiosity
-        from src.visual_curiosity import METHODS, VisualCuriosity
+        from src.training.curiosity import Curiosity
+        from src.training.visual_curiosity import METHODS, VisualCuriosity
         if w.drawer.curiosity.horizon > env.limit:
             raise ValueError("Prediction horizon must fit inside the episode")
         if w.drawer.curiosity.method in METHODS:

@@ -14,14 +14,14 @@ from dataclasses import dataclass
 import numpy as np
 import yaml
 
-from src.bps import (
+from src.observations.bps import (
     CONFIG_PATH,
     BPSConfig,
     BPSMeasurement,
     encode_bps,
     voxel_first_indices,
 )
-from src.surface_cloud import (
+from src.observations.surface_cloud import (
     transform_box_surface_points_world,
     unit_box_surface_points,
     visible_surface_mask,

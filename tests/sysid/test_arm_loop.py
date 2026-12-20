@@ -14,14 +14,14 @@ import pytest
 from real.rollout.rollout_common import DEFAULT_CAL, REPO_ROOT, ArmLoop
 from real.twin.constants import INTERP_HZ
 from real.twin.mapping import load_joint_maps, rad_to_raw, raw_to_rad
-from src.units import (
+from src.control.units import (
     SERVO_ACCEL_UNIT_RAD_S2, SERVO_DEADZONE_RAW, SERVO_RAW_UNIT_RAD,
     SERVO_SPEED_UNIT_RAD_S, action_to_target,
 )
 from real.twin.control import clamp_raw_delta
 from real.calib.calibration import load_calibration, load_compliance
 from sysid.fitted_drive import ARM_FIT
-from src.base_env import SO101LiftEnv, RuntimeEnvConfig
+from src.observations.cpu_env import SO101LiftEnv, RuntimeEnvConfig
 from hydra import compose, initialize
 
 

@@ -8,7 +8,7 @@ The current 18-value block follows BPS, outside observation history.
 
 import numpy as np
 
-from src.robot_spec import JOINT_NAMES
+from src.control.robot_spec import JOINT_NAMES
 
 CONTROLLER_OBS_DIM = 3 * len(JOINT_NAMES)
 

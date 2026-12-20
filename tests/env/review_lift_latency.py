@@ -10,7 +10,7 @@ import warp as wp
 
 from src.eval import report, rollout, saved_config
 from src.train import policy, setup
-from src.lift_env import ANGLE_SCALE, LiftEnv, config
+from src.sim.env import ANGLE_SCALE, LiftEnv, config
 
 
 def test_subtick_delay():

@@ -13,7 +13,7 @@ import numpy as np
 import mujoco
 from mujoco import rollout
 
-from src.robot_spec import JOINT_NAMES
+from src.control.robot_spec import JOINT_NAMES
 from sysid.fitted_drive import configure
 from sysid.io import OUT_DIR, OUT_DIR_PLOTS, REPO_ROOT, session_folder
 from sysid.session_fit import Replay, bare_model, read_session

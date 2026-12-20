@@ -12,9 +12,9 @@ import numpy as np
 import pytest
 import torch
 
-from src.curriculum import apply_level
+from src.training.curriculum import apply_level
 from src.eval import rollout, saved_config
-from src.lift_env import LiftEnv, config
+from src.sim.env import LiftEnv, config
 from src.train import policy, setup
 
 

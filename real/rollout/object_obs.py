@@ -10,7 +10,7 @@ position and its static gate.
 When that gate opens, the newest eligible full-resolution frame pair replaces
 any older pending pair.  A separate CPU worker rectifies the images and masks,
 runs the frozen Stage 2 StereoSGBM candidate, filters and voxel-downsamples the
-cloud, then publishes the shared :class:`src.bps.BPSObsState`.  Empty masks
+cloud, then publishes the shared :class:`src.observations.bps.BPSObsState`.  Empty masks
 and clouds below the configured validity gate count as misses. Public reads
 re-raise camera, model, and dense-worker failures.
 
@@ -66,8 +66,8 @@ from real.tracking.shape_dataset import CausalMeanPosition, load_workspace_bound
 from real.vision.detect import make_detector
 from real.vision.stereo import pixel_rays, triangulate_rays
 from real.vision.stereo_rig import CAMERA_NAMES
-from src.bps import BPSConfig, BPSMeasurement, BPSObsState, load_bps_config
-from src.shape_obs import MARKER_AGE_CAP_S, ObjectChannelDriver
+from src.observations.bps import BPSConfig, BPSMeasurement, BPSObsState, load_bps_config
+from src.observations.shape_obs import MARKER_AGE_CAP_S, ObjectChannelDriver
 
 
 REPROMPT_AFTER_EMPTY = 15

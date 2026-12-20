@@ -11,8 +11,8 @@ from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
 from real.twin.constants import POLICY_HZ
-from src.base_env import SO101LiftEnv, RuntimeEnvConfig
-from src.robot_spec import JOINT_NAMES
+from src.observations.cpu_env import SO101LiftEnv, RuntimeEnvConfig
+from src.control.robot_spec import JOINT_NAMES
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIFT_IDX = JOINT_NAMES.index("shoulder_lift")

@@ -5,14 +5,14 @@ import pytest
 import mujoco
 
 from real.tracking.dense_stereo import cloud_to_bps
-from src.base_env import (
+from src.observations.cpu_env import (
     SO101LiftEnv,
     RuntimeEnvConfig,
     cube_surface_points_world,
     cube_visible_surface,
 )
-from src.bps import BPSObsState, load_bps_config
-from src.sim_bps import SyntheticBPSGenerator, SyntheticCloudConfig
+from src.observations.bps import BPSObsState, load_bps_config
+from src.observations.sim_bps import SyntheticBPSGenerator, SyntheticCloudConfig
 
 
 def _generator(**overrides):
@@ -86,15 +86,15 @@ def test_env_batches_live_and_dense_visibility_per_camera(cpu_lift_cfg, monkeypa
     env = SO101LiftEnv(env_cfg=cpu_lift_cfg, cfg=RuntimeEnvConfig())
     env.reset(seed=12)
     point_counts = []
-    from src import base_env
-    original = base_env.visible_surface_mask
+    from src.observations import cpu_env
+    original = cpu_env.visible_surface_mask
 
     def record_size(model, data, camera, excluded_body_id, points, normals):
         point_counts.append(len(points))
         return original(
             model, data, camera, excluded_body_id, points, normals)
 
-    monkeypatch.setattr(base_env, "visible_surface_mask", record_size)
+    monkeypatch.setattr(cpu_env, "visible_surface_mask", record_size)
     state = env._capture_camera_state()
 
     live_points, live_normals = cube_surface_points_world(
@@ -115,15 +115,15 @@ def test_capture_gate_skips_dense_rays_while_object_moves(cpu_lift_cfg, monkeypa
     env = SO101LiftEnv(env_cfg=cpu_lift_cfg, cfg=RuntimeEnvConfig())
     env.reset(seed=13)
     point_counts = []
-    from src import base_env
-    original = base_env.visible_surface_mask
+    from src.observations import cpu_env
+    original = cpu_env.visible_surface_mask
 
     def record_size(model, data, camera, excluded_body_id, points, normals):
         point_counts.append(len(points))
         return original(
             model, data, camera, excluded_body_id, points, normals)
 
-    monkeypatch.setattr(base_env, "visible_surface_mask", record_size)
+    monkeypatch.setattr(cpu_env, "visible_surface_mask", record_size)
     capture_dt = 0.0556
     capture_t = env.data.time
     live_count = len(cube_surface_points_world(
