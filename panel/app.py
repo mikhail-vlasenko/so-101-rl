@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, StrictBool
 
-from panel import motion, policies
+from panel import motion, policies, workbench
 from snellius import ledger
 from panel.trial_plan import CONFIG as TRIAL_CONFIG, MANUAL
 from real.diagnostics.trial_config import PROBE_ACCEL, pan_gains
@@ -126,6 +126,7 @@ def create_app(runner: Runner | None = None) -> FastAPI:
         # On shutdown — including a --reload restart — SIGINT every live run
         # (so scripts can clean up and save) and release the camera device.
         yield
+        app.state.workbench.close()
         app.state.runner.shutdown()
         app.state.camera.stop()  # no-op when the stream was never started
 
@@ -133,6 +134,8 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     app.state.runner = runner if runner is not None else Runner()
     app.include_router(policies.router)
     app.include_router(motion.router)
+    app.include_router(workbench.router)
+    app.state.workbench = workbench.Table()
     with hydra.initialize_config_dir(config_dir=str(REPO_ROOT / "conf"), version_base=None):
         config = hydra.compose(config_name="config", return_hydra_config=True)
     defaults = config.lift
@@ -197,6 +200,12 @@ def create_app(runner: Runner | None = None) -> FastAPI:
         except (ValueError, KeyError) as exc:
             raise HTTPException(409, f"Cannot read training log — {exc}") from exc
         return templates.TemplateResponse(request, "_progress.html", {"progress": data})
+
+    @app.get("/workbench")
+    def workbench_page(request: Request):
+        from src.workbench.world import LAYOUTS
+        return templates.TemplateResponse(request, "workbench.html",
+                                          {**page_ctx("workbench"), "layouts": LAYOUTS})
 
     @app.get("/runs")
     def runs_page(request: Request):

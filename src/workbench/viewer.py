@@ -18,11 +18,16 @@ def _image(pixels):
     return "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode()
 
 
-def render(world, cfg):
-    m, d = world.model, world.data
+def scene_options():
     opt = mujoco.MjvOption()
     opt.sitegroup[:] = 0
     opt.geomgroup[:] = [1, 0, 1, 0, 0, 1]
+    return opt
+
+
+def render(world, cfg):
+    m, d = world.model, world.data
+    opt = scene_options()
     cam = mujoco.MjvCamera()
     cam.lookat[:] = [.19, 0., .09]
     cam.distance, cam.elevation, cam.azimuth = .73, -36, 118

@@ -240,3 +240,36 @@ fieldset { margin:0; border:0; padding:0; min-width:0 }
   .motion-actions button { font-size:15px; padding:6px }
   .motion-actions { gap:8px }
 }
+
+.bench-grid { display:grid; grid-template-columns:minmax(0,1.9fr) minmax(390px,1fr); gap:18px; align-items:start }
+#bench .page-head { margin-bottom:16px }
+#bench .card { padding:16px }
+#bench .card + .card { margin-top:12px }
+#bench .viewport { position:relative; margin:12px 0; border-radius:9px; overflow:hidden; background:var(--well) }
+#table { display:block; width:100%; aspect-ratio:3/2; object-fit:contain; max-height:63vh }
+#mode { position:absolute; inset:0; display:grid; place-items:center; background:#0a141aaa; font-size:22px; color:var(--accent) }
+#fine { position:absolute; top:10px; left:10px; padding:4px 10px; border-radius:6px; background:var(--well); color:var(--accent) }
+#bench .telemetry { color:var(--muted); font-size:13px }
+#bench .telemetry b { margin-left:6px; font-size:16px }
+#bench .telemetry b:not(.running) { color:var(--text) }
+#bench p { margin-top:9px }
+#bench label { display:block; color:var(--muted); font-size:12px; flex:1; min-width:0 }
+#bench .row+label { margin-top:10px }
+#bench input,#bench select { display:block; width:100%; margin-top:4px; font-size:14px; color:var(--text) }
+#next { align-self:end }
+#goal { font-family:ui-monospace,monospace }
+#bench .feedback { display:grid; grid-template-columns:42% 1fr; gap:18px }
+#wrist { display:block; width:100%; aspect-ratio:1; border-radius:8px; margin-top:8px; background:var(--well) }
+#events { font-size:13px; margin-top:5px; color:var(--muted) }
+#events div { display:flex; gap:6px; padding:2px 0 }
+#events div:before { content:"○" }
+#events .running:before { content:"✓" }
+#events span { margin-left:auto }
+#bench table { margin-top:6px; border-collapse:collapse; width:100%; font-size:13px }
+#bench td,#bench th { padding:4px 0; text-align:left; border:none }
+#bench th { color:var(--muted); font-size:12px; font-weight:500; border-bottom:1px solid var(--edge) }
+#bench td:first-child { color:var(--accent) }
+#bench td:last-child,#bench th:last-child { text-align:right; color:var(--muted) }
+#bench td:last-child { font-family:ui-monospace,monospace }
+@media(max-width:1100px) { .top { flex-wrap:wrap } nav { flex-wrap:wrap } }
+@media(max-width:920px) { .bench-grid { grid-template-columns:1fr } #wrist { max-width:192px } }

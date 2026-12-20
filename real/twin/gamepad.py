@@ -26,18 +26,13 @@ from dataclasses import dataclass
 from typing import Callable
 
 import numpy as np
-from evdev import InputDevice, ecodes, list_devices
+from evdev import InputDevice, ecodes
+
+from .dualsense import find_dualsense, stick, trigger
 
 from .gui import CONTROL, SPEED_MULTIPLIERS, TwinState
 from .mapping import JointMaps, raw_to_rad
 
-# DualSense via hid-playstation reports sticks as unsigned bytes 0..255
-# centered at ~128, NOT signed shorts. Normalize as (v - center) / half.
-STICK_CENTER = 128.0
-STICK_HALF = 127.0
-TRIG_FULL = 255.0      # ABS_Z/RZ range 0..255
-STICK_DEADZONE = 0.12
-TRIG_DEADZONE = 0.05
 INTEGRATOR_HZ = 50.0
 
 # Per-joint max angular speed (rad/s) at full stick/trigger deflection.
@@ -45,22 +40,6 @@ INTEGRATOR_HZ = 50.0
 MAX_SPEED_RAD_S = np.array([0.9, 0.75, 0.9, 1.0, 1.75, 1.25], dtype=np.float64)
 
 PAN, LIFT, ELBOW, WRIST_FLEX, WRIST_ROLL, GRIPPER = 0, 1, 2, 3, 4, 5
-
-
-def find_dualsense() -> InputDevice | None:
-    for path in list_devices():
-        dev = InputDevice(path)
-        name = dev.name.lower()
-        if "dualsense" in name and "touchpad" not in name and "motion" not in name:
-            return dev
-    return None
-
-
-def _deadzone(v: float, dz: float) -> float:
-    if abs(v) < dz:
-        return 0.0
-    sign = 1.0 if v > 0 else -1.0
-    return sign * (abs(v) - dz) / (1.0 - dz)
 
 
 @dataclass
@@ -101,22 +80,22 @@ def _reader_loop(dev: InputDevice, gp: GamepadState, lock: threading.Lock,
             v = event.value
             if event.code == ecodes.ABS_X:
                 with lock:
-                    gp.lx = _deadzone((v - STICK_CENTER) / STICK_HALF, STICK_DEADZONE)
+                    gp.lx = stick(v)
             elif event.code == ecodes.ABS_Y:
                 with lock:
-                    gp.ly = _deadzone((v - STICK_CENTER) / STICK_HALF, STICK_DEADZONE)
+                    gp.ly = stick(v)
             elif event.code == ecodes.ABS_RX:
                 with lock:
-                    gp.rx = _deadzone((v - STICK_CENTER) / STICK_HALF, STICK_DEADZONE)
+                    gp.rx = stick(v)
             elif event.code == ecodes.ABS_RY:
                 with lock:
-                    gp.ry = _deadzone((v - STICK_CENTER) / STICK_HALF, STICK_DEADZONE)
+                    gp.ry = stick(v)
             elif event.code == ecodes.ABS_Z:
                 with lock:
-                    gp.l2 = _deadzone(max(0.0, v / TRIG_FULL), TRIG_DEADZONE)
+                    gp.l2 = trigger(v)
             elif event.code == ecodes.ABS_RZ:
                 with lock:
-                    gp.r2 = _deadzone(max(0.0, v / TRIG_FULL), TRIG_DEADZONE)
+                    gp.r2 = trigger(v)
             elif event.code == ecodes.ABS_HAT0Y:
                 # D-pad: -1 = up (faster), +1 = down (slower); 0 = released.
                 if v < 0:

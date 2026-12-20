@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Workbench · SO-101{% endblock %}
+{% block content %}
+<div id="bench">
+  <header class="page-head">
+    <div class="inline"><h1>Workbench</h1><span class="badge running">Simulation only</span></div>
+    <div class="inline">
+      <span id="pad" class="muted" role="status">Checking DualSense…</span>
+      <button id="pause" disabled>Pause</button>
+      <button id="reset" class="secondary">{{ icon('refresh') }} Restart</button>
+    </div>
+  </header>
+  <div class="bench-grid">
+    <section class="card">
+      <header class="row">
+        <h2 id="task">Loading the table…</h2>
+        <button id="view" class="secondary">Top view</button>
+      </header>
+      <div class="viewport">
+        <img id="table" alt="Simulated SO-101 and task scene">
+        <b id="mode" hidden></b>
+        <span id="fine" hidden>¼ speed</span>
+      </div>
+      <div class="row telemetry">
+        <span>Tip height <b id="height">—</b></span>
+        <span>Jaw gap <b id="gap">—</b></span>
+        <span>Time <b id="clock">—</b></span>
+        <span>Reward <b class="running" id="score">—</b></span>
+      </div>
+      <p class="caption">The pink line projects the gripper center onto the table. Controls stay aligned with the table in both views.</p>
+    </section>
+    <aside>
+      <section class="card">
+        <div class="row">
+          <label>Scene<select id="layout">{% for name in layouts %}<option value="{{ name }}" {{ 'selected' if name == 'sort' }}>{{ name|capitalize }}</option>{% endfor %}</select></label>
+          <label>Seed<input id="seed" type="number" step="1" min="0" max="2147483647" value="29" required></label>
+          <button id="next" class="secondary">Next →</button>
+        </div>
+        <label>Goal · changing it restarts the scene<select id="goal" disabled></select></label>
+      </section>
+      <section class="card feedback">
+        <figure><h2>Wrist</h2><img id="wrist" alt="Simulated wrist camera"></figure>
+        <div><h2>Milestones</h2><div id="events"></div></div>
+      </section>
+      <section class="card">
+        <header class="row"><h2>Controls</h2><small>Hold × for precision</small></header>
+        <table>
+          <thead><tr><th>DualSense</th><th>Action</th><th>Keyboard</th></tr></thead>
+          <tbody>
+            <tr><td>Left stick</td><td>Move across table</td><td>W A S D</td></tr>
+            <tr><td>Right ↕</td><td>Raise / lower</td><td>↑ / ↓</td></tr>
+            <tr><td>Right ↔</td><td>Roll jaws</td><td>Q / E</td></tr>
+            <tr><td>L1 / R1</td><td>Tilt wrist</td><td>← / →</td></tr>
+            <tr><td>L2 / R2</td><td>Open / close</td><td>J / K</td></tr>
+            <tr><td>D-pad ↑</td><td>Aim straight down</td><td>T</td></tr>
+            <tr><td>×</td><td>Quarter speed</td><td>Shift</td></tr>
+          </tbody>
+        </table>
+        <p class="caption">Release the trigger to keep the current grip. Space pauses. Leaving the tab pauses automatically.</p>
+      </section>
+    </aside>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/workbench.js?v={{ static_v }}"></script>{% endblock %}

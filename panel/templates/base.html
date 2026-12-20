@@ -13,7 +13,7 @@
 <div class="top">
   <a href="/" class="brand">{{ icon('arm') }} SO-101</a>
   <nav>
-    {% for key, label, url, glyph in [('policies','Policies','/','stack'), ('runs','Runs','/runs','runs'), ('real','Real arm','/page/real','arm'), ('motion','Motion','/motion','runs'), ('camera','Camera','/camera','camera')] %}
+    {% for key, label, url, glyph in [('policies','Policies','/','stack'), ('runs','Runs','/runs','runs'), ('workbench','Workbench','/workbench','play'), ('real','Real arm','/page/real','arm'), ('motion','Motion','/motion','runs'), ('camera','Camera','/camera','camera')] %}
     <a href="{{ url }}" {{ 'aria-current=page' if active == key }}>{{ icon(glyph) }}{{ label }}{% if key == 'runs' %}<span id="run-count" hidden></span>{% endif %}</a>
     {% endfor %}
     <details class="tools">
