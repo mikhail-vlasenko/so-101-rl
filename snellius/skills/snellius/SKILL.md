@@ -23,6 +23,8 @@ for setup. Leave login and MFA to the user.
    a GPU budget first and share one budget name per grant across sessions.
    For tracking a fixed request, create a separate ledger entry sized to
    the requested jobs' wall limits without asking for confirmation.
+   Submit only to `gpu_a100` or `gpu_h100` for full A100 or H100 GPUs.
+   Never use MIG partitions, even for short tests or when queues are busy.
    Reserve each single-GPU job under the appropriate entry before sbatch.
    Use its token as the Slurm job name, set the matching wall limit and
    disable requeue. Record the returned ID immediately.
