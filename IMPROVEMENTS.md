@@ -4,6 +4,22 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-20 · Visual exploration in the closed drawer
+
+- **[Combine visible masks, a privileged critic and episodic novelty](conf/recipe/drawer_visual.yaml).**
+  From [global-spread lift](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749996),
+  [job 30762168](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30762168)
+  retrieved **256/256** after 19m55s on one A100. With identical masks,
+  [no bonus](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30762169)
+  opened zero drawers and [a fresh sensor critic](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30762170)
+  opened 107 but retrieved none. Same seed 49201, default learning rate
+  and evaluation seed 7849. The successful policy had no table strikes
+  but 74 solver flags. The result is specific to this learning rate and
+  training seed. The 30-minute lift parent is a separate training cost.
+  The critic comparison changes both inputs and initialization. Visible
+  handle labels are a perception prior. The wrist bonus has no event
+  labels and the original delayed external reward is unchanged.
+
 ## 2026-12-20 · Snellius desktop
 
 - **[Restore the terminal after it closes](snellius/README.md#automatic-terminal-recovery-on-the-desktop).**

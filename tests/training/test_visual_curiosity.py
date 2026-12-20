@@ -14,6 +14,18 @@ def settings(method):
     return cfg
 
 
+def test_visual_drawer_recipe_matches_the_published_trial():
+    pytest.importorskip("mujoco_warp")
+    from src.lift_env import config
+
+    run = config(["+recipe=curious", "lift.ppo.init_spread_multiplier=1.7",
+                  "lift.drawer.experiment=visual-episodic-splitPriv",
+                  "lift.drawer.curiosity.method=episodic", "lift.drawer.sensors_only=false",
+                  "lift.hiwonder.segmentation_weight=0.12", "lift.drawer.masks=handle"])
+    recipe = config(["+recipe=drawer_visual"])
+    assert OmegaConf.to_container(recipe.lift, resolve=True) == OmegaConf.to_container(run.lift, resolve=True)
+
+
 def test_reward_classes_ignore_padding_and_scale():
     pytest.importorskip("torchrl")
     from src.ppo import reward_categories
