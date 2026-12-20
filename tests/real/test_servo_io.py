@@ -34,7 +34,7 @@ def test_hold_verifies_gains_goal_and_cap_before_enable(bad_register):
     regs[26:28] = [1, 1]
     regs[41:50] = [40, 0, 8, 0, 0, 220, 5, 155, 2]
     bus.read_registers = lambda sid, start, n: regs[start:start+n]
-    args = (np.array([2048]), [8], [1], 667, 1500, 40)
+    args = (np.array([2048]), [8], [1], (667,), 1500, 40)
     if bad_register is None:
         bus.start_hold(*args)
         bus.enable_torque_all.assert_called_once()
@@ -147,8 +147,8 @@ def test_lerobot_panel_arguments_match_the_actual_sweep(
     writes = []
 
     def hold(raw, kp, dz, limit, speed, accel, should_stop):
-        assert tuple(kp) == probe.SERVO_POSITION_KP
-        assert accel == probe.SERVO_ACCEL
+        assert tuple(kp) == probe.PROBE_POSITION_KP
+        assert accel == probe.PROBE_ACCEL
         assert not should_stop()
 
     def write(raw, speed, accel):
@@ -225,7 +225,7 @@ def test_sysid_tuned_session(monkeypatch, tmp_path, event):
     bus.read_all = lambda: pos.copy()
 
     def write(raw, speed, accel):
-        if accel == rec.SERVO_ACCEL:
+        if accel == rec.PROBE_ACCEL:
             assert event in ("stop", "tracking")
             np.testing.assert_array_equal(raw, pos)
         else:
@@ -277,3 +277,52 @@ def test_sysid_tuned_session(monkeypatch, tmp_path, event):
         with np.load(folder / f"{name}.npz") as counts:
             assert np.all(np.diff(counts["t_s"]) > 0)
             np.testing.assert_array_equal(counts["command"], counts["measured"])
+
+
+@pytest.mark.parametrize("failure", [None, "cap", "ceiling", "gain", "lock", "partial"])
+def test_calibrated_hold_verifies_all_six_servos_before_enable(failure):
+    from real.twin.constants import SERVO_ACCEL, SERVO_POSITION_KP, SERVO_SPEED, SERVO_TORQUE_LIMITS
+
+    bus, regs = tuning_bus()
+    bus.enable_torque_all = Mock()
+    if failure == "gain":
+        regs[3][22] = 0
+    if failure == "lock":
+        regs[6][55] = 0
+    if failure == "partial":
+        bus.present_mask[4] = False
+
+    def write_byte(sid, addr, value):
+        regs[sid][addr] = value
+        return 0, 0
+
+    def write_word(sid, addr, value):
+        if failure != "cap" or sid != 6:
+            regs[sid][addr:addr+2] = value.to_bytes(2, "little")
+        return 0, 0
+
+    def motion(raw, speed, accel):
+        for sid, goal in zip(bus.servo_ids, raw.tolist(), strict=True):
+            regs[sid][41] = min(accel, regs[sid][85])
+            write_word(sid, 42, goal)
+            write_word(sid, 46, speed)
+
+    bus.packet_handler.write1ByteTxRx = write_byte
+    bus.packet_handler.write2ByteTxRx = write_word
+    if failure == "ceiling":
+        bus.packet_handler.writeTxRx = lambda sid, addr, n, data: (0, 0)
+    bus.write_all = motion
+    pose = np.arange(2048, 2054)
+    if failure:
+        with pytest.raises(RuntimeError, match="servo"):
+            bus.start_calibrated_hold(pose)
+        bus.enable_torque_all.assert_not_called()
+        return
+    bus.start_calibrated_hold(pose)
+    bus.enable_torque_all.assert_called_once()
+    for i, r in enumerate(regs.values()):
+        assert r[21] == SERVO_POSITION_KP[i]
+        assert r[41] == r[85] == SERVO_ACCEL
+        assert int.from_bytes(r[42:44], "little") == pose[i]
+        assert int.from_bytes(r[46:48], "little") == SERVO_SPEED
+        assert int.from_bytes(r[48:50], "little") == SERVO_TORQUE_LIMITS[i]

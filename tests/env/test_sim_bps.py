@@ -18,7 +18,6 @@ from src.sim_bps import SyntheticBPSGenerator, SyntheticCloudConfig
 def _env_config():
     return {
         "action_scale": 0.07,
-        "use_servo_profile": True,
         "max_steps": 20,
         "n_substeps": 10,
         "cube_low": [0.15, -0.15],

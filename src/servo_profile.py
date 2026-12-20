@@ -4,11 +4,9 @@ In position mode the STS3215 firmware never jumps its setpoint to a newly
 commanded position. It runs a trapezoidal profile: the internal setpoint
 accelerates at the accel-register rate toward the speed-register cap and
 decelerates so as to arrive at the goal at rest; the internal P loop then
-tracks that moving setpoint. With SERVO_ACCEL deliberately low (see
-real/twin/constants.py) this ramp — not the P loop — is the dominant
-actuator dynamic, so a sim that writes the raw target straight into
-`data.ctrl` is structurally too fast and any sysid fit on top of it has to
-fake the ramp with inflated joint damping/armature.
+tracks that moving setpoint. All policy controllers use the calibrated
+registers in real.twin.constants. System identification can replay a
+recording at its own measured speed and acceleration.
 
 `ServoProfile` reproduces the chain the real bus sees each control tick:
 

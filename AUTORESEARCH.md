@@ -142,9 +142,8 @@ If the fetch fails or a metric is missing, check `tail -50 run.log`.
 **Non-negotiable sim-to-real constraints.** This policy deploys on the real arm.
 Do NOT chase the metric by making the sim easier to transfer from:
 
-- **`use_servo_profile` must stay `true`.** The baked `so101.xml` sysid fit was
-  refit *with* the profile; without it the sim is under-damped and
-  unlearnable-on-real.
+- **Keep the calibrated servo profile.** The motor dynamics in
+  `so101/so101.xml` were fit with that profile in the control loop.
 - **Do not make the arm faster or the task coarser.** Off-limits: raising
   `action_scale`, servo speed/accel registers, the MuJoCo timestep, `n_substeps` /
   control frequency, shrinking the cube-spawn range, or lowering `target_height`.

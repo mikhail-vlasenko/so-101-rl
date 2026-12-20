@@ -9,8 +9,10 @@ peak speed. Ratings never enable motors or change the policy controller.
 from dataclasses import dataclass, replace
 
 from panel.registry import REPO_ROOT
-from real.diagnostics.trial_config import coordinated_ranges, load_trials, pan_gains, pose_names
-from real.twin.constants import PACKETS_PER_TICK, SERVO_ACCEL, SERVO_POSITION_KP
+from real.diagnostics.trial_config import (
+    PROBE_ACCEL, PROBE_POSITION_KP, coordinated_ranges, load_trials, pan_gains, pose_names,
+)
+from real.twin.constants import PACKETS_PER_TICK
 from real.twin.mapping import JOINT_NAMES
 
 CONFIG = load_trials(REPO_ROOT)
@@ -27,7 +29,7 @@ class Sweep:
     amplitude: int
     speed: int
     profile: str = "triangle"
-    accel: int = SERVO_ACCEL
+    accel: int = PROBE_ACCEL
     tuning: str = "project"
     kp: int | None = None
     pan_kp: int | None = None
@@ -38,7 +40,7 @@ class Sweep:
             return self.kp
         if self.tuning == "lerobot":
             return CONFIG["lerobot"]["kp"]
-        return SERVO_POSITION_KP[JOINT_NAMES.index(self.joint)]
+        return PROBE_POSITION_KP[JOINT_NAMES.index(self.joint)]
 
     def arguments(self):
         values = {"joint": self.joint, "pose": self.pose, "profile": self.profile, "tuning": self.tuning,
@@ -76,7 +78,7 @@ def sequence(rated: list[Observation], tuning: str = "project"):
         poses = list(CONFIG["postures"])
         promoted = False
         for level, step in enumerate(stage["steps"]):
-            accel = SERVO_ACCEL if tuning == "project" else CONFIG["lerobot"]["acceleration"]
+            accel = PROBE_ACCEL if tuning == "project" else CONFIG["lerobot"]["acceleration"]
             group = [Sweep(joint, pose, *step, accel=accel, tuning=tuning) for pose in poses]
             current = replace(group[0], pose="current")
             matched = [s for s in group if s in clean]
@@ -167,7 +169,7 @@ def pan_comparison(history: list[Observation]):
     pairs = []
     for s, score in scores.items():
         if (s.tuning != "project" or s.profile != "triangle" or s.pose not in CONFIG["postures"]
-                or s.kp is not None or s.accel != SERVO_ACCEL or score > 2):
+                or s.kp is not None or s.accel != PROBE_ACCEL or score > 2):
             continue
         trial = replace(s, tuning="lerobot", accel=CONFIG["lerobot"]["acceleration"])
         if trial in scores and scores[trial] >= 3:
@@ -267,7 +269,7 @@ def recommend(history: list[Observation], tuning: str = "project") -> tuple[Swee
                     or o.stopped or o.score is None or (s.joint, s.pose) in compared):
                 continue
             compared.add((s.joint, s.pose))
-            if o.score <= 2 and s.accel == SERVO_ACCEL and not any(b.joint == s.joint for b in bad):
+            if o.score <= 2 and s.accel == PROBE_ACCEL and not any(b.joint == s.joint for b in bad):
                 candidate = replace(s, tuning=tuning, accel=CONFIG["lerobot"]["acceleration"])
                 return candidate, (f"Same sweep as your {o.score}/5 project trial. "
                                    "Compare shake and error at stop. Project settings return after the trial.")

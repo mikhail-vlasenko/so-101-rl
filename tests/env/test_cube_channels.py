@@ -20,7 +20,7 @@ from src.shape_obs import STATIC_DWELL_S
 
 def _cfg():
     return {
-        "action_scale": 0.07, "use_servo_profile": True, "max_steps": 300,
+        "action_scale": 0.07, "max_steps": 300,
         "n_substeps": 10, "cube_low": [0.15, -0.15],
         "cube_high": [0.30, 0.15], "cube_smallest_face_only": False,
         "cube_no_flat_spawns": False, "floor_contact_penalty": 0.0,

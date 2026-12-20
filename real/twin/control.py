@@ -7,12 +7,8 @@ with the same two-stage shaping:
 2. stream interpolated sub-targets across the control period
    (`stream_sub_targets`).
 
-The streaming matters because `SERVO_ACCEL` is set deliberately slow: a single
-coarse target per control tick leaves the servo's trapezoidal profile crawling
-toward a point it never reaches before the next tick, which feels laggy under
-manual control. Resampling the move into waypoints a few milliseconds apart
-keeps the servo perpetually close to its commanded point without raising
-`SERVO_ACCEL` (which would reintroduce the low-Hz shake it was lowered to kill).
+Streaming uses the same packet cadence as the simulated profile, keeping
+the trajectory continuous between policy decisions.
 """
 from __future__ import annotations
 

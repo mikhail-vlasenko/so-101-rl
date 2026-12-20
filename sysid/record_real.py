@@ -30,9 +30,9 @@ from omegaconf import OmegaConf
 from real.calib.calibration import load_calibration, load_compliance
 from real.calib.compliance import encoder_raw_to_true, true_to_encoder_raw
 from real.diagnostics.probe_tuning import lerobot_tuning
-from real.diagnostics.trial_config import load_trials, pan_gains
+from real.diagnostics.trial_config import PROBE_ACCEL, PROBE_POSITION_KP, load_trials, pan_gains
 from real.twin.constants import (
-    INTERP_HZ, SERVO_ACCEL, SERVO_POSITION_DEADZONE, SERVO_POSITION_KP,
+    INTERP_HZ, SERVO_ACCEL, SERVO_POSITION_DEADZONE,
     SERVO_SPEED, SERVO_TORQUE_LIMIT,
 )
 from real.twin.control import clamp_raw_delta, stream_sub_targets
@@ -208,8 +208,8 @@ def record(bus, path, names, tuning, execute, should_stop):
     config = load_trials(REPO_ROOT)
     settings = config["lerobot"]
     tuned = tuning == "motion"
-    accel = settings["acceleration"] if tuned else SERVO_ACCEL
-    gains = [pan_gains(config)[1], *([settings["kp"]] * 5)] if tuned else list(SERVO_POSITION_KP)
+    accel = settings["acceleration"] if tuned else PROBE_ACCEL
+    gains = [pan_gains(config)[1], *([settings["kp"]] * 5)] if tuned else list(PROBE_POSITION_KP)
     start = bus.read_all()
     print(f"Start raw {start}. P {gains}, acceleration {accel}, speed {SERVO_SPEED}", flush=True)
     segments = path.prepare(start, names, should_stop)
@@ -232,8 +232,8 @@ def record(bus, path, names, tuning, execute, should_stop):
         raise RuntimeError("Arm moved during preflight. Retry when stationary.")
     if should_stop():
         raise Stopped
-    bus.start_hold(start, SERVO_POSITION_KP, SERVO_POSITION_DEADZONE,
-                   SERVO_TORQUE_LIMIT, SERVO_SPEED, SERVO_ACCEL, should_stop)
+    bus.start_hold(start, PROBE_POSITION_KP, SERVO_POSITION_DEADZONE,
+                   (SERVO_TORQUE_LIMIT,) * len(gains), SERVO_SPEED, PROBE_ACCEL, should_stop)
     if should_stop():
         raise Stopped
     temporary = (lerobot_tuning(bus, settings, should_stop, accel=accel, pan_kp=gains[0])
@@ -245,9 +245,9 @@ def record(bus, path, names, tuning, execute, should_stop):
             completed = True
         finally:
             if not completed:
-                bus.write_all(bus.read_all(), SERVO_SPEED, SERVO_ACCEL)
+                bus.write_all(bus.read_all(), SERVO_SPEED, PROBE_ACCEL)
     (folder / "complete").touch()
-    print("Returned to start. Project settings restored. Torque stays on.")
+    print("Returned to start. Probe baseline restored. Torque stays on.")
 
 
 def main() -> int:
@@ -256,7 +256,7 @@ def main() -> int:
     group.add_argument("--traj", choices=list(TRAJECTORIES))
     group.add_argument("--all", action="store_true")
     p.add_argument("--tuning", choices=("project", "motion"), default="project",
-                   help="Motion uses the temporary coordinated trial settings.")
+                   help="Motion matches the calibrated policy. Project is the historical comparison.")
     p.add_argument("--execute", action="store_true", help="Enable torque and move the arm.")
     p.add_argument("--port", default="/dev/ttyACM0")
     p.add_argument("--xml", default=str(DEFAULT_XML))

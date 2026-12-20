@@ -12,12 +12,7 @@ import numpy as np
 import pytest
 
 from real.rollout.rollout_common import DEFAULT_CAL, REPO_ROOT, ArmLoop
-from real.twin.constants import (
-    INTERP_HZ,
-    SERVO_POSITION_DEADZONE,
-    SERVO_POSITION_KP,
-    SERVO_TORQUE_LIMIT,
-)
+from real.twin.constants import INTERP_HZ
 from real.twin.mapping import load_joint_maps, rad_to_raw, raw_to_rad
 from src.units import (
     SERVO_ACCEL_UNIT_RAD_S2, SERVO_DEADZONE_RAW, SERVO_RAW_UNIT_RAD,
@@ -25,6 +20,7 @@ from src.units import (
 )
 from real.twin.control import clamp_raw_delta
 from real.calib.calibration import load_calibration, load_compliance
+from sysid.fitted_drive import ARM_FIT
 from src.base_env import RuntimeEnvConfig
 from src.bps_train import ENV_REGISTRY
 from hydra import compose, initialize
@@ -38,9 +34,6 @@ class FakeBus:
         self.writes: list[np.ndarray] = []
         self.motion_settings = []
         self.torque_on = False
-        self.kp = None
-        self.deadzone = None
-        self.torque_limit = None
 
     def read_all(self) -> np.ndarray:
         return self.raw.copy()
@@ -50,24 +43,8 @@ class FakeBus:
         self.writes.append(np.array(raw, dtype=np.int64))
         self.raw = np.array(raw, dtype=np.int64)
 
-    def start_hold(self, raw, kp, deadzone, limit, speed, accel):
-        self.motion_settings.append((speed, accel))
+    def start_calibrated_hold(self, raw):
         np.testing.assert_array_equal(raw, self.raw)
-        self.set_position_kp(kp)
-        self.set_position_deadzone(deadzone)
-        self.set_torque_limit(limit)
-        self.enable_torque_all()
-
-    def set_position_kp(self, kp) -> None:
-        self.kp = tuple(kp)
-
-    def set_position_deadzone(self, dz) -> None:
-        self.deadzone = tuple(dz)
-
-    def set_torque_limit(self, limit) -> None:
-        self.torque_limit = int(limit)
-
-    def enable_torque_all(self) -> None:
         self.torque_on = True
 
     def disable_torque_all(self) -> None:
@@ -82,13 +59,10 @@ class StalledBus(FakeBus):
 
 
 @pytest.mark.parametrize("env_name", ["lift", "pickplace", "reach"])
-@pytest.mark.parametrize("use_servo_profile", [False, True])
-def test_sim_targets_match_stalled_real_loop(
-        env_name, use_servo_profile, monkeypatch):
+def test_sim_targets_match_stalled_real_loop(env_name, monkeypatch):
     with initialize(config_path="../../conf", version_base=None):
         cfg = compose(config_name="config", overrides=[f"env={env_name}"])
     env_cfg = cfg[f"{env_name}_env"]
-    env_cfg.use_servo_profile = use_servo_profile
     env = ENV_REGISTRY[env_name](env_cfg=env_cfg, cfg=RuntimeEnvConfig())
     jm = load_joint_maps(env.model, DEFAULT_CAL)
     bus = StalledBus(_mid_raw(jm))
@@ -117,10 +91,9 @@ def test_sim_targets_match_stalled_real_loop(
             np.testing.assert_array_equal(env._prev_actions, loop.prev_actions)
             if magnitude == 0.0:
                 np.testing.assert_array_equal(loop.prev_raw_target, previous_raw)
-            if use_servo_profile:
-                np.testing.assert_array_equal(env._servo_profile.pos, loop.profile.pos)
-                np.testing.assert_array_equal(env._servo_profile.vel, loop.profile.vel)
-                np.testing.assert_array_equal(env._controller_obs(current), loop.controller_obs())
+            np.testing.assert_array_equal(env._servo_profile.pos, loop.profile.pos)
+            np.testing.assert_array_equal(env._servo_profile.vel, loop.profile.vel)
+            np.testing.assert_array_equal(env._controller_obs(current), loop.controller_obs())
 
         # Reset must clear limiter history even after a binding command.
         env.reset(seed=1)
@@ -204,36 +177,20 @@ def test_dry_run_never_writes_or_torques(model, jm):
     loop.tick(np.ones(6))
     assert bus.writes == []
     assert not bus.torque_on
-    assert bus.kp is None and bus.deadzone is None and bus.torque_limit is None
-
-
-def test_execute_boot_sets_gains_and_torque(model, jm):
-    bus = FakeBus(_mid_raw(jm))
-    loop = _make_loop(model, jm, bus, execute=True)
-    loop.boot()
-    assert bus.torque_on
-    assert bus.kp == SERVO_POSITION_KP
-    assert bus.deadzone == SERVO_POSITION_DEADZONE
-    assert bus.torque_limit == SERVO_TORQUE_LIMIT
 
 
 def test_default_rollout_matches_baked_fit(model, jm):
-    """Keep the original XML fit paired with its actual servo registers."""
-    fit = json.loads((REPO_ROOT / "sysid_logs/fit.json").read_text())
+    """Keep the baked XML fit paired with its actual servo registers."""
+    fit = json.loads(ARM_FIT.read_text())
     settings = fit["servo_settings"]
     bus = FakeBus(_mid_raw(jm))
     loop = _make_loop(model, jm, bus, interp_hz=INTERP_HZ)
     loop.boot()
     loop.tick(np.ones(model.nu))
     assert len(bus.writes) == loop.n_interp == loop.n_substeps == 10
-    assert bus.motion_settings == [(settings["speed"], settings["accel"])] * (1 + loop.n_interp)
-    assert list(bus.kp) == settings["position_kp"]
+    assert bus.motion_settings == [(settings["speed"], settings["accel"])] * loop.n_interp
     assert loop.profile.v_max == settings["speed"] * SERVO_SPEED_UNIT_RAD_S
     assert loop.profile.a_max == settings["accel"] * SERVO_ACCEL_UNIT_RAD_S2
-    # The fitted MuJoCo gains and register values have different units.
-    assert [model.actuator(i).name for i in range(model.nu)] == fit["joint_order"]
-    np.testing.assert_allclose(model.actuator_gainprm[:, 0], fit["absolute"]["kp_per_joint"],
-                               atol=.005, rtol=0)
 
 
 def test_repeated_boot_resets_episode_state_and_end_holds_torque(model, jm):

@@ -15,13 +15,13 @@ from src.eval import evaluate
 from src.servo_target import ServoTargetLimiter
 from src.table import lift_scene
 from src.train import Policy, train
-from sysid.fitted_drive import ARM_FIT, load_drive
+from src.servo_profile import ServoProfile
+from real.twin.constants import DRIVE_SESSION
 
 
 def test_drawer_passive():
     cfg = config(["+recipe=drawer"])
     model = lift_scene(cfg.lift).compile()
-    load_drive(model, ARM_FIT)
     assert model.nu == 6
     data = mujoco.MjData(model)
     joints = model.jnt_qposadr[model.actuator_trnid[:, 0]]
@@ -41,7 +41,7 @@ def test_drawer_passive():
 def pull_and_lift(cfg):
     """Solve nominal vertical approaches and replay through the fitted servo profile."""
     model = lift_scene(cfg.lift).compile()
-    profile = load_drive(model, ARM_FIT)
+    profile = ServoProfile(model.nu)
     scale = cfg.lift_env.action_scale
     limiter = ServoTargetLimiter(model, scale)
     data = mujoco.MjData(model)
@@ -183,8 +183,12 @@ def test_drawer_warp():
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires Warp on CUDA")
-def test_drawer_ppo_and_live_evaluation(tmp_path):
+def test_drawer_ppo_and_live_evaluation(tmp_path, request):
     pytest.importorskip("torchrl")
+    # Training enables TF32 globally. Later CPU/GPU checkpoint comparisons
+    # require the original matrix precision.
+    precision = torch.get_float32_matmul_precision()
+    request.addfinalizer(lambda: torch.set_float32_matmul_precision(precision))
     cfg = config(["+recipe=drawer", "lift.worlds=16", "lift.bank_size=256",
                   "lift.horizon=8", "lift.episode_ticks=16", "lift.ppo.batch=256", "lift.updates=1"])
     run = tmp_path/"drawer"
@@ -194,7 +198,7 @@ def test_drawer_ppo_and_live_evaluation(tmp_path):
     evaluate(run, [], "final.pt", lift="policy")
     path, = run.glob("eval_drawer*_lift_policy*/metrics.json")
     result = json.loads(path.read_text())
-    assert result["drive_session"] == ARM_FIT.parent.name
+    assert result["drive_session"] == DRIVE_SESSION
     assert result["horizon"] == 16 and result["paired"] is None
     for metric in ("handle_touch", "drawer_open", "drawer_peak_mm", "success"):
         assert metric in row and metric in result["history"][-1]

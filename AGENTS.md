@@ -50,9 +50,7 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
   `python -m real.twin.digital_twin`); `marker_spec.py` stays at the top — the
   tag/marker source of truth every subpackage reads
 - `sysid/` — real-vs-sim dynamics fitting (record → replay → analyze → fit) and
-  probes. RGB tasks apply `sysid.fitted_drive.ARM_FIT` and its matching servo
-  profile before Warp upload. Only the legacy SB3 pipeline uses the fit baked
-  into `so101.xml`.
+  probes. The calibrated motor parameters are baked into `so101/so101.xml`.
 - `panel/` — web control panel (`python -m panel`, port 8800)
 - `tests/{env,training,control,sysid,panel,real}` — pytest
 - `scripts/` — diagnostics + marker sheet generation
@@ -106,9 +104,9 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
   commands in policy time, matching simulation.
 - `src/units.py` is the single source of the action → rad → servo-raw chain; never
   hand-derive the raw clamp.
-- `use_servo_profile` stays **on**: the `so101.xml` sysid fit was refit with the
-  profile, so the sim is under-damped without it. Keep any new sim driver on this
-  flag.
+- CPU, Warp and hardware share the calibrated servo profile in
+  `real/twin/constants.py`. Use the compiled XML directly. Keep candidate
+  drive fits confined to System ID and motor DR centered on the XML.
 - New real rollout scripts must build on `ArmLoop` (`real/rollout/rollout_common.py`) —
   never reimplement the per-tick command shaping.
 - **SB3 curriculum** = the `dr`/`shaping` config groups + the crutch flags

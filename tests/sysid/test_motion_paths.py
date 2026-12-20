@@ -51,7 +51,7 @@ def test_posture_setup_and_return_are_interruptible(monkeypatch):
     writes = []
     bus = SimpleNamespace(write_all=lambda raw, speed, accel: writes.append(raw.copy()))
     args = SimpleNamespace(write_hz=probe.INTERP_HZ, speed=probe.SERVO_SPEED,
-                           accel=probe.SERVO_ACCEL)
+                           accel=probe.PROBE_ACCEL)
     monkeypatch.setattr(probe.time, "sleep", lambda duration: None)
     for a, b in ((start, center), (center, start)):
         writes.clear()

@@ -471,7 +471,6 @@ class SO101ArmEnv(gym.Env):
 
         cfg = env_cfg
         self.action_scale = float(cfg["action_scale"])
-        self.use_servo_profile = bool(cfg["use_servo_profile"])
         self.max_steps = int(cfg["max_steps"])
         self.n_substeps = int(cfg["n_substeps"])
         self._step_dt = self.model.opt.timestep * self.n_substeps
@@ -568,7 +567,7 @@ class SO101ArmEnv(gym.Env):
         """Advance the shared rollout controller, then run the physical plant."""
         action, self._ctrl_target, setpoints = self._target_limiter.policy_tick(
             self._ctrl_target, action, self._prev_actions,
-            self._servo_profile if self.use_servo_profile else None, self.n_substeps)
+            self._servo_profile, self.n_substeps)
         for ctrl in setpoints:
             self.data.ctrl[:self.n_joints] = ctrl
             mujoco.mj_step(self.model, self.data)

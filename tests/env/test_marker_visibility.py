@@ -51,7 +51,6 @@ def _refresh_detection(env):
 def _cfg():
     return {
         "action_scale": 0.07,
-        "use_servo_profile": True,
         "max_steps": 300,
         "n_substeps": 10,
         "cube_low": [0.15, -0.15],

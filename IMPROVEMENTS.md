@@ -49,6 +49,13 @@ when a faster start leaves more time for harder training.
   matched every raw motor command over 12 ticks at each of three payloads.
   Independent gravity estimates produced up to 0.00127 rad of setpoint drift.
   Replaying an older policy now measures it on this calibration.
+- **[Bake the fit into the shared XML](so101/so101.xml).** The SB3 environments
+  previously kept the older drive and RGB runs patched the compiled model.
+  [Replaying the recorded session](tests/sysid/test_session_fit.py) directly
+  from XML reproduced the fitted joint errors of **0.503° RMS** on 21 fitting
+  trajectories and **0.412° RMS** on two held-out trajectories. The controller
+  uses the matching servo profile throughout. Startup was checked on a fake
+  bus. Powered performance with the current packet timing remains unverified.
 
 - **[Keep the transformer's history during evaluation](training.md#transformer-memory-check-on-the-local-rtx-4090).**
   Clearing the cache every tick gave **393/512** ten-second lifts on nominal

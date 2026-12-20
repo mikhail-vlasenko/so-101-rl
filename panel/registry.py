@@ -558,8 +558,9 @@ _COMMANDS: tuple[ScriptSpec, ...] = (
     ScriptSpec(
         id="sysid_record", title="Record real trajectories", page="sysid",
         module="sysid.record_real", arg_style="argparse",
-        description="Record one trajectory or the full set in a new session. Motion uses the "
-                    "temporary coordinated trial settings. Stop holds position. Torque stays on.",
+        description="Record one trajectory or the full set in a new session. Motion matches "
+                    "the calibrated policy registers. Project is the historical comparison. "
+                    "Stop holds position. Torque stays on.",
         args=(
             ArgSpec("--tuning", "choice", "Servo settings", default="project",
                     choices=("project", "motion")),

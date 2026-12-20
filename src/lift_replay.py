@@ -14,7 +14,7 @@ from src.curriculum import apply_level
 from src.eval import saved_config
 from src.lift_env import LiftEnv, hold_progress
 from src.train import Episode, policy, setup
-from sysid.fitted_drive import DRIVE_SESSION
+from real.twin.constants import DRIVE_SESSION
 
 
 class ReplayLift(LiftEnv):

@@ -10,26 +10,9 @@ includes the per-tick raw-delta clamp and the firmware motion-profile model
 executed and the fit no longer has to fake the servo's accel ramp with
 inflated damping.
 
-Parameters (scales are relative to the so101.xml values, so all-ones plus
-frictionloss=0 and tau=xml recovers the current sim):
-  - scale_kp@<K>:       actuator position gain, one scale per distinct real
-                        servo P gain in SERVO_POSITION_KP (the xml kp baseline
-                        is already proportional to the real per-joint gain)
-  - scale_kv:           actuator velocity gain (motor back-EMF damping;
-                        same hardware on every joint, shared)
-  - scale_damping:      joint damping (dof_damping)
-  - scale_armature:     rotor armature (dof_armature)
-  - frictionloss:       joint dry friction, absolute N·m (the xml baseline is
-                        0.0, so a scale would be a dead parameter). NOTE: with
-                        the profile + tau filter modeling the lag, this fits to
-                        ~0 (2026-06-13: 0.003 N·m, negligible vs ~1-3 N·m servo
-                        torque) — the loss is dominated by the dynamic
-                        trajectories and the quasi-static staircase that would
-                        excite stiction is too small a slice to move it. Drop it
-                        (fix at 0) next refit unless stiction fidelity matters,
-                        in which case weight staircase/stretch_hold up instead.
-  - tau:                first-order filter time constant on the actuator,
-                        shared across all 6 joints (same hardware).
+The legacy optimizer scales the compiled per-joint stiffness in groups
+by servo P register. It also scales velocity gain, damping and armature,
+and fits friction loss and actuator filter time in absolute units.
 
 Requires real-arm CSVs in sysid_logs/real/ — recorded at the CURRENT servo
 settings (SERVO_POSITION_KP / SERVO_SPEED / SERVO_ACCEL), since both the
@@ -56,8 +39,7 @@ from sysid.replay_sim import max_delta_rad_from_config, n_substeps_for, run_one
 
 DEFAULT_XML = REPO_ROOT / "so101" / "scene.xml"
 
-# One kp scale per distinct real-servo P gain, e.g. Kp 8 (pan, gripper) and
-# Kp 32 (the rest). Joints sharing a gain share a scale.
+# Joints sharing a P register share a scale on their individual XML gains.
 KP_GROUPS: list[tuple[int, list[int]]] = [
     (kp, [j for j, k in enumerate(SERVO_POSITION_KP) if k == kp])
     for kp in sorted(set(SERVO_POSITION_KP))

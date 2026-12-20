@@ -22,9 +22,8 @@ from pydantic import BaseModel, Field, StrictBool
 
 from panel import motion, policies
 from snellius import ledger
-from real.twin.constants import SERVO_ACCEL
 from panel.trial_plan import CONFIG as TRIAL_CONFIG, MANUAL
-from real.diagnostics.trial_config import pan_gains
+from real.diagnostics.trial_config import PROBE_ACCEL, pan_gains
 from src.units import raw_units_to_rad
 from panel.camera_service import CameraService, default_settings
 from panel.registry import (
@@ -225,7 +224,7 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     def motion_page(request: Request):
         return templates.TemplateResponse(
             request, "motion.html",
-            {**page_ctx("motion"), "accel": SERVO_ACCEL, "trial_config": TRIAL_CONFIG, "manual_stages": MANUAL,
+            {**page_ctx("motion"), "accel": PROBE_ACCEL, "trial_config": TRIAL_CONFIG, "manual_stages": MANUAL,
              "pan_gains": pan_gains(TRIAL_CONFIG),
              "degrees_per_raw": math.degrees(raw_units_to_rad(1))})
 

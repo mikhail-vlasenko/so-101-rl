@@ -21,7 +21,6 @@ from src.desk import Desk, add_props, enabled
 from src.latency import Latency
 from src.table import mounted, lift_scene
 from src.base_env import FIXED_JAW_NAMES, MOVING_JAW_NAMES, GRASP_MAX_DISTANCE_M
-from sysid.fitted_drive import ARM_FIT, load_drive
 
 ANGLE_SCALE = 4.
 ERROR_SCALE = 10.
@@ -104,7 +103,6 @@ class LiftEnv:
         torch.cuda.set_stream(wp.stream_to_torch(wp.get_stream()))
         w = self.w = cfg.lift
         self.randomization = 1.
-        assert cfg.lift_env.use_servo_profile
         self.height = cfg.lift_env.target_height
         self.lift_steps = cfg.lift_env.max_steps
         self.n = n = w.worlds
@@ -116,8 +114,6 @@ class LiftEnv:
                 raise ValueError("Invalid raised object probability")
             add_props(scene, visible=True)
         model = self.model = scene.compile()
-        # Apply the fit before Warp copies the model or DR captures its nominal values.
-        profile = load_drive(model, ARM_FIT)
         # Warp 4.2 uses primitive box-box contacts with this flag.
         model.opt.disableflags |= int(mujoco.mjtDisableBit.mjDSBL_NATIVECCD)
         assert model.opt.cone == mujoco.mjtCone.mjCONE_ELLIPTIC
@@ -151,7 +147,7 @@ class LiftEnv:
         self.d = d = mjw.make_data(model, nworld=n, nconmax=48, njmax=CONSTRAINT_ROWS)
         self.dynamics = Dynamics(self) if dynamics else None
         controller = self.dynamics.controller if self.dynamics else self.m
-        self.drive = drive = Drive(model, controller, n, cfg.lift_env.action_scale, self.steps, profile)
+        self.drive = drive = Drive(model, controller, n, cfg.lift_env.action_scale, self.steps)
         self.latency = Latency(self) if w.latency.enabled else None
         self.applied = self.latency.applied if self.latency else drive.out
         side = w.size*w.hiwonder.samples if use_desk else w.size

@@ -12,9 +12,9 @@ from real.twin.constants import SERVO_ACCEL, SERVO_SPEED, STS3215_STALL_TORQUE_N
 from real.twin.mapping import JOINT_NAMES
 from src.table import lift_scene
 from src.servo_profile import ServoProfile
-from sysid.fitted_drive import load_drive
+from sysid.fitted_drive import ARM_FIT, load_drive
 from sysid.replay_sim import n_substeps_for, run_one
-from sysid.session_fit import Replay, Trace, bare_model, read_session
+from sysid.session_fit import Replay, Trace, bare_model, metrics, read_session
 from sysid.trajectories import TRAJECTORIES
 
 
@@ -29,6 +29,22 @@ def test_batch_matches_single_without_reclamping():
         expected = run_one(model, mujoco.MjData(model), t.command, batch.addr,
                            n_substeps_for(model), np.inf)
         np.testing.assert_allclose(got[t.name], expected, atol=1e-10)
+
+
+def test_baked_drive_replays_recorded_session():
+    """No parameter injection. Replay all recordings through the shipping XML."""
+    fit = json.loads(ARM_FIT.read_text())
+    _, traces, _ = read_session(ARM_FIT.parent)
+    model = bare_model()
+    batch = Replay(model, traces, SERVO_SPEED, SERVO_ACCEL)
+    with rollout.Rollout(nthread=2) as pool:
+        errors = batch.errors(pool, [mujoco.MjData(model) for _ in range(2)])
+    for group, held in (("train", False), ("held_out", True)):
+        selected = {k: v for k, v in errors.items() if (k in fit["held_out"]) == held}
+        observed = metrics(selected)
+        print(group, len(selected), observed)
+        np.testing.assert_allclose(observed["per_joint_deg"], fit["fitted"][group]["per_joint_deg"],
+                                   atol=1e-5, rtol=0)
 
 
 def test_refuse_partial_capture(tmp_path):

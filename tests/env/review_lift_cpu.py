@@ -12,7 +12,6 @@ from src.table import LAYERS, resize_sponge, lift_scene
 from src.base_env import GRASP_MAX_DISTANCE_M
 from src.bps_lift_env import SO101LiftEnv
 from src.bps_train import runtime_cfg_from_hydra
-from sysid.fitted_drive import ARM_FIT, load_drive
 
 
 def test_offline_checker_pitch():
@@ -36,10 +35,7 @@ def _replay_env(cfg, w, tmp_path):
     spec.meshdir = str(Path("so101/assets").resolve())
     xml = tmp_path/"replay.xml"
     xml.write_text(spec.to_xml())
-    env = SO101LiftEnv(env_cfg=cfg.lift_env, cfg=runtime_cfg_from_hydra(cfg), xml_path=str(xml))
-    # Replay consumes the recorded, already profiled setpoints directly.
-    load_drive(env.model, ARM_FIT)
-    return env
+    return SO101LiftEnv(env_cfg=cfg.lift_env, cfg=runtime_cfg_from_hydra(cfg), xml_path=str(xml))
 
 
 def test_payload_and_layers(tmp_path):

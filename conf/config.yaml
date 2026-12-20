@@ -41,16 +41,6 @@ action_scale: 0.07
 # when the joints lag. Calibration changes therefore affect simulated commands.
 # prev_actions stores requested clipped actions; it does not expose clamp state.
 
-# Feed sim ctrl through the Feetech firmware motion profile (src/servo_profile.py).
-# true = write the profiled setpoint; false = write the raw tick target straight
-# to data.ctrl (pre-55bd1ba behavior). ON by default: the baked so101.xml fit was
-# refit *with* the profile (sysid.replay_sim always uses it), so the reduced
-# damping/armature only match the real arm when the profile carries the lag —
-# running with it off leaves the sim under-damped. Env yamls reference this as
-# ${use_servo_profile}; sim-only — does not affect real rollouts (the bus always
-# writes accel).
-use_servo_profile: true
-
 # Executed reach and lift rollouts park at FOLDED_REST_QPOS, then hold
 # torque. --slow also stretches this cosine ramp and settling interval.
 real_rest:
@@ -471,7 +461,7 @@ lift:
         scale: 0.05  # positive deviations in rollout units, before cap and weight
         inverse_weight: 1.0
         fit_fraction: 0.25
-  # All RGB tasks use sysid.fitted_drive.ARM_FIT. The mount owns the payload.
+  # All tasks use the calibrated drive in so101.xml. The mount owns the payload.
   # Independent uniform half-ranges around the calibrated drive, sampled per
   # world at reset. These are exploratory ranges, not confidence intervals.
   # The environment multiplies scale by its current randomization level.

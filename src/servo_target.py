@@ -73,7 +73,7 @@ class ServoTargetLimiter:
         return self._limited_raw(previous_raw, target)
 
     def policy_tick(self, reference: np.ndarray, action: np.ndarray, history: np.ndarray,
-                    profile: ServoProfile | None, n_substeps: int):
+                    profile: ServoProfile, n_substeps: int):
         """Apply one action and return the applied action, target and setpoints."""
         action, requested = self._request(reference, action)
         target = self.limit(requested)
@@ -81,6 +81,5 @@ class ServoTargetLimiter:
             history[:-1] = history[1:]
             history[-1] = action
 
-        setpoints = (profile.tick(reference, target, n_substeps, self.model.opt.timestep)
-                     if profile is not None else np.broadcast_to(target, (n_substeps, len(target))))
+        setpoints = profile.tick(reference, target, n_substeps, self.model.opt.timestep)
         return action, target, setpoints

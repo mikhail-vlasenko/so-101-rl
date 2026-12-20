@@ -1,4 +1,4 @@
-"""Apply a bare-arm motor fit to an already compiled arm.
+"""Evaluate candidate bare-arm motor fits during system identification.
 
 Mass, geometry and inertia of the links and optional wrist payload come
 only from the scene. The firmware profile must travel with the fit.
@@ -10,13 +10,12 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from real.twin.constants import STS3215_STALL_TORQUE_NM
+from real.twin.constants import DRIVE_SESSION, STS3215_STALL_TORQUE_NM
 from real.twin.mapping import JOINT_NAMES
 from src.servo_profile import ServoProfile
 
 
-# One calibration for all RGB tasks. Session fitting can still test candidate files.
-DRIVE_SESSION = "20261219-230156-123663"
+# Reference for offline validation. Normal runs use the compiled XML directly.
 ARM_FIT = Path(__file__).resolve().parents[1] / "sysid_logs/sessions" / DRIVE_SESSION / "fit.json"
 
 

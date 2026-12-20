@@ -128,11 +128,6 @@ from real.marker_spec import (
 from real.vision.overlay import annotate_detections, compose_stereo_view
 from real.vision.pose import PoseEstimator
 from real.vision.stereo_rig import CAMERA_NAMES, open_rig_camera
-from real.twin.constants import (
-    SERVO_POSITION_DEADZONE,
-    SERVO_POSITION_KP,
-    SERVO_TORQUE_LIMIT,
-)
 from real.twin.mapping import JOINT_NAMES, load_joint_maps, raw_to_rad
 from real.twin.servo_io import ServoBus
 from src.base_env import MARKER_SITE_NAMES, markers_visible, tag_cam_model
@@ -781,11 +776,8 @@ def capture(args, jm, direction, poses, max_raw_delta):
                 f"missing={missing_by_camera}, or a joint-board solve was rejected")
         print(f"rig preflight: {movement_mm:.2f}mm/{movement_deg:.3f}deg")
         bus.connect()
-        bus.set_position_kp(SERVO_POSITION_KP)
-        bus.set_position_deadzone(SERVO_POSITION_DEADZONE)
-        bus.set_torque_limit(SERVO_TORQUE_LIMIT)
-        bus.enable_torque_all()
         prev_raw = bus.read_all().copy()
+        bus.start_calibrated_hold(prev_raw)
         for i, pose in enumerate(poses):
             prev_raw = drive_to(bus, jm, direction, pose, prev_raw, max_raw_delta)
             tag_poses, camera_poses, movement_mm, movement_deg = cams.capture_median(

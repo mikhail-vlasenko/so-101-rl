@@ -136,7 +136,7 @@
       const pan = t.pan_kp || t["pan-kp"];
       if (t.joint === "coordinated") return "Coordinated · " + profileName[t.profile] +
         (packets ? " · " + packets + " packets/tick" : "") + (t.stopped ? " · stopped" : "");
-      return (t.tuning === "lerobot" ? "LeRobot" : "Project") + " · " + profileName[t.profile] +
+      return (t.tuning === "lerobot" ? "LeRobot" : "Historical baseline") + " · " + profileName[t.profile] +
         (pan ? " · holding pan P " + pan : "") + (t.stopped ? " · stopped" : "");
     };
     const span = t => t.wobble == null ? "—" : t.wobble.toFixed(2) + "°";

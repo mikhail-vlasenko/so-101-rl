@@ -35,7 +35,7 @@ def test_motion_transfer():
     model = mujoco.MjModel.from_xml_path(str(DEFAULT_XML))
     env = load_env_cfg("lift")[0]
     steps = n_substeps_for(model)
-    assert env["use_servo_profile"] and steps == env["n_substeps"]
+    assert steps == env["n_substeps"]
     dt = model.opt.timestep
     hz = 1 / (dt * steps)
     limiter = ServoTargetLimiter(model, env["action_scale"])

@@ -38,14 +38,12 @@ from real.calib.compliance import encoder_raw_to_true
 from real.diagnostics.probe_tuning import lerobot_tuning
 from real.diagnostics.trial_config import (
     COORDINATED, COORDINATED_PROFILES, PROFILES, braking_fraction, coordinated_ranges,
-    load_trials, pan_gains, pose_names,
+    PROBE_ACCEL, PROBE_POSITION_KP, load_trials, pan_gains, pose_names,
 )
 from real.twin.constants import (
     INTERP_HZ,
-    SERVO_ACCEL,
     SERVO_TORQUE_LIMIT,
     SERVO_POSITION_DEADZONE,
-    SERVO_POSITION_KP,
     SERVO_SPEED,
 )
 from real.twin.mapping import FOLLOWER_CALIBRATION_PATH, JOINT_NAMES, load_joint_maps
@@ -60,7 +58,7 @@ def parse_args(config: dict) -> argparse.Namespace:
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--execute", action="store_true", help="Enable torque and run the probe.")
     p.add_argument("--tuning", choices=("project", "lerobot"), default="project",
-                   help="LeRobot SO follower tuning is temporary and trial-only.")
+                   help="Project is the historical baseline. LeRobot tuning is temporary and trial-only.")
     p.add_argument("--profile", choices=PROFILES, default="triangle",
                    help="Trial only. Smooth eases both ends. Soft stop eases arrivals. "
                         "Direct turns brake only at the final coordinated stop.")
@@ -124,7 +122,7 @@ def parse_args(config: dict) -> argparse.Namespace:
                 args.joint == "shoulder_pan" and args.accel == config["pan_comparison_accel"]):
             p.error("LeRobot acceleration override requires the configured pan comparison")
     elif args.accel is None:
-        args.accel = SERVO_ACCEL
+        args.accel = PROBE_ACCEL
     if args.pose != "current" and args.mode != "trial":
         p.error("posture setup requires trial mode")
     if args.mode == "hold" and args.watch_joint is not None:
@@ -339,7 +337,7 @@ def main() -> int:
     jm = load_joint_maps(model, FOLLOWER_CALIBRATION_PATH)
     sid = jm.servo_ids()[joint_idx]
 
-    kp = list(SERVO_POSITION_KP)
+    kp = list(PROBE_POSITION_KP)
     lerobot = args.tuning == "lerobot"
     dz = list(SERVO_POSITION_DEADZONE)
     if args.kp is not None and not lerobot:
@@ -350,7 +348,7 @@ def main() -> int:
     trial_kp = config["lerobot"]["kp"] if lerobot else kp[joint_idx]
     if args.kp is not None:
         trial_kp = args.kp
-    hold_accel = SERVO_ACCEL if lerobot else args.accel
+    hold_accel = PROBE_ACCEL if lerobot else args.accel
     pan_setting = "" if args.pan_kp is None else f"pan_kp={args.pan_kp} "
     watch = ",".join(COORDINATED) if coordinated else watch_name
     print(f"probe {args.joint} ({watch if coordinated else sid})  mode={args.mode}  {pan_setting}"
@@ -390,7 +388,7 @@ def main() -> int:
             print("Stopped before enabling torque.")
             return 0
         try:
-            bus.start_hold(boot_raw, kp, dz, SERVO_TORQUE_LIMIT, args.speed, hold_accel,
+            bus.start_hold(boot_raw, kp, dz, (SERVO_TORQUE_LIMIT,) * len(kp), args.speed, hold_accel,
                            should_stop=lambda: stopped)
             if stopped:
                 print("Stopped during setup. Check torque status.")
@@ -437,10 +435,10 @@ def main() -> int:
                         bus.write_all(bus.read_all(), args.speed, hold_accel)
                         print("Stopped. Hold command sent.", flush=True)
             if lerobot:
-                print("Project settings restored and verified.", flush=True)
+                print("Probe baseline restored and verified.", flush=True)
         finally:
             if args.kp is not None and not lerobot:
-                bus.set_position_kp(SERVO_POSITION_KP)
+                bus.set_position_kp(PROBE_POSITION_KP)
             if args.deadzone is not None:
                 bus.set_position_deadzone(SERVO_POSITION_DEADZONE)
     finally:

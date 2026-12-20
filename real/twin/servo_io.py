@@ -10,6 +10,11 @@ from pathlib import Path
 
 import numpy as np
 
+from real.twin.constants import (
+    SERVO_ACCEL, SERVO_POSITION_DEADZONE, SERVO_POSITION_KD, SERVO_POSITION_KI,
+    SERVO_POSITION_KP, SERVO_SPEED, SERVO_TORQUE_LIMITS,
+)
+
 SDK_DIR = Path(__file__).resolve().parent.parent.parent.parent / "feetech-servo-sdk"
 sys.path.insert(0, str(SDK_DIR))
 
@@ -114,7 +119,29 @@ class ServoBus:
         if actual != data:
             raise RuntimeError(f"servo {sid} register {address} requested {data}, read {actual}")
 
-    def start_hold(self, raw: np.ndarray, kp, deadzone, limit: int,
+    def start_calibrated_hold(self, raw: np.ndarray) -> None:
+        """Check the calibrated drive before entering policy or twin control."""
+        if (len(self.servo_ids) != len(SERVO_POSITION_KP)
+                or (not self.allow_missing and not self.present_mask.all())):
+            raise RuntimeError("Calibrated control requires all six servos")
+        for sid, present in zip(self.servo_ids, self.present_mask, strict=True):
+            if not present:
+                continue
+            if self.read_registers(sid, scs.SMS_STS_LOCK, 1) != [1]:
+                raise RuntimeError(f"servo {sid} EEPROM is unlocked")
+            if self.read_registers(sid, scs.SMS_STS_MODE, 1) != [0]:
+                raise RuntimeError(f"servo {sid} is not in position mode")
+            if self.read_registers(sid, ADDR_POSITION_KP + 1, 2) != [SERVO_POSITION_KD, SERVO_POSITION_KI]:
+                raise RuntimeError(f"servo {sid} D/I gains disagree with the calibrated drive")
+        # A lower firmware ceiling silently clips SyncWritePosEx acceleration.
+        # Match the checked, locked-bus setup used during identification.
+        for sid, present in zip(self.servo_ids, self.present_mask, strict=True):
+            if present and self.read_registers(sid, ADDR_MAX_ACCEL, 1) != [SERVO_ACCEL]:
+                self.write_checked(sid, ADDR_MAX_ACCEL, [SERVO_ACCEL])
+        self.start_hold(raw, SERVO_POSITION_KP, SERVO_POSITION_DEADZONE,
+                        SERVO_TORQUE_LIMITS, SERVO_SPEED, SERVO_ACCEL)
+
+    def start_hold(self, raw: np.ndarray, kp, deadzone, limits: tuple[int, ...],
                    speed: int, accel: int,
                    should_stop: Callable[[], bool] | None = None) -> None:
         """Stage a measured pose and verify settings before enabling torque.
@@ -122,14 +149,17 @@ class ServoBus:
         A sync write has no per-servo acknowledgement. A stale goal, ignored
         gain write or wrong operating mode must abort before torque-on.
         """
-        for sid in self.servo_ids:
-            if self.read_registers(sid, scs.SMS_STS_MODE, 1) != [0]:
+        for sid, present in zip(self.servo_ids, self.present_mask, strict=True):
+            if present and self.read_registers(sid, scs.SMS_STS_MODE, 1) != [0]:
                 raise RuntimeError(f"servo {sid} is not in position mode")
         self.set_position_kp(kp)
         self.set_position_deadzone(deadzone)
-        self.set_torque_limit(limit)
+        self.set_torque_limit(limits)
         self.write_all(raw, speed, accel)
-        for sid, goal, gain, dz in zip(self.servo_ids, raw, kp, deadzone, strict=True):
+        for sid, goal, gain, dz, limit, present in zip(
+                self.servo_ids, raw, kp, deadzone, limits, self.present_mask, strict=True):
+            if not present:
+                continue
             registers = self.read_registers(sid, ADDR_POSITION_KP, 7)
             if registers[0] != gain or registers[-2:] != [dz, dz]:
                 raise RuntimeError(
@@ -225,16 +255,12 @@ class ServoBus:
                         f"{self.packet_handler.getRxPacketError(error)}"
                     )
 
-    def set_torque_limit(self, limit: int) -> None:
-        """Write the output-torque cap (RAM register 48, 2 bytes) to every
-        connected servo: 0-1000 = fraction of stall torque. RAM-only — the
-        firmware re-initializes it from EPROM Max_Torque_Limit (addr 16) at
-        power-on, so every torque-on session must re-write it (boot paths do).
-        Keep it in sync with the sim actuator forcerange; see
-        real/twin/constants.SERVO_TORQUE_LIMIT_FRAC."""
+    def set_torque_limit(self, limits: tuple[int, ...]) -> None:
+        """Set each RAM torque cap in servo order, in thousandths of stall."""
         assert self.packet_handler is not None, "ServoBus not connected"
-        assert 0 < limit <= 1000, f"torque limit out of range: {limit}"
-        for sid, ok in zip(self.servo_ids, self.present_mask):
+        if len(limits) != len(self.servo_ids) or not all(0 < limit <= 1000 for limit in limits):
+            raise ValueError(f"Expected one torque limit in 1..1000 per servo, got {limits}")
+        for sid, limit, ok in zip(self.servo_ids, limits, self.present_mask, strict=True):
             if not ok:
                 continue
             result, error = self.packet_handler.write2ByteTxRx(

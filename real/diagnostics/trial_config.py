@@ -4,8 +4,12 @@ from pathlib import Path
 
 import yaml
 
-from real.twin.constants import SERVO_POSITION_KP
 from real.twin.mapping import JOINT_NAMES
+
+# Reference condition for the existing supervised sweeps and the initial hold
+# before applying temporary trial registers. Keep recorded comparisons stable.
+PROBE_ACCEL = 40
+PROBE_POSITION_KP = (8, 24, 32, 32, 32, 8)
 
 COORDINATED_PROFILES = ("soft_stop", "direct_turns")
 PROFILES = ("triangle", "smooth", *COORDINATED_PROFILES)
@@ -32,6 +36,6 @@ def pose_names(config: dict) -> tuple[str, ...]:
 
 def pan_gains(config: dict) -> tuple[int, int, int]:
     """Bracket the two measured settings, then compare their midpoint."""
-    project = SERVO_POSITION_KP[JOINT_NAMES.index("shoulder_pan")]
+    project = PROBE_POSITION_KP[JOINT_NAMES.index("shoulder_pan")]
     lerobot = config["lerobot"]["kp"]
     return project, (project + lerobot) // 2, lerobot

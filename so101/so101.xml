@@ -1,8 +1,6 @@
 <?xml version="1.0" ?>
 <mujoco model="so101">
-  <!-- timestep = 1/150 s so that n_substeps=10 in the env configs yields an
-       exact 15 Hz control rate. The 67 ms step exceeds the actuator
-       time-constant (~kv/kp = 43 ms) so the PD settles between commands. -->
+  <!-- Ten substeps per 15 Hz policy tick. -->
   <option integrator="implicitfast" timestep="0.0066666667" cone="elliptic"
    iterations="10" ls_iterations="20" impratio="10"/>
 
@@ -17,8 +15,6 @@
     <mesh maxhullvert="128"/>
 
     <default class="so101">
-      <joint damping="1" frictionloss="0.1" armature="0.005"/>
-      <position kp="50"/>
       <default class="visual">
         <geom type="mesh" contype="0" conaffinity="0" group="2"/>
       </default>
@@ -41,23 +37,12 @@
 
     <default class="sts3215">
       <geom contype="0" conaffinity="0"/>
-      <!-- Fit by sysid against real-arm CSVs (sysid_logs/fit.json), re-recorded
-           2026-07-05 at the current servo settings (SERVO_ACCEL=40, per-joint
-           SERVO_POSITION_KP) with the firmware motion profile modeled in sim
-           (src/servo_profile.py). With the profile carrying the accel ramp and
-           the timeconst filter the residual bandwidth, damping/armature dropped
-           vs the older pre-profile fit; this re-fit reduced kp/kv further and
-           landed at moderate dry friction under the newer servo settings.
-           damping/armature/friction/kv/timeconst are shared (same Feetech
-           hardware on every joint); kp is per-actuator (below). -->
-      <joint damping="0.9581" frictionloss="0.0506" armature="0.00601"/>
-      <!-- forcerange = 2/3 of the 2.94 N·m STS3215 stall: mirrors the
-           Torque_Limit register cap written to the real servos at every
-           torque-on (real/twin/constants.SERVO_TORQUE_LIMIT_FRAC — the two
-           sides are consistency-tested in tests/control/test_torque_limit.py).
-           Stall is a peak figure the real servo can't sustain, so training
-           against it lets policies lean on torque the arm doesn't really have. -->
-      <position kv="1.5185" forcerange="-1.96 1.96" timeconst="0.005"/>
+      <!-- Bare-arm fit from sysid_logs/sessions/20261219-230156-123663/fit.json.
+           Use the firmware profile in src/servo_profile.py before the actuator filter.
+           The wrist payload is separate. Only motor joints inherit this class. -->
+      <joint damping="0.45839996439062514" frictionloss="0.2171591007869508" armature="0.006396817398351685"/>
+      <!-- Torque registers 667 for the arm and 500 for the gripper at 2.94 N m. -->
+      <position kv="0.6538029860460793" forcerange="-1.96098 1.96098" timeconst="0.005000000000001232"/>
     </default>
 
     <default class="backlash">
@@ -283,15 +268,12 @@
   </worldbody>
 
   <actuator>
-    <!-- kp per joint, fit per distinct real P gain (sysid_logs/fit.json,
-         scale_kp@{8,24,32}): the three SERVO_POSITION_KP groups — pan/gripper
-         (Kp 8), shoulder_lift (Kp 24), elbow/wrist_flex/wrist_roll (Kp 32) —
-         each get one fitted scale, so equal-gain joints share a kp. -->
-    <position class="sts3215" name="shoulder_pan"  joint="shoulder_pan"  kp="15.37" ctrlrange="-1.91986 1.91986"/>
-    <position class="sts3215" name="shoulder_lift" joint="shoulder_lift" kp="70.47" ctrlrange="-1.74533 1.74533"/>
-    <position class="sts3215" name="elbow_flex"    joint="elbow_flex"    kp="53.35" ctrlrange="-1.69 1.69"/>
-    <position class="sts3215" name="wrist_flex"    joint="wrist_flex"    kp="53.35" ctrlrange="-1.65806 1.65806"/>
-    <position class="sts3215" name="wrist_roll"    joint="wrist_roll"    kp="53.35" ctrlrange="-2.74385 2.84121"/>
-    <position class="sts3215" name="gripper"       joint="gripper"       kp="15.37" ctrlrange="-0.17453 1.74533"/>
+    <!-- Effective stiffness per joint in N m/rad, distinct from the bus P gains. -->
+    <position class="sts3215" name="shoulder_pan"  joint="shoulder_pan"  kp="13.480978557323214" ctrlrange="-1.91986 1.91986"/>
+    <position class="sts3215" name="shoulder_lift" joint="shoulder_lift" kp="17.481508056027835" ctrlrange="-1.74533 1.74533"/>
+    <position class="sts3215" name="elbow_flex"    joint="elbow_flex"    kp="14.491366809418055" ctrlrange="-1.69 1.69"/>
+    <position class="sts3215" name="wrist_flex"    joint="wrist_flex"    kp="17.210168188817896" ctrlrange="-1.65806 1.65806"/>
+    <position class="sts3215" name="wrist_roll"    joint="wrist_roll"    kp="17.297657630069875" ctrlrange="-2.74385 2.84121"/>
+    <position class="sts3215" name="gripper"       joint="gripper"       kp="21.19711813010083" forcerange="-1.47 1.47" ctrlrange="-0.17453 1.74533"/>
   </actuator>
 </mujoco>

@@ -18,7 +18,7 @@ from src.lift_env import config
 from src.lift_replay import ReplayLift, fingerprint
 from src.table import lift_scene
 from src.train import policy, setup
-from sysid.fitted_drive import DRIVE_SESSION
+from real.twin.constants import DRIVE_SESSION
 
 
 def checkpoints(folder, seconds, initial):

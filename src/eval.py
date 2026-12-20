@@ -16,7 +16,7 @@ from src.curriculum import apply_level
 from src.train import arguments, policy, policy_rgb, setup
 from src.lift_env import LiftEnv, config
 from src.recovery import Recovery
-from sysid.fitted_drive import DRIVE_SESSION
+from real.twin.constants import DRIVE_SESSION
 
 
 def sustained(mask, count):

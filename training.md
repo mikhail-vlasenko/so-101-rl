@@ -11,12 +11,22 @@ dicts still load directly from their original directories. The panel reads
 The old Stable-Baselines3 commands are `python -m src.bps_train env=lift` and
 `python -m src.bps_eval env=lift model=best`. Those use separate ZIP checkpoints.
 
-All RGB tasks use the same [bare-arm calibration](sysid_logs/sessions/20261219-230156-123663/fit.json)
-for training, evaluation and replay. [ARM_FIT](sysid/fitted_drive.py) fixes the
-actuator parameters, torque limits and matching speed and acceleration profile.
-The scene adds the wrist payload separately. New run configs and evaluation
-metrics record the calibration as `drive_session`. Replaying an older policy
-uses the current calibration, so historical scores may differ.
+All tasks use the [SO-101 motor parameters](so101/so101.xml) calibrated from
+[23 bare-arm trajectories](sysid_logs/sessions/20261219-230156-123663/fit.json).
+CPU MuJoCo and Warp use the compiled model directly. [System ID](sysid/fitted_drive.py)
+can apply candidate fits offline. The scene adds the wrist payload separately.
+RGB runs record the calibration as `drive_session`. Older policies now run
+on the same calibration, so historical scores may differ.
+
+The [servo profile](src/servo_profile.py) and real control loop share
+[the recorded register settings](real/twin/constants.py). Speed is 1500,
+acceleration is 254, and the torque limits are 667 for arm joints and 500
+for the gripper. MuJoCo stiffness differs from the hardware P register.
+[Calibrated startup](real/twin/servo_io.py) checks the EEPROM lock, mode
+and D/I gains, sets the acceleration ceiling, stages the measured pose and
+checks the requested settings before enabling torque. The supervised motion
+trials retain their original reference condition for comparisons. The fit
+was recorded with seven packets per tick. Current control uses ten.
 
 Motor and payload randomization remains independent. `lift.dynamics.scale=0`
 keeps the calibrated dynamics fixed. At `1` the configured ranges apply at full

@@ -23,7 +23,7 @@ from src.recovery import reopening
 from src.desk import add_props, enabled
 from src.table import lift_scene
 from src.temporal import TemporalTransformer
-from sysid.fitted_drive import DRIVE_SESSION
+from real.twin.constants import DRIVE_SESSION
 
 
 def policy_rgb(rgb, mode):

@@ -40,10 +40,8 @@ from ..twin.constants import (
     FOLDED_REST_QPOS,
     INTERP_HZ,
     SERVO_ACCEL,
-    SERVO_POSITION_DEADZONE,
-    SERVO_POSITION_KP,
     SERVO_SPEED,
-    SERVO_TORQUE_LIMIT,
+    SERVO_TORQUE_LIMITS,
 )
 from ..twin.control import clamp_raw_delta, stream_sub_targets
 from ..twin.mapping import FOLLOWER_CALIBRATION_PATH, JointMaps
@@ -199,7 +197,7 @@ class ArmLoop:
                 f"slow={self.slow}x (max joint speed "
                 f"{max_joint_speed_rad_s(self.action_scale, self.control_hz) / self.slow:.2f} rad/s, "
                 f"raw clamp ±{self.max_raw_delta}/tick, "
-                f"torque≤{SERVO_TORQUE_LIMIT / 10:.0f}%stall, "
+                f"arm torque≤{SERVO_TORQUE_LIMITS[0]/10:g}%, gripper≤{SERVO_TORQUE_LIMITS[-1]/10:g}% stall, "
                 f"{self.n_interp} sub-targets/tick @ {1.0 / self.sub_dt:.0f} Hz, "
                 f"qpos_bias≤{np.degrees(np.abs(self.limiter.qpos_bias)).max():.1f}deg, "
                 f"compliance≤{np.degrees(np.abs(self.limiter.compliance)).max():.0f}deg/N·m)")
@@ -231,8 +229,7 @@ class ArmLoop:
         self.last_read_ms = float("nan")
         self.last_window_ms = float("nan")
         if self.execute:
-            self.bus.start_hold(raw0, SERVO_POSITION_KP, SERVO_POSITION_DEADZONE,
-                                SERVO_TORQUE_LIMIT, SERVO_SPEED, SERVO_ACCEL)
+            self.bus.start_calibrated_hold(raw0)
         self.limiter.previous_raw = raw0.copy()
         self.ctrl_target = qpos.copy()
         self.profile.reset(qpos)

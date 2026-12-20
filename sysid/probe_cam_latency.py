@@ -61,7 +61,7 @@ from real.calib.calibration import load_calibration, load_compliance
 from real.calib.compliance import gravity_deflection
 from real.rollout.frame_bus import CameraFeed
 from real.rollout.marker_obs import CameraMarkerSource
-from real.twin.constants import INTERP_HZ, SERVO_ACCEL, SERVO_POSITION_KP, SERVO_SPEED
+from real.twin.constants import INTERP_HZ, SERVO_ACCEL, SERVO_SPEED
 from real.twin.control import clamp_raw_delta, stream_sub_targets
 from real.twin.mapping import load_joint_maps, rad_to_raw, raw_to_rad
 from real.twin.servo_io import ServoBus
@@ -355,8 +355,7 @@ def main() -> int:
                     f"joint range [{xml_low[j]:.3f}, {xml_high[j]:.3f}]; recenter the arm.")
             max_raw_delta = max_raw_delta_per_step(
                 float(OmegaConf.load(CONFIG_YAML)["action_scale"]))
-            bus.set_position_kp(SERVO_POSITION_KP)
-            bus.enable_torque_all()
+            bus.start_calibrated_hold(raw0)
             print(f"driving {args.joint}: ±{args.amp} rad @ {args.freq} Hz "
                   f"for {args.seconds}s")
             t_enc, raws = _record_sine(bus, jm, direction, j, args.amp, args.freq,

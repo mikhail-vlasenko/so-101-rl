@@ -58,7 +58,6 @@ def test_trace(task, monkeypatch):
             pytest.skip("Optional local BPS policy unavailable")
         policy = PPO.load(LIFT_MODEL, device="cpu")
     cfg, _, env = setup_task("lift" if policy else task, ["dr=none", "shaping=none"])
-    assert env.use_servo_profile
     m = env.model
     count, ticks = cfg.train.n_envs, 160 if policy else 64
     commands = actions(count, ticks, m.nu)

@@ -60,7 +60,6 @@ from real.calib.calibrate_qpos import (
 from real.calib.calibration import load_calibration
 from real.calib.extrinsics import load_extrinsics
 from real.marker_spec import ARM_TAG_TO_SITE, TABLE_TAG_IDS
-from real.twin.constants import SERVO_POSITION_DEADZONE, SERVO_POSITION_KP
 from real.twin.mapping import JOINT_NAMES, load_joint_maps, raw_to_rad
 from real.twin.servo_io import ServoBus
 from src.units import max_raw_delta_per_step
@@ -168,10 +167,8 @@ def capture_records(args, jm, direction, steps, max_raw_delta):
     bus.connect()
     records = []
     try:
-        bus.set_position_kp(SERVO_POSITION_KP)
-        bus.set_position_deadzone(SERVO_POSITION_DEADZONE)
-        bus.enable_torque_all()
         prev_raw = bus.read_all().copy()
+        bus.start_calibrated_hold(prev_raw)
         for i, step in enumerate(steps):
             prev_raw = drive_to(bus, jm, direction, step.qpos, prev_raw, max_raw_delta)
             if cam.error is not None:
