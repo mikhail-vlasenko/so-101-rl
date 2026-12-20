@@ -18,7 +18,7 @@ from torchrl.objectives.value.functional import generalized_advantage_estimate
 from src.visual_curiosity import VisualCuriosity
 
 
-def targets(rew, val, valid, p):
+def targets(rew, val, valid, p, *, center_by_tick=False):
     """Time-major GAE with terminal deadlines and rollout-wide normalization."""
     done = torch.zeros_like(rew, dtype=torch.bool)
     done[-1] = True
@@ -28,6 +28,15 @@ def targets(rew, val, valid, p):
         val = val.masked_fill(~valid, 0)
     advantage, returns = generalized_advantage_estimate(
         p.gamma, p.gae_lambda, val, val.roll(-1, 0), rew, done, time_dim=0)
+    if center_by_tick:
+        # A newly initialized, clock-blind value function misses the strong
+        # common effect of remaining time in a synchronized finite horizon.
+        if valid is None:
+            baseline = advantage.mean(1, keepdim=True)
+        else:
+            live = advantage.masked_fill(~valid, 0)
+            baseline = live.sum(1, keepdim=True)/valid.sum(1, keepdim=True).clamp_min(1)
+        advantage = advantage-baseline
     samples = advantage if valid is None else advantage[valid]
     if samples.numel() < 2:
         raise ValueError("Advantage normalization requires at least two live ticks")
@@ -144,7 +153,8 @@ class PPO:
                 bonus, prediction_loss = self.curiosity.score(
                     state, act, torch.stack(trace), valid, env.drawer.threshold/env.drawer.travel)
             training_reward = rew + bonus
-        returns, advantage = targets(training_reward, val, valid, self.p)
+        returns, advantage = targets(training_reward, val, valid, self.p,
+                                     center_by_tick=self.p.center_by_tick)
         batch = TensorDict(dict(
             rgb=images, state=state, critic=critic, action=act,
             value_target=returns.unsqueeze(-1), advantage=advantage.unsqueeze(-1)),
