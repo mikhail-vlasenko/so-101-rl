@@ -1,0 +1,5 @@
+job,revision,parent,seed,stage,episode_seconds,updates,training_seconds,active_steps,eval_seed,trials_per_side,left_output_pickups,right_output_pickups,left_successes,right_successes,solver_limit_worlds,completion_seconds
+30762028,4770dad,30760107,81623,deliver,10,645,2216.10,8636626,918731,64,64,64,63,0,10,3.62
+30762029,4770dad,30760107,81623,transfer,10,630,2217.68,10938346,918731,64,62,63,60,0,10,7.25
+30762032,4770dad,30759286,81623,deliver,10,636,2217.55,9369322,918731,64,64,63,61,59,12,4.15
+30762033,4770dad,30749996,81623,deliver,10,640,2219.15,12287339,918731,64,64,64,0,0,5,

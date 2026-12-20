@@ -38,6 +38,19 @@ when a faster start leaves more time for harder training.
 
 ## 2026-12-20 · Sponge machine
 
+- **[Practice with one visible drawer on either side](research/sponge_single_tray.csv).**
+  Job 30762032 learned delivery from the center to the available drawer
+  on **61/64 left and 59/64 right** held-out starts. Its parent 30759286
+  had only begun delivery training. Starting from the later left-only
+  policy 30760107 gave 63/64 left and **0/64 right** in delivery practice,
+  or 60/64 left and 0/64 right starting directly with round trips.
+  The original lift parent 30749996 picked up every output but made no
+  deliveries. All ran for 37 minutes on A100s with 10 s episodes, reset
+  exploration and one seed. These comparisons vary the parent’s training
+  history, including its horizon. The visible drawer makes this a test of
+  choosing an available side. Neither color memory nor a full round trip
+  was required for the 120/128 delivery score.
+
 - **[Reset exploration when transferring the lift GRU](research/sponge_machine.csv).**
   From lift job 30749996, keeping learned action spreads led to **0/128**
   held-out deposits after 30 minutes at both episode lengths. Both policies
