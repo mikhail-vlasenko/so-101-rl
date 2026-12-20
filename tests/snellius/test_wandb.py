@@ -51,6 +51,10 @@ def test_publish(tmp_path, monkeypatch):
     args = wandb.init.call_args.kwargs
     assert args["name"] == "drawer-delayed-from121-adaptive-fitted-x1.7-rho0.9-s10-123"
     assert "drawer" in args["tags"]
+    publish(folder, done, "abc", local=True)
+    args = wandb.init.call_args.kwargs
+    assert args["id"] == "wrist-local-snellius-123"
+    assert "local" in args["tags"] and "slurm_job" not in args["config"]
 
 
 def test_partial_line(tmp_path, monkeypatch):

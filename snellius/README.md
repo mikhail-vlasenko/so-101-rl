@@ -132,8 +132,13 @@ To backfill a finished job from the login checkout, run the following with
 the W&B interpreter. It resumes the same run ID and skips uploaded updates.
 
 ```bash
-python snellius/log_wandb.py outputs/policies/snellius-JOBID
+env -u PYTHONNOUSERSITE /usr/bin/python3 snellius/log_wandb.py outputs/policies/snellius-JOBID
 ```
+
+The older Anaconda path in the W&B shebang may be missing on H100
+nodes. The batch script also checks system Python for the user package.
+For a completed desktop run use `python snellius/log_wandb.py --local
+--revision REVISION outputs/policies/UNIQUE-NAME` in the desktop environment.
 
 ### Paired lift experiments
 

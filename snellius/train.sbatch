@@ -94,6 +94,11 @@ if [[ ${WANDB_MODE:-online} != disabled ]]; then
   if [[ -z "$logger_python" && -x "$HOME/.local/bin/wandb" ]]; then
     read -r interpreter < "$HOME/.local/bin/wandb"
     logger_python=${interpreter#\#!}
+    # Some H100 nodes cannot mount the older Anaconda prefix in the
+    # shebang. Check whether system Python can see the user installation.
+    if [[ ! -x "$logger_python" ]] && env -u PYTHONNOUSERSITE /usr/bin/python3 -m wandb --version; then
+      logger_python=/usr/bin/python3
+    fi
   fi
   if [[ -x "$logger_python" ]]; then
     env -u PYTHONNOUSERSITE "$logger_python" -u snellius/log_wandb.py "$run" \

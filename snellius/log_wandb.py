@@ -47,7 +47,7 @@ def evaluation(folder):
                     yield "eval/policy/"+key, value
 
 
-def publish(folder, done, revision):
+def publish(folder, done, revision, *, local=False):
     path = folder/"train.jsonl"
     while not path.exists():
         if done is None or done.exists():
@@ -59,8 +59,8 @@ def publish(folder, done, revision):
         return
     import wandb
 
-    job = folder.name.removeprefix("snellius-")
-    if not job.isdecimal():
+    job = "local" if local else folder.name.removeprefix("snellius-")
+    if not local and not job.isdecimal():
         raise ValueError("Expected a snellius-JOBID output folder")
     ppo = cfg["ppo"]
     kind = "adaptive" if ppo["adaptive_spread"] else "global"
@@ -69,7 +69,7 @@ def publish(folder, done, revision):
     name = f"lift-{kind}-std{ppo['std']}-rho{ppo['noise_rho']}-s{cfg['seed']}-{job}"
     if "parent_job" in cfg:
         name = f"lift-{kind}-full-dr-from-{cfg['parent_job']}-{job}"
-    tags = ["snellius", "wrist", kind]
+    tags = ["local" if local else "snellius", "wrist", kind]
     if "drawer" in cfg and cfg["drawer"]["enabled"]:
         label = cfg["drawer"]["experiment"] if "experiment" in cfg["drawer"] else "delayed"
         origin = f"from{cfg['parent_job']}" if "parent_job" in cfg else "scratch"
@@ -85,9 +85,14 @@ def publish(folder, done, revision):
     for key in ("init_checkpoint", "init_decoder"):
         cfg[key] = cfg[key] is not None
     cfg["hiwonder"]["teacher"] = cfg["hiwonder"]["teacher"] is not None
-    cfg.update(slurm_job=job, revision=revision)
+    if local:
+        run_id = "wrist-local-"+folder.name
+    else:
+        cfg["slurm_job"] = job
+        run_id = "wrist-snellius-"+job
+    cfg["revision"] = revision
     run = wandb.init(entity=settings["entity"], project=settings["project"], name=name,
-                     id="wrist-snellius-"+job, resume="allow", mode="online", dir=str(folder),
+                     id=run_id, resume="allow", mode="online", dir=str(folder),
                      config=cfg, tags=tags, save_code=False,
                      settings=wandb.Settings(console="off", disable_git=True, init_timeout=35))
     try:
@@ -110,6 +115,7 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=Path)
     parser.add_argument("--done", type=Path, help="Watch until Slurm writes its exit status")
     parser.add_argument("--revision")
+    parser.add_argument("--local", action="store_true", help="use a unique local run folder as the ID")
     args = parser.parse_args()
     if os.environ.get("WANDB_MODE") != "disabled":
-        publish(args.folder.resolve(), args.done, args.revision)
+        publish(args.folder.resolve(), args.done, args.revision, local=args.local)
