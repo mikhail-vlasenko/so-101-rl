@@ -120,6 +120,12 @@ Match the parent memory and spread architecture. Use `lift.drawer.experiment`
 for a short method label. W&B adds the source job, spread, correlation,
 seed and Slurm ID. Use the default live evaluation for drawers.
 
+For observation-only exploration use `--curious-from JOBID` with a
+global-spread GRU and `lift.drawer.curiosity.method=rnd` (or another
+visual method). It needs only the policy checkpoint, skips importing the
+lift value function and does not load a segmentation decoder. Use
+`+recipe=curious` for the corresponding scratch run.
+
 For a separate matched evaluation pass `--drawer-audit SEED WORLDS JOBID ...`.
 This reads the initial, 15-minute, 30-minute and final policies available
 from each run. It uses the original closed drawer for 20 seconds, checks

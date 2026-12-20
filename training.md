@@ -108,6 +108,13 @@ transfer commands, time to retrieval and the effect of exploration bonuses.
 `dirichlet` modes reward uncertain interactions. These signals affect PPO
 targets during training only. The logged task return excludes them.
 
+For [visual curiosity](research/visual_curiosity.md) use `+recipe=curious`
+and set `lift.drawer.curiosity.method` to `none`, `rnd`, `disagreement`,
+`icm`, `episodic`, `impact` or `noveld`. Only wrist frames and motor
+commands are used to estimate novelty. The GRU's detached state and motor
+feedback replace simulator inputs to the value function. Use
+`lift.init_checkpoint` alone to transfer a global-spread lift GRU.
+
 ## Causal transformer for ten-second lift
 
 The [transformer recipe](conf/recipe/transformer.yaml) inherits the GRU
