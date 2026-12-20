@@ -169,10 +169,11 @@ class Policy(nn.Module):
         base = self.actor(torch.cat([visual, state], 1))
         logstd = self.logstd.expand_as(base)
         if self.correction is None:
-            return base, None, visual, None, logstd, None
+            return base, None, visual, None, logstd, None, None
         features, second = self.correction.encoder(pixels)
         logits = decoder.decode(first, second) if decoder is not None else None
         delta = self.correction.control(torch.cat([features, state, base], 1))
+        outputs = None
         if self.memory is not None:
             current = torch.cat((visual, features, state), 1)
             inputs = current
@@ -189,7 +190,7 @@ class Policy(nn.Module):
             if self.spread is not None:
                 offset = self.spread(torch.cat((current, outputs), 1))
                 logstd = (logstd+offset).clamp(*self.bounds)
-        return (base+self.scale*delta).clamp(-1, 1), features, visual, hidden, logstd, logits
+        return (base+self.scale*delta).clamp(-1, 1), features, visual, hidden, logstd, outputs, logits
 
     def mean(self, rgb, state):
         return self(rgb, state)[0]
@@ -244,5 +245,5 @@ class Episode:
         return self.distribution_prepared(self.net.prepare(rgb), state)
 
     def distribution_prepared(self, rgb, state):
-        action, _, _, self.hidden, logstd, _ = self.net.forward_prepared(rgb, state, self.hidden)
+        action, _, _, self.hidden, logstd, _, _ = self.net.forward_prepared(rgb, state, self.hidden)
         return action, logstd

@@ -18,6 +18,7 @@ STAGES = ("deposit", "deliver", "transfer", "rule", "delay")
 # destination (after emission), deposit-only flag and current rule strength.
 EXTRA = 9
 TRAY_WALLS = ("partition_3", "rim_-1_1", "rim_1_1")
+MEMORY_BITS = ("source", "input_color", "red_destination", "visible_color", "destination")
 
 
 def enabled(w):
@@ -121,6 +122,8 @@ class Machine:
         w = env.w
         c = self.c = w.machine
         self.schedule = Schedule(c)
+        if c.memory_weight < 0 or (c.memory_weight and w.network.hidden < len(MEMORY_BITS)):
+            raise ValueError("Check memory supervision weight and GRU width")
         if (w.memory != "gru" or w.worlds % 8 or w.episode_ticks is None or w.episode_ticks <= self.schedule.ticks
                 or w.curriculum.enabled or w.drawer.enabled or w.latency.enabled or w.dr.scale
                 or w.dynamics.scale or not w.hiwonder.enabled or w.hiwonder.raised_probability
@@ -206,6 +209,23 @@ class Machine:
                             torch.where(self.output, self.target, 0), self.deposit_only,
                             torch.full_like(self.best, self.schedule.strength)], 1)
 
+    def memory_labels(self):
+        """Signed training targets for the first GRU units, in MEMORY_BITS order.
+
+        Which drawer would receive red is known from the original sponge.
+        No output-dependent label is available until the replacement appears.
+        A delivery-only start has no input color to remember.
+        """
+        source = 2*self.source.float()-1
+        if self.c.single_tray:
+            return source[:, None]
+        incoming = 2*self.incoming.float()-1
+        red = 2*(self.source ^ self.incoming).float()-1
+        current = (2*self.color.float()-1)*(self.wait == 0)
+        goal = (2*self.target.float()-1)*self.output
+        history = self.rehearsal if self.schedule.stage == "deliver" else 1
+        return torch.stack((source*history, incoming*history, red*history, current, goal*history), 1)
+
     def step(self, env, flags):
         c, r = self.c, self.c.reward
         live = ~self.done
@@ -257,6 +277,10 @@ class Machine:
         reach = r.reach*torch.exp(-(distance/r.reach_width).square())
         height = ((env.xyz[:, 2]-env.base_z)/(c.base_height+c.lift_height-env.base_z)).clamp(0, 1)
         carry = (1-offset.norm(dim=1)/c.pitch).clamp(0, 1)
+        if strict and c.directed_carry:
+            goal_y = (1-2*self.target.float())*c.pitch
+            distance_xy = torch.hypot(offset[:, 0], env.xyz[:, 1]-goal_y)
+            carry = torch.where(self.output, (1-distance_xy/c.pitch).clamp(0, 1), carry)
         progress = reach + env.grasp*r.grip + loaded*(r.lift*height+r.carry*picked*carry)
         if r.set_down:
             # Preserve earned lift credit as the jaws descend and let go.

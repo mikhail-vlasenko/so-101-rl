@@ -170,6 +170,8 @@ lift:
   machine:
     enabled: false
     single_tray: false  # one physical source/return tray per episode, stop at transfer
+    memory_weight: 0.0  # auxiliary MSE on GRU activations, labels never enter the policy
+    directed_carry: false  # shape progress toward the requested tray after emission in rule/delay
     stage: deposit  # deposit, deliver, transfer, rule, delay
     advance: true   # false trains the selected stage in isolation
     thresholds: [0.90, 0.90, 0.85, 0.80, 0.80]
