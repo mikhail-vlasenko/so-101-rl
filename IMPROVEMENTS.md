@@ -23,6 +23,32 @@ when a faster start leaves more time for harder training.
   single-leg scores. Neither run tested the color rule. Job 30760104
   (`2b7c22f`) replayed deposits at promotion and at the end on the same
   seed. The delivery scores come from the training jobs’ final evaluations.
+- **[Reward setting down the sponge](research/sponge_retention.csv).**
+  On the same 10 s setup with the inherited spread, adding
+  `lift.machine.reward.set_down=2` took deposits from 0/128 to **120/128**
+  at promotion. Job 30759937 finished with 94/128 deliveries but retained
+  only 26/128 deposits. This optional reward leaves acceptance unchanged.
+- **[Rehearse deposits more often during delivery](research/sponge_retention.csv).**
+  Starting from 30759680, increasing rehearsal from 12.5% to 50% retained
+  **109/128** deposits versus **6/128** at the delivery gate. Reaching
+  that gate took 322 updates versus 194. The higher rehearsal run
+  completed 117/128 transfers after 35 minutes but had yet to enter rule
+  training. These single-seed comparisons use job 30761140 (`2b7c22f`)
+  to evaluate deposits at each policy’s own gate, with unequal training time.
+- **[Continue delivery into full transfers](research/sponge_transfer.csv).**
+  From 30759680, another 35 minutes of 10 s episodes with 12.5%
+  rehearsal completed **121/128** two-leg transfers in held-out trials.
+  From 30759286, another 40 minutes with 30 s episodes and a fresh
+  exploration reset completed **119/128**. Both always chose the left
+  drawer. They got **63 and 62** trials correct, respectively, versus
+  **63 and 61** when the GRU was cleared at deposit. Cases 0, 3, 5 and 6
+  require the left drawer. Every completed placement in those cases
+  was correct and all other placements were wrong.
+  The policies had only 90 and 12 updates at full rule strength. This
+  is evidence of a one-sided strategy, leaving memory capacity unresolved.
+  Initial states and cases matched across resets, though solver flags
+  and even some first-leg outcomes varied. Small differences between
+  these paired scores should be treated cautiously.
 
 ## 2026-12-20 · Wrist PPO memory
 

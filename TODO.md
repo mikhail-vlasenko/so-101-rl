@@ -91,9 +91,12 @@
 - Repeat identical GRU evaluations without clearing memory to measure
   run-to-run variation in placements and solver limits. Compare that
   variation with the effect of clearing memory at machine acceptance.
-- Train the deposit, delivery and full-transfer stages from a staged lift
-  GRU. Compare balanced destination accuracy before and after the rule
-  ramp across held-out seeds. Check for a persistent one-tray preference.
+- Compare a balanced, visible destination cue with the color rule from
+  the same transfer checkpoint. Check that the GRU can reliably use both
+  trays before testing hidden destinations across held-out seeds.
+- Compare the current curriculum against training both destinations from
+  the start of delivery. Match full-rule updates and report the fraction
+  choosing each tray alongside success and per-case accuracy.
 - Measure recall across processing delays with and without the GRU reset.
   Match arm pose, velocity, controller history and output pose across
   opposite source cases to isolate information carried by the arm.
