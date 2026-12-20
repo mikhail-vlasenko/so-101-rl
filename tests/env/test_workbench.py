@@ -198,3 +198,37 @@ def test_open_drawer_is_not_a_free_bonus(cfg):
     hidden = generate(2, cfg, "search")
     assert "open" in Monitor(hidden, goal, cfg).rewards
     assert goal.encode() == next(g.encode() for g in hidden.goals if g == goal)
+
+
+@pytest.mark.parametrize("clearance", [.001, -.0001])
+def test_drawer_accepts_released_sponge_near_front_wall(cfg, clearance):
+    """The drawer front has 3 mm more clearance than its back (search seed 31)."""
+    w = generate(31, cfg, "search")
+    m, d = w.model, w.data
+    task = Monitor(w, Goal("inside", "sponge", "drawer"), cfg)
+    d.joint("drawer_slide").qpos[0] = cfg.lift.drawer.travel_m
+    mujoco.mj_forward(m, d)
+    tray = w.supports["drawer"].center(m, d)
+    pinch_above(w, tray+[0., 0., .12])
+    mujoco.mj_step(m, d)
+    assert "carry" in task.step().earned
+    half = m.geom("cube_geom").size
+    front = d.geom("drawer_front").xpos[0]+m.geom("drawer_front").size[0]
+    # While rotating above the rim a corner briefly crosses the front edge.
+    sponge = d.joint("cube_joint")
+    sponge.qpos[:] = [front+half[0]-.004, tray[1], .105, 1, 0, 0, 0]
+    d.qvel[:] = 0
+    mujoco.mj_step(m, d)
+    assert not task.step().earned
+    # A resting sponge may make soft contact with the vertical front panel.
+    sponge.qpos[:] = [front+half[0]+clearance, tray[1], tray[2]+half[2]-.00005, 1, 0, 0, 0]
+    d.qvel[:] = 0
+    mujoco.mj_step(m, d)
+    if clearance < 0:
+        wall = {m.geom("cube_geom").id, m.geom("drawer_front").id}
+        assert any(set(c.geom) == wall for c in d.contact)
+    assert task.step().earned == ("release",)
+    for _ in range(task.required+20):
+        mujoco.mj_step(m, d)
+        result = task.step()
+    assert result.success

@@ -112,14 +112,25 @@ class Monitor:
         delta = xyz-target.center(m, d)
         # World-space half extents include tilt. All supports stay axis aligned.
         extent = abs(d.geom_xmat[gid].reshape(3, 3)) @ m.geom_size[gid]
-        inside = np.all(abs(delta[:2])+extent[:2] <= target.half)
-        if not inside:
+        # A corner can brush the rim while the object rotates into place.
+        # Forget carriage only when the center actually leaves the receptacle.
+        xy = delta[:2]
+        if (xy < target.low).any() or (xy > target.high).any():
             self.carried = False
+            return False
+        # Allow submillimetre compression against a wall during soft contact.
+        tolerance = .0005 if target.rim else 0.
+        if (xy-extent[:2]+tolerance < target.low).any() or (xy+extent[:2]-tolerance > target.high).any():
             return False
         if free and delta[2]-extent[2] >= target.rim:
             self.carried = True
             events.add("carry")
-        if not self.carried or others != {m.geom(target.geom).id}:
+        # Floor support is mandatory. Contact with the same tray's walls
+        # is harmless, whereas a jaw or another object invalidates release.
+        base = m.geom(target.geom).id
+        if not self.carried or base not in others:
+            return False
+        if any(m.geom_bodyid[g] != m.geom_bodyid[base] for g in others):
             return False
         events.add("release")
         c = self.cfg.lift.machine

@@ -2,6 +2,9 @@
   <include file="so101.xml" />
 
   <visual>
+    <!-- MuJoCo scales znear by scene extent. At 2 m this clips at 0.2 mm,
+         inside the wrist lens, so a nearby handle still occludes the view. -->
+    <map znear="0.0001"/>
     <headlight diffuse="0.6 0.6 0.6" ambient="0.3 0.3 0.3" specular="0 0 0" />
     <rgba haze="0.15 0.25 0.35 1" />
     <global azimuth="160" elevation="-20" />

@@ -61,7 +61,9 @@ class Goal:
 @dataclass(frozen=True)
 class Support:
     geom: str
-    half: tuple[float, float]
+    # Interior limits relative to the moving support geom, in metres.
+    low: tuple[float, float]
+    high: tuple[float, float]
     rim: float
 
     def center(self, model, data):
@@ -100,19 +102,19 @@ def _fixture(spec, name, xy):
             box(f"_x{sign}", [edge, 0, z], [wall/2, half, rim/2])
             box(f"_y{sign}", [0, edge, z], [half-wall, wall/2, rim/2])
         half -= wall
-    return Support(name+"_base", (half, half), rim)
+    return Support(name+"_base", (-half, -half), (half, half), rim)
 
 
 def _drawer(spec, y, cfg):
     add_cabinet(spec, cfg, y=y)
-    # Interior bounded by the front, back and side panels. Use the smaller
-    # clearance on either side of the tray center, including when it moves.
+    # The front and back panels are asymmetric about the moving tray origin.
     base = spec.geom("tray")
     front, back, side = (spec.geom(n) for n in ("drawer_front", "drawer_back", "tray_left"))
-    hx = min(base.pos[0]-front.pos[0]-front.size[0], back.pos[0]-back.size[0]-base.pos[0])
+    xmin = front.pos[0]+front.size[0]-base.pos[0]
+    xmax = back.pos[0]-back.size[0]-base.pos[0]
     hy = side.pos[1]-side.size[1]
     rim = front.pos[2]+front.size[2]-base.pos[2]-base.size[2]
-    return Support("tray", (hx, hy), rim)
+    return Support("tray", (xmin, -hy), (xmax, hy), rim)
 
 
 def _layout(layout, rng, spec, cfg):

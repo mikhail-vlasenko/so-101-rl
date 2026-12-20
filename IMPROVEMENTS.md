@@ -4,6 +4,24 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-20 · Workbench
+
+- **[Keep nearby obstacles visible](tests/env/test_wrist_clipping.py).**
+  In a drawer pose with the pull bar 13 mm from the wrist camera, the
+  20 mm near plane made the center pixels show the floor. A 0.2 mm near
+  plane in the shared lift scene restored the handle before and during
+  lens contact. This changes rendering, leaves collision geometry alone
+  and trades some distant depth precision for close visibility. Tested
+  with CPU MuJoCo and EGL, without a training comparison.
+- **[Score placements against the actual drawer interior](tests/env/test_workbench.py).**
+  In Search seed 31, the symmetric footprint check rejected a released
+  sponge 1 mm inside the front wall. Measuring each wall separately and
+  allowing soft contact with the destination walls accepts that pose and
+  a 0.1 mm front contact. A temporary corner crossing no longer cancels
+  carriage while the center stays inside. A settled placement still needs
+  full footprint clearance within 0.5 mm for walled containers, floor
+  support and gripper withdrawal. This changes Workbench scores only.
+
 ## 2026-12-20 · Sponge machine
 
 - **[Reset exploration when transferring the lift GRU](research/sponge_machine.csv).**
