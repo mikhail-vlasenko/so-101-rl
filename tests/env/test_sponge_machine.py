@@ -7,12 +7,14 @@ import mujoco
 import numpy as np
 import pytest
 import torch
+from omegaconf import OmegaConf
 from scipy.optimize import least_squares
 
 pytest.importorskip("mujoco_warp")
 import warp as wp
 
 from src.evaluation.runner import evaluate
+from src.policy.checkpoint import saved_config
 from src.policy.model import Policy
 from src.policy.settings import config
 from src.sim.env import LiftEnv
@@ -42,6 +44,13 @@ def test_rule_and_schedule():
         assert not s.observe(1.) and s.observe(1.)
         assert s.stage == "delay" and s.ticks == ticks
     assert not s.observe(1.) and not s.observe(1.)
+
+
+def test_pre_shaping_checkpoint(tmp_path):
+    settings = OmegaConf.to_container(machine().lift, resolve=True)
+    del settings["machine"]["reward"]["set_down"]
+    OmegaConf.save(settings, tmp_path/"config.yaml")
+    assert saved_config(tmp_path).lift.machine.reward.set_down == 0.
 
 
 def test_lift_transfer():
@@ -164,10 +173,12 @@ def test_physical_exchange():
             assert not env.done.any()
             assert (task.color == task.outgoing).all()
     assert env.success.all() and task.correct.all()
+    assert (task.over_machine & task.on_machine & task.released).all()
     if frames:
         preview(env.model, cfg.lift.machine, frames, Path(os.environ["MACHINE_PREVIEW"]))
     env.reset()
     assert not (env.done | task.accepted | task.output | task.carried).any()
+    assert not (task.over_machine | task.on_machine | task.released).any()
 
 
 def preview(model, c, frames, dest):
@@ -200,6 +211,46 @@ def test_tilted_footprint():
     s = 2**-.5
     q = torch.tensor([[1., 0, 0, 0], [s, 0, 0, s], [s, s, 0, 0]])
     torch.testing.assert_close(footprint(q, half), torch.tensor([[.03, .02], [.02, .03], [.03, .0125]]))
+
+
+@gpu
+def test_set_down_progress():
+    cfg = machine("lift.machine.reward.set_down=2")
+    env = LiftEnv(cfg)
+    env.reset()
+    task, c = env.machine, cfg.lift.machine
+    flags = torch.zeros((env.steps, env.n), device="cuda", dtype=torch.int32)
+    env.actions.zero_()
+    env.tick = 1
+    env.xyz[:] = task.center
+    env.ee[:] = task.center
+    flags.fill_(4)
+    task.step(env, flags)
+    assert not (task.over_machine | task.on_machine | task.released).any()
+    env.grasp.fill_(True)
+    env.free.fill_(True)
+    task.pickup.fill_(True)
+    flags.fill_(8)
+    env.xyz[:, 2] += c.lift_height
+    assert (task.step(env, flags) > 0).all()
+    assert task.over_machine.all() and not task.on_machine.any()
+    env.xyz[:] = task.center
+    env.free.zero_()
+    flags.fill_(4 | 8)
+    assert (task.step(env, flags) > 0).all()
+    assert task.on_machine.all() and not task.released.any()
+    flags.fill_(4)
+    env.grasp.zero_()
+    assert (task.step(env, flags) > 0).all()
+    assert task.released.all() and not task.accepted.any()
+    env.ee[:, 2] += c.withdraw
+    assert (task.step(env, flags) > 0).all()
+    assert not task.accepted.any()
+    flags.fill_(4 | 8)
+    assert not task.step(env, flags).any()
+    flags.fill_(4)
+    assert not task.step(env, flags).any()
+    assert not task.accepted.any()
 
 
 @gpu
@@ -288,11 +339,14 @@ def test_machine_ppo_and_paired_evaluation(tmp_path, request, monkeypatch):
     precision = torch.get_float32_matmul_precision()
     request.addfinalizer(lambda: torch.set_float32_matmul_precision(precision))
     cfg = machine("lift.horizon=8", "lift.episode_ticks=16", "lift.ppo.batch=128",
-                  "lift.updates=1", "lift.ppo.epochs=2", "lift.machine.stage=transfer")
+                  "lift.updates=1", "lift.ppo.epochs=2", "lift.machine.stage=transfer",
+                  "lift.machine.reward.set_down=2")
     run = tmp_path/"machine"
     train(run, cfg)
     row = json.loads((run/"train.jsonl").read_text())
     assert row["stage"] == "transfer" and row["active_steps"] == 128
+    assert row["first_pickup"] >= row["over_machine"] >= row["on_machine"]
+    assert row["on_machine"] >= row["released_at_machine"] >= row["machine_deposit"]
     assert np.isfinite(row["loss"]) and row["rule_strength"] == 0.
     # Use a recognizable signal so a replay re-pooled from raw RGB would fail.
     prepare = Policy.prepare

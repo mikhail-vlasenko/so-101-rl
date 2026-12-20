@@ -4,6 +4,26 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-20 · Sponge machine
+
+- **[Reset exploration when transferring the lift GRU](research/sponge_machine.csv).**
+  From lift job 30749996, keeping learned action spreads led to **0/128**
+  held-out deposits after 30 minutes at both episode lengths. Both policies
+  carried the sponge over the machine in at least 110 trials but never
+  touched its floor there. With `lift.ppo.reset_spread=true` (initial
+  standard deviation 0.32), the first checkpoints passing the rolling
+  training gate deposited **126/128 at 10 s** and **117/128 at 30 s**.
+  The original reward, 128 worlds and eight episodes per minibatch were
+  shared. One seed, no DR, A100s. Shorter episodes allowed more updates.
+- **Check retention after delivery practice.** With 12.5% deposit rehearsal,
+  the 10 s run trained delivery for 178 updates, delivered 86/128 from the
+  center and retained just 35/128 deposits. The 30 s run had 30 delivery
+  updates, delivered 11/128 and retained 97/128 deposits. Solver limits
+  were flagged in 46/128 of the latter delivery trials. These are separate
+  single-leg scores. Neither run tested the color rule. Job 30760104
+  (`2b7c22f`) replayed deposits at promotion and at the end on the same
+  seed. The delivery scores come from the training jobs’ final evaluations.
+
 ## 2026-12-20 · Wrist PPO memory
 
 - **[Pool wrist frames once and reuse encoder features](research/ppo_memory.csv).**

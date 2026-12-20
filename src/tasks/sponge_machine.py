@@ -120,9 +120,9 @@ class Machine:
                 or w.dynamics.scale or not w.hiwonder.enabled or w.hiwonder.raised_probability
                 or not w.alignment):
             raise ValueError("Use recipe=sponge_machine with fixed sensors and a multiple of eight worlds")
-        if (type(c.settle_ticks) is not int or min(c.settle_ticks, c.speed, c.spin,
+        if (c.reward.set_down < 0 or type(c.settle_ticks) is not int or min(c.settle_ticks, c.speed, c.spin,
                 c.withdraw, c.reward.reach_width) <= 0 or c.lift_height <= c.rim+env.half[0, 2]):
-            raise ValueError("Check machine lift, clearance and settling parameters")
+            raise ValueError("Check machine lift, clearance, set-down credit and settling parameters")
         self.support = env.model.geom("machine_base").id
         dof = int(env.model.joint("cube_joint").dofadr[0])
         self.velocity = env.v[:, dof:dof+6]
@@ -152,6 +152,9 @@ class Machine:
         self.wait = torch.zeros_like(order)
         self.done = self.wait.bool()
         self.pickup = self.wait.bool()
+        self.over_machine = self.wait.bool()
+        self.on_machine = self.wait.bool()
+        self.released = self.wait.bool()
         self.accepted = self.wait.bool()
         self.second = self.wait.bool()
         self.placed = self.wait.bool()
@@ -204,8 +207,13 @@ class Machine:
         distance = (env.ee-env.xyz).norm(dim=1)
         clear = (env.ee-self.center).norm(dim=1) >= c.withdraw
         # Bit 8 covers all non-support contacts, including the arm and tray walls.
-        settled = (active & self.carried & inside & ((flags & 8) == 0).all(0)
-                   & ((flags & 4) != 0).any(0) & (distance >= c.withdraw)
+        supported = active & self.carried & ((flags & 4) != 0).any(0)
+        released = supported & ((flags & 8) == 0).all(0)
+        depositing = active & self.carried & ~self.output
+        self.over_machine |= depositing
+        self.on_machine |= supported & ~self.output
+        self.released |= released & ~self.output
+        settled = (released & (distance >= c.withdraw)
                    & (self.output | clear) & (speed.norm(dim=1) < c.speed)
                    & (spin.norm(dim=1) < c.spin))
         env.streak = (env.streak+1)*settled
@@ -228,6 +236,13 @@ class Machine:
         height = ((env.xyz[:, 2]-env.base_z)/(c.base_height+c.lift_height-env.base_z)).clamp(0, 1)
         carry = (1-offset.norm(dim=1)/c.pitch).clamp(0, 1)
         progress = reach + env.grasp*r.grip + loaded*(r.lift*height+r.carry*picked*carry)
+        if r.set_down:
+            # Preserve earned lift credit as the jaws descend and let go.
+            # The running maximum prevents farming repeated contact or release.
+            low = c.lift_height/(c.lift_height+(env.xyz[:, 2]-env.base_z).clamp_min(0))
+            retreat = (distance/c.withdraw).clamp_max(1)
+            placement = r.reach+r.grip+r.lift+r.carry*carry + r.set_down*(low+released*(1+retreat))
+            progress = torch.where(depositing, placement, progress)
         gain = (progress-self.best).clamp_min(0)*active
         self.best = self.best+gain
         credit = placed.float()-self.schedule.strength*(placed & ~correct).float()
@@ -258,7 +273,9 @@ class Machine:
         main = ~self.rehearsal
         result = dict(stage=self.schedule.stage, delay_ticks=self.schedule.ticks,
                       rule_strength=self.schedule.strength)
-        measures = dict(first_pickup=self.pickup, machine_deposit=self.accepted,
+        measures = dict(first_pickup=self.pickup, over_machine=self.over_machine,
+                        on_machine=self.on_machine, released_at_machine=self.released,
+                        machine_deposit=self.accepted,
                         second_pickup=self.second, any_placement=self.placed)
         if self.schedule.stage in ("transfer", "rule", "delay"):
             measures["correct_placement"] = self.correct

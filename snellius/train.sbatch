@@ -53,6 +53,29 @@ job_folder() {
 
 evaluation=(src.eval --run "$run" --checkpoint final.pt --lift policy)
 case ${1:-} in
+  --machine-eval)
+    [[ $# -ge 5 && $(( ($#-3) % 2 )) == 0 ]] || {
+      echo "Expected --machine-eval STAGE SEED JOB CHECKPOINT [JOB CHECKPOINT ...]" >&2
+      exit 2
+    }
+    stage=$2
+    seed=$3
+    shift 3
+    mkdir -p "$repo/outputs/policies"
+    mkdir "$run"
+    printf '%s\n' "$revision" > "$run/commit.txt"
+    while (( $# )); do
+      source_run=$(job_folder "$1")
+      [[ $2 =~ ^(step[0-9]+|initial|final)\.pt$ ]] || { echo "Invalid checkpoint $2" >&2; exit 2; }
+      dest="$run/$1"
+      mkdir -p "$dest"
+      cp "$source_run"/{config.yaml,train.jsonl,"$2"} "$dest/"
+      srun python -u -m src.eval --run "$dest" --checkpoint "$2" \
+        "lift.machine.stage=$stage" "lift.eval_seed=$seed"
+      shift 2
+    done
+    exit 0
+    ;;
   --drawer-audit|--drawer-solver|--drawer-curve)
     audit=(--initial --seconds 900 --seconds 1800)
     if [[ $1 == --drawer-solver ]]; then

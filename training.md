@@ -143,6 +143,15 @@ best progress on each leg earns shaping. The test-only motion in
 [the physical exchange test](tests/env/test_sponge_machine.py) exercises
 all eight combinations. No scripted actions enter PPO or evaluation.
 
+For a fresh transfer from a lift GRU, try `lift.ppo.reset_spread=true`
+([first deposit comparison](IMPROVEMENTS.md#2026-12-20--sponge-machine)).
+Keep the learned spread when resuming unless testing another reset.
+Check `over_machine`, `on_machine` and `released_at_machine` to distinguish
+carrying the sponge into the machine footprint, contacting the floor and
+losing all non-floor contact. Each is a fraction of trials that reached
+the milestone. Only settled deposits with the arm withdrawn count for
+promotion. Re-evaluate deposits after delivery training to check retention.
+
 For full episodes `case = 4*source + 2*input + output`. Left (+Y) and red
 are zero, right and green are one. Every batch balances the eight cases.
 The output bit is reserved at reset for paired trials. Stage, processing

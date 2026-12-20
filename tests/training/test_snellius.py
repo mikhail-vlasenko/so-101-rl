@@ -114,3 +114,16 @@ printf '%s\\n' "$@" >> "$6/steps"
         assert {f"recipe={recipe}", "+lift.parent_job=41", f'lift.init_checkpoint="{control}/final.pt"',
                 "lift.seed=123", "final.pt", "policy"} <= set(steps)
         assert (f'lift.init_decoder="{control}/segmentation.pt"' in steps) == (task != "curious")
+
+    env["SLURM_JOB_ID"] = "50"
+    (run/"train.jsonl").touch()
+    (run/"step8.pt").touch()
+    subprocess.run(["bash", queued[0], revision, "--machine-eval", "deposit", "987",
+                    "42", "step8.pt", "42", "final.pt"], cwd=repo, env=env, check=True)
+    dest = repo/"outputs/policies/snellius-50/42"
+    assert (dest/"steps").read_text().splitlines() == [
+        arg for checkpoint in ("step8.pt", "final.pt")
+        for arg in ("python", "-u", "-m", "src.eval", "--run", str(dest),
+                    "--checkpoint", checkpoint, "lift.machine.stage=deposit", "lift.eval_seed=987")]
+    assert (dest/"step8.pt").exists() and (dest/"train.jsonl").exists()
+    assert (dest/"final.pt").read_text() == (run/"final.pt").read_text()
