@@ -11,6 +11,8 @@
 {% if mode == 'train' or (checkpoint and config and (modern or mode == 'evaluate')) %}
 {% set tune = mode == 'tune' %}
 {% set evaluate = mode == 'evaluate' %}
+{% set staged = defaults.transformer is defined and tune and
+    (config.transformer or (config.gru and config.curriculum and config.curriculum.enabled)) %}
 <dialog id="{{ mode }}">
   <div class="row"><h2>{{ {'train':'New training run', 'tune':'Fine-tune policy', 'evaluate':'Evaluate policy'}[mode] }}</h2>
     <button class="secondary" aria-label="Close" onclick="this.closest('dialog').close()">×</button></div>
@@ -29,6 +31,12 @@
           <option value="recovery">Full lift · with recovery</option>
         </select>
       </label>
+      {% if defaults.transformer is defined and config.curriculum and config.curriculum.enabled %}
+      <label>Workspace<select name="nominal">
+        <option value="">Saved randomization</option>
+        <option value="true">Nominal · before randomization</option>
+      </select></label>
+      {% endif %}
       {{ delays("saved") }}
       <label>Sensor randomization scale<input type="number" step="any" min="0" name="lift.dr.scale" placeholder="Saved setting"></label>
       {% if defaults.dynamics is defined %}
@@ -42,6 +50,9 @@
       <input type="hidden" name="init" value="{{ current.path }}/{{ checkpoint }}">
       <input type="hidden" name="lift.alignment" value="{{ 'true' if config.alignment else 'false' }}">
       <input type="hidden" name="lift.size" value="{{ config.size }}">
+      {% if staged %}
+      <input type="hidden" name="recipe" value="{{ 'transformer' if config.transformer else 'staged' }}">
+      {% endif %}
       <label>Method<select id="method"><option value="train">PPO · fresh optimizer</option>
         {% if config.start == "workspace" %}<option value="refine">Search action gains and biases</option>{% endif %}
       </select></label>
@@ -50,6 +61,16 @@
         <input required name="run" pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]*" placeholder="e.g. lift-v2" autocomplete="off">
       </label>
       <fieldset data-method="train">
+        {% if defaults.transformer is defined and not tune %}
+        <label>Training recipe<select name="recipe">
+          <option value="">Project defaults</option>
+          <option value="staged">Staged lift · GRU</option>
+          <option value="transformer">Staged lift · Transformer</option>
+        </select></label>
+        <p class="muted">Both staged recipes use workspace starts and ten-second episodes. Blank fields keep the recipe settings.</p>
+        {% elif staged %}
+        <input type="hidden" name="lift.curriculum.enabled" value="false">
+        {% endif %}
         <div class="pair">
         <label>Training seconds<input name="lift.seconds" type="number" min="1" placeholder="{{ defaults.seconds }}"></label>
         {% if defaults.curriculum is defined %}
@@ -71,7 +92,7 @@
           <p class="muted">Choose workspace starts. Begin above the sponge with nominal sensors. Once the last {{ defaults.curriculum.window_updates }} training updates reach the required lift rate, fade out close starts. Reach that rate again on workspace starts to introduce the selected rewards, randomization and delays.</p>
           <div class="pair">
             <label>Curriculum<select name="lift.curriculum.enabled">
-              <option value="">Off</option><option value="true">Gradual</option>
+              <option value="">Use recipe settings</option><option value="true">Gradual</option><option value="false">Off</option>
             </select></label>
             <label>Required lift rate (0–1)<input type="number" min="0.000001" max="1" step="any" name="lift.curriculum.threshold" placeholder="{{ defaults.curriculum.threshold }}"></label>
             <label>Close-start fade in updates (0 to skip, otherwise at least 2)<input type="number" min="0" name="lift.curriculum.easy_start_updates" placeholder="{{ defaults.curriculum.easy_start_updates }}"></label>

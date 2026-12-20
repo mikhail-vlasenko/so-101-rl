@@ -672,6 +672,9 @@ def _project_scripts(refinement: bool) -> tuple[ScriptSpec, ...]:
     evaluate = (ArgSpec("lift.eval_seed", "int", "Evaluation seed"),)
     dynamics = ArgSpec("lift.dynamics.scale", "float", "Dynamics scale")
     drive = ArgSpec("lift.drive_fit", "str", "Motor fit")
+    if refinement and not OLD_PROJECT:
+        network += (ArgSpec("+recipe", "choice", "Training recipe", choices=("staged", "transformer")),)
+        evaluate = (ArgSpec("--nominal", "flag", "Nominal workspace"), *evaluate)
     if refinement:
         evaluate += (ArgSpec("lift.dr.scale", "float", "Sensor randomization scale"), dynamics)
         train += (
@@ -804,7 +807,9 @@ def validate_registry(scripts: tuple[ScriptSpec, ...] = SCRIPTS) -> None:
                 assert a.kind == "str", f"{actx}: checkpoint_picker needs kind=str"
             if s.arg_style == "argparse":
                 # Wrist CLIs take typed Hydra overrides after argparse options.
-                if a.name.startswith("lift."):
+                if a.name == "+recipe":
+                    assert s.id in {"train", "refine"} and a.kind == "choice"
+                elif a.name.startswith("lift."):
                     assert s.id in POLICY_ACTIONS
                     # Dynamic list of completed session fits, validated by policies.check_launch.
                     if a.name == "lift.drive_fit":

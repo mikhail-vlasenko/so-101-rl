@@ -285,3 +285,27 @@ def test_pre_migration_project_uses_its_own_commands(monkeypatch):
     assert build_command(specs["train"], {"run": "example", "lift.seed": "7"}) == [
         "-m", "research.train_wrist", "--run", "example", "wrist.seed=7"]
     assert specs["bps_train"].module == "src.train"
+
+
+def test_transformer_recipe_and_nominal_deadline(policy, client):
+    (policy/"config.yaml").write_text(
+        "transformer: true\nsize: 64\ninput_mode: area2\nepisode_ticks: 150\n"
+        "start: workspace\nalignment: true\ncurriculum:\n  enabled: true\n")
+    path = policy/"eval3/metrics.json"
+    metrics = json.loads(path.read_text())
+    metrics["nominal"] = True
+    metrics["history"][0]["by_deadline"] = .83
+    path.write_text(json.dumps(metrics))
+    html = client.get("/?policy=aligned&checkpoint=step2.pt").text
+    assert "Transformer · 32 × 32 RGB" in html
+    assert 'name="recipe" value="transformer"' in html
+    assert 'name="nominal"' in html and "nominal workspace" in html
+    assert "By training deadline (150 ticks)" in html and "83.0%" in html
+    assert 'value="transformer">Staged lift' in html
+    train = get_spec("train")
+    values = {"recipe": "transformer", "run": "outputs/policies/new"}
+    assert build_command(train, values)[-1] == "+recipe=transformer"
+    with pytest.raises(ValueError, match="workspace starts"):
+        policies.check_launch(train, {**values, "lift.start": "close"})
+    assert build_command(get_spec("eval"), {"nominal": "true", "lift.eval_seed": "7"})[-2:] == [
+        "--nominal", "lift.eval_seed=7"]

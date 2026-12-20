@@ -25,7 +25,13 @@ if (method) method.onchange = () => {
   }
 };
 
-for (const form of document.querySelectorAll(".lift-form")) {
+for (const form of document.querySelectorAll(".policy-form")) {
+  const nominal = form.elements.namedItem("nominal");
+  if (nominal) nominal.onchange = () => {
+    for (const key of ["latency", "lift.dr.scale", "lift.dynamics.scale"]) {
+      form.elements.namedItem(key).disabled = Boolean(nominal.value);
+    }
+  };
   form.onsubmit = async event => {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(form));

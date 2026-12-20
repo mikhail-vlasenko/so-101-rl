@@ -211,6 +211,8 @@ def check_launch(spec: ScriptSpec, values: dict[str, str]) -> None:
         elif not {"initial.pt", "final.pt"}.issubset(files):
             raise ValueError("The original evaluator requires initial.pt and final.pt")
         return
+    if values.get("recipe") and values.get("lift.start") == "close":
+        raise ValueError("Staged recipes require workspace starts")
     if values.get("lift.alignment") == "true" and values.get("lift.start") == "close":
         raise ValueError("The correction network requires workspace starts")
     if folder.exists():

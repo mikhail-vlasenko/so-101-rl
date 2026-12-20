@@ -33,7 +33,8 @@
   {% else %}
     <div class="row heading">
       <div><h2>{{ current.name }}</h2>
-        <span class="muted">{{ config.size }} × {{ config.size }} RGB &nbsp;·&nbsp; {{ config.start or "close" }} starts{% if config.alignment %} &nbsp;·&nbsp; correction network{% endif %}</span>
+        {% set pixels = config.size // 2 if config.input_mode == "area2" else config.size %}
+        <span class="muted">{% if config.transformer %}Transformer · {% elif config.gru %}GRU · {% endif %}{{ pixels }} × {{ pixels }} RGB &nbsp;·&nbsp; {{ config.start or "close" }} starts{% if config.alignment %} &nbsp;·&nbsp; correction network{% endif %}</span>
       </div>
       <div class="inline">
         <select id="checkpoint" aria-label="Checkpoint">
@@ -77,12 +78,15 @@
             <p class="muted">Recorded actor inputs · {{ (1000*metrics.shift_m)|round(1) }} mm shift at tick {{ metrics.shift_tick }}</p>
           </div>
           {% elif not trial.video %}<p class="muted">Trial frames unavailable</p>{% endif %}
-          <div class="row caption"><span>Seed {{ metrics.seed if metrics.seed is defined else config.eval_seed }} · {{ metrics.lift or "short episode" }} · {{ metrics.horizon or config.horizon }} ticks</span><a href="{{ media }}/metrics.json" target="_blank">Metrics ↗</a></div>
+          <div class="row caption"><span>Seed {{ metrics.seed if metrics.seed is defined else config.eval_seed }} · {{ metrics.lift or "short episode" }} · {{ metrics.horizon or config.horizon }} ticks{% if metrics.nominal %} · nominal workspace{% endif %}</span><a href="{{ media }}/metrics.json" target="_blank">Metrics ↗</a></div>
         </div>
         <section class="card scores">
           <div class="row"><h2>Held-out results</h2><span class="badge">{{ metrics.worlds or config.worlds }} trials</span></div>
           <div class="stat"><strong>{{ pct(score.success) }}</strong> Sustained lift</div>
           <dl>
+          {% if score.by_deadline is number %}
+          <div><dt>By training deadline ({{ config.episode_ticks }} ticks)</dt><dd>{{ pct(score.by_deadline) }}</dd></div>
+          {% endif %}
           {% for name, value in [('Held at end', score.final), ('First attempt', score.first), ('Dropped', score.drop), ('Table contact', score.floor)] %}
             <div><dt>{{ name }}</dt><dd>{{ pct(value) }}</dd></div>
           {% endfor %}
@@ -120,7 +124,7 @@
             <td>{{ result.checkpoint }}</td><td>{{ m.lift or "Short" }}</td>
             <td>{{ m.seed if m.seed is defined else config.eval_seed }}</td>
             <td>{{ m.dr_scale if m.dr_scale is defined else '—' }}</td>
-            <td>{{ ('On' if m.latency.enabled else 'Off') if m.latency else '—' }}</td>
+            <td>{{ 'Nominal' if m.nominal else (('On' if m.latency.enabled else 'Off') if m.latency else '—') }}</td>
             <td>{{ pct(result.score.success) }}</td><td>{{ pct(result.score.final) }}</td>
             <td>{% if result.checkpoint in current.files %}<a href="/?policy={{ current.name|urlencode }}&checkpoint={{ result.checkpoint }}&evaluation={{ result.name|urlencode }}">{{ 'Viewing' if result == trial else 'Open →' }}</a>{% else %}Weights missing{% endif %}</td>
           </tr>
