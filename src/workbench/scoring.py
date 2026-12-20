@@ -11,6 +11,7 @@ import numpy as np
 
 from src.control.robot_spec import EE_SITE_NAME
 from src.sim.geometry import FIXED_JAW_NAMES, MOVING_JAW_NAMES, GRASP_MAX_DISTANCE_M, opposed_grip
+from src.tasks.placement import placement, settled
 from .world import Goal, World
 
 
@@ -112,31 +113,20 @@ class Monitor:
         delta = xyz-target.center(m, d)
         # World-space half extents include tilt. All supports stay axis aligned.
         extent = abs(d.geom_xmat[gid].reshape(3, 3)) @ m.geom_size[gid]
-        # A corner can brush the rim while the object rotates into place.
-        # Forget carriage only when the center actually leaves the receptacle.
-        xy = delta[:2]
-        if (xy < target.low).any() or (xy > target.high).any():
-            self.carried = False
-            return False
-        # Allow submillimetre compression against a wall during soft contact.
-        tolerance = .0005 if target.rim else 0.
-        if (xy-extent[:2]+tolerance < target.low).any() or (xy+extent[:2]-tolerance > target.high).any():
-            return False
-        if free and delta[2]-extent[2] >= target.rim:
-            self.carried = True
-            events.add("carry")
-        # Floor support is mandatory. Contact with the same tray's walls
-        # is harmless, whereas a jaw or another object invalidates release.
         base = m.geom(target.geom).id
-        if not self.carried or base not in others:
-            return False
-        if any(m.geom_bodyid[g] != m.geom_bodyid[base] for g in others):
+        self.carried, over, _, released = placement(
+            delta[:2], extent[:2], target.low, target.high, rim=target.rim,
+            carried=self.carried, carrying=free and delta[2]-extent[2] >= target.rim,
+            on_base=base in others,
+            clear=all(m.geom_bodyid[g] == m.geom_bodyid[base] for g in others))
+        if over:
+            events.add("carry")
+        if not released:
             return False
         events.add("release")
-        c = self.cfg.lift.machine
         velocity = d.joint(int(m.body_jntadr[m.geom_bodyid[gid]])).qvel
-        return (distance >= c.withdraw and np.linalg.norm(velocity[:3]) < c.speed
-                and np.linalg.norm(velocity[3:]) < c.spin)
+        return settled(released, distance, np.linalg.norm(velocity[:3]),
+                       np.linalg.norm(velocity[3:]), self.cfg.lift.machine)
 
     def step(self):
         """Return incremental credit. Repeated reads cannot advance a hold."""

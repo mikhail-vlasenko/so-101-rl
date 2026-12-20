@@ -20,7 +20,21 @@ when a faster start leaves more time for harder training.
   a 0.1 mm front contact. A temporary corner crossing no longer cancels
   carriage while the center stays inside. A settled placement still needs
   full footprint clearance within 0.5 mm for walled containers, floor
-  support and gripper withdrawal. This changes Workbench scores only.
+  support and gripper withdrawal. The initial fix covered Workbench only.
+- **[Share release checks with the sponge machine](tests/env/test_sponge_machine.py).**
+  The Warp machine previously treated tray walls like fingers. A regression
+  with 0.1 mm soft contact at both the partition and base now registers
+  release in all eight worlds. Table support alone cannot qualify.
+  [Scalar and batch tests](tests/env/test_placement.py) also check transient
+  rim crossings and stale carries. This changes the machine scoring rule,
+  so re-evaluate older checkpoints before comparing edge placements.
+  Drawer retrieval still requires an opening and sustained lift.
+- **[Lower Workbench container walls](tests/env/test_workbench.py).**
+  Replaced 53 mm boxes in Search and Arrange with 12 mm trays. Sampled
+  open-jaw descents reached object height without striking a rim at both
+  Search positions on seeds 2, 6, 26 and 31. These kinematic checks do
+  not establish grasp success. Search still starts with both objects
+  outside the wrist view, but a shallower rim can reveal them sooner.
 
 ## 2026-12-20 · Sponge machine
 

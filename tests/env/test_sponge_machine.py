@@ -19,9 +19,12 @@ from src.policy.model import Policy
 from src.policy.settings import config
 from src.sim.env import LiftEnv
 from src.sim.scene import lift_scene, LAYERS
-from src.tasks.sponge_machine import Schedule, destination, footprint, EXTRA
+from src.sim.geometry import FOREIGN_CONTACT, SUPPORT_CONTACT, TRAY_CONTACT
+from src.tasks.placement import footprint
+from src.tasks.sponge_machine import Schedule, destination, EXTRA
 from src.training.runner import train
 
+ON_TRAY = SUPPORT_CONTACT | TRAY_CONTACT
 gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
 
 
@@ -175,7 +178,7 @@ def test_single_tray_starts():
         task.second.fill_(True)
         env.grasp.fill_(True)
         env.free.fill_(True)
-        flags = torch.full((env.steps, env.n), 4, device="cuda", dtype=torch.int32)
+        flags = torch.full((env.steps, env.n), ON_TRAY, device="cuda", dtype=torch.int32)
         task.step(env, flags)
         assert not task.carried[task.output].any()
 
@@ -269,6 +272,34 @@ def test_tilted_footprint():
 
 
 @gpu
+def test_machine_wall_contact_allows_supported_release():
+    """Place an already carried sponge just against a center partition."""
+    cfg = machine("lift.machine.stage=deposit")
+    env = LiftEnv(cfg)
+    env.reset()
+    task = env.machine
+    # Move the jaws clear before relocating the sponge from its reset lane.
+    parked = pose(env.model, cfg, -cfg.lift.machine.pitch, .115, .82)
+    desired, raw = env._pose_bank([parked]).expand(env.n, -1).chunk(2, 1)
+    env.q[:, env.joints] = desired
+    wp.to_torch(env.d.act).copy_(desired)
+    wp.to_torch(env.d.ctrl).copy_(desired)
+    env.drive.reset(desired, raw)
+    # The reset sponge has its long edge across the lane. Start it with
+    # 0.1 mm soft contact at both the floor and wall.
+    env.xyz[:] = task.center
+    env.xyz[:, 1] = task.bounds[1]-env.half[:, 0]+.0001
+    env.xyz[:, 2] -= .0001
+    task.pickup.fill_(True)
+    task.carried.fill_(True)
+    env.step(torch.zeros_like(env.actions))
+    first = wp.to_torch(env.flag_buffer)[0]
+    assert ((first & TRAY_CONTACT) != 0).all()
+    assert ((first & FOREIGN_CONTACT) == 0).all()
+    assert task.released.all()
+
+
+@gpu
 def test_set_down_progress():
     cfg = machine("lift.machine.reward.set_down=2")
     env = LiftEnv(cfg)
@@ -279,31 +310,31 @@ def test_set_down_progress():
     env.tick = 1
     env.xyz[:] = task.center
     env.ee[:] = task.center
-    flags.fill_(4)
+    flags.fill_(ON_TRAY)
     task.step(env, flags)
     assert not (task.over_machine | task.on_machine | task.released).any()
     env.grasp.fill_(True)
     env.free.fill_(True)
     task.pickup.fill_(True)
-    flags.fill_(8)
+    flags.fill_(FOREIGN_CONTACT)
     env.xyz[:, 2] += c.lift_height
     assert (task.step(env, flags) > 0).all()
     assert task.over_machine.all() and not task.on_machine.any()
     env.xyz[:] = task.center
     env.free.zero_()
-    flags.fill_(4 | 8)
+    flags.fill_(ON_TRAY | FOREIGN_CONTACT)
     assert (task.step(env, flags) > 0).all()
     assert task.on_machine.all() and not task.released.any()
-    flags.fill_(4)
+    flags.fill_(ON_TRAY)
     env.grasp.zero_()
     assert (task.step(env, flags) > 0).all()
     assert task.released.all() and not task.accepted.any()
     env.ee[:, 2] += c.withdraw
     assert (task.step(env, flags) > 0).all()
     assert not task.accepted.any()
-    flags.fill_(4 | 8)
+    flags.fill_(ON_TRAY | FOREIGN_CONTACT)
     assert not task.step(env, flags).any()
-    flags.fill_(4)
+    flags.fill_(ON_TRAY)
     assert not task.step(env, flags).any()
     assert not task.accepted.any()
 
@@ -314,7 +345,7 @@ def test_machine_milestones_and_credit():
     cfg = machine("lift.machine.stage=rule")
     env = LiftEnv(cfg)
     task, c = env.machine, cfg.lift.machine
-    flags = torch.full((env.steps, env.n), 4, device="cuda", dtype=torch.int32)
+    flags = torch.full((env.steps, env.n), ON_TRAY, device="cuda", dtype=torch.int32)
     for stage in ("deposit", "deliver", "transfer", "rule"):
         task.schedule.stage = stage
         env.reset()
@@ -339,10 +370,14 @@ def test_machine_milestones_and_credit():
         env.free.zero_()
         task.pickup.fill_(True)
         task.carried.fill_(True)
-        flags[0] |= 8
+        flags.fill_(SUPPORT_CONTACT)  # Table contact alone is not tray support.
+        task.step(env, flags)
+        assert not task.released.any()
+        flags.fill_(ON_TRAY)
+        flags[0] |= FOREIGN_CONTACT
         task.step(env, flags)
         assert not env.streak.any()
-        flags[0] = 4
+        flags[0] = ON_TRAY
         env.ee[:] = task.center
         task.step(env, flags)
         assert not env.streak.any()

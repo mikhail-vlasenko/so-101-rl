@@ -10,6 +10,9 @@ import math
 
 import torch
 
+from src.sim.geometry import FOREIGN_CONTACT, TRAY_CONTACT
+from src.tasks.placement import footprint, placement, settled
+
 STAGES = ("deposit", "deliver", "transfer", "rule", "delay")
 # Source side, visible color, output phase, processing, timer, progress,
 # destination (after emission), deposit-only flag and current rule strength.
@@ -113,14 +116,6 @@ class Schedule:
         return True
 
 
-def footprint(quaternion, half):
-    """World XY half extents of the oriented collision box, including tilted placements."""
-    w, x, y, z = quaternion.unbind(1)
-    rx = torch.stack([1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)], 1)
-    ry = torch.stack([2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)], 1)
-    return torch.stack([(rx.abs()*half).sum(1), (ry.abs()*half).sum(1)], 1)
-
-
 class Machine:
     def __init__(self, env):
         w = env.w
@@ -221,7 +216,6 @@ class Machine:
         output_offset = ((env.xyz[:, 1]-self.source_y).abs() if c.single_tray
                          else (offset[:, 1]-c.pitch).abs())
         offset[:, 1] = torch.where(self.output, output_offset, offset[:, 1])
-        inside = (offset+footprint(env.sponge[:, 3:], env.half) <= self.bounds).all(1)
         high = env.xyz[:, 2] >= c.base_height+c.lift_height
         loaded = active & env.grasp & env.free
         origin_y = torch.where(self.output, 0., self.source_y)
@@ -230,22 +224,21 @@ class Machine:
         self.pickup |= lifted & ~self.output
         self.second |= lifted & self.output
         picked = torch.where(self.output, self.second, self.pickup)
-        # A previous visit to a tray cannot authorize a later push into it.
-        self.carried = (self.carried | (loaded & picked)) & inside
+        # Fold the return lanes around their centers for symmetric bounds.
+        self.carried, over, supported, released = placement(
+            offset, footprint(env.sponge[:, 3:], env.half), -self.bounds, self.bounds,
+            rim=c.rim, carried=self.carried, carrying=loaded & picked,
+            on_base=active & ((flags & TRAY_CONTACT) != 0).any(0),
+            clear=((flags & FOREIGN_CONTACT) == 0).all(0))
         speed, spin = self.velocity.split(3, 1)
         distance = (env.ee-env.xyz).norm(dim=1)
         clear = (env.ee-self.center).norm(dim=1) >= c.withdraw
-        # Bit 8 covers all non-support contacts, including the arm and tray walls.
-        supported = active & self.carried & ((flags & 4) != 0).any(0)
-        released = supported & ((flags & 8) == 0).all(0)
-        depositing = active & self.carried & ~self.output
+        depositing = active & over & ~self.output
         self.over_machine |= depositing
         self.on_machine |= supported & ~self.output
         self.released |= released & ~self.output
-        settled = (released & (distance >= c.withdraw)
-                   & (self.output | clear) & (speed.norm(dim=1) < c.speed)
-                   & (spin.norm(dim=1) < c.spin))
-        env.streak = (env.streak+1)*settled
+        at_rest = settled(released, distance, speed.norm(dim=1), spin.norm(dim=1), c)
+        env.streak = (env.streak+1)*(at_rest & (self.output | clear))
         complete = env.streak >= c.settle_ticks
         self.just_accepted = complete & ~self.output
         self.accepted |= self.just_accepted
@@ -270,8 +263,8 @@ class Machine:
             # The running maximum prevents farming repeated contact or release.
             low = c.lift_height/(c.lift_height+(env.xyz[:, 2]-env.base_z).clamp_min(0))
             retreat = (distance/c.withdraw).clamp_max(1)
-            placement = r.reach+r.grip+r.lift+r.carry*carry + r.set_down*(low+released*(1+retreat))
-            progress = torch.where(depositing, placement, progress)
+            lowering = r.reach+r.grip+r.lift+r.carry*carry + r.set_down*(low+released*(1+retreat))
+            progress = torch.where(depositing, lowering, progress)
         gain = (progress-self.best).clamp_min(0)*active
         self.best = self.best+gain
         credit = placed.float()-self.schedule.strength*(placed & ~correct).float()

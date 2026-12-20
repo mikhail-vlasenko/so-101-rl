@@ -6,6 +6,12 @@ import numpy as np
 CUBE_TAG_SITE_NAME = "cube_tag"
 GRASP_MAX_DISTANCE_M = 0.05
 
+# Warp contact flags. The table and tray both interrupt a free lift, but
+# only the tray floor can support a placement. Rim contact is neutral.
+SUPPORT_CONTACT = 4
+FOREIGN_CONTACT = 8
+TRAY_CONTACT = 64
+
 
 # Resting orientations of the box: which body axis is vertical (with sign) and
 # the matching half-extent index for the rest height. Quats are the 90-degree

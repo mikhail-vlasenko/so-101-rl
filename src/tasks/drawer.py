@@ -8,7 +8,11 @@ import math
 
 import torch
 
+from src.tasks.placement import Support
+
 EXTRA = 3
+# Keep the sponge clear of the cabinet roof at full travel.
+SPAWN_OFFSET_X = -.012
 
 
 def enabled(w):
@@ -16,6 +20,7 @@ def enabled(w):
 
 
 def add_cabinet(spec, cfg, *, y):
+    """Build the passive cabinet and return the moving tray as a placement target."""
     import mujoco
 
     if not 0 < cfg.open_m <= cfg.travel_m:
@@ -45,14 +50,22 @@ def add_cabinet(spec, cfg, *, y):
         box(case, f"cabinet_{side}", [.069, sign*.081, .032], [.069, .003, .032], shell)
         box(tray, f"tray_{side}", [.065, sign*.073, .023], [.062, .003, .013], wood)
         box(tray, f"pull_{side}", [-.0235, sign*.048, .044], [.0205, .004, .007], pull)
-    return case
+    # The front and back panels are asymmetric about the moving tray origin.
+    base = spec.geom("tray")
+    front, back = spec.geom("drawer_front"), spec.geom("drawer_back")
+    left, right = spec.geom("tray_left"), spec.geom("tray_right")
+    low = (front.pos[0]+front.size[0]-base.pos[0], right.pos[1]+right.size[1]-base.pos[1])
+    high = (back.pos[0]-back.size[0]-base.pos[0], left.pos[1]-left.size[1]-base.pos[1])
+    rim = front.pos[2]+front.size[2]-base.pos[2]-base.size[2]
+    return Support("tray", low, high, rim)
 
 
 def add_drawer(spec, cfg):
-    case = add_cabinet(spec, cfg, y=0.)
+    support = add_cabinet(spec, cfg, y=0.)
     cube = spec.body("cube")
-    bottom = spec.geom("tray")
-    cube.pos = [case.pos[0]+.055, 0, bottom.pos[2]+bottom.size[2]+spec.geom("cube_geom").size[2]]
+    bottom = spec.geom(support.geom)
+    cube.pos = spec.body("drawer").pos + bottom.pos + [
+        SPAWN_OFFSET_X, 0., bottom.size[2]+spec.geom("cube_geom").size[2]]
     cube.quat = [math.sqrt(.5), 0, 0, math.sqrt(.5)]
 
 

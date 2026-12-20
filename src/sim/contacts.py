@@ -2,11 +2,12 @@
 from mujoco_warp._src.math import quat_to_mat
 import warp as wp
 
-from src.sim.geometry import GRASP_MAX_DISTANCE_M
+from src.sim.geometry import FOREIGN_CONTACT, GRASP_MAX_DISTANCE_M, SUPPORT_CONTACT, TRAY_CONTACT
 
-# Negative codes in the jaw lookup distinguish non-jaw drawer contacts.
+# Negative codes in the jaw lookup distinguish non-jaw fixture contacts.
 PULL_BAR = -2
 TRAY = -3
+TRAY_WALL = -4
 
 
 @wp.kernel
@@ -36,11 +37,15 @@ def contacts(count: wp.array[int], ids: wp.array[int], pair: wp.array[wp.vec2i],
         return
     other = b if a == cube else a
     row = address[i, 0]
-    if (other == floor or jaw[other] == TRAY) and row >= 0 and distance[i] <= 0.0:
-        wp.atomic_or(flags, w, 4)
-    if other != floor and jaw[other] != TRAY:
-        wp.atomic_or(flags, w, 8)
     j = jaw[other]
+    if other == floor or j == TRAY:
+        if row >= 0 and distance[i] <= 0.0:
+            mask = SUPPORT_CONTACT
+            if j == TRAY:
+                mask = SUPPORT_CONTACT | TRAY_CONTACT
+            wp.atomic_or(flags, w, mask)
+    elif j != TRAY_WALL:
+        wp.atomic_or(flags, w, FOREIGN_CONTACT)
     if j >= 0:
         wp.atomic_or(flags, w, 1 << j)
         if row >= 0 and row < force.shape[1]:

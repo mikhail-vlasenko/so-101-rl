@@ -12,7 +12,8 @@ import numpy as np
 
 from src.policy.settings import config
 from src.sim.scene import lift_scene
-from src.tasks.drawer import add_cabinet
+from src.tasks.drawer import add_cabinet, SPAWN_OFFSET_X
+from src.tasks.placement import Support, add_support
 
 
 def _geom_name(subject):
@@ -29,17 +30,13 @@ OBJECTS = {
     "block": ((.018, .018, .018), .025, (.10, .36, .86)),
     "eraser": ((.024, .012, .010), .014, (.88, .43, .69)),
 }
-# Rim above the support, support height, RGB.
-FIXTURES = {
-    "teal_tray": (.012, .006, (.08, .57, .53)),
-    "orange_tray": (.012, .006, (.92, .47, .12)),
-    "teal_box": (.053, .006, (.08, .57, .53)),
-    "orange_box": (.053, .006, (.92, .47, .12)),
-    "platform": (0., .035, (.49, .35, .76)),
-}
+TRAY_COLORS = {"teal_tray": (.08, .57, .53), "orange_tray": (.92, .47, .12)}
+TRAYS = tuple(TRAY_COLORS)
 LAYOUTS = ("retrieve", "sort", "search", "arrange")
 RELATIONS = ("hold", "open", "close", "inside", "on")
-ENTITIES = (None, "sponge", *OBJECTS, "drawer", *FIXTURES)
+# Keep the platform's instruction ID stable when fixtures leave the sampler.
+ENTITY_IDS = {name: i for i, name in enumerate((None, "sponge", *OBJECTS, "drawer", *TRAYS))}
+ENTITY_IDS["platform"] = 10
 
 
 @dataclass(frozen=True)
@@ -50,25 +47,12 @@ class Goal:
 
     def encode(self):
         """Stable categorical indices. No poses, sources, visibility or stage."""
-        return (RELATIONS.index(self.relation), ENTITIES.index(self.subject),
-                ENTITIES.index(self.destination))
+        return (RELATIONS.index(self.relation), ENTITY_IDS[self.subject],
+                ENTITY_IDS[self.destination])
 
     def __str__(self):
         args = self.subject if self.destination is None else f"{self.subject}, {self.destination}"
         return f"{self.relation.upper()}({args})"
-
-
-@dataclass(frozen=True)
-class Support:
-    geom: str
-    # Interior limits relative to the moving support geom, in metres.
-    low: tuple[float, float]
-    high: tuple[float, float]
-    rim: float
-
-    def center(self, model, data):
-        gid = model.geom(self.geom).id
-        return data.geom_xpos[gid] + [0., 0., model.geom_size[gid, 2]]
 
 
 @dataclass
@@ -85,39 +69,16 @@ class World:
         return self.model.geom(_geom_name(subject)).id
 
 
-def _fixture(spec, name, xy):
-    rim, height, color = FIXTURES[name]
-    body = spec.worldbody.add_body(name=name, pos=[*xy, 0])
-
-    def box(part, pos, size):
-        body.add_geom(name=name+part, type=mujoco.mjtGeom.mjGEOM_BOX,
-                      pos=pos, size=size, rgba=[*color, 1])
-
-    half, wall = .062, .004
-    box("_base", [0, 0, height/2], [half, half, height/2])
-    if rim:
-        z = height+rim/2
-        for sign in (-1, 1):
-            edge = sign*(half-wall/2)
-            box(f"_x{sign}", [edge, 0, z], [wall/2, half, rim/2])
-            box(f"_y{sign}", [0, edge, z], [half-wall, wall/2, rim/2])
-        half -= wall
-    return Support(name+"_base", (-half, -half), (half, half), rim)
+def _fixture(spec, name, xy, tray):
+    # Use the same wall, rim and floor dimensions as the exchange trays.
+    if name == "platform":
+        rim, height, color = 0., .035, (.49, .35, .76)
+    else:
+        rim, height, color = tray.rim, tray.base_height, TRAY_COLORS[name]
+    return add_support(spec, name, xy, half=.062, height=height, rim=rim, wall=tray.wall, color=color)
 
 
-def _drawer(spec, y, cfg):
-    add_cabinet(spec, cfg, y=y)
-    # The front and back panels are asymmetric about the moving tray origin.
-    base = spec.geom("tray")
-    front, back, side = (spec.geom(n) for n in ("drawer_front", "drawer_back", "tray_left"))
-    xmin = front.pos[0]+front.size[0]-base.pos[0]
-    xmax = back.pos[0]-back.size[0]-base.pos[0]
-    hy = side.pos[1]-side.size[1]
-    rim = front.pos[2]+front.size[2]-base.pos[2]-base.size[2]
-    return Support("tray", (xmin, -hy), (xmax, hy), rim)
-
-
-def _layout(layout, rng, spec, cfg):
+def _layout(layout, rng, spec, w):
     """Return supports, two source positions and the initial drawer displacement."""
     side = rng.choice([-1, 1])
     supports = {}
@@ -128,23 +89,23 @@ def _layout(layout, rng, spec, cfg):
         # Permute both trays and both loose objects across all four corners.
         cells = [(x, sign*y) for x, y in lane for sign in (-1, 1)]
         rng.shuffle(cells)
-        names = ["teal_tray", "orange_tray", "table", "table"]
+        names = [*TRAYS, "table", "table"]
     else:
-        supports["drawer"] = _drawer(spec, side*rng.uniform(.082, .095), cfg)
+        supports["drawer"] = add_cabinet(spec, w.drawer, y=side*rng.uniform(.082, .095))
         cells = [(x, -side*y) for x, y in lane]
         rng.shuffle(cells)
         if layout == "search":
-            names = ["teal_box", "orange_box"]
+            names = TRAYS
         elif layout == "retrieve":
-            names = [rng.choice(["teal_tray", "orange_tray"]), "table"]
+            names = [rng.choice(TRAYS), "table"]
         else:
-            names = ["platform", rng.choice(["teal_box", "orange_tray"])]
-            opened = rng.choice([0., cfg.travel_m])
+            names = ["platform", rng.choice(TRAYS)]
+            opened = rng.choice([0., w.drawer.travel_m])
     slots = []
     for name, xy in zip(names, cells, strict=True):
         xy = np.array(xy) + rng.uniform(-.005, .005, 2)
         if name != "table":
-            supports[str(name)] = _fixture(spec, name, xy)
+            supports[str(name)] = _fixture(spec, name, xy, w.machine)
         slots.append((str(name), xy))
     if layout in ("retrieve", "arrange"):
         slots.append(("drawer", None))
@@ -164,7 +125,7 @@ def generate(seed, cfg, layout=None):
         raise ValueError("Workbench requires the mounted lift scene without a task fixture")
     rng = np.random.default_rng(seed)
     spec = lift_scene(w)
-    supports, slots, opened = _layout(layout, rng, spec, w.drawer)
+    supports, slots, opened = _layout(layout, rng, spec, w)
     other = str(rng.choice(list(OBJECTS)))
     half, mass, rgb = OBJECTS[other]
     body = spec.worldbody.add_body(name=other)
@@ -178,7 +139,7 @@ def generate(seed, cfg, layout=None):
     pose = np.array(cfg.workbench.start)
     pose[0] += rng.uniform(-.25, .25)
     if layout == "search":
-        # Begin facing away from both boxes. The two contents are randomized
+        # Begin facing away from both trays. The two contents are randomized
         # independently of this pose and the requested object.
         pose[0] = np.sign(slots[0][1][1])*rng.uniform(.73, .82)
         pose[4] = 1.5
@@ -192,7 +153,7 @@ def generate(seed, cfg, layout=None):
         center = np.array([*xy, 0.]) if source == "table" else supports[source].center(model, data)
         center[:2] += rng.uniform(-.006, .006, 2)
         if source == "drawer":
-            center[0] -= .012  # clearance from the roof at full travel
+            center[0] += SPAWN_OFFSET_X
         yaw = pi/2 + rng.uniform(-.18, .18) if source == "drawer" else rng.uniform(-pi, pi)
         obj = "cube" if name == "sponge" else name
         center[2] += model.geom(_geom_name(name)).size[2]

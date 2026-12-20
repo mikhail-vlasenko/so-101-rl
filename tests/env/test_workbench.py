@@ -232,3 +232,33 @@ def test_drawer_accepts_released_sponge_near_front_wall(cfg, clearance):
         mujoco.mj_step(m, d)
         result = task.step()
     assert result.success
+
+
+@pytest.mark.parametrize("seed", [31, 26, 2, 6])
+def test_search_can_lower_open_jaws_into_both_trays(cfg, seed):
+    """Sample a straight descent with the jaws across the object's narrow axis."""
+    w = generate(seed, cfg, "search")
+    assert set(w.sources.values()) == {"teal_tray", "orange_tray"}
+    m, d = w.model, w.data
+    joints = m.jnt_qposadr[m.actuator_trnid[:, 0]]
+    objects = {w.geom(name) for name in w.sources}
+
+    def residual(q):
+        d.qpos[joints] = [*q, .50]
+        mujoco.mj_kinematics(m, d)
+        rot = d.body("gripper").xmat.reshape(3, 3)
+        return np.r_[d.site("gripperframe").xpos-target, .02*rot[:2, 2], .04*(short @ rot[:, 1])]
+
+    for gid in objects:
+        target = d.geom_xpos[gid].copy()
+        short = d.geom_xmat[gid].reshape(3, 3)[:, 1].copy()
+        x, y = target[:2]-d.joint("shoulder_pan").xanchor[:2]
+        q = np.array(cfg.lift.arm_high[:5])
+        q[0] = -np.arctan2(y, x)
+        q[4] = (np.arctan2(short[1], short[0])+q[0]+np.pi/2) % np.pi - np.pi/2
+        for z in np.linspace(.075, target[2], 10):
+            target[2] = z
+            q = least_squares(residual, q, bounds=m.actuator_ctrlrange[:5].T).x
+            assert np.linalg.norm(residual(q)[:3]) < .001
+            mujoco.mj_forward(m, d)
+            assert all(objects.intersection(c.geom) for c in d.contact)

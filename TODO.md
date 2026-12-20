@@ -103,7 +103,7 @@
 
 ## Workbench
 
-- Check continuous collision-free approaches and retreats for both box
+- Check continuous collision-free approaches and retreats for both tray
   positions, the offset drawer handle and the open drawer interior. Replay
   grasps with the fitted drives and reject unreachable object orientations.
 

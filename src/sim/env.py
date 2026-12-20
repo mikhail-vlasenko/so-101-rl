@@ -10,14 +10,14 @@ from mujoco_warp._src.math import quat_to_mat
 
 from src.tasks import drawer, lift, sponge_machine
 from src.sim.drive import Drive
-from src.sim.contacts import contacts, grasped, PULL_BAR, TRAY
+from src.sim.contacts import contacts, grasped, PULL_BAR, TRAY, TRAY_WALL
 from src.sim.reset import Workspace
 from src.sim.sensors import SceneLighting, SensorNoise
 from src.sim.dynamics import Dynamics, dynamics_batches
 from src.sim.desk import Desk, add_props, enabled
 from src.sim.latency import Latency
 from src.sim.scene import mounted, lift_scene
-from src.sim.geometry import FIXED_JAW_NAMES, MOVING_JAW_NAMES
+from src.sim.geometry import FIXED_JAW_NAMES, FOREIGN_CONTACT, MOVING_JAW_NAMES, SUPPORT_CONTACT
 
 ANGLE_SCALE = 4.
 ERROR_SCALE = 10.
@@ -170,6 +170,8 @@ class LiftEnv:
         self.machine = sponge_machine.Machine(self) if sponge_machine.enabled(w) else None
         if self.machine:
             self.required = w.machine.settle_ticks
+            # All machine lanes share one base and one set of rigid partitions.
+            jaw[model.geom_bodyid == model.geom_bodyid[self.machine.support]] = TRAY_WALL
             jaw[self.machine.support] = TRAY
         self.jaw = wp.array(jaw, dtype=int)
         rng = np.random.default_rng(w.eval_seed if evaluation else w.seed)
@@ -370,7 +372,7 @@ class LiftEnv:
         flags = history[-1]
         dist2 = (self.xyz-self.ee).square().sum(1)
         self.touch = (flags & 3) != 0
-        self.free = (flags & 4) == 0
+        self.free = (flags & SUPPORT_CONTACT) == 0
         self.grasp = grasped(wp.to_torch(self.load_buffer)[-1], dist2)
         if self.machine:
             return self.machine.step(self, history)
@@ -381,8 +383,8 @@ class LiftEnv:
         flags = wp.to_torch(self.flag_buffer)
         dist2, z = wp.to_torch(self.poses).unbind(-1)
         grip = grasped(wp.to_torch(self.load_buffer), dist2)
-        high = lift.high_grasp(self, grip, (flags & 4) == 0, z)
-        return (flags & 8) != 0, grip, high
+        high = lift.high_grasp(self, grip, (flags & SUPPORT_CONTACT) == 0, z)
+        return (flags & FOREIGN_CONTACT) != 0, grip, high
 
     def check(self):
         per_world = self.overflow.cpu().numpy()
