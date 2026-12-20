@@ -361,6 +361,10 @@ as did a transfer from the earlier approach-B lift with reset σ = 0.32.
 
 ## Run index
 
+Open `outputs/drawer-study/index.html` for the interactive comparison,
+bonus examples, lift probes and isolation runs. Rebuild the page locally
+with `python -m research.drawer_report` using the saved study files.
+
 The Snellius ledger for this study closed with **30h11m01s** of the
 32 GPU-hours used. This includes allocation, training and evaluation
 time on 57 training jobs and 19 audit jobs, excluding queue waits.

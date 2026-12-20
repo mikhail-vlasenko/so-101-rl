@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drawer retrieval · SO-101</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#172f33;--muted:#486064;--accent:#07695e;--rule:#d8e1db;--pale:#eaf5ef;--purple:#68539e}
+body{margin:0;background:#f4f4ef;color:var(--ink);font:16px/1.53 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1180px;margin:auto;padding:28px 30px 60px}
+header,nav,.hero,.tools,.kpis,.tags,.stepper,.line{display:flex;align-items:center;gap:16px;justify-content:space-between}
+header,.eyebrow{font-size:12px;letter-spacing:1.55px;font-weight:700;text-transform:uppercase}
+header{padding-bottom:15px;border-bottom:1px solid #becdc6}
+nav,.tools,.tags{flex-wrap:wrap}
+nav{justify-content:flex-start;gap:8px 22px;padding-top:14px;font-size:14px;font-weight:600}
+a{color:var(--accent);text-decoration-color:#8fb4b2;text-underline-offset:3px}
+a:hover{color:#000}
+.hero{margin:34px 0;gap:32px}
+video{width:46%;background:#102028;border-radius:13px;aspect-ratio:1024 / 600}
+h1,h2,h3,p{margin:0 0 12px}
+h1{font-size:clamp(34px,4.2vw,52px);letter-spacing:-.05em;line-height:1.05}
+h2{font-size:26px;letter-spacing:-.8px;line-height:1.18}
+h3{font-size:18px;line-height:1.3;letter-spacing:-.35px}
+p{color:var(--muted);max-width:88ch}
+strong{color:var(--ink)}
+small,.small,footer,figcaption{font-size:13px;color:var(--muted)}
+.kpis{justify-content:flex-start;gap:25px;margin-top:22px;font-size:13px;font-weight:550}
+.kpis b,output{display:block;color:var(--accent);font-size:25px;font-weight:700;letter-spacing:-.8px}
+article{background:white;border:1px solid var(--rule);border-radius:16px;padding:27px;margin:20px 0;scroll-margin-top:16px}
+.eyebrow{color:var(--accent);margin-bottom:9px}
+.tools{margin:22px 0 12px;gap:12px}
+select,button{padding:9px 12px;border-radius:8px;font:inherit;font-size:14px;font-weight:600;background:white;color:inherit;cursor:pointer;border:1px solid #c4d2cc;max-width:100%}
+button[aria-pressed=true]{background:#173f40;color:white;border-color:#173f40}
+button:disabled{opacity:.35;cursor:default}
+.stepper{gap:4px;flex-wrap:wrap;justify-content:flex-start}
+.scroll{overflow-x:auto;margin:8px 0 14px}
+table{width:100%;border-spacing:0;border-collapse:collapse;white-space:nowrap}
+th,td{text-align:right;font-size:15px;padding:11px 10px;border-bottom:1px solid #e2e8e4}
+th{font-size:13px;color:#536769;font-weight:550}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+td:first-child{font-weight:600}
+#table table{min-width:650px}
+#table td:nth-child(2){width:34%}
+#table td:nth-child(3){font-size:18px;font-weight:700}
+.bar{height:11px;background:#edf2ef;border-radius:5px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:5px;background:#158375}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:20px}
+.thirds{grid-template-columns:repeat(3,minmax(0,1fr))}
+.box{background:#f6f7f4;padding:20px;border-radius:12px}
+.purple{background:#f4f1fb}
+.purple output,.purple .eyebrow{color:var(--purple)}
+.green{background:var(--pale)}
+.note{padding:14px 18px;border-left:3px solid #238371;background:#f3f8f5;margin:16px 0;max-width:none}
+hr{border:0;border-top:1px solid var(--rule);margin:24px 0}
+details{margin-top:14px}
+summary{cursor:pointer;color:var(--accent);font-size:15px;font-weight:650}
+details p{margin:10px 0}
+input[type=range]{width:100%;margin:12px 0;accent-color:var(--accent)}
+.purple input{accent-color:var(--purple)}
+.line{gap:8px;flex-wrap:wrap}
+.box .bar{margin:5px 0 10px}
+label{font-weight:600;font-size:14px}
+code{font-size:.92em;overflow-wrap:anywhere}
+article p:last-child,.box p:last-child{margin-bottom:0}
+.tags{justify-content:flex-start;gap:8px 20px;font-size:14px}
+#probe{display:grid;grid-template-columns:repeat(14,minmax(32px,1fr));gap:8px;min-width:670px;margin:18px 0 10px}
+#probe button{background:transparent;padding:0 0 4px;border:0;border-radius:3px;font-size:12px;color:var(--muted);font-weight:500}
+#probe .stick{height:112px;display:flex;align-items:flex-end;background:#f1f5f2;justify-content:center;margin:5px 0}
+#probe i{width:100%;background:#9ecfc0;border-radius:4px 4px 0 0}
+#probe [aria-pressed=true] i,#probe button:hover i{background:var(--accent)}
+#probe [aria-pressed=true]{color:var(--accent);font-weight:750}
+footer{padding:8px}
+@media(max-width:850px){
+ main{padding:16px}
+ .hero{flex-direction:column;align-items:flex-start;gap:22px}
+ .grid{grid-template-columns:1fr}
+ article{padding:17px}
+ video{width:100%}
+ .kpis{gap:14px;flex-wrap:wrap}
+ .kpis b{font-size:21px}
+ header{letter-spacing:.5px}
+ .stepper button{padding:9px}
+ h2{font-size:23px}
+}
+</style>
+</head>
+<body>
+<main>
+<header><span>SO-101 &nbsp; / &nbsp; Wrist RGB + PPO</span><span>20 Dec 2026</span></header>
+<nav aria-label="Report sections">
+<a href="#compare">Results</a><a href="#methods">Methods</a><a href="#controls">σ, ρ &amp; controls</a>
+<a href="#lift">Lift pretraining</a><a href="#hold">Retention</a><a href="#budget">GPU time</a>
+</nav>
+<div class="hero">
+<div>
+<h1>From a closed drawer<br>to a steady hold</h1>
+<p>On the RTX 4090, a lift policy learned drawer retrieval in <strong>28m55s</strong>.
+The first 14 minutes rewarded progress. The next 15 removed those bonuses and required a two-second hold. Lift pretraining took a separate 30 minutes.</p>
+<div class="kpis"><div><b>3,071 / 3,072</b>retrieved</div><div><b>3,071</b>held at 20 s</div><div><b>3.20 s</b>median retrieval</div></div>
+</div>
+<video aria-label="Desktop policy pulling the drawer, lifting the sponge and holding it, alongside its wrist image" controls muted loop playsinline preload="auto" src="drawer-29min.mp4"></video>
+</div>
+
+<article id="compare">
+<div class="eyebrow">01 &nbsp; / &nbsp; Snellius · three training seeds</div>
+<h2>Which training bonus helped?</h2>
+<p>With the global lift policy, both milestone methods exceeded 99% at about nine minutes. Dirichlet reached 100% by 30 minutes without paying for distance pulled. It held the sponge less often at the deadline.</p>
+<div class="tools">
+<select id="parent" aria-label="Comparison">
+<option value="global">Global spread · ×1.7</option>
+<option value="adaptive">Adaptive spread · ×1.5</option>
+<option value="noise">Global · noise controls</option>
+</select>
+<select id="metric" aria-label="Measure">
+<option value="wins">Retrieved</option><option value="opened">Opened</option>
+<option value="pinch">Pinched</option><option value="two_s">Held for 2 s</option>
+<option value="at_end">Held at 20 s</option><option value="ten">Retrieved by 10 s</option>
+</select>
+<div id="times" class="stepper" role="group" aria-label="Maximum training time"></div>
+</div>
+<small id="caption" aria-live="polite"></small>
+<div id="table" class="scroll"></div>
+<p class="small">Counts are out of 1,024 identical starts per policy, evaluation seed 638687. Each column represents one training seed. Linked counts open W&amp;B training runs. The counts come from separate audits with mean actions.</p>
+<p class="note" id="reading"></p>
+<details><summary>What exactly did we test?</summary>
+<p>The arm gets 20 s to pull a passive drawer at least 100 mm, then hold an unsupported sponge between opposing jaws at least 100 mm high for 0.4 s. The clock starts with the drawer closed. “Held at 20 s” checks the final 0.4 s, including possible retries. “Held for 2 s” can occur anywhere in the episode.</p>
+<p>The scene varies arm pose, lighting, desk appearance, sponge colors and blur. The handle starts visible and the sponge hidden. The cabinet, handle, sponge dimensions, initial sponge pose and drawer resistance stay fixed. Training also varies lens scale. Clutter, sensor noise and latency are off in the main test.</p>
+<p>We kept the most recent checkpoint within each time budget. That gives snapshots around 4, 9, 14 and 30 minutes. For the adaptive parent only the last two were audited. Time excludes pretraining, startup and evaluation. Most jobs used H100s. The plain global run on seed 31951 used an A100.</p>
+</details>
+</article>
+
+<article id="methods">
+<div class="eyebrow">02 &nbsp; / &nbsp; How exploration was rewarded</div>
+<h2>What did PPO get paid for?</h2>
+<p><strong>Plain PPO</strong> gets no positive task reward until the drawer has opened 100 mm. Time, effort and table costs still apply. From the next tick, reaching, alignment, gripping and lifting can earn reward. The other methods add a training bonus to PPO. Evaluation always scores the same physical task.</p>
+<div class="grid">
+<section class="box green">
+<div class="eyebrow">Explicit progress</div>
+<h3>Fixed and decaying milestones</h3>
+<p>Split 125 mm of travel into ten steps. The first time the tray crosses 12.5 mm in an episode it earns a bonus, then again at 25 mm and so on. Closing it and reopening to the same point earns nothing extra. A second set of steps tracks grasped height after opening.</p>
+<p><strong>Fixed</strong> always pays 1 per step. <strong>Decaying</strong> tracks each step separately across training. A familiar first step can pay very little while a rarely reached later step still pays close to 1.</p>
+<div class="line"><label for="visits">Prior visits to one step</label><strong id="visitCount"></strong></div>
+<input id="visits" type="range" min="0" max="4096" step="64" value="768">
+<div class="line"><span>Next first crossing</span><output id="pay" for="visits"></output></div>
+<div class="bar"><i id="payBar"></i></div>
+<p class="small">Bonus = 1 / √(1 + visits / 256). Visits count episodes across parallel worlds up to the previous rollout. Both methods shorten the delay by rewarding partial progress.</p>
+</section>
+<section class="box purple">
+<div class="eyebrow">Uncertainty about outcomes</div>
+<h3>Dirichlet</h3>
+<p>Imagine trying a pull from a particular hand position. Will it move the drawer? For similar positions, drawer openings and commands, keep five counts. The outcomes are no event, handle contact, drawer movement, pinch, or pinch with upward motion.</p>
+<p>A Dirichlet distribution represents our uncertainty about <strong>how likely each outcome is</strong>. The bonus shrinks as evidence accumulates. A pull can still work only half the time while we become confident about that 50% chance.</p>
+<label for="mix">Example outcomes in one situation</label>
+<select id="mix"><option value="split">Half contact, half movement</option><option value="same">Always contact</option></select>
+<div class="line"><label for="trials">Previous observations</label><strong id="trialCount"></strong></div>
+<input id="trials" type="range" min="0" max="400" step="2" value="100">
+<div class="line"><span>Next uncertainty bonus</span><output id="uncertainty" for="trials mix"></output></div>
+<div class="bar"><i id="uncertaintyBar" style="background:var(--purple)"></i></div>
+<p class="small">Illustrative counts using the training formula. The maximum payment is 0.15 per three-tick window. Its units differ from a milestone payment.</p>
+</section>
+</div>
+<details><summary>Inside the Dirichlet estimator</summary>
+<p>We divide each of three hand offsets relative to the handle and the drawer opening into five bins. The strongest net command over three ticks gives one of 12 signed joint directions or a stationary command. That makes 5⁴ × 13 = 8,125 situations. Each has a distribution over five outcome probabilities.</p>
+<p>Start with 0.5 in every outcome count. Let N be their sum and p the vector of counts divided by N. The bonus is <code>min(0.15, √((1 − Σ pᵢ²) / (N + 1)))</code>. This is the square root of the total posterior variance, capped to limit its influence. Movement in either direction can count. A pinch takes priority over movement, and movement over touch.</p>
+<p>All windows are scored before updating counts for that rollout. Windows overlap and the policy changes, so this is an approximation to epistemic uncertainty. Simulator labels tell us which interactions to track. The actor still receives only wrist RGB and motor feedback.</p>
+</details>
+<div class="grid">
+<section><h3>Ensemble disagreement</h3>
+<p>Five small networks predict slide motion, sponge height change, handle contact and pinch over three ticks. They learn from different subsets of episodes. Greater disagreement before training earns a larger bonus, capped at 0.15.</p></section>
+<section><h3>Shuffled rewards</h3>
+<p>Randomly reassign the same bonuses across valid samples in each rollout. This preserves the distribution of bonus sizes for that batch while breaking the link to the action and situation that earned each one. The next rollout can then change.</p></section>
+</div>
+</article>
+
+<article id="controls">
+<div class="eyebrow">03 &nbsp; / &nbsp; Isolation experiments</div>
+<h2>How much did the exploration noise matter?</h2>
+<p>All five rows below start with the same global lift weights. They use the original delayed reward without a bonus. Each count is a retrieval out of 1,024 after 30 minutes.</p>
+<div id="noiseTable" class="scroll"></div>
+<div class="grid thirds">
+<section><h3>σ · size of a perturbation</h3>
+<p>Reset gives all six motors the same starting standard deviation. Raising σ from 0.16 to 0.32 rescued one seed. Two still failed.</p></section>
+<section><h3>Keep the motor differences</h3>
+<p>The lift policy had already learned six widths. Multiplying each by 1.7 once preserved their ratios. It started around 0.32 on average on Snellius and worked on two seeds.</p></section>
+<section><h3>ρ · persistence over time</h3>
+<p>At ρ = 0.9, the next noise sample retains much of the previous one, so random pushes can continue for several ticks. At ρ = 0, each tick draws fresh noise. All three independent runs failed.</p></section>
+</div>
+<p class="small">PPO keeps learning the widths after initialization. The ×1.7 run on 31951 used an A100 while the other noise controls used H100s. One extra successful seed is suggestive. <a id="noiseLink" href="#compare">Explore noise by time and outcome ↑</a></p>
+<hr>
+<h3>Was the reward assigned to the right interaction?</h3>
+<p>Dirichlet gave 3,072/3,072 retrievals across the global runs. Shuffling gave 1,024/3,072. On seed 76853 the shuffled policy opened every drawer and pinched zero sponges. The assignment mattered here. This leaves open how much came from visiting new states versus modeling their outcomes.</p>
+<details open>
+<summary>Adaptive lift policy · one difficult training seed, 49201</summary>
+<p>These smaller checks use the 256 standard starts, evaluation seed 7849. All use imported widths ×1.5 and ρ = 0.9. The baseline learning rate fell from 0.00035 to 0.00008. The other rows used 0.00008 to 0.00003.</p>
+<div class="scroll" id="adaptivePilots"></div>
+<p class="small">Lowering the learning rate or removing table costs alone did little on this seed. The aligned ensemble outperformed the shuffled one. Across all three adaptive seeds the ensemble helped on 49201 and underperformed plain PPO on the other two.</p>
+</details>
+<details>
+<summary>From scratch · training seed 31951</summary>
+<p>We also tried the bonuses without lift pretraining. All rows use the same standard 256 evaluation starts and a 30-minute budget. The default uses adaptive spread, σ = 0.32 and ρ = 0.9.</p>
+<div class="scroll" id="scratchPilots"></div>
+<p class="small">Two policies opened every drawer, yet none pinched the sponge. Transfer gave PPO useful grasping experience before tackling retrieval. The default and global pilots used A100s, the other rows H100s.</p>
+</details>
+</article>
+
+<article id="lift">
+<div class="eyebrow">04 &nbsp; / &nbsp; Lift pretraining</div>
+<h2>What did the lift policy already know?</h2>
+<p>The desktop needed its own starting weights. A new SO-101 policy trained from scratch on the RTX 4090 for <strong>29m57s</strong> with the fitted arm, a GRU, global σ starting at 0.32 and ρ = 0.9. It learned to pick up a sponge on an open desk. It never saw a drawer during lift training.</p>
+<div class="grid thirds">
+<div class="box"><div class="eyebrow">1m23s · update 27</div><h3>Close starts</h3><p>Passed the 90% rolling lift threshold near the sponge. The curriculum began moving starts across the workspace.</p></div>
+<div class="box"><div class="eyebrow">10m58s · update 207</div><h3>Workspace starts</h3><p>Passed 90% across the workspace. Over 100 more updates the simulator ramped up domain randomization.</p></div>
+<div class="box green"><div class="eyebrow">16m12s → 29m57s</div><h3>Full randomization</h3><p>274 updates at full variation. The entire lift run took 580 updates and 28.35 million active steps. The final checkpoint initialized the desktop drawer runs.</p></div>
+</div>
+<hr>
+<h3>Try the lift checkpoints on a closed drawer</h3>
+<p>We tested 14 lift checkpoints without any drawer fine-tuning on the same 128 starts with exploration enabled. The bars show how often the tray reached 100 mm. Select a bar for the rest of the sequence.</p>
+<div class="scroll"><div id="probe" role="group" aria-label="Drawer openings by lift checkpoint"></div></div>
+<small>Each bar is one checkpoint, labeled by minutes of lift training. Heights show openings out of 128.</small>
+<div class="note" id="probeRead" aria-live="polite"></div>
+<p class="small">This diagnostic used seed 825721 and imported widths ×1.7. The final checkpoint opened 96 drawers but retrieved only one sponge. The sampled actions differ from the mean actions used for the main audits. The probe was retrospective and did not select a checkpoint.</p>
+<details open>
+<summary>Earlier Snellius lift comparisons · separate from the overnight GPU budget</summary>
+<p>These were earlier A100 runs. Each starting policy trained for 30 minutes on seed 31951 with the same initial weights. A second run continued the adaptive baseline for one more hour. Counts use mean actions on 512 matched ten-second starts, seed 918731.</p>
+<div class="scroll">
+<table>
+<thead><tr><th>Lift policy</th><th>Training</th><th>Workspace gate</th><th>Nominal</th><th>Full variation</th></tr></thead>
+<tbody>
+<tr><td><a href="https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749280">Adaptive baseline</a></td><td>30 min</td><td>20m43s</td><td>449</td><td>188</td></tr>
+<tr><td><a href="https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749996">Global spread</a></td><td>30 min</td><td>17m34s</td><td>466</td><td>321</td></tr>
+<tr><td><a href="https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749998">Independent noise</a></td><td>30 min</td><td>19m31s</td><td>464</td><td>314</td></tr>
+<tr><td><a href="https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749999">Narrow σ = 0.16</a></td><td>30 min</td><td>Missed</td><td>466</td><td>56</td></tr>
+<tr><td><a href="https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749995">Adaptive continuation</a></td><td>30 + 60 min</td><td>Already passed</td><td>445</td><td>334</td></tr>
+</tbody>
+</table>
+</div>
+<p>Continuing the adaptive model raised full-variation lifts from 188 to 334. The narrow run never advanced to training under randomization. That helps explain its low score under variation despite 466 nominal lifts.</p>
+<p>The global and continued adaptive policies became the two Snellius drawer parents. A global policy learns one width per motor. An adaptive one can vary those widths with the current observation and history. They also differed in pretraining duration, drawer learning rates and initial multipliers, so their drawer results cannot isolate architecture alone.</p>
+</details>
+</article>
+
+<article id="hold">
+<div class="eyebrow">05 &nbsp; / &nbsp; Desktop replication</div>
+<h2>Retrieving the sponge was only half the task</h2>
+<p>Our standard goal accepts a 0.4 s hold. Several successful policies promptly dropped the sponge. Starting with a two-second requirement failed on seed 31951, with one opening and zero retrievals on 1,024 starts. The staged approach worked across three first-stage seeds.</p>
+<div class="grid">
+<section class="box green"><h3>First 14 minutes · learn the sequence</h3>
+<p>Transfer the lift weights and decoder. Multiply the learned motor widths by 1.7, keep ρ = 0.9, pay decaying milestones and require a 0.4 s hold. Learning rate falls from 0.00035 to 0.000224.</p></section>
+<section class="box green"><h3>Next 15 minutes · practice holding</h3>
+<p>Start from the last drawer weights and original lift decoder. Remove the bonus, require two continuous seconds and lower the learning rate from 0.00008 to 0.00002. This measures the combined effect of all three changes.</p></section>
+</div>
+<div class="scroll">
+<table>
+<thead><tr><th>First seed</th><th>Held after stage 1¹</th><th>Held after stage 2¹</th><th>Retrieved²</th><th>Held at 20 s²</th></tr></thead>
+<tbody>
+<tr><td>31951 · video</td><td>915</td><td>1,023</td><td>3,071</td><td>3,071</td></tr>
+<tr><td>49201</td><td>265</td><td>1,021</td><td>3,065</td><td>3,064</td></tr>
+<tr><td>76853</td><td>328</td><td>1,023</td><td>3,071</td><td>3,069</td></tr>
+</tbody>
+</table>
+</div>
+<p class="small">¹ End-of-episode holds on 1,024 development starts. ² Each policy replayed on the same 3,072 held-out starts. All use one lift parent and continuation seed 76853. We quadrupled the solver limits from 10/20 to 40/80 for these audits. There were no solver-limit flags through first success. The separate standard video evaluation flagged 46 of 256 trials at the original limits.</p>
+<details>
+<summary>Camera, memory and latency checks · 512 starts per condition</summary>
+<p>Each intervention changes one factor at a time. Freezing the camera after three ticks eliminated retrievals. Clearing the GRU every tick also eliminated retrievals for both shorter schedules.</p>
+<div class="scroll"><table>
+<thead><tr><th>Policy</th><th>Live</th><th>Frozen</th><th>Clear GRU</th><th>Latency</th><th>Sensor noise</th></tr></thead>
+<tbody>
+<tr><td><a href="drawer-24min.mp4">24 min · early checkpoint</a></td><td>510</td><td>0</td><td>0</td><td>504</td><td>512</td></tr>
+<tr><td><a href="drawer-29min.mp4">29 min · fixed budget</a></td><td>512</td><td>0</td><td>0</td><td>482</td><td>512</td></tr>
+<tr><td>30 min · milestones only</td><td>511</td><td>0</td><td>68</td><td>512</td><td>510</td></tr>
+<tr><td><a href="trained-drawer.mp4">45 min · longer hold</a></td><td>511</td><td>0</td><td>160</td><td>511</td><td>510</td></tr>
+</tbody></table></div>
+<p class="small">The 24-minute branch used a checkpoint selected after inspecting a longer run. The 29-minute schedule used only final weights. These tests use seed 807931 and the original 0.4 s criterion. Sensor changes can affect which starts pass visibility checks.</p>
+</details>
+</article>
+
+<article id="budget">
+<div class="eyebrow">06 &nbsp; / &nbsp; Overnight study · CET</div>
+<h2>Where the GPU time went</h2>
+<p>Snellius used <strong>30h11m01s of 32 GPU-hours</strong> across 57 training jobs and 19 audits. The desktop ran another 6h26m of training including lift, plus local evaluation. The runs overlapped. Queue waits cost no GPU time.</p>
+<details>
+<summary>Timeline by question · Snellius</summary>
+<div class="scroll">
+<table>
+<thead><tr><th>Question</th><th>Window</th><th>Jobs</th><th>GPU-hours</th></tr></thead>
+<tbody>
+<tr><td>Do ordinary PPO and transfer work?</td><td>02:02–03:08</td><td>7</td><td>3.69</td></tr>
+<tr><td>Which bonuses help the adaptive parent?</td><td>02:06–04:09</td><td>17</td><td>8.71</td></tr>
+<tr><td>What do spread and correlation change?</td><td>03:42–04:51</td><td>6</td><td>3.09</td></tr>
+<tr><td>Do progress rewards help the global parent?</td><td>03:42–05:47</td><td>6</td><td>3.07</td></tr>
+<tr><td>Can a policy learn from scratch?</td><td>04:52–05:54</td><td>6</td><td>3.07</td></tr>
+<tr><td>Do uncertainty bonuses transfer?</td><td>05:37–06:25</td><td>6</td><td>3.07</td></tr>
+<tr><td>What if we reset σ?</td><td>05:59–07:36</td><td>6</td><td>3.07</td></tr>
+<tr><td>Does shuffling Dirichlet rewards matter?</td><td>07:37–08:29</td><td>3</td><td>1.54</td></tr>
+<tr><td>Checkpoint and solver audits</td><td>02:46–09:24</td><td>19</td><td>0.88</td></tr>
+</tbody>
+</table>
+</div>
+<p class="small">Windows span first start through last finish. GPU-hours sum individual Slurm allocations. Values rounded per row. Two cancelled jobs used zero seconds.</p>
+</details>
+<hr>
+<div class="tags"><a href="jobs.csv">Job index &amp; W&amp;B links</a><a href="runs.json">Slurm results</a>
+<a href="../../research/drawer.md">Full report &amp; commands</a><a href="../policies/drawer-29min-retain2s-s76853/final.pt">Policy weights</a>
+<a href="../policies/drawer-29min-retain2s-s76853/config.yaml">Policy config</a></div>
+</article>
+<footer>SO-101 · Simulation only. The arm uses 32 × 32 wrist RGB and motor feedback. A fixed cabinet and sponge layout leave generalization to other placements and real hardware untested. <a href="#">Back to top ↑</a></footer>
+</main>
+<script>
+"use strict";
+const report = /*REPORT_DATA*/;
+const el = id => document.getElementById(id);
+const number = value => value.toLocaleString("en-US");
+const time = seconds => Math.floor(seconds/60) + "m " + String(seconds%60).padStart(2,"0") + "s";
+const colors = ["#48596e","#6550a9","#9180c3","#267264","#0b9a89","#ad86a4"];
+const readings = {
+  global: "Dirichlet reached all 3,072 retrievals at 30 minutes. Fixed and decaying progress rewards each reached 3,069. A gap of three trials across just three training seeds is too small to rank them.",
+  adaptive: "The adaptive parent started with 13 retrievals per 1,024. Both uncertainty methods rescued seed 49201 but finished below plain PPO on the other two. Fixed progress led the final average.",
+  noise: "All rows use delayed reward alone. Correlation is 0.9 except in the independent row. Resets overwrite the learned motor widths. Scaling preserves their ratios. See the isolation experiments below."
+};
+const limits = [0,5,10,15,30];
+let limit = 30;
+function link(policy, label, title) {
+  const hint = "Job " + policy.id + " · " + title;
+  return policy.logged
+    ? `<a target="_blank" rel="noopener" title="${hint}" href="https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-${policy.id}">${label}</a>`
+    : `<span title="${hint}">${label}</span>`;
+}
+function table(headers, rows) {
+  return "<table><thead><tr>"+headers.map(name=>"<th>"+name+"</th>").join("")+
+    "</tr></thead><tbody>"+rows.map(row=>"<tr>"+row.map(cell=>"<td>"+cell+"</td>").join("")+"</tr>").join("")+
+    "</tbody></table>";
+}
+function compare(group, metric, minutes, compact=false) {
+  const times = [];
+  const rows = Object.entries(report.groups[group]).map(([label,keys],i)=>{
+    const history = keys.map(key=>report.policies[key]);
+    const records = history.map(p=>p.history.filter(r=>r.seconds<=minutes*60).at(-1));
+    times.push(...records.map(r=>r.seconds));
+    const pct = 100*records.reduce((sum,r)=>sum+r[metric],0)/(1024*records.length);
+    const cells = records.map((r,j)=>link(history[j],number(r[metric]),r.checkpoint+" · "+r.seconds+" s"));
+    const bar = `<div class="bar"><i style="width:${pct}%;background:${colors[i]}"></i></div>`;
+    return [label, ...(compact?[]:[bar]),pct.toFixed(1)+"%",...cells];
+  });
+  const title = group==="noise" ? "Initial spread" : "Training bonus";
+  const html = table([title,...(compact?[]:[""]),"Mean",...report.seeds],rows);
+  return {html, times};
+}
+function render() {
+  const group = el("parent").value;
+  const adaptive = group==="adaptive";
+  if (adaptive && limit>0 && limit<15) limit=15;
+  for (const button of el("times").children) {
+    const value = Number(button.value);
+    button.disabled = adaptive && value>0 && value<15;
+    button.setAttribute("aria-pressed",value===limit);
+  }
+  const {html,times} = compare(group,el("metric").value,limit);
+  el("table").innerHTML=html;
+  el("caption").textContent = limit===0 ? "Lift weights before the first drawer update" :
+    "Last saved weights within budget · "+Math.floor(Math.min(...times))+"–"+Math.ceil(Math.max(...times))+" training seconds";
+  el("reading").textContent = readings[group];
+}
+for (const value of limits) {
+  const button = document.createElement("button");
+  button.value=value;
+  button.textContent=value===0 ? "Start" : value+" min";
+  button.onclick=()=>{limit=value;render()};
+  el("times").append(button);
+}
+el("parent").onchange=el("metric").onchange=render;
+el("noiseLink").onclick=()=>{
+  el("parent").value="noise";
+  el("metric").value="wins";
+  limit=30;
+  render();
+};
+render();
+el("noiseTable").innerHTML=compare("noise","wins",30,true).html;
+
+function pilots(id, conditions) {
+  const rows = Object.entries(conditions).map(([key,title])=>{
+    const p = report.pilots[key];
+    return [link(p,title,"standard evaluation"),p.opened,p.pinch,p.wins];
+  });
+  el(id).innerHTML=table(["Training condition","Opened","Pinched","Retrieved"],rows);
+}
+pilots("adaptivePilots",{
+  warmB:"Default learning rate",slow:"Lower learning rate",noTable49201:"Lower rate, no table cost",
+  dyn:"Ensemble",shuf49201:"Shuffled ensemble",post49201:"Dirichlet",fixed49201:"Fixed milestones",count:"Decaying milestones"
+});
+pilots("scratchPilots",{
+  base:"Default",global:"Global spread",narrowH:"Initial σ = 0.16",whiteH:"Independent noise",
+  coldfixed31951:"Fixed milestones",coldcounts31951:"Decaying milestones",
+  coldensemble31951:"Ensemble",colddirichlet31951:"Dirichlet"
+});
+
+function milestones() {
+  const visits=Number(el("visits").value);
+  const bonus=1/Math.sqrt(1+visits/256);
+  el("visitCount").textContent=number(visits);
+  el("pay").value="+"+bonus.toFixed(3);
+  el("payBar").style.width=(100*bonus)+"%";
+}
+function posterior() {
+  const n=Number(el("trials").value);
+  const contact=el("mix").value==="split"?n/2:n;
+  const counts=[0,contact,n-contact,0,0].map(x=>x+0.5);
+  const total=counts.reduce((a,b)=>a+b);
+  const sumSquares=counts.reduce((s,c)=>s+(c/total)**2,0);
+  const bonus=Math.min(0.15,Math.sqrt((1-sumSquares)/(total+1)));
+  el("trialCount").textContent=number(n);
+  el("uncertainty").value="+"+bonus.toFixed(3);
+  el("uncertaintyBar").style.width=(100*bonus/0.15)+"%";
+}
+el("visits").oninput=milestones;
+el("trials").oninput=el("mix").onchange=posterior;
+milestones();
+posterior();
+
+function selectProbe(index) {
+  const r=report.probe[index];
+  Array.from(el("probe").children).forEach((b,i)=>b.setAttribute("aria-pressed",i===index));
+  el("probeRead").textContent = time(r.seconds)+" · "+r.name+" · mean σ "+r.std.toFixed(3)+
+    " after scaling · "+r.touch+" touched the bar · "+r.opened+" opened · "+r.grasp+
+    " grasped · "+r.lift+" retrieved";
+}
+report.probe.forEach((r,i)=>{
+  const button=document.createElement("button");
+  button.innerHTML=r.opened+'<span class="stick"><i style="height:'+100*r.opened/r.worlds+'%"></i></span>'+
+    (r.seconds/60).toFixed(1)+"m";
+  button.setAttribute("aria-label",time(r.seconds)+" · "+r.opened+" drawers opened");
+  button.onclick=()=>selectProbe(i);
+  el("probe").append(button);
+});
+selectProbe(report.probe.length-1);
+</script>
+</body>
+</html>
