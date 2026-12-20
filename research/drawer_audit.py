@@ -43,27 +43,40 @@ def trial(env, net):
     pinch, floor, opened = touched.clone(), touched.clone(), touched.clone()
     held = torch.zeros_like(env.streak)
     peak = torch.zeros_like(env.table_peak_n)
-    high = torch.zeros_like(held)
+    high = []
+    limited = torch.zeros_like(env.success)
     for t in range(1, env.limit+1):
         active = ~env.success
         state, _ = env.observe()
-        env.step(memory.mean(env.rgb, state).masked_fill(~active[:, None], 0.))
+        # Keep acting for the full deadline to measure retention. Contact,
+        # solver and opening diagnostics stop on the first winning tick.
+        env.step(memory.mean(env.rgb, state))
+        limited |= active & (env.overflow != 0)
         touched |= active & env.drawer.contact
         floor |= active & env.table_contact
         peak = torch.where(active, torch.maximum(peak, env.table_peak_n), peak)
         opened |= active & env.drawer.opened
         _, grip, lifted = env.substeps()
         pinch |= active & grip.any(0)
-        high += active & lifted.any(0)
+        high.append(lifted)
         held.masked_fill_(active & env.success, t)
     env.check()
     win = held > 0
+    # Longest uninterrupted high grasp, including those after a retry.
+    high = torch.cat(high)
+    ticks = torch.arange(1, len(high)+1, device=high.device)[:, None]
+    duration = (ticks - torch.where(high, 0, ticks).cummax(0).values).amax(0)
+    torch.testing.assert_close(duration >= env.required, win)
+    longest = duration*env.model.opt.timestep
     seconds = (held[win]*env.steps*env.model.opt.timestep).cpu().numpy()
     result = dict(starts=signature, worlds=env.n, handle=int(touched.sum()), opened=int(opened.sum()),
-                  pinch=int(pinch.sum()), high=int((high > 0).sum()), wins=int(win.sum()),
+                  pinch=int(pinch.sum()), high=int(high.any(0).sum()), wins=int(win.sum()),
+                  one_s=int((longest >= 1).sum()), two_s=int((longest >= 2).sum()),
+                  at_end=int(high[-env.required:].all(0).sum()),
+                  win_handle=int((win & touched).sum()), win_no_limit=int((win & ~limited).sum()),
                   ten=int((seconds <= 10).sum()), table=int(floor.sum()),
                   win_no_table=int((win & ~floor).sum()), peak_p95_n=round(float(peak.quantile(.95)), 2),
-                  solver_limit=int((env.overflow != 0).sum()),
+                  solver_limit=int(limited.sum()),
                   median_s=round(float(np.median(seconds)), 2) if len(seconds) else None)
     return result, win.cpu().numpy()
 
