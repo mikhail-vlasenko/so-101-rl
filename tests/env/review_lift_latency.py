@@ -8,9 +8,12 @@ import pytest
 import torch
 import warp as wp
 
-from src.eval import report, rollout, saved_config
-from src.train import policy, setup
-from src.sim.env import ANGLE_SCALE, LiftEnv, config
+from src.evaluation.metrics import report
+from src.evaluation.rollout import rollout
+from src.policy.checkpoint import saved_config
+from src.policy.model import policy
+from src.policy.settings import config
+from src.sim.env import setup, ANGLE_SCALE, LiftEnv
 
 
 def test_subtick_delay():

@@ -10,12 +10,14 @@ from scipy.optimize import least_squares
 pytest.importorskip("mujoco_warp")
 import warp as wp
 
-from src.sim.env import LiftEnv, config
-from src.eval import evaluate
-from src.control.servo_target import ServoTargetLimiter
-from src.sim.scene import lift_scene
-from src.train import Policy, train
 from src.control.servo_profile import ServoProfile
+from src.control.servo_target import ServoTargetLimiter
+from src.evaluation.runner import evaluate
+from src.policy.model import Policy
+from src.policy.settings import config
+from src.sim.env import LiftEnv
+from src.sim.scene import lift_scene
+from src.training.runner import train
 from real.twin.constants import DRIVE_SESSION
 
 

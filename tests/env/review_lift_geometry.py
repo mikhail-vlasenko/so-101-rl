@@ -7,13 +7,14 @@ import pytest
 import torch
 import warp as wp
 
-from src.eval import compare, sustained
-from src.train import policy, setup
-from src.sim.contacts import contacts
-from src.sim.env import ANGLE_SCALE, ERROR_SCALE, LiftEnv, config, grasped
-from src.training.ppo import PPO
 from src.control.units import SERVO_RAW_UNIT_RAD
+from src.evaluation.metrics import compare, sustained
 from src.evaluation.recovery import Recovery
+from src.policy.model import policy
+from src.policy.settings import config
+from src.sim.contacts import contacts, grasped
+from src.sim.env import setup, ANGLE_SCALE, ERROR_SCALE, LiftEnv
+from src.training.ppo import PPO
 
 
 def scene(*overrides):

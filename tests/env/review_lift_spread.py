@@ -3,8 +3,9 @@ import pytest
 import torch
 from torchrl.modules import IndependentNormal
 
-from src.train import Policy, policy, setup
-from src.sim.env import LiftEnv, config
+from src.policy.model import Policy, policy
+from src.policy.settings import config
+from src.sim.env import setup, LiftEnv
 from src.training.ppo import PPO, action_params
 
 

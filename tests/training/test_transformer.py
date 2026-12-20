@@ -5,10 +5,9 @@ import pytest
 import torch
 from omegaconf import OmegaConf
 
-pytest.importorskip("mujoco_warp")
-from src.eval import evaluate, saved_config
-from src.sim.env import config
-from src.train import Policy, train
+from src.policy.checkpoint import load_policy, saved_config
+from src.policy.model import Policy
+from src.policy.settings import config
 
 
 def transformer(*overrides):
@@ -23,8 +22,8 @@ def test_recipe_and_checkpoint_compatibility(tmp_path):
     path = tmp_path/"config.yaml"
     OmegaConf.save(w, path, resolve=True)
     net = Policy(w, 24, 45)
-    loaded = Policy(saved_config(tmp_path).lift, 24, 45)
-    loaded.load_state_dict(net.state_dict())
+    torch.save(net.state_dict(), tmp_path/"final.pt")
+    loaded = load_policy(tmp_path)
     assert loaded.memory is loaded.transformer
     assert not any(key.startswith("gru.") for key in loaded.state_dict())
     staged = OmegaConf.create(OmegaConf.to_container(staged, resolve=True))
@@ -99,7 +98,11 @@ def test_causal_full_context_and_bounded_long_audit():
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA wrist simulation")
 def test_transformer_ppo_updates_attention(tmp_path):
+    pytest.importorskip("mujoco_warp")
     pytest.importorskip("torchrl")
+    from src.evaluation.runner import evaluate
+    from src.training.runner import train
+
     cfg = config(["recipe=transformer", "lift.worlds=16", "lift.bank_size=256",
                   "lift.horizon=8", "lift.episode_ticks=8", "lift.ppo.batch=128",
                   "lift.ppo.epochs=2", "lift.updates=2"])

@@ -13,9 +13,10 @@ from pathlib import Path
 import pytest
 import torch
 
-from src.sim.env import config, LiftEnv
+from src.policy.model import policy, policy_rgb
+from src.policy.settings import config
+from src.sim.env import LiftEnv, setup
 from src.training.ppo import PPO
-from src.train import policy, policy_rgb, setup
 from src.training.visual_curiosity import METHODS, VisualCuriosity
 
 

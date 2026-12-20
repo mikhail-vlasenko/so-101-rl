@@ -1,19 +1,95 @@
-"""Interpret saved policy settings for the panel, evaluator and experiment logger."""
+"""Save and read wrist runs independently of the simulator and PPO."""
+from pathlib import Path
+
+from omegaconf import OmegaConf
+import torch
+
+from real.twin.constants import DRIVE_SESSION
+from src.policy.model import Policy, VISUAL_FEATURES
+from src.policy.settings import config, policy_settings
 
 
-def policy_settings(saved):
-    """Normalize a loaded run in memory. Never rewrite the original config."""
-    if "memory" in saved:
-        saved.setdefault("start", "workspace")
-    else:
-        # The first close-only runs predate both start and recurrent settings.
-        saved.setdefault("start", "close")
-        gru = saved.pop("gru", False)
-        transformer = saved.pop("transformer", False)
-        saved["memory"] = "transformer" if transformer else "gru" if gru else "feedforward"
-    return saved
+def save_config(out, w):
+    settings = OmegaConf.to_container(w, resolve=True)
+    settings["drive_session"] = DRIVE_SESSION
+    OmegaConf.save(settings, out / "config.yaml")
 
 
-def rgb_size(size, mode):
-    """Side length of a policy RGB frame before channel packing."""
-    return size//2 if mode == "area2" else size
+def saved_config(out):
+    cfg = config()
+    saved = policy_settings(OmegaConf.load(out/"config.yaml"))
+    if "dynamics" not in saved:
+        saved.dynamics = cfg.lift.dynamics
+        saved.dynamics.scale = 0.
+    if "total_steps" not in saved:
+        saved.total_steps = None
+    if "curriculum" not in saved:
+        saved.curriculum = cfg.lift.curriculum
+        saved.curriculum.enabled = False
+    elif "easy_start_updates" not in saved.curriculum:
+        saved.curriculum.easy_start_updates = 0
+    if "approach_range" not in saved.curriculum:
+        saved.curriculum.approach_range = [0., 1.]
+        saved.curriculum.approach_noise = saved.cube_noise
+    if "init_spread_multiplier" not in saved.ppo:
+        saved.ppo.init_spread_multiplier = cfg.lift.ppo.init_spread_multiplier
+    if "reset_spread" not in saved.ppo:
+        saved.ppo.reset_spread = False
+    if "drawer" in saved and "curiosity" not in saved.drawer:
+        saved.drawer.curiosity = cfg.lift.drawer.curiosity
+    if "adaptive_spread" not in saved.ppo:
+        # Historical actors used one global spread per motor and independent draws.
+        saved.ppo.adaptive_spread = False
+        saved.ppo.noise_rho = 0.
+    if "episode_ticks" not in saved:
+        saved.episode_ticks = None
+    if "network" not in saved:
+        # Legacy checkpoints used the original fixed encoder, MLPs and single GRU.
+        saved.network = cfg.lift.network
+    if "input_mode" not in saved:
+        saved.input_mode = "native"
+    if "hiwonder" in saved and "wood_probability" not in saved.hiwonder:
+        saved.hiwonder.wood_probability = 0.
+    if "hiwonder" in saved and "decoy_probability" not in saved.hiwonder:
+        saved.hiwonder.decoy_probability = 0.
+    if "hiwonder" in saved and "raised_probability" not in saved.hiwonder:
+        saved.hiwonder.raised_probability = 0.
+    if "latency" not in saved:
+        saved.latency = cfg.lift.latency
+        saved.latency.enabled = False
+    if "alignment" not in saved:
+        saved.alignment = False
+    if "recovery" not in saved:
+        saved.recovery = cfg.lift.recovery
+    if "narrow" not in saved.reward:
+        saved.reward.narrow = 0.
+    if "table_per_n" not in saved.reward:
+        saved.reward.table_per_n = 0.
+    # Historical acquisition runs had no table contact or sliding costs.
+    if "table" not in saved.reward:
+        saved.reward.table = 0.0
+        saved.reward.slide_per_m = 0.0
+    if "dr" not in saved:
+        saved.dr = OmegaConf.to_container(cfg.lift.dr, resolve=True)
+        saved.dr.scale = 0.0
+    cfg.lift = saved
+    return cfg
+
+
+def load_weights(path):
+    """Read weights independently of the GPU used to save them."""
+    return torch.load(path, weights_only=True, map_location="cpu")
+
+
+def load_policy(folder, checkpoint="final.pt", *, device="cpu"):
+    """Restore a saved policy for inference without constructing an environment."""
+    folder = Path(folder)
+    w = saved_config(folder).lift
+    weights = load_weights(folder / checkpoint)
+    # The actor concatenates the visual embedding and motor state. The critic
+    # input width varies by task and by the use of privileged observations.
+    state_dim = weights["actor.0.weight"].shape[1] - VISUAL_FEATURES
+    critic_dim = weights["critic.0.weight"].shape[1]
+    net = Policy(w, state_dim, critic_dim)
+    net.load_state_dict(weights)
+    return net.to(device).eval()

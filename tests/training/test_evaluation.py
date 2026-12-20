@@ -4,9 +4,10 @@ from types import SimpleNamespace
 import torch
 
 from research import drawer_audit
-from src.eval import hold_events, jaw_events, reset_trial
-from src.sim.env import hold_progress
-from src.lift_replay import trial
+from src.evaluation.metrics import hold_events, jaw_events
+from src.evaluation.replay import trial
+from src.evaluation.rollout import reset_trial
+from src.tasks.lift import hold_progress
 
 
 def test_hold_matches_online_timer_even_when_lost_mid_tick():

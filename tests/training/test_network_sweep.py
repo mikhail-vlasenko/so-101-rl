@@ -3,9 +3,10 @@ import pytest
 import torch
 from omegaconf import OmegaConf
 
-from src.eval import saved_config
-from src.train import Policy, Segmentation
-from src.sim.env import config
+from src.policy.checkpoint import load_policy, saved_config
+from src.policy.model import Policy
+from src.policy.segmentation import Segmentation
+from src.policy.settings import config
 
 
 @pytest.mark.parametrize("channels,extra,hidden,layers", [
@@ -35,17 +36,18 @@ def test_saved_architecture(tmp_path):
                 "lift.network.critic=[512,512]"]).lift
     path = tmp_path / "config.yaml"
     OmegaConf.save(w, path, resolve=True)
-    net = Policy(saved_config(tmp_path).lift, 12, 24)
     expected = Policy(w, 12, 24)
-    net.load_state_dict(expected.state_dict())
+    torch.save(expected.state_dict(), tmp_path / "final.pt")
+    net = load_policy(tmp_path)
+    assert not net.training
     rgb, state = torch.rand(2, w.size, w.size, 3), torch.rand(2, 12)
     torch.testing.assert_close(net.mean(rgb, state), expected.mean(rgb, state))
     old = OmegaConf.load(path)
     del old.network
     OmegaConf.save(old, path)
-    legacy = Policy(saved_config(tmp_path).lift, 12, 24)
     original = Policy(config().lift, 12, 24)
-    legacy.load_state_dict(original.state_dict())
+    torch.save(original.state_dict(), tmp_path / "initial.pt")
+    legacy = load_policy(tmp_path, "initial.pt")
     torch.testing.assert_close(legacy.mean(rgb, state), original.mean(rgb, state))
 
 
@@ -65,3 +67,42 @@ def test_first_close_checkpoint_retains_fixed_feedforward_behavior(tmp_path):
     restored.load_state_dict(original.state_dict())
     rgb, state = torch.rand(2, w.size, w.size, 3), torch.rand(2, 12)
     torch.testing.assert_close(original.mean(rgb, state), restored.mean(rgb, state))
+
+
+@pytest.mark.parametrize("mode", ["native", "area2", "detail2"])
+def test_prepared_replay_shares_mask_features_and_gradients(mode):
+    """The joint pass must match separately scoring the raw policy and decoder."""
+    torch.manual_seed(3)
+    w = config([f"lift.input_mode={mode}", "lift.size=32"]).lift
+    net = Policy(w, 12, 24)
+    decoder = Segmentation(net)
+    raw = torch.rand(6, w.size, w.size, 3, requires_grad=True)
+    state = torch.randn(6, 12)
+    # Exercise the recurrent path beyond its zero-initialized action head.
+    torch.nn.init.normal_(net.readout.weight, std=.1)
+    reference = net(raw, state, steps=3)
+    masks = decoder(net, raw)
+    labels = torch.rand_like(masks)
+
+    def gradients(outputs, logits):
+        objective = outputs[0].mean() + decoder.loss(logits, labels)
+        return torch.autograd.grad(objective, [raw, *net.image.parameters(),
+                                               *net.correction.encoder.parameters(),
+                                               *decoder.parameters()])
+
+    expected = gradients(reference, masks)
+    prepared = net.prepare(raw)
+    if mode == "area2":
+        torch.testing.assert_close(prepared, raw.view(6, 16, 2, 16, 2, 3).mean((2, 4)))
+    else:
+        torch.testing.assert_close(prepared, raw)
+    calls = []
+    convolutions = [layer for layer in net.modules() if isinstance(layer, torch.nn.Conv2d)]
+    hooks = [layer.register_forward_hook(lambda m, x, y: calls.append(m)) for layer in convolutions]
+    output = net.forward_prepared(prepared, state, steps=3, decoder=decoder)
+    for hook in hooks:
+        hook.remove()
+    assert all(calls.count(layer) == 1 for layer in convolutions)
+    torch.testing.assert_close(output[:5], reference)
+    torch.testing.assert_close(output[-1], masks)
+    torch.testing.assert_close(gradients(output, output[-1]), expected)

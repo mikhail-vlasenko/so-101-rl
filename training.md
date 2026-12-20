@@ -17,6 +17,23 @@ Existing run configs and PyTorch weights load directly from their original direc
 Panel training starts a fresh policy. Use the CLI for intentional transfers
 and continuations. Wrist policies run in simulation only.
 
+For CPU inference from a run directory, load the policy once and start a fresh
+episode for each rollout. This uses PyTorch and Hydra without Warp or TorchRL.
+
+```python
+import torch
+from src.policy.checkpoint import load_policy
+
+net = load_policy("outputs/policies/my-run")
+actor = net.episode()
+with torch.inference_mode():
+    action = actor.mean(rgb, state)
+```
+
+Use the original wrist frames as floats in [0, 1] with shape `(batch, H, W, 3)`.
+For simulator observations, move both `env.rgb` and `env.observe()[0]` to the
+policy device. Keep the same actor across ticks so it retains recurrent state.
+
 All tasks use the [SO-101 motor parameters](so101/so101.xml) calibrated from
 [23 bare-arm trajectories](sysid_logs/sessions/20261219-230156-123663/fit.json).
 CPU MuJoCo and Warp use the compiled model directly. [System ID](sysid/fitted_drive.py)

@@ -2,6 +2,8 @@
 from mujoco_warp._src.math import quat_to_mat
 import warp as wp
 
+from src.sim.geometry import GRASP_MAX_DISTANCE_M
+
 # Negative codes in the jaw lookup distinguish non-jaw drawer contacts.
 PULL_BAR = -2
 TRAY = -3
@@ -50,3 +52,9 @@ def contacts(count: wp.array[int], ids: wp.array[int], pair: wp.array[wp.vec2i],
                     axis = k
             face = 2 * axis + int(local[axis] > 0.0)
             wp.atomic_add(loads, w, j, face, wp.abs(force[w, row]))
+
+
+def grasped(loads, distance_squared):
+    load, face = loads.max(-1)
+    opposed = ((face[..., 0] ^ 1) == face[..., 1]) & (load > 0).all(-1)
+    return opposed & (distance_squared < GRASP_MAX_DISTANCE_M**2)

@@ -11,9 +11,10 @@ from statistics import median
 import pytest
 import torch
 
+from src.policy.model import policy
+from src.policy.settings import config
 from src.sim import env as lift_env
-from src.train import policy, setup
-from src.sim.env import LiftEnv, config
+from src.sim.env import setup, LiftEnv
 from src.training.curriculum import apply_level
 
 

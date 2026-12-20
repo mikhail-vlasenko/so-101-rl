@@ -13,9 +13,10 @@ import pytest
 import torch
 
 from research.drawer_audit import reference_env
-from src.eval import rollout, saved_config
-from src.sim.env import config
-from src.train import policy
+from src.evaluation.rollout import rollout
+from src.policy.checkpoint import saved_config
+from src.policy.model import policy
+from src.policy.settings import config
 
 
 @pytest.mark.skipif("DRAWER_RUN" not in os.environ, reason="requires drawer weights")

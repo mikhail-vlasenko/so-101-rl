@@ -6,8 +6,9 @@ are in metres. Opening is an episode milestone, never an action or bonus.
 """
 import math
 
-import mujoco
 import torch
+
+EXTRA = 3
 
 
 def enabled(w):
@@ -15,6 +16,8 @@ def enabled(w):
 
 
 def add_drawer(spec, cfg):
+    import mujoco
+
     if not 0 < cfg.open_m <= cfg.travel_m:
         raise ValueError("Drawer opening threshold must be within its travel")
     if min(cfg.damping, cfg.friction_n) < 0:
@@ -60,6 +63,9 @@ class Drawer:
         self.support = model.geom("tray").id
         self.target = torch.tensor(model.body("drawer").pos + model.geom("pull_bar").pos,
                                    dtype=env.q.dtype, device=env.q.device)
+
+    def privileged(self):
+        return torch.stack([self.position/self.travel, self.velocity, self.opened], 1)
 
     def reset(self):
         self.peak = torch.zeros_like(self.position)

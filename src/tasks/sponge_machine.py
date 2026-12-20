@@ -8,7 +8,6 @@ episode too. Report destination accuracy separately from physical completion.
 from collections import deque
 import math
 
-import mujoco
 import torch
 
 STAGES = ("deposit", "deliver", "transfer", "rule", "delay")
@@ -32,6 +31,8 @@ def half_width(c):
 
 def add_machine(spec, c):
     """One support slab ensures a common, continuous floor across all trays."""
+    import mujoco
+
     box = mujoco.mjtGeom.mjGEOM_BOX
     base = spec.worldbody.add_body(name="sponge_machine", pos=[c.center_x, 0, 0])
     x, y, t = c.half_depth, half_width(c), c.wall/2

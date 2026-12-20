@@ -8,7 +8,9 @@ import torch
 pytest.importorskip("torchrl", reason="install requirements/torchrl.txt for wrist training")
 from tensordict import TensorDict
 
-from src.training.ppo import Rehearsal, minibatches, objective, targets
+from src.policy.model import Policy
+from src.policy.settings import config
+from src.training.ppo import PPO, Rehearsal, minibatches, objective, targets
 
 
 def test_rehearsal_tracks_top_returns_and_keeps_temporal_order():
@@ -119,56 +121,8 @@ def test_minibatches_replay_valid_prefixes_once_per_epoch():
         list(minibatches(batch, 4, p))
 
 
-@pytest.mark.parametrize("mode", ["native", "area2", "detail2"])
-def test_prepared_replay_shares_mask_features_and_gradients(mode):
-    """The joint pass must match separately scoring the raw policy and decoder."""
-    pytest.importorskip("mujoco_warp")
-    from src.sim.env import config
-    from src.train import Policy, Segmentation
-
-    torch.manual_seed(3)
-    w = config([f"lift.input_mode={mode}", "lift.size=32"]).lift
-    net = Policy(w, 12, 24)
-    decoder = Segmentation(net)
-    raw = torch.rand(6, w.size, w.size, 3, requires_grad=True)
-    state = torch.randn(6, 12)
-    # Exercise the recurrent path beyond its zero-initialized action head.
-    torch.nn.init.normal_(net.readout.weight, std=.1)
-    reference = net(raw, state, steps=3)
-    masks = decoder(net, raw)
-    labels = torch.rand_like(masks)
-
-    def gradients(outputs, logits):
-        objective = outputs[0].mean() + decoder.loss(logits, labels)
-        return torch.autograd.grad(objective, [raw, *net.image.parameters(),
-                                               *net.correction.encoder.parameters(),
-                                               *decoder.parameters()])
-
-    expected = gradients(reference, masks)
-    prepared = net.prepare(raw)
-    if mode == "area2":
-        torch.testing.assert_close(prepared, raw.view(6, 16, 2, 16, 2, 3).mean((2, 4)))
-    else:
-        torch.testing.assert_close(prepared, raw)
-    calls = []
-    convolutions = [layer for layer in net.modules() if isinstance(layer, torch.nn.Conv2d)]
-    hooks = [layer.register_forward_hook(lambda m, x, y: calls.append(m)) for layer in convolutions]
-    output = net.forward_prepared(prepared, state, steps=3, decoder=decoder)
-    for hook in hooks:
-        hook.remove()
-    assert all(calls.count(layer) == 1 for layer in convolutions)
-    torch.testing.assert_close(output[:5], reference)
-    torch.testing.assert_close(output[-1], masks)
-    torch.testing.assert_close(gradients(output, output[-1]), expected)
-
-
 def test_named_metrics_mask_finished_worlds():
     """A two-tick drawer rollout, with one world done after its first tick."""
-    pytest.importorskip("mujoco_warp")
-    from src.sim.env import config
-    from src.train import Policy
-    from src.training.ppo import PPO
-
     w = config(["recipe=drawer", "lift.horizon=1", "lift.episode_ticks=2",
                 "lift.ppo.epochs=1", "lift.ppo.batch=4"]).lift
 

@@ -1,9 +1,6 @@
 """Batched lift. One call advances one policy tick, including RGB.
 Synchronous resets sample an arm/calibration bank and independent sponge poses.
 """
-from pathlib import Path
-
-import hydra
 import mujoco
 import mujoco_warp as mjw
 import numpy as np
@@ -11,24 +8,25 @@ import torch
 import warp as wp
 from mujoco_warp._src.math import quat_to_mat
 
-from src.tasks import drawer, sponge_machine
+from src.tasks import drawer, lift, sponge_machine
 from src.sim.drive import Drive
-from src.sim.contacts import contacts, PULL_BAR, TRAY
+from src.sim.contacts import contacts, grasped, PULL_BAR, TRAY
 from src.sim.reset import Workspace
 from src.sim.sensors import SceneLighting, SensorNoise
 from src.sim.dynamics import Dynamics, dynamics_batches
 from src.sim.desk import Desk, add_props, enabled
 from src.sim.latency import Latency
 from src.sim.scene import mounted, lift_scene
-from src.sim.geometry import FIXED_JAW_NAMES, MOVING_JAW_NAMES, GRASP_MAX_DISTANCE_M
+from src.sim.geometry import FIXED_JAW_NAMES, MOVING_JAW_NAMES
 
 ANGLE_SCALE = 4.
 ERROR_SCALE = 10.
 
 
-def config(overrides=()):
-    with hydra.initialize_config_dir(config_dir=str(Path('conf').resolve()), version_base=None):
-        return hydra.compose(config_name='config', overrides=list(overrides))
+def setup(seed):
+    torch.manual_seed(seed)
+    torch.set_float32_matmul_precision("high")
+    torch.backends.cudnn.allow_tf32 = True
 
 
 @wp.kernel
@@ -38,12 +36,6 @@ def _snapshot(geoms: wp.array2d[wp.vec3], sites: wp.array2d[wp.vec3],
     xyz = geoms[w, cube]
     out[w, 0] = wp.length_sq(xyz-sites[w, ee])
     out[w, 1] = xyz[2]
-
-
-def grasped(loads, distance_squared):
-    load, face = loads.max(-1)
-    opposed = ((face[..., 0] ^ 1) == face[..., 1]) & (load > 0).all(-1)
-    return opposed & (distance_squared < GRASP_MAX_DISTANCE_M**2)
 
 
 SOLVER_LIMITS = mjw.OverflowType.ITERATIONS | mjw.OverflowType.LS_ITERATIONS
@@ -77,24 +69,6 @@ def _alignment(body: wp.array2d[wp.quat], geoms: wp.array2d[wp.quat],
             side = j
     labels[i, 6] = 2.0 * axes[1, side] * wp.sign(axes[0, side])
     labels[i, 7] = 2.0 * axes[2, side] * wp.sign(axes[0, side])
-
-
-def hold_progress(streak, high, required):
-    """Include holds completed mid-tick, even if contact breaks before the end."""
-    steps = high.size(0)
-    if required < steps:
-        raise ValueError("A hold must last at least one control interval")
-    prefix = high.int().cumprod(0, dtype=torch.int).sum(0, dtype=torch.int)
-    won = streak + prefix >= required
-    suffix = high.flip(0).int().cumprod(0, dtype=torch.int).sum(0, dtype=torch.int)
-    return torch.where(prefix == steps, streak + steps, suffix), won
-
-
-def dense_ceiling(r):
-    """Alignment pays only before grasping. Grip and lift can pay together."""
-    if min(r.reach, r.grip, r.lift, r.narrow, r.effort, r.slide_per_m) < 0 or r.span_m <= 0:
-        raise ValueError("Early termination requires nonnegative weights and a positive jaw span")
-    return r.reach + max(r.grip+r.lift, r.narrow)
 
 
 class LiftEnv:
@@ -161,7 +135,7 @@ class LiftEnv:
             raise ValueError("Table costs must be nonnegative")
         self.audit = evaluation
         self.terminate = not evaluation and w.episode_ticks is not None
-        self.tick_cost = dense_ceiling(w.reward) if self.terminate else 0.
+        self.tick_cost = lift.dense_ceiling(w.reward) if self.terminate else 0.
         self.limit = w.episode_ticks if self.terminate or is_drawer or sponge_machine.enabled(w) else w.horizon
         self.required = w.hold_ticks * (self.steps if self.terminate or is_drawer else 1)
         self.flag_buffer = wp.zeros((self.steps, n), dtype=int)
@@ -363,9 +337,7 @@ class LiftEnv:
         privileged = torch.cat([state, (xyz-self.ee)*20, xyz*5,
                                 self.sponge[:, 3:], info], 1)
         if self.drawer:
-            slide = self.drawer
-            privileged = torch.cat([privileged, torch.stack([
-                slide.position/slide.travel, slide.velocity, slide.opened], 1)], 1)
+            privileged = torch.cat([privileged, self.drawer.privileged()], 1)
         if self.machine:
             privileged = torch.cat([privileged, self.machine.privileged()], 1)
         if self.w.alignment:
@@ -380,11 +352,7 @@ class LiftEnv:
         return self.machine.done if self.machine else self.success
 
     def step(self, action):
-        r = self.w.reward
-        if not self.machine and r.slide_per_m:
-            before_xy = self.xyz[:, :2].clone()
-            if self.drawer:
-                before_xy[:, 0] += self.drawer.position
+        before_xy = None if self.machine else lift.slide_origin(self)
         self.actions.copy_(action.clamp(-1, 1))
         if self.latency:
             self.latency.sample()
@@ -406,46 +374,14 @@ class LiftEnv:
         self.grasp = grasped(wp.to_torch(self.load_buffer)[-1], dist2)
         if self.machine:
             return self.machine.step(self, history)
-        z = self.xyz[:, 2]
-        if self.terminate or self.drawer:
-            self.streak, held = hold_progress(self.streak, self.substeps()[2], self.required)
-        else:
-            high = self.grasp & self.free & (z >= self.height)
-            self.streak = (self.streak+1)*high
-            held = self.streak >= self.required
-        won = held & ~self.success
-        self.success = self.success | won
-        reach = torch.exp(-dist2 / r.reach_width**2)
-        lift = ((z-self.base_z)/(self.height-self.base_z)).clamp(0, 1)
-        reward = r.reach*reach + r.grip*self.grasp + r.lift*self.grasp*self.free*lift
-        if self.drawer:
-            reward *= self.drawer.unlocked
-        reward = reward + r.success*won - r.effort*self.actions.square().sum(1)
-        reward -= r.table*self.table_contact + r.table_per_n*self.table_peak_n
-        if r.slide_per_m:
-            delta = self.xyz[:, :2]-before_xy
-            if self.drawer:
-                delta[:, 0] += self.drawer.position
-            reward -= r.slide_per_m * delta.norm(dim=1) * ~self.free
-        if r.narrow:
-            # Give the wrist time to rotate before the first finger hits the sponge.
-            width = 2*(self.alignment()[:, 3]+2)*0.01
-            aligning = ~self.grasp & ~self.success
-            if self.drawer:
-                aligning &= self.drawer.unlocked
-            reward += r.narrow * (1-width/r.span_m) * reach.pow(0.25) * aligning
-        # A completed episode has no more live ticks. Continuing even an
-        # ideal grasp must not earn extra return by delaying the terminal bonus.
-        return reward - self.tick_cost if self.terminate else reward
+        return lift.step(self, dist2, before_xy)
 
     def substeps(self):
         assert self.poses is not None
         flags = wp.to_torch(self.flag_buffer)
         dist2, z = wp.to_torch(self.poses).unbind(-1)
         grip = grasped(wp.to_torch(self.load_buffer), dist2)
-        high = grip & ((flags & 4) == 0) & (z >= self.height)
-        if self.drawer:
-            high &= self.drawer.unlocked
+        high = lift.high_grasp(self, grip, (flags & 4) == 0, z)
         return (flags & 8) != 0, grip, high
 
     def check(self):

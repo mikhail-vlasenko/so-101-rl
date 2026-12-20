@@ -9,9 +9,11 @@ import pytest
 import torch
 import warp as wp
 
-from src.eval import saved_config
-from src.train import Segmentation, policy, policy_rgb, setup
-from src.sim.env import LiftEnv, config
+from src.policy.checkpoint import saved_config
+from src.policy.model import policy, policy_rgb
+from src.policy.segmentation import Segmentation
+from src.policy.settings import config
+from src.sim.env import setup, LiftEnv
 
 
 def test_raised_objects_are_visual_only():

@@ -96,9 +96,10 @@ def test_shuffle_preserves_live_rewards(method):
 def test_ppo_bonus_keeps_same_first_actions_and_task_returns():
     pytest.importorskip("mujoco_warp")
     pytest.importorskip("torchrl")
-    from src.sim.env import config, LiftEnv
+    from src.policy.model import policy
+    from src.policy.settings import config
+    from src.sim.env import LiftEnv, setup
     from src.training.ppo import PPO
-    from src.train import policy, setup
 
     cfg = config(["recipe=drawer", "lift.worlds=16", "lift.bank_size=256",
                   "lift.horizon=8", "lift.episode_ticks=16", "lift.ppo.batch=256"])

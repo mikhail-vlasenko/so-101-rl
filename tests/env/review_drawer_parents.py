@@ -11,9 +11,10 @@ from pathlib import Path
 import pytest
 import torch
 
-from src.sim.env import LiftEnv, config
+from src.policy.model import policy
+from src.policy.settings import config
+from src.sim.env import LiftEnv, setup
 from src.training.ppo import PPO
-from src.train import policy, setup
 
 
 @pytest.mark.skipif("DRAWER_PARENT" not in os.environ, reason="requires global GRU run")

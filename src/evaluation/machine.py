@@ -9,8 +9,9 @@ import json
 import numpy as np
 import torch
 
-from src.eval import reset_trial
 from real.twin.constants import DRIVE_SESSION
+from src.evaluation.rollout import reset_trial
+from src.policy.checkpoint import load_weights
 
 
 @torch.no_grad()
@@ -52,7 +53,7 @@ def evaluate_machine(out, env, net, checkpoints, progress, stage):
     w, schedule = env.w, env.machine.schedule
     history = []
     for path in checkpoints:
-        net.load_state_dict(torch.load(path, weights_only=True))
+        net.load_state_dict(load_weights(path))
         row = None
         if path.stem != "initial" and progress:
             row = progress[-1 if path.stem == "final" else int(path.stem[4:])-1]

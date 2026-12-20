@@ -12,10 +12,12 @@ import numpy as np
 import pytest
 import torch
 
+from src.evaluation.rollout import rollout
+from src.policy.checkpoint import saved_config
+from src.policy.model import policy
+from src.policy.settings import config
+from src.sim.env import LiftEnv, setup
 from src.training.curriculum import apply_level
-from src.eval import rollout, saved_config
-from src.sim.env import LiftEnv, config
-from src.train import policy, setup
 
 
 @pytest.mark.skipif("WRIST_MEMORY" not in os.environ, reason="requires a staged checkpoint")

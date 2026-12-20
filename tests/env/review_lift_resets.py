@@ -4,8 +4,8 @@ from time import perf_counter
 import numpy as np
 import torch
 
-from src.train import setup
-from src.sim.env import LiftEnv, config
+from src.policy.settings import config
+from src.sim.env import setup, LiftEnv
 
 
 def test_reset_throughput():

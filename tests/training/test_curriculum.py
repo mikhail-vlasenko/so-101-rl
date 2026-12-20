@@ -10,11 +10,14 @@ from omegaconf import OmegaConf
 
 pytest.importorskip("mujoco_warp")
 import warp as wp
-from src.eval import saved_config
-from src.lift_replay import audit
-from src.train import arguments, setup, train
-from src.sim.env import LiftEnv, config, dense_ceiling
+from src.evaluation.replay import audit
+from src.policy.checkpoint import saved_config
+from src.policy.settings import config
+from src.sim.env import setup, LiftEnv
+from src.tasks.lift import dense_ceiling
+from src.train import arguments
 from src.training.curriculum import Curriculum, apply_level, progress, validate
+from src.training.runner import train
 from sysid.fitted_drive import ARM_FIT
 
 

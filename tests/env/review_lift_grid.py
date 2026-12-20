@@ -4,7 +4,8 @@ from omegaconf import OmegaConf
 import torch
 import warp as wp
 
-from src.sim.env import LiftEnv, config
+from src.policy.settings import config
+from src.sim.env import LiftEnv
 
 
 def test_grid_pitch():

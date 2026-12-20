@@ -12,12 +12,15 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from src.tasks import drawer
-from src.eval import hold_events, reset_trial, saved_config
-from src.sim.env import config
-from src.lift_replay import ReplayLift, fingerprint
+from src.evaluation.metrics import hold_events
+from src.evaluation.replay import ReplayLift, fingerprint
+from src.evaluation.rollout import reset_trial
+from src.policy.checkpoint import load_weights, saved_config
+from src.policy.model import policy
+from src.policy.settings import config
+from src.sim.env import setup
 from src.sim.scene import lift_scene
-from src.train import policy, setup
+from src.tasks import drawer
 from real.twin.constants import DRIVE_SESSION
 
 
@@ -89,7 +92,7 @@ def compare(env, folders, out, seconds, initial):
             raise ValueError(f"Expected a drawer policy and a fresh seed for {folder}")
         net = policy(env, settings=settings).eval()
         for elapsed, path in checkpoints(folder, seconds, initial):
-            net.load_state_dict(torch.load(path, weights_only=True))
+            net.load_state_dict(load_weights(path))
             result, wins = trial(env, net)
             if reference is None:
                 reference, signature = wins, result["starts"]

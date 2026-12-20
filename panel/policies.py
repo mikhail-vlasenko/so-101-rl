@@ -18,7 +18,7 @@ from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import FileResponse
 
 from panel.registry import REPO_ROOT, ScriptSpec
-from src.policy.checkpoint import policy_settings
+from src.policy.settings import policy_settings
 
 ROOT = REPO_ROOT / "outputs/policies"
 CONDITIONS = ("live", "shift_live", "shift_frozen")

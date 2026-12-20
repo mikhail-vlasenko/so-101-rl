@@ -2,8 +2,11 @@
 import pytest
 import torch
 
-from src.train import Segmentation, policy, setup
-from src.sim.env import LiftEnv, config, hold_progress
+from src.policy.model import policy
+from src.policy.segmentation import Segmentation
+from src.policy.settings import config
+from src.sim.env import setup, LiftEnv
+from src.tasks.lift import hold_progress
 from src.training.ppo import PPO, targets
 
 
