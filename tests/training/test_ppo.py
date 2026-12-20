@@ -8,7 +8,18 @@ import torch
 pytest.importorskip("torchrl", reason="install requirements/torchrl.txt for wrist training")
 from tensordict import TensorDict
 
-from src.ppo import Rehearsal, minibatches, objective, targets
+from src.ppo import Rehearsal, minibatches, objective, residual_rewards, targets
+
+
+@pytest.mark.parametrize("gamma", [.99, 1.])
+def test_time_prior_preserves_discounted_return_differences(gamma):
+    rewards = torch.tensor([[-.4, -.4, 1.], [-.4, 1., 0.], [-.4, 0., 0.]])
+    valid = rewards != 0
+    adjusted = residual_rewards(rewards, valid, gamma, -.4)
+    discount = gamma**torch.arange(len(rewards))
+    torch.testing.assert_close(discount @ (adjusted-rewards), torch.full((3,), .4*discount.sum()))
+    torch.testing.assert_close(adjusted[:, 0], torch.zeros(3))
+    assert not adjusted[~valid].any()
 
 
 def test_rehearsal_tracks_top_returns_and_keeps_temporal_order():

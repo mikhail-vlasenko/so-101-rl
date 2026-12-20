@@ -18,6 +18,20 @@ from torchrl.objectives.value.functional import generalized_advantage_estimate
 from src.visual_curiosity import VisualCuriosity
 
 
+def residual_rewards(reward, valid, gamma, typical):
+    """Subtract a time-only value prior without changing the episode ranking.
+
+    The value of receiving the typical reward until the fixed horizon can
+    dwarf differences between actions. The final live transition must refund
+    the missing tail when an episode stops early, even with discounting.
+    """
+    powers = reward.new_full((len(reward),), gamma)
+    powers[0] = 1.
+    potential = typical*powers.cumprod(0).cumsum(0).flip(0)[:, None]
+    next_value = nn.functional.pad((potential*valid)[1:], (0, 0, 0, 1))
+    return (reward + gamma*next_value - potential).masked_fill(~valid, 0)
+
+
 def targets(rew, val, valid, p, *, center_by_tick=False):
     """Time-major GAE with terminal deadlines and rollout-wide normalization."""
     done = torch.zeros_like(rew, dtype=torch.bool)
@@ -150,6 +164,7 @@ class PPO:
         self.net = net
         self.curiosity = curiosity
         self.p = p
+        self.typical = None
         self.loss_fn = objective(net.critic, p)
         self.rehearsal = None
         if p.rehearsal.updates:
@@ -207,6 +222,12 @@ class PPO:
                 bonus, prediction_loss = self.curiosity.score(
                     state, act, torch.stack(trace), valid, env.drawer.threshold/env.drawer.travel)
             training_reward = rew + bonus
+        if self.p.residual_value:
+            if valid is None:
+                raise ValueError("A residual value baseline needs a finite episode horizon")
+            if self.typical is None:
+                self.typical = rew[valid].median()
+            training_reward = residual_rewards(training_reward, valid, self.p.gamma, self.typical)
         returns, advantage = targets(training_reward, val, valid, self.p,
                                      center_by_tick=self.p.center_by_tick)
         batch = TensorDict(dict(
