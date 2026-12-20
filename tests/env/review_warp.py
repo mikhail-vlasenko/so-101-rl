@@ -14,6 +14,7 @@ import torch
 import warp as wp
 
 from src.surface_cloud import OCCLUDER_GEOMGROUP
+from src.servo_profile import ServoProfile
 from src.warp_drive import Drive
 from src.warp_lift import LiftScore
 
@@ -71,7 +72,8 @@ class Replay:
         self.act = wp.array(np.tile(t["act"], (n//count, 1)), dtype=float)
         self.drive = None
         if drive:
-            self.drive = Drive(model, self.m, n, float(t["scale"]), self.substeps)
+            # These CPU traces come from the separate SB3 controller.
+            self.drive = Drive(model, self.m, n, float(t["scale"]), self.substeps, ServoProfile(model.nu))
             self.commands = wp.array(t["commands"], dtype=float)
             self.initial = wp.array(np.tile(t["act"], (n//count, 1)), dtype=wp.float64)
             self.start = wp.array(np.tile(t["raw"][:, 0], (n//count, 1)), dtype=float)

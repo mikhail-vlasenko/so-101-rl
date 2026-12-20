@@ -18,6 +18,7 @@ from src.lift_env import config
 from src.lift_replay import ReplayLift, fingerprint
 from src.table import lift_scene
 from src.train import policy, setup
+from sysid.fitted_drive import DRIVE_SESSION
 
 
 def checkpoints(folder, seconds, initial):
@@ -97,7 +98,8 @@ def compare(env, folders, out, seconds, initial):
                 reference, signature = wins, result["starts"]
             if result["starts"] != signature:
                 raise ValueError("Mismatched initial scene or wrist image")
-            result.update(seed=env.w.eval_seed, folder=folder.name, checkpoint=path.name,
+            result.update(seed=env.w.eval_seed, drive_session=DRIVE_SESSION,
+                          folder=folder.name, checkpoint=path.name,
                           iterations=env.model.opt.iterations, ls_iterations=env.model.opt.ls_iterations,
                           seconds=round(elapsed, 2), gained=int((wins & ~reference).sum()),
                           lost=int((reference & ~wins).sum()))

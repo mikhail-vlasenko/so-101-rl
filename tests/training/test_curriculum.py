@@ -3,6 +3,7 @@ import copy
 import json
 
 import pytest
+from hydra.errors import ConfigCompositionException
 import torch
 from omegaconf import OmegaConf
 
@@ -13,6 +14,7 @@ from src.lift_replay import audit
 from src.train import setup, train
 from src.lift_env import LiftEnv, config, dense_ceiling
 from src.curriculum import Curriculum, apply_level, progress, validate
+from sysid.fitted_drive import ARM_FIT
 
 
 def staged():
@@ -38,6 +40,19 @@ def test_staged_recipe_is_opt_in():
     assert not w.reopen_batches and not w.checker.transfer_batches
     assert w.ppo.adaptive_spread and w.latency.enabled and w.hiwonder.enabled
     assert w.curriculum.easy_start_updates == 25
+
+
+@pytest.mark.parametrize("recipe", [None, "staged", "transformer", "drawer", "curious", "staged_drive", "continue_drive"])
+def test_fixed_motor_model(recipe):
+    overrides = [f"+recipe={recipe}"] if recipe else []
+    w = config(overrides).lift
+    assert "drive_fit" not in w and "drive_session" not in w
+    assert w.dynamics.scale == (1. if recipe in ("staged_drive", "continue_drive") else 0.)
+
+
+def test_motor_fit_cannot_be_overridden():
+    with pytest.raises(ConfigCompositionException, match="lift.drive_fit"):
+        config(["lift.drive_fit=null"])
 
 
 def test_rolling_training_success():
@@ -81,11 +96,11 @@ def test_prior_curriculum_keeps_close_distribution(tmp_path):
     assert restored.curriculum.approach_noise == w.cube_noise
 
 
-def test_fitted_drive_recipe_and_legacy_path(monkeypatch, tmp_path):
+def test_dynamics_recipe_and_continuation_paths(monkeypatch, tmp_path):
     from pathlib import Path
     monkeypatch.delenv("SLURM_SUBMIT_DIR", raising=False)
     w = config(["+recipe=staged_drive"]).lift
-    assert Path(w.drive_fit).samefile("snellius/drive.json")
+    assert w.dynamics.scale == 1.
     assert w.curriculum.approach_range == [0., 1.]
     assert w.curriculum.approach_noise == w.cube_noise
     assert w.init_checkpoint is None and w.init_decoder is None
@@ -290,12 +305,14 @@ def test_fitted_staged_replay(tmp_path):
                   "lift.horizon=8", "lift.episode_ticks=8", "lift.ppo.batch=128",
                   "lift.ppo.epochs=1", "lift.updates=2"])
     w = cfg.lift
-    assert w.drive_fit and w.dynamics.scale == 1.
+    assert w.dynamics.scale == 1.
     assert w.curriculum.enabled and w.ppo.adaptive_spread and w.ppo.noise_rho == .9
     out = tmp_path/"fit"
     train(out, cfg)
+    assert OmegaConf.load(out/"config.yaml").drive_session == ARM_FIT.parent.name
     audit(out, out/"final.pt")
     result = json.loads((out/"eval_unassisted/metrics.json").read_text())
+    assert result["drive_session"] == ARM_FIT.parent.name
     for mode in ("mean", "nominal"):
         assert result[mode] == result["reference_"+mode]
     with pytest.raises(FileExistsError, match="Audit already exists"):

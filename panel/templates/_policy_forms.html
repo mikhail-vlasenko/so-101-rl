@@ -72,8 +72,8 @@
         <label>Training recipe<select name="recipe">
           <option value="">Project defaults</option>
           <option value="staged">Staged lift · GRU</option>
-          <option value="staged_drive">Staged lift · Fitted GRU</option>
-          <option value="continue_drive">Continue fitted GRU · Full randomization</option>
+          <option value="staged_drive">Staged GRU · Closer starts and motor DR</option>
+          <option value="continue_drive">Continue GRU · Full randomization</option>
           <option value="transformer">Staged lift · Transformer</option>
           <option value="drawer">Drawer retrieval · GRU</option>
         </select></label>
@@ -140,12 +140,6 @@
         <label>Sensor randomization scale<input name="dr" type="number" min="0" step="any" placeholder="{{ defaults.dr.scale }}" value="{{ config.dr.scale if tune and config.dr else '' }}"></label>
         {{ delays('project', config.latency if tune else none) }}
         {% if defaults.dynamics is defined %}
-        <label>Motor fit<select name="lift.drive_fit">
-          <option value="">Project defaults</option>
-          {% for fit, session in drive_fits.items() %}
-          <option value="{{ fit }}" {{ 'selected' if tune and config.drive_fit == fit }}>{{ session }}</option>
-          {% endfor %}
-        </select></label>
         <label>Dynamics scale (0–1)<input name="lift.dynamics.scale" type="number" min="0" max="1" step="any" placeholder="{{ defaults.dynamics.scale }}" value="{{ config.dynamics.scale if tune and config.dynamics else '' }}"></label>
         {% endif %}
         {% endif %}

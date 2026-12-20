@@ -21,7 +21,7 @@ from src.desk import Desk, add_props, enabled
 from src.latency import Latency
 from src.table import mounted, lift_scene
 from src.base_env import FIXED_JAW_NAMES, MOVING_JAW_NAMES, GRASP_MAX_DISTANCE_M
-from sysid.fitted_drive import load_drive
+from sysid.fitted_drive import ARM_FIT, load_drive
 
 ANGLE_SCALE = 4.
 ERROR_SCALE = 10.
@@ -116,8 +116,8 @@ class LiftEnv:
                 raise ValueError("Invalid raised object probability")
             add_props(scene, visible=True)
         model = self.model = scene.compile()
-        # Older saved configs predate the optional drive fit.
-        profile = load_drive(model, w.drive_fit) if "drive_fit" in w and w.drive_fit else None
+        # Apply the fit before Warp copies the model or DR captures its nominal values.
+        profile = load_drive(model, ARM_FIT)
         # Warp 4.2 uses primitive box-box contacts with this flag.
         model.opt.disableflags |= int(mujoco.mjtDisableBit.mjDSBL_NATIVECCD)
         assert model.opt.cone == mujoco.mjtCone.mjCONE_ELLIPTIC

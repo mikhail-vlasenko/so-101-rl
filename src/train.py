@@ -23,6 +23,7 @@ from src.recovery import reopening
 from src.desk import add_props, enabled
 from src.table import lift_scene
 from src.temporal import TemporalTransformer
+from sysid.fitted_drive import DRIVE_SESSION
 
 
 def policy_rgb(rgb, mode):
@@ -416,6 +417,12 @@ def imitate_reopening(env, net):
         print("reopen", batch+1, "RMSE", torch.stack(losses).mean().sqrt().item(), flush=True)
 
 
+def save_config(out, w):
+    settings = OmegaConf.to_container(w, resolve=True)
+    settings["drive_session"] = DRIVE_SESSION
+    OmegaConf.save(settings, out / "config.yaml")
+
+
 def train(out, cfg):
     from src.curriculum import Curriculum, apply_level, progress, validate
     from src.ppo import PPO
@@ -433,7 +440,7 @@ def train(out, cfg):
     if enabled(w) and w.hiwonder.teacher is not None and not w.checker.transfer_batches:
         raise ValueError("Set lift.checker.transfer_batches to use the mounted teacher")
     out.mkdir(parents=True, exist_ok=False)
-    OmegaConf.save(w, out / 'config.yaml', resolve=True)
+    save_config(out, w)
     setup(w.seed)
     env = LiftEnv(copy.deepcopy(cfg) if w.curriculum.enabled else cfg)
     if w.curriculum.enabled:

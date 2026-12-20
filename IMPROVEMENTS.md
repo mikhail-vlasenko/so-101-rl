@@ -41,6 +41,15 @@ when a faster start leaves more time for harder training.
 
 ## 2026-12-20 · Wrist-camera lift
 
+- **[Use one motor calibration across RGB tasks](training.md#lift-training-with-mujoco-warp-and-torchrl).**
+  Previously the ordinary GRU and transformer used the older XML dynamics
+  unless explicitly overridden. All RGB recipes and replays now use the
+  [validated bare-arm fit](#matching-the-arm-and-camera), including when
+  randomization is off. [CPU and Warp checks](tests/env/review_lift_geometry.py)
+  matched every raw motor command over 12 ticks at each of three payloads.
+  Independent gravity estimates produced up to 0.00127 rad of setpoint drift.
+  Replaying an older policy now measures it on this calibration.
+
 - **[Keep the transformer's history during evaluation](training.md#transformer-memory-check-on-the-local-rtx-4090).**
   Clearing the cache every tick gave **393/512** ten-second lifts on nominal
   workspace starts. Keeping the same policy's cache gave **478/512**.

@@ -671,7 +671,6 @@ def _project_scripts(refinement: bool) -> tuple[ScriptSpec, ...]:
     )
     evaluate = (ArgSpec("lift.eval_seed", "int", "Evaluation seed"),)
     dynamics = ArgSpec("lift.dynamics.scale", "float", "Dynamics scale")
-    drive = ArgSpec("lift.drive_fit", "str", "Motor fit")
     if refinement and not OLD_PROJECT:
         network += (ArgSpec("+recipe", "choice", "Training recipe",
                             choices=("staged", "staged_drive", "continue_drive", "transformer", "drawer")),)
@@ -680,7 +679,7 @@ def _project_scripts(refinement: bool) -> tuple[ScriptSpec, ...]:
     if refinement:
         evaluate += (ArgSpec("lift.dr.scale", "float", "Sensor randomization scale"), dynamics)
         train += (
-            drive, dynamics,
+            dynamics,
             ArgSpec("lift.ppo.final_lr", "float", "Final learning rate"),
             *network,
             ArgSpec("lift.start", "choice", "Starts", choices=("close", "workspace")),
@@ -699,7 +698,7 @@ def _project_scripts(refinement: bool) -> tuple[ScriptSpec, ...]:
     overrides = {
         "train": train,
         "eval": evaluate,
-        "refine": (seed, *network, drive, dynamics,
+        "refine": (seed, *network, dynamics,
                          ArgSpec("lift.refine.generations", "int", "Generations")),
     }
     scripts = []
@@ -813,11 +812,7 @@ def validate_registry(scripts: tuple[ScriptSpec, ...] = SCRIPTS) -> None:
                     assert s.id in {"train", "refine"} and a.kind == "choice"
                 elif a.name.startswith("lift."):
                     assert s.id in POLICY_ACTIONS
-                    # Dynamic list of completed session fits, validated by policies.check_launch.
-                    if a.name == "lift.drive_fit":
-                        assert a.kind == "str"
-                    else:
-                        assert a.kind in ("int", "float", "choice")
+                    assert a.kind in ("int", "float", "choice")
                 else:
                     assert a.name.startswith("--"), f"{actx}: argparse args start with --"
             else:

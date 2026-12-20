@@ -61,6 +61,10 @@ def test_payload_separate_from_fitted_drive(tmp_path):
         assert m.actuator("gripper").forcerange[1] == pytest.approx(
             STS3215_STALL_TORQUE_NM * settings.gripper_torque / 1000)
         assert profile.a_max == ServoProfile(m.nu, accel=settings.acceleration).a_max
+    fit["params"] = None
+    path.write_text(json.dumps(fit))
+    with pytest.raises(ValueError, match="Missing fitted motor parameters"):
+        load_drive(model, path)
     fit["wrist_payload_kg"] = payload
     path.write_text(json.dumps(fit))
     with pytest.raises(ValueError, match="bare-arm"):

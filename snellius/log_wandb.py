@@ -64,7 +64,7 @@ def publish(folder, done, revision, *, local=False):
         raise ValueError("Expected a snellius-JOBID output folder")
     ppo = cfg["ppo"]
     kind = "adaptive" if ppo["adaptive_spread"] else "global"
-    if cfg.get("drive_fit"):
+    if "drive_session" in cfg:
         kind += "-fitted"
     name = f"lift-{kind}-std{ppo['std']}-rho{ppo['noise_rho']}-s{cfg['seed']}-{job}"
     if "parent_job" in cfg:

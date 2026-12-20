@@ -16,6 +16,7 @@ from src.curriculum import apply_level
 from src.train import arguments, policy, policy_rgb, setup
 from src.lift_env import LiftEnv, config
 from src.recovery import Recovery
+from sysid.fitted_drive import DRIVE_SESSION
 
 
 def sustained(mask, count):
@@ -320,7 +321,7 @@ def evaluate(out, overrides, checkpoint=None, lift=None, *, nominal=False):
                       shift_frozen=rollout(env, net, "frozen", True, save=True, lift=lift))
         paired, eligible = compare(trials)
         constant = report(rollout(env, net, "constant", False, lift=lift), slice(None))
-    summary = dict(history=history, paired=paired, constant=constant,
+    summary = dict(history=history, paired=paired, constant=constant, drive_session=DRIVE_SESSION,
                    successes=int(live["success"].sum()),
                    checkpoint=checkpoints[-1].name, seed=w.eval_seed, dr_scale=w.dr.scale,
                    dynamics=OmegaConf.to_container(w.dynamics),

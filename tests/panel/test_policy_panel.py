@@ -63,23 +63,16 @@ def test_empty_library_and_tools(project, client):
 
 
 def test_dynamics_controls(policy, client):
-    session = policies.REPO_ROOT / "sysid_logs/sessions/20261219-230156-123663"
-    session.mkdir(parents=True)
-    fit = session / "fit.json"
-    fit.touch()
-    assert not policies.drive_fits()
-    (session / "complete").touch()
-    relative = str(fit.relative_to(policies.REPO_ROOT))
     html = client.get("/").text
-    assert relative in html and 'name="lift.dynamics.scale"' in html
+    assert 'name="lift.dynamics.scale"' in html and "lift.drive_fit" not in html
     spec = get_spec("train")
-    values = {"run": "outputs/policies/new", "lift.dynamics.scale": "1", "lift.drive_fit": relative}
+    values = {"run": "outputs/policies/new", "lift.dynamics.scale": "1"}
     policies.check_launch(spec, values)
-    assert build_command(spec, values)[-2:] == [f"lift.drive_fit={relative}", "lift.dynamics.scale=1"]
+    assert build_command(spec, values)[-1] == "lift.dynamics.scale=1"
     with pytest.raises(ValueError, match="Dynamics scale"):
         policies.check_launch(spec, {**values, "lift.dynamics.scale": "2"})
-    with pytest.raises(ValueError, match="motor fit"):
-        policies.check_launch(spec, {**values, "lift.drive_fit": "other.json"})
+    with pytest.raises(ValueError, match="unknown form fields"):
+        build_command(spec, {**values, "lift.drive_fit": "other.json"})
 
 
 def test_checkpoints_match_results_and_partial_training_log(policy, client):

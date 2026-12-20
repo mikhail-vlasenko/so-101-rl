@@ -157,20 +157,12 @@ def evaluations(folder: Path) -> list[dict]:
     return sorted(results, key=lambda e: (e.get("video", False), e.get("modified", 0)), reverse=True)
 
 
-def drive_fits() -> dict[str, str]:
-    fits = sorted((REPO_ROOT / "sysid_logs/sessions").glob("*/fit.json"), reverse=True)
-    return {str(f.relative_to(REPO_ROOT)): f.parent.name for f in fits
-            if re.fullmatch(r"[0-9-]+", f.parent.name) and not f.is_symlink()
-            and not f.parent.is_symlink() and (f.parent / "complete").is_file()}
-
-
 def dashboard(policy: str | None, checkpoint: str | None, evaluation: str | None,
               latest: bool, aliases: dict[Path, list[str]]) -> dict:
     policies = library()
     for item in policies:
         item["aliases"] = aliases.get(REPO_ROOT / item["path"], [])
-    context = dict(policies=policies, modern=REFINEMENT, root=ROOT.relative_to(REPO_ROOT),
-                   drive_fits=drive_fits())
+    context = dict(policies=policies, modern=REFINEMENT, root=ROOT.relative_to(REPO_ROOT))
     if not policies and policy is None:
         return context
     current = next((p for p in policies if p["name"] == policy), None) if policy else policies[0]
@@ -225,9 +217,6 @@ def check_launch(spec: ScriptSpec, values: dict[str, str]) -> None:
     folder = policy_folder(run.name)
     if run != folder.relative_to(REPO_ROOT):
         raise ValueError(f"Use a run directory under {ROOT.relative_to(REPO_ROOT)}")
-    fit = values.get("lift.drive_fit", "").strip()
-    if fit and fit not in drive_fits():
-        raise ValueError("Select a motor fit from a completed session")
     scale = values.get("lift.dynamics.scale", "").strip()
     if scale and not 0 <= float(scale) <= 1:
         raise ValueError("Dynamics scale must be between 0 and 1")
@@ -246,12 +235,12 @@ def check_launch(spec: ScriptSpec, values: dict[str, str]) -> None:
     job = values.get("lift.parent_job", "").strip()
     if values.get("recipe") == "continue_drive":
         if not re.fullmatch(r"[1-9][0-9]*", job) or values.get("init"):
-            raise ValueError("Select a parent Snellius job for fitted continuation")
+            raise ValueError("Select a parent Snellius job for full-DR continuation")
         parent = child(ROOT, f"snellius-{job}")
         if not all(child(parent, name).is_file() for name in ("final.pt", "segmentation.pt")):
             raise ValueError("Parent job requires final.pt and segmentation.pt")
     elif job:
-        raise ValueError("Parent job requires the fitted continuation recipe")
+        raise ValueError("Parent job requires the full-DR continuation recipe")
     if values.get("lift.alignment") == "true" and values.get("lift.start") == "close":
         raise ValueError("The correction network requires workspace starts")
     if folder.exists():

@@ -471,10 +471,8 @@ lift:
         scale: 0.05  # positive deviations in rollout units, before cap and weight
         inverse_weight: 1.0
         fit_fraction: 0.25
-  # Optional sysid_logs/sessions/<timestamp>/fit.json from the bare arm.
-  # This changes the actuator model and profile. mount owns the payload.
-  drive_fit: null
-  # Independent uniform half-ranges around the selected drive, sampled per
+  # All RGB tasks use sysid.fitted_drive.ARM_FIT. The mount owns the payload.
+  # Independent uniform half-ranges around the calibrated drive, sampled per
   # world at reset. These are exploratory ranges, not confidence intervals.
   # The environment multiplies scale by its current randomization level.
   dynamics:

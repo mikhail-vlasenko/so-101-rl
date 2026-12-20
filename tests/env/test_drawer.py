@@ -15,21 +15,25 @@ from src.eval import evaluate
 from src.servo_target import ServoTargetLimiter
 from src.table import lift_scene
 from src.train import Policy, train
-from sysid.fitted_drive import load_drive
+from sysid.fitted_drive import ARM_FIT, load_drive
 
 
 def test_drawer_passive():
     cfg = config(["+recipe=drawer"])
     model = lift_scene(cfg.lift).compile()
+    load_drive(model, ARM_FIT)
     assert model.nu == 6
     data = mujoco.MjData(model)
     joints = model.jnt_qposadr[model.actuator_trnid[:, 0]]
-    data.qpos[joints] = data.ctrl[:] = data.act[:] = cfg.lift.arm_high
+    # Park to the side so the hand cannot settle onto the pull bar.
+    pose = list(cfg.lift.arm_high)
+    pose[0] = cfg.lift.workspace.joint_high[0]
+    data.qpos[joints] = data.ctrl[:] = data.act[:] = pose
     mujoco.mj_forward(model, data)
     start = data.body("cube").xpos.copy()
     mujoco.mj_step(model, data, nstep=150)
-    assert data.ncon and all({model.geom(a).name, model.geom(b).name} == {"cube_geom", "tray"}
-                             for a, b in data.contact.geom)
+    contacts = [{model.geom(a).name, model.geom(b).name} for a, b in data.contact.geom]
+    assert contacts and all(pair == {"cube_geom", "tray"} for pair in contacts), contacts
     assert abs(data.joint("drawer_slide").qpos[0]) < .001
     np.testing.assert_allclose(data.body("cube").xpos, start, atol=.001)
 
@@ -37,7 +41,7 @@ def test_drawer_passive():
 def pull_and_lift(cfg):
     """Solve nominal vertical approaches and replay through the fitted servo profile."""
     model = lift_scene(cfg.lift).compile()
-    profile = load_drive(model, cfg.lift.drive_fit)
+    profile = load_drive(model, ARM_FIT)
     scale = cfg.lift_env.action_scale
     limiter = ServoTargetLimiter(model, scale)
     data = mujoco.MjData(model)
@@ -190,6 +194,7 @@ def test_drawer_ppo_and_live_evaluation(tmp_path):
     evaluate(run, [], "final.pt", lift="policy")
     path, = run.glob("eval_drawer*_lift_policy*/metrics.json")
     result = json.loads(path.read_text())
+    assert result["drive_session"] == ARM_FIT.parent.name
     assert result["horizon"] == 16 and result["paired"] is None
     for metric in ("handle_touch", "drawer_open", "drawer_peak_mm", "success"):
         assert metric in row and metric in result["history"][-1]

@@ -50,7 +50,9 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
   `python -m real.twin.digital_twin`); `marker_spec.py` stays at the top — the
   tag/marker source of truth every subpackage reads
 - `sysid/` — real-vs-sim dynamics fitting (record → replay → analyze → fit) and
-  probes; the fit is baked into `so101.xml`
+  probes. RGB tasks apply `sysid.fitted_drive.ARM_FIT` and its matching servo
+  profile before Warp upload. Only the legacy SB3 pipeline uses the fit baked
+  into `so101.xml`.
 - `panel/` — web control panel (`python -m panel`, port 8800)
 - `tests/{env,training,control,sysid,panel,real}` — pytest
 - `scripts/` — diagnostics + marker sheet generation

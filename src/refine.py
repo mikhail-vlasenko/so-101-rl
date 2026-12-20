@@ -9,11 +9,10 @@ import json
 from time import perf_counter
 
 import numpy as np
-from omegaconf import OmegaConf
 import torch
 
 from src.eval import report, rollout
-from src.train import arguments, policy, setup
+from src.train import arguments, policy, save_config, setup
 from src.lift_env import LiftEnv, config
 
 
@@ -37,7 +36,7 @@ def refine(out, cfg):
     assert 1 < r.elites < r.population and r.generations > 0
     assert not w.seed <= w.eval_seed < w.seed+r.generations
     out.mkdir(parents=True, exist_ok=False)
-    OmegaConf.save(w, out/"config.yaml", resolve=True)
+    save_config(out, w)
     setup(w.seed)
     rng = np.random.default_rng(w.seed)
     # Use the substep audit during search, with a separate training pose bank.

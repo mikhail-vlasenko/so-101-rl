@@ -1,4 +1,6 @@
 """Opt-in GPU tests for the standalone wrist experiment."""
+import copy
+
 import mujoco
 import numpy as np
 import pytest
@@ -10,8 +12,8 @@ from src.train import policy, setup
 from src.warp_lift import contacts
 from src.lift_env import ANGLE_SCALE, ERROR_SCALE, LiftEnv, config, grasped
 from src.ppo import PPO
+from src.units import SERVO_RAW_UNIT_RAD
 from src.recovery import Recovery
-from src.servo_profile import ServoProfile
 
 
 @pytest.fixture(scope="module")
@@ -86,9 +88,9 @@ def test_live_drive(payload_scale):
     lim = env.drive.limiter
     pos = env.q[0, env.joints].cpu().double().numpy()
     lim.reset(pos)
-    profile = ServoProfile(env.model.nu)
+    profile = copy.deepcopy(env.drive.profile)
     profile.reset(pos)
-    matched_profile = ServoProfile(env.model.nu)
+    matched_profile = copy.deepcopy(env.drive.profile)
     matched_profile.reset(pos)
     previous = pos
     history = np.empty((0, env.model.nu), dtype=np.float32)
@@ -111,13 +113,13 @@ def test_live_drive(payload_scale):
         np.testing.assert_allclose(actual, matched, atol=1e-6, rtol=0)
         peak_target = max(peak_target, np.abs(applied-target).max())
         peak_drift = max(peak_drift, np.abs(actual-ctrl).max())
-        if not payload_scale:
-            # Retain the original end-to-end regression on the bare arm.
-            np.testing.assert_allclose(actual, ctrl, atol=1e-6, rtol=0)
         _, grip, high = env.substeps()
         assert high.shape == (env.steps, env.n)
         assert not (high & ~grip).any()
     print(f"{payload_scale=} max target gap {peak_target:.3g} rad, profile drift {peak_drift:.3g} rad")
+    # Independent gravity estimates can change which substep starts braking.
+    # Bound accumulated drift in encoder counts, keeping the matched test above.
+    assert peak_drift < SERVO_RAW_UNIT_RAD * (1 if payload_scale else .01)
     env.check()
     env.reset()
     assert not wp.to_torch(env.drive.vel).any()

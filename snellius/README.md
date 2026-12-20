@@ -155,7 +155,7 @@ For a completed desktop run use `python snellius/log_wandb.py --local
 ### Paired lift experiments
 
 Put the experiment flag first. The default without a flag still runs
-`src.eval`. The following examples use the [fitted GRU](../training.md#fitted-arm-runs-and-paired-evaluation)
+`src.eval`. The following examples use the [GRU with motor and payload DR](../training.md#fitted-arm-runs-and-paired-evaluation)
 and reserve extra time for setup and evaluation. Replace job IDs with your
 own. Run these commands separately.
 

@@ -11,6 +11,17 @@ dicts still load directly from their original directories. The panel reads
 The old Stable-Baselines3 commands are `python -m src.bps_train env=lift` and
 `python -m src.bps_eval env=lift model=best`. Those use separate ZIP checkpoints.
 
+All RGB tasks use the same [bare-arm calibration](sysid_logs/sessions/20261219-230156-123663/fit.json)
+for training, evaluation and replay. [ARM_FIT](sysid/fitted_drive.py) fixes the
+actuator parameters, torque limits and matching speed and acceleration profile.
+The scene adds the wrist payload separately. New run configs and evaluation
+metrics record the calibration as `drive_session`. Replaying an older policy
+uses the current calibration, so historical scores may differ.
+
+Motor and payload randomization remains independent. `lift.dynamics.scale=0`
+keeps the calibrated dynamics fixed. At `1` the configured ranges apply at full
+curriculum strength. Neither setting changes the nominal controller.
+
 ## TorchRL training
 
 Use the [MuJoCo Warp overlay](research/warp-bench.md#reproduce) and PyTorch 2.10
@@ -113,7 +124,6 @@ checkpoint because the two memory modules have different weights.
 ```bash
 run=outputs/policies/transformer-lift
 python -m src.train --run "$run" +recipe=transformer lift.seed=31951 \
-  lift.drive_fit=sysid_logs/sessions/20261219-230156-123663/fit.json \
   lift.dynamics.scale=1 lift.updates=360
 python -m src.eval --run "$run" --checkpoint final.pt --lift policy --nominal
 python -m src.eval --run "$run" --checkpoint final.pt --lift policy
@@ -142,7 +152,7 @@ pose distribution and skip the completed easy stage.
 ```bash
 next=outputs/policies/transformer-lift-workspace
 python -m src.train --run "$next" --init "$run/step190.pt" +recipe=transformer \
-  lift.seed=31951 lift.drive_fit=sysid_logs/sessions/20261219-230156-123663/fit.json \
+  lift.seed=31951 \
   lift.dynamics.scale=1 lift.updates=140 lift.curriculum.easy_start_updates=0 \
   lift.ppo.lr=0.00015
 WRIST_MEMORY="$next" WRIST_CHECKPOINT=step38.pt WRIST_EVAL_SEED=918731 \
@@ -241,12 +251,12 @@ environment. Evaluation uses workspace starts even before either gate opens.
 
 ### Fitted-arm runs and paired evaluation
 
-The [fitted GRU preset](conf/recipe/staged_drive.yaml) reproduces the original
-19–42 mm approach, the December 19 bare-arm fit and the motor and payload
-randomization ramp. The regular staged preset keeps its longer approach.
+The [staged_drive preset](conf/recipe/staged_drive.yaml) reproduces the original
+19–42 mm approach and the motor and payload randomization ramp. The regular
+staged preset keeps its longer approach and fixed motor and payload parameters.
 The [continuation](conf/recipe/continue_drive.yaml) starts at full difficulty,
 loads the policy and auxiliary decoder and starts fresh Adam at 0.00008.
-It uses the fitted GRU preset's exploration settings. Repeat any changes to
+It uses the staged_drive preset's exploration settings. Repeat any changes to
 the parent's network or exploration settings when continuing a variant.
 
 For example, with a fitted B run saved under `outputs/policies/snellius-12`:
@@ -258,8 +268,7 @@ python -m src.lift_replay --run outputs/policies/continued \
   --reference outputs/policies/snellius-12/final.pt
 ```
 
-Set `lift.parent_run` to the actual directory for a parent elsewhere. Legacy
-fits at `snellius/drive.json` resolve to the archived calibration.
+Set `lift.parent_run` to the actual directory for a parent elsewhere.
 The [cluster commands](snellius/README.md#paired-lift-experiments) also find
 older jobs in `outputs/wrist`.
 

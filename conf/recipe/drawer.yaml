@@ -11,7 +11,6 @@ curriculum:
   enabled: false
 episode_ticks: 300
 worlds: 256
-drive_fit: sysid_logs/sessions/20261219-230156-123663/fit.json
 workspace:
   # Reject starts without a view of the handle. The sponge is hidden.
   ee_low: [0.14, -0.10, 0.095]

@@ -1,9 +1,7 @@
-"""Mounted Warp checks with a fit selected by DRIVE_FIT. No training."""
+"""Mounted Warp checks for the fixed SO-101 calibration. No training."""
 
 import copy
 import json
-import os
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -12,13 +10,14 @@ import torch
 from src.lift_env import LiftEnv, config
 from src.servo_profile import ServoProfile
 from src.units import SERVO_DEADZONE_RAW, SERVO_RAW_UNIT_RAD
+from sysid.fitted_drive import ARM_FIT
 
 
 def test_fitted_wrist():
-    path = Path(os.environ["DRIVE_FIT"])
-    fit = json.loads(path.read_text())
-    cfg = config([f"lift.drive_fit={path}", "lift.worlds=8"])
+    fit = json.loads(ARM_FIT.read_text())
+    cfg = config(["lift.worlds=8"])
     env = LiftEnv(cfg, evaluation=True)
+    assert "drive_fit" not in cfg.lift
     assert env.dynamics is None
     env.reset()
     mount = cfg.lift.mount
@@ -35,13 +34,12 @@ def test_fitted_wrist():
 
 def test_fitted_drive_matches_policy_tick():
     """Compare the GPU kernels with the real rollout command path before latency."""
-    path = Path(os.environ["DRIVE_FIT"])
-    cfg = config([f"lift.drive_fit={path}", "lift.worlds=8"])
+    cfg = config(["lift.worlds=8"])
     env = LiftEnv(cfg, evaluation=True)
     env.reset()
     drive = env.drive
     lim = drive.limiter
-    settings = json.loads(path.read_text())["servo_settings"]
+    settings = json.loads(ARM_FIT.read_text())["servo_settings"]
     profile = ServoProfile(env.model.nu, settings["speed"], settings["accel"])
     reference = drive.target.numpy()[0].copy()
     profile.reset(reference)
@@ -65,8 +63,7 @@ def test_episode_dynamics():
     import mujoco
     import warp as wp
 
-    path = Path(os.environ["DRIVE_FIT"])
-    cfg = config([f"lift.drive_fit={path}", "lift.worlds=16", "lift.dynamics.scale=1"])
+    cfg = config(["lift.worlds=16", "lift.dynamics.scale=1"])
     env = LiftEnv(cfg, evaluation=True)
     dr = env.dynamics
     widths = cfg.lift.dynamics
@@ -106,8 +103,7 @@ def test_episode_dynamics():
 
 
 def test_dynamics_change_physics_without_changing_controller():
-    path = Path(os.environ["DRIVE_FIT"])
-    cfg = config([f"lift.drive_fit={path}", "lift.worlds=16",
+    cfg = config(["lift.worlds=16",
                   "lift.bank_size=256", "lift.dynamics.scale=1", "lift.latency.enabled=false",
                   "lift.dr.scale=0"])
     env = LiftEnv(copy.deepcopy(cfg))

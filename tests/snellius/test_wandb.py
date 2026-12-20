@@ -21,7 +21,7 @@ def test_publish(tmp_path, monkeypatch):
     publish(folder, None, None)
     wandb.init.assert_not_called()
     cfg["updates"] = None
-    cfg.update(parent_job=121, parent_run="/private", drive_fit="example.json")
+    cfg.update(parent_job=121, parent_run="/private", drive_session="20261219-230156-123663")
     (folder/"config.yaml").write_text(yaml.safe_dump(cfg))
     data = dict(worlds=4, mean=dict(ten=2, short=1, empty=1, retry=1, recovered=0,
                                     table=3, solver_limit=0))

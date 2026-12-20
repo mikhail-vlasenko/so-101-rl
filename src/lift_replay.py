@@ -14,6 +14,7 @@ from src.curriculum import apply_level
 from src.eval import saved_config
 from src.lift_env import LiftEnv, hold_progress
 from src.train import Episode, policy, setup
+from sysid.fitted_drive import DRIVE_SESSION
 
 
 class ReplayLift(LiftEnv):
@@ -113,7 +114,7 @@ def audit(root, reference=None):
     if w.eval_seed == w.seed:
         raise ValueError("Evaluation needs a separate seed")
     initial = torch.load(root/"initial.pt", weights_only=True, map_location="cpu")
-    result = dict(seed=w.seed, eval_seed=w.eval_seed, worlds=w.worlds,
+    result = dict(seed=w.seed, eval_seed=w.eval_seed, worlds=w.worlds, drive_session=DRIVE_SESSION,
                   initial_std=initial["logstd"].exp().tolist(),
                   initial_weights=fingerprint(initial[k] for k in sorted(initial) if k != "logstd"))
     result["shared_weights"] = fingerprint(initial[k] for k in sorted(initial)

@@ -87,8 +87,8 @@ SERVO_TORQUE_LIMIT = round(1000 * SERVO_TORQUE_LIMIT_FRAC)  # register units
 # scripts/shake_probe sweeps up to 500 raw/s: Kp 32 shakes, 16 is near-clean,
 # 8 shows no oscillation at all. Cost: ~4x the tracking error per unit of
 # acceleration demand. The baked XML uses the fit for these register gains
-# (sysid_logs/fit.json). A wrist drive_fit may use different registers and
-# must be matched separately when deploying that policy.
+# (sysid_logs/fit.json). RGB training uses the separate calibration in
+# sysid.fitted_drive.ARM_FIT. Match its registers before physical deployment.
 #
 # gripper also runs at 8: it needs no positioning stiffness, and since grip
 # force scales with Kp · position error, a soft loop squeezes the cube (and
