@@ -157,3 +157,12 @@ def test_drawer_ppo_and_live_evaluation(tmp_path):
         assert metric in row and metric in result["history"][-1]
     assert (path.parent/"live.npz").is_file()
     assert not (path.parent/"shift_live.npz").exists()
+
+    from research.drawer_audit import compare
+    from src.lift_replay import ReplayLift
+    audit = tmp_path/"paired"
+    compare(ReplayLift(cfg, evaluation=True), [run], audit, [], True)
+    first = json.loads((audit/"drawer-initial.json").read_text())
+    final = json.loads((audit/"drawer-final.json").read_text())
+    assert first["starts"] == final["starts"]
+    assert first["wins"] + final["gained"] - final["lost"] == final["wins"]

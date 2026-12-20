@@ -120,6 +120,12 @@ Match the parent memory and spread architecture. Use `lift.drawer.experiment`
 for a short method label. W&B adds the source job, spread, correlation,
 seed and Slurm ID. Use the default live evaluation for drawers.
 
+For a separate matched evaluation pass `--drawer-audit SEED WORLDS JOBID ...`.
+This reads the initial, 15-minute, 30-minute and final policies available
+from each run. It uses the original closed drawer for 20 seconds, checks
+the initial wrist frames and poses match, and reports paired changes against
+the first initial policy. Search the Slurm log for `DRAWER` for the scores.
+
 Non-test jobs stream flushed PPO updates to the configured W&B project
 under `wrist-snellius-JOBID`. The output folder contains `wandb-url.txt`.
 The logger uses the interpreter from `~/.local/bin/wandb` or the explicit path

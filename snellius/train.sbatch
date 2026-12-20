@@ -53,6 +53,19 @@ job_folder() {
 
 evaluation=(src.eval --run "$run" --checkpoint final.pt --lift policy)
 case ${1:-} in
+  --drawer-audit)
+    seed=${2:?Expected a fresh evaluation seed}
+    worlds=${3:?Expected a rollout count}
+    shift 3
+    sources=()
+    for job in "$@"; do
+      sources+=("$(job_folder "$job")")
+    done
+    srun python -u -m research.drawer_audit --out "$run" --seed "$seed" --worlds "$worlds" \
+      --initial --seconds 900 --seconds 1800 "${sources[@]}"
+    printf '%s\n' "$revision" > "$run/commit.txt"
+    exit 0
+    ;;
   --drawer-from)
     control=$(job_folder "${2:?Expected a lift or drawer job ID}")
     test -r "$control/segmentation.pt" || { echo "Missing $control/segmentation.pt" >&2; exit 1; }
