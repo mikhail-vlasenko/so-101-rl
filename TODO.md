@@ -5,9 +5,9 @@
 - Compare staged GRU and transformer lift from scratch on matched seeds,
   fitted drives and active-step budgets. Measure time to both gates and
   held-out lifts with full history, two seconds of history and no history.
-- Repeat the paired GRU exploration comparison with the corrected terminal
-  reward and above-sponge starts. Compare time to each curriculum threshold,
-  held-out lifts and retries without demonstrations or scripted actions.
+- Compare global and adaptive GRU spread with both independent and correlated
+  noise across matched seeds. Hold full-DR updates and their learning rates
+  equal, then compare unassisted lifts and recoveries alongside time to each gate.
 - Match active steps for the 1× and 6× wrist GRU runs and compare independent
   and persistent noise at 6×. Evaluate on held-out clutter and matched
   disturbances that force a retry. Track empty closures separately from

@@ -4,6 +4,14 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-20 · Snellius desktop
+
+- **[Restore the terminal after it closes](snellius/README.md#automatic-terminal-recovery-on-the-desktop).**
+  Losing the Ghostty window twice prompted a recovery test. With the optional
+  timer active, detaching the viewer reopened one window on the same SSH
+  process. The running job remained accessible. An attached window suppressed
+  duplicates. This covers a lost viewer while tmux and SSH are still alive.
+
 ## 2026-12-20 · Wrist-camera lift
 
 - **[Keep the transformer's history during evaluation](training.md#transformer-memory-check-on-the-local-rtx-4090).**
@@ -15,6 +23,43 @@ when a faster start leaves more time for harder training.
   with history, while nominal lifts fell to **459/512**. This single-seed
   check uses two layers of up to 150 cached keys and values per head. It
   tests history use within each checkpoint and leaves the GRU comparison open.
+
+### Exploration with the fitted arm
+
+**A simpler global spread learned fastest on this seed.** We changed one
+setting at a time from B (adaptive spread, initial σ = 0.32, ρ = 0.9).
+Each GRU trained from scratch for 30 minutes on one A100 with seed 31951,
+the original 19–42 mm starts and the same shared initial weights. The gate
+is 90% workspace lifts in training. Each evaluation used mean actions for
+10 s on 512 matched starts per condition (seed 918731), without scripts or
+demonstrations. Recoveries count lifts after an empty closure and reopening.
+
+| Run | Easy gate | Workspace gate | Updates at full DR | Nominal lifts | Full DR lifts | Recovered / retried at full DR |
+|---|---:|---:|---:|---:|---:|---:|
+| [B](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749280) | 1m57s | 20m43s | 15 | 449 | 188 (36.7%) | 13 / 43 |
+| [Global spread](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749996) | 2m06s | 17m34s | 57 | 466 | 321 (62.7%) | 42 / 96 |
+| [Independent noise](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749998) | 3m48s | 19m31s | 33 | 464 | 314 (61.3%) | 19 / 65 |
+| [Narrow start, σ = 0.16](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749999) | 1m42s | Missed | 0 | 466 | 56 (10.9%) | 0 / 70 |
+
+- **Correlation helped early.** At ten minutes, B averaged 64.7% lifts over
+  ten training updates versus 43.9% with independent noise.
+  Independent noise then passed the workspace gate sooner and finished ahead
+  of B. The [frozen-policy result](training.md#frozen-gru-exploration-audit)
+  shows improved discovery after a miss. It does not establish a general
+  training advantage.
+- **Earlier progress bought more practice under DR.** Over just the first
+  15 full-DR updates, training lifts already averaged 26.7% for B, 40.8%
+  for global spread and 44.6% for independent noise. Learning rates still
+  differed because they decayed with time. Narrow spread finished at 88.75%
+  in workspace training and never saw DR. The top two policies differ by
+  only seven held-out lifts and change two settings relative to each other.
+- **[Continue training at full DR](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749995).**
+  Another hour raised B from **188 to 334 lifts (36.7% to 65.2%)**. On the
+  same 512 starts it gained 167 lifts and lost 21. Recoveries rose from 13
+  to 33, while nominal lifts slipped from 449 to 445. This continuation
+  kept the policy, learned spread and auxiliary decoder, with a fresh Adam
+  optimizer and training seed 31952. Training lifts rose from 55.3% at
+  30 minutes to 59.9% at 60 minutes. The extra hour had diminishing returns.
 
 ## 2026-12-20 · Panel run history
 
