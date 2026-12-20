@@ -1,0 +1,14 @@
+# @package lift
+# Keep the delayed drawer reward and observation interface. Transfer a
+# policy with lift.init_checkpoint only. A lift critic is discarded.
+defaults:
+  - drawer
+  - _self_
+drawer:
+  sensors_only: true
+  experiment: sensors
+hiwonder:
+  segmentation_weight: 0.0
+ppo:
+  adaptive_spread: false
+  geometry_weight: 0.0
