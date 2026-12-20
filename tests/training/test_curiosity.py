@@ -56,7 +56,29 @@ def test_disagreement_precedes_learning_and_shrinks():
     assert torch.equal(torch.get_rng_state(), rng)
 
 
-@pytest.mark.parametrize("method", ["ensemble", "counts"])
+def test_posterior_learns_even_with_noisy_outcomes():
+    cfg = settings("dirichlet")
+    cfg.cap = 1.
+    cfg.horizon = 1
+    cfg.concentration = .5
+    cur = Curiosity(cfg, "cpu", 22)
+    trace = torch.zeros(3, 10, 10)
+    # One touch in half the episodes, second tick is padding.
+    trace[1, :5, 8] = 1
+    valid = torch.zeros(2, 10, dtype=torch.bool)
+    valid[0] = True
+    actions = torch.ones(2, 10, 6)
+    before, _ = cur.score(None, actions, trace, valid, .8)
+    expected = (.8/3.5)**.5
+    torch.testing.assert_close(before, valid*expected)
+    after, _ = cur.score(None, actions, trace, valid, .8)
+    p = torch.tensor([5.5, 5.5, .5, .5, .5])/12.5
+    torch.testing.assert_close(after, valid*((1-p.square().sum())/13.5).sqrt())
+    unseen, _ = cur.score(None, -actions, trace, valid, .8)
+    torch.testing.assert_close(unseen, before)
+
+
+@pytest.mark.parametrize("method", ["ensemble", "dirichlet", "counts"])
 def test_shuffle_preserves_live_rewards(method):
     cfg = settings(method)
     state, actions, trace = torch.randn(10, 8, 24), torch.randn(10, 8, 6), torch.rand(11, 8, 10)
@@ -84,7 +106,7 @@ def test_ppo_bonus_keeps_same_first_actions_and_task_returns():
     net = policy(env)
     setup(15)
     batch, metrics = PPO(net, cfg.lift.ppo).collect(env)
-    for method in ("ensemble", "counts"):
+    for method in ("ensemble", "dirichlet", "counts"):
         setup(15)
         cur = Curiosity(settings(method), net.logstd.device, cfg.lift.seed)
         other, stats = PPO(net, cfg.lift.ppo, cur).collect(env)

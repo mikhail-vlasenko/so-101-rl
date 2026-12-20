@@ -447,7 +447,7 @@ lift:
     damping: 1.2
     friction_n: 0.15
     curiosity:
-      method: none  # ensemble, counts or fixed milestones
+      method: none  # ensemble, dirichlet, counts or fixed milestones
       shuffle: false
       weight: 1.0
       bins: 10
@@ -459,6 +459,9 @@ lift:
       lr: 0.002
       batch: 4096
       cap: 0.15
+      grid: 5           # bins per gripper coordinate and slide position
+      concentration: 0.5  # Dirichlet prior per interaction class
+      motion: 0.04      # minimum fraction of slide or lift range for a motion event
   # Optional sysid_logs/sessions/<timestamp>/fit.json from the bare arm.
   # This changes the actuator model and profile. mount owns the payload.
   drive_fit: null

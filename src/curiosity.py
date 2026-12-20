@@ -1,8 +1,8 @@
 """Training-only exploration signals for drawer PPO.
 
-Measure disagreement about short action sequences, or count first visits to
-physical milestones. Both use the simulator as a source of auxiliary labels.
-Neither estimator changes action sampling, actor inputs or evaluation. Fit
+Forecast physical interaction classes with a categorical posterior or
+an ensemble, or count first visits to physical milestones. These estimators
+use auxiliary simulator labels without changing actor inputs or evaluation. Fit
 once per valid rollout after scoring and before any PPO epochs. Cold-start
 predictors and counts on each run, including policy transfers.
 """
@@ -61,6 +61,57 @@ class InteractionEnsemble:
         return bonus, error
 
 
+class InteractionPosterior:
+    """Uncertainty about outcomes of a coarse state and command sequence.
+
+    Estimate class probabilities separately for each gripper offset, drawer
+    travel and dominant joint command. For Dirichlet parameters a, total N
+    and predictive mean p = a/N, the trace of the posterior covariance is
+    (1 - sum(p²))/(N+1). Unlike outcome entropy this tends to zero even for
+    noisy interactions. Overlapping windows and changing policies make this
+    a proxy. All windows in a PPO rollout use the previous posterior.
+    """
+
+    CLASSES = 5
+
+    def __init__(self, cfg, device):
+        if cfg.grid < 2 or cfg.concentration <= 0 or cfg.motion <= 0:
+            raise ValueError("Invalid interaction posterior settings")
+        self.cfg = cfg
+        # Six joints and two signs, plus a stationary command.
+        self.table = torch.full((cfg.grid**4 * 13, self.CLASSES), float(cfg.concentration),
+                                device=device)
+
+    def score(self, actions, trace, valid):
+        h, bins = self.cfg.horizon, self.cfg.grid
+        live = valid[h-1:]
+        before, after = trace[:-h][live], trace[h:][live]
+        # Resolve one drawer travel to either side of the handle.
+        offsets = before[:, :3]/2 + .5
+        grid = torch.cat([offsets, before[:, 3:4]], 1)
+        x, y, z, slide = (grid*bins).long().clamp(0, bins-1).unbind(1)
+        commands = actions.clamp(-1, 1).unfold(0, h, 1).sum(-1)[live]
+        peak, joint = commands.abs().max(-1)
+        sign = commands.gather(1, joint[:, None]).squeeze(1) > 0
+        direction = torch.where(peak > 0, 2*joint + sign, 12)
+        index = (((x*bins+y)*bins+z)*bins+slide)*13+direction
+        counts = self.table[index]
+        n = counts.sum(1)
+        p = counts/n[:, None]
+        std = ((1-p.square().sum(1)).clamp_min(0)/(n+1)).sqrt()
+        bonus = torch.zeros_like(valid, dtype=trace.dtype)
+        bonus[h-1:][live] = std.clamp_max(self.cfg.cap)
+
+        # Classify the most advanced interaction in the completed window.
+        touch, pinch = trace[1:, :, 8:].unfold(0, h, 1).amax(-1)[live].unbind(1)
+        event = touch.long()
+        event = torch.where((after[:, 3]-before[:, 3]).abs() >= self.cfg.motion, 2, event)
+        event = torch.where(pinch.bool(), 3 + (after[:, 7]-before[:, 7] >= self.cfg.motion), event)
+        labels = nn.functional.one_hot(event, self.CLASSES).to(p.dtype)
+        self.table.index_add_(0, index, labels)
+        return bonus, (p-labels).square().mean()
+
+
 class Milestones:
     """First passage through travel and lift bins, with optional visit decay.
 
@@ -95,7 +146,7 @@ class Milestones:
 
 class Curiosity:
     def __init__(self, cfg, device, seed):
-        if cfg.method not in ("ensemble", "counts", "fixed"):
+        if cfg.method not in ("ensemble", "dirichlet", "counts", "fixed"):
             raise ValueError(f"Unknown exploration method {cfg.method}")
         if (min(cfg.bins, cfg.prior, cfg.weight, cfg.horizon, cfg.width, cfg.lr, cfg.batch, cfg.cap) <= 0
                 or cfg.members < 2 or not 0 < cfg.keep <= 1):
@@ -105,7 +156,8 @@ class Curiosity:
         # Construct CPU modules without consuming any policy RNG draws.
         with torch.random.fork_rng(devices=[]):
             self.ensemble = InteractionEnsemble(cfg, device, self.generator) if cfg.method == "ensemble" else None
-        self.milestones = None if self.ensemble else Milestones(cfg, device)
+        self.posterior = InteractionPosterior(cfg, device) if cfg.method == "dirichlet" else None
+        self.milestones = Milestones(cfg, device) if cfg.method in ("counts", "fixed") else None
 
     def snapshot(self, env):
         d = env.drawer
@@ -121,6 +173,8 @@ class Curiosity:
     def score(self, state, actions, trace, valid, threshold):
         if self.ensemble:
             bonus, error = self.ensemble.score(state, actions, trace, valid)
+        elif self.posterior:
+            bonus, error = self.posterior.score(actions, trace, valid)
         else:
             bonus, error = self.milestones.score(trace, valid, threshold)
         if self.cfg.shuffle:
