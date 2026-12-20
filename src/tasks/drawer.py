@@ -15,7 +15,7 @@ def enabled(w):
     return "drawer" in w and w.drawer.enabled
 
 
-def add_drawer(spec, cfg):
+def add_cabinet(spec, cfg, *, y):
     import mujoco
 
     if not 0 < cfg.open_m <= cfg.travel_m:
@@ -30,7 +30,7 @@ def add_drawer(spec, cfg):
         body.add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_BOX, pos=center,
                       size=half, rgba=color, density=320)
 
-    case = spec.worldbody.add_body(name="cabinet", pos=[.300, 0, 0])
+    case = spec.worldbody.add_body(name="cabinet", pos=[.300, y, 0])
     box(case, "cabinet_top", [.072, 0, .068], [.072, .084, .004], shell)
     box(case, "cabinet_back", [.141, 0, .032], [.003, .084, .032], shell)
     tray = spec.worldbody.add_body(name="drawer", pos=case.pos)
@@ -45,6 +45,11 @@ def add_drawer(spec, cfg):
         box(case, f"cabinet_{side}", [.069, sign*.081, .032], [.069, .003, .032], shell)
         box(tray, f"tray_{side}", [.065, sign*.073, .023], [.062, .003, .013], wood)
         box(tray, f"pull_{side}", [-.0235, sign*.048, .044], [.0205, .004, .007], pull)
+    return case
+
+
+def add_drawer(spec, cfg):
+    case = add_cabinet(spec, cfg, y=0.)
     cube = spec.body("cube")
     bottom = spec.geom("tray")
     cube.pos = [case.pos[0]+.055, 0, bottom.pos[2]+bottom.size[2]+spec.geom("cube_geom").size[2]]

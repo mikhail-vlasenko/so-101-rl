@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Workbench · SO-101</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#172e32;--muted:#54696b;--line:#d5dddb;--accent:#006951}
+body{margin:0;background:#f4f6f3;color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{width:min(1220px,94%);margin:24px auto}
+header,nav,.row,.tabs,.spread{display:flex;align-items:center;gap:12px}
+header,.spread{justify-content:space-between}
+h1,h2,p{margin:0}
+h1{font-size:25px;letter-spacing:-.8px}
+h2{font-size:18px;letter-spacing:-.4px}
+small,.mono,code{font:13px/1.4 ui-monospace,monospace}
+small{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:1.2px;font-weight:600}
+button,select{font:inherit;background:white;border:1px solid #becac6;border-radius:7px;color:inherit;padding:8px 12px;cursor:pointer}
+button:hover,select:hover{border-color:var(--accent)}
+button[aria-pressed=true]{color:white;background:var(--ink);border-color:var(--ink)}
+button:focus-visible,select:focus-visible{outline:3px solid #46b996}
+header{margin-bottom:20px;flex-wrap:wrap}
+nav,.tabs{gap:5px}
+nav button{font-size:19px;padding:4px 12px}
+.tabs button{font-size:13px;padding:6px 11px}
+section,aside{background:white;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.grid{display:grid;grid-template-columns:1.9fr 1fr;gap:16px;align-items:start}
+section>.spread{padding:14px 18px;flex-wrap:wrap}
+#frame{display:block;width:100%;aspect-ratio:16/11;object-fit:contain;background:#e6ebe7}
+.pixel{image-rendering:pixelated}
+#sensors{padding:16px;display:grid;grid-template-columns:104px auto;align-items:center;gap:18px}
+#sensors img{width:100%;border-radius:6px}
+#inventory{display:grid;grid-template-columns:1fr 1fr auto;gap:5px;font-size:14px;margin-top:8px}
+#inventory span:nth-child(3n){text-align:right;font-family:monospace}
+aside>div{padding:20px;border-bottom:1px solid var(--line)}
+aside>div:last-child{border:0}
+aside select{width:100%;margin:12px 0;background:#f4f8f6;font:bold 14px/1.5 monospace;padding:12px 5px}
+aside p{margin:10px 0 0}
+#prompt{font-size:21px;letter-spacing:-.5px;line-height:1.28;font-weight:600}
+code{color:var(--accent)}
+#rewards{margin-top:12px}
+#rewards .spread{padding:6px 0;font-size:14px}
+#rewards .spread:last-child{border-top:1px solid var(--line);margin-top:6px;padding-top:12px;color:var(--accent);font-weight:700}
+.note{font-size:13px;color:var(--muted)}
+#strip{display:flex;gap:9px;overflow:auto;padding:14px 3px}
+#strip button{padding:4px;font-size:12px;flex:none}
+#strip img{display:block;width:104px;border-radius:4px;margin-bottom:3px}
+@media(max-width:850px){.grid{grid-template-columns:1fr}#sensors{grid-template-columns:70px auto;gap:10px}#inventory{font-size:12px}main{margin:15px auto}nav{width:100%}nav select{flex:1}}
+</style>
+<main>
+<header>
+<div class="row"><svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#133b3a"/><path d="M7 32h17M14 31l-4-13 9-9 10 5m-6 7 1-5 6-2 4 5-2 4" fill="none" stroke="#adf5cf" stroke-width="3"/><circle cx="10" cy="18" r="3" fill="#ffca4b"/></svg>
+<div><small>SO-101 · MuJoCo</small><h1>Workbench</h1></div></div>
+<nav><button id="prev" aria-label="Previous scene">←</button><select id="scene" aria-label="Scene"></select><button id="next" aria-label="Next scene">→</button></nav>
+</header>
+<div class="grid">
+<section>
+<div class="spread"><h2 id="layout"></h2><div class="tabs">
+<button data-view="overview">Overview</button><button data-view="cutaway">Cutaway</button><button data-view="wrist">Wrist</button>
+</div></div>
+<img id="frame" alt="Scene at reset">
+<div id="sensors">
+<img alt="Initial wrist camera" id="thumb" class="pixel">
+<div><small>Reset state · wrist visibility</small><div id="inventory"></div></div>
+</div>
+</section>
+<aside>
+<div>
+<div class="spread"><small>Instruction</small><code id="code" title="Relation, subject, destination"></code></div>
+<p id="prompt"></p><select id="goal" aria-label="Goal"></select>
+<p class="note">Change the goal to compare tasks in this exact scene.</p>
+</div>
+<div><small>Completion check</small><p id="check"></p></div>
+<div><div class="spread"><small>Reward schedule</small><span class="note">Once per event</span></div>
+<div id="rewards"></div>
+<p class="note">Bonuses are optional. Only the completion check decides success.</p>
+</div>
+</aside>
+</div>
+<div id="strip"></div>
+<p class="note">Use ← and → to browse resets. Cutaway hides the arm and cabinet roof. Pixel counts come from the simulated wrist camera. No policy is running.</p>
+</main>
+<script>
+const scenes=/*SCENES*/;
+const $=id=>document.getElementById(id);
+const readable=s=>s.replaceAll('_',' ');
+const titles={retrieve:'Drawer retrieval',search:'Hidden objects',sort:'Table sorting',arrange:'Rearrangement'};
+const labels={handle:'Touch the handle',open:'Open the drawer',touch:'Touch the requested object',grasp:'Grip opposing faces',lift:'Lift clear of supports',carry:'Carry over the destination',release:'Release onto the support',complete:'Complete the task'};
+let index=0, view='overview';
+function choose(){
+ const g=scenes[index].goals[$('goal').selectedIndex];
+ const obj=g.subject, dest=g.destination && readable(g.destination);
+ const prompts={hold:'Hold the '+obj+' up.',open:'Open the drawer.',close:'Close the drawer.',
+ inside:'Put the '+obj+' in the '+dest+'.',on:'Put the '+obj+' on the '+dest+'.'};
+ $('prompt').textContent=prompts[g.relation];
+ $('code').textContent='['+g.code.join(', ')+']';
+ const c=scenes[index].checks;
+ const check=g.destination ? 'Carry the '+obj+' over the '+dest+', release it fully within the footprint and withdraw at least '+c.withdraw+' cm. It must rest on the support' :
+ g.relation==='hold' ? 'Keep the '+obj+' at least '+c.hold+' cm above the table in an opposing grip, clear of other contacts' :
+ 'Keep the drawer still, '+(g.relation==='open'?'open at least '+c.open+' cm':'within '+c.close+' cm of closed');
+ $('check').textContent=check+' for '+g.seconds+' s.';
+ $('rewards').innerHTML=Object.entries(g.rewards).map(([k,v])=>'<div class="spread"><span>'+labels[k]+'</span><code>+'+v+'</code></div>').join('');
+}
+function camera(){
+ $('frame').src=scenes[index][view];
+ $('frame').classList.toggle('pixel',view==='wrist');
+ document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view));
+}
+function show(i){
+ index=(i+scenes.length)%scenes.length;
+ const s=scenes[index];
+ $('scene').selectedIndex=index;
+ $('layout').textContent=titles[s.layout];
+ $('thumb').src=s.wrist;
+ $('inventory').innerHTML=Object.entries(s.sources).map(([obj,src])=>'<b>'+obj+'</b><span>'+readable(src)+'</span><span>'+s.pixels[obj]+' px</span>').join('')+
+ (s.drawer?'<b>drawer</b><span>'+s.drawer+'</span><span></span>':'');
+ $('goal').replaceChildren(...s.goals.map(g=>new Option(g.label)));
+ Array.from($('strip').children).forEach((b,j)=>b.setAttribute('aria-pressed',j===index));
+ const strip=$('strip'), active=strip.children[index];
+ strip.scrollLeft=active.offsetLeft-strip.offsetLeft-(strip.clientWidth-active.offsetWidth)/2;
+ camera();choose();
+}
+scenes.forEach((s,i)=>{
+ $('scene').add(new Option('Seed '+s.seed+' · '+titles[s.layout]));
+ const b=document.createElement('button');
+ const img=document.createElement('img');img.src=s.overview;img.alt='';
+ b.append(img,'Seed '+s.seed);b.onclick=()=>show(i);$('strip').append(b);
+});
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;camera()});
+$('goal').onchange=choose;
+$('scene').onchange=()=>show($('scene').selectedIndex);
+$('prev').onclick=()=>show(index-1);
+$('next').onclick=()=>show(index+1);
+document.addEventListener('keydown',e=>{
+ if(e.target.tagName==='SELECT')return;
+ if(e.key==='ArrowRight')show(index+1);
+ if(e.key==='ArrowLeft')show(index-1);
+});
+show(0);
+</script>
+</html>

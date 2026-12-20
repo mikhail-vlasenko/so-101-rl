@@ -3,9 +3,8 @@ import numpy as np
 import mujoco
 import pytest
 
-from src.observations.cpu_env import (
-    RuntimeEnvConfig, SO101LiftEnv, _cube_faces_opposed, _dominant_loaded_cube_face,
-)
+from src.sim.geometry import _cube_faces_opposed, _dominant_loaded_cube_face
+from src.observations.cpu_env import RuntimeEnvConfig, SO101LiftEnv
 
 
 @pytest.mark.parametrize("landing", [False, True])

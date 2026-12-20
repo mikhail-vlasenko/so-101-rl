@@ -1,0 +1,24 @@
+# @package _global_
+# Keep a faint 20 mm grid for scale without saturating the wrist image.
+lift:
+  checker:
+    dark: 0.39
+    light: 0.43
+workbench:
+  # CPU scene and task inspection only. Compose with +workbench=default
+  # via src.workbench.settings(). Lengths in metres, angles in radians.
+  # The shared lift settings supply the camera, drawer, grip and settle criteria.
+  start: [0, -0.8, 0.4, 1.58, 0, 0.68]
+  closed_m: 0.004
+  slide_speed: 0.02
+  # One payment per milestone per episode. Set individual entries to zero
+  # to remove shaping. Completion is independent of every weight.
+  reward:
+    handle: 0.25
+    open: 1.0
+    touch: 0.25
+    grasp: 0.5
+    lift: 1.0
+    carry: 1.0
+    release: 0.5
+    complete: 10.0

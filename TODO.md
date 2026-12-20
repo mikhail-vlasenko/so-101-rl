@@ -101,6 +101,12 @@
   Match arm pose, velocity, controller history and output pose across
   opposite source cases to isolate information carried by the arm.
 
+## Workbench
+
+- Check continuous collision-free approaches and retreats for both box
+  positions, the offset drawer handle and the open drawer interior. Replay
+  grasps with the fitted drives and reject unreachable object orientations.
+
 ## After wrist lift
 
 - Start wrist pick-and-place with one fixed bin. Score release,

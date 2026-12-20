@@ -11,6 +11,7 @@ from omegaconf import DictConfig, OmegaConf
 
 from src.sim.geometry import (
     CUBE_TAG_SITE_NAME, FIXED_JAW_NAMES, GRASP_MAX_DISTANCE_M, MOVING_JAW_NAMES, REST_FACES,
+    opposed_grip,
 )
 from src.observations.camera_sim import CameraSim
 from src.control.controller_state import CONTROLLER_OBS_DIM, controller_state
@@ -75,45 +76,6 @@ def obs_dim_for(prev_actions_n: int, marker_include_rot: bool = False,
 MARKER_SITE_NAMES = ["marker_finger", "marker_wrist"]
 N_MARKERS = len(MARKER_SITE_NAMES)
 
-
-def _dominant_loaded_cube_face(
-        cube_rotation: np.ndarray,
-        world_normals: list[np.ndarray],
-        normal_forces: list[float],
-) -> tuple[int, int] | None:
-    """Return the cube face carrying most of one jaw's normal contact load.
-
-    A face is ``(axis, sign)`` in the cube-local frame.  Summing load per face
-    makes the result insensitive to the number of small collision geoms used
-    to approximate each jaw.  Unloaded/touching-only contacts do not constitute
-    a grip.
-    """
-    if len(world_normals) != len(normal_forces):
-        raise ValueError("world_normals and normal_forces must have equal length")
-    face_loads = np.zeros((3, 2))
-    for world_normal, normal_force in zip(world_normals, normal_forces):
-        if normal_force < 0.0:
-            raise ValueError("normal contact force must be non-negative")
-        local_normal = cube_rotation.T @ world_normal
-        axis = int(np.argmax(np.abs(local_normal)))
-        sign_index = int(local_normal[axis] > 0.0)
-        face_loads[axis, sign_index] += normal_force
-    flat_index = int(np.argmax(face_loads))
-    axis, sign_index = np.unravel_index(flat_index, face_loads.shape)
-    if face_loads[axis, sign_index] <= 0.0:
-        return None
-    return int(axis), 1 if sign_index else -1
-
-
-def _cube_faces_opposed(
-        fixed_face: tuple[int, int] | None,
-        moving_face: tuple[int, int] | None,
-) -> bool:
-    """Whether two loaded jaw contacts act on opposite faces of the box."""
-    return (fixed_face is not None
-            and moving_face is not None
-            and fixed_face[0] == moving_face[0]
-            and fixed_face[1] == -moving_face[1])
 
 # Fixed cameras in so101.xml standing in for the two physical webcams: tag_cam
 # (main) watches the AprilTags, and together with tag_cam_aux drives the
@@ -970,38 +932,8 @@ class SO101LiftEnv(gym.Env):
         from the cube, transform it into the cube frame, and compare the
         dominant load-bearing face for each jaw.
         """
-        fixed_normals = []
-        fixed_forces = []
-        moving_normals = []
-        moving_forces = []
-        wrench = np.zeros(6)
-        for i in range(self.data.ncon):
-            contact = self.data.contact[i]
-            if contact.geom1 == self.cube_geom_id:
-                other = contact.geom2
-                cube_normal = contact.frame[:3]
-            elif contact.geom2 == self.cube_geom_id:
-                other = contact.geom1
-                cube_normal = -contact.frame[:3]
-            else:
-                continue
-            if other not in self.gripper_geom_ids:
-                continue
-            mujoco.mj_contactForce(self.model, self.data, i, wrench)
-            normal_force = abs(float(wrench[0]))
-            if other in self.fixed_jaw_geom_ids:
-                fixed_normals.append(cube_normal.copy())
-                fixed_forces.append(normal_force)
-            else:
-                moving_normals.append(cube_normal.copy())
-                moving_forces.append(normal_force)
-
-        cube_rotation = self.data.geom_xmat[self.cube_geom_id].reshape(3, 3)
-        fixed_face = _dominant_loaded_cube_face(
-            cube_rotation, fixed_normals, fixed_forces)
-        moving_face = _dominant_loaded_cube_face(
-            cube_rotation, moving_normals, moving_forces)
-        return _cube_faces_opposed(fixed_face, moving_face)
+        return opposed_grip(self.model, self.data, self.cube_geom_id,
+                            self.gripper_geom_ids, self.fixed_jaw_geom_ids)
 
     def _detect_grasp(self):
         """Grasp = cube close to EE + load-bearing opposing jaw contact.
