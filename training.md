@@ -195,7 +195,8 @@ For a desktop run, publish the completed folder with
 `python -m snellius.log_wandb --local --revision REVISION RUN_DIR`.
 Run IDs stay stable. Display names use memory, seed and a short run identifier.
 
-Filter on `task`, `experiment`, `memory`, `origin`, `hardware`, `seed`,
+Use `training_stack=torchrl` to separate current training from archived SB3
+experiments. Filter on `task`, `experiment`, `memory`, `origin`, `hardware`, `seed`,
 `critic_inputs` (privileged or sensors), `critic_init` and `actor_init`.
 A transferred actor may have a fresh critic. Compare `exploration`,
 `action_spread`, `action_noise`, `segmentation`, `geometry_supervision`,
@@ -248,8 +249,10 @@ or machine case (source side for a single tray). Missing groups suppress
 the comparison. `eval/best_success` requires multiple comparable checkpoints.
 
 A paired lift audit takes precedence over video evaluations. The newest
-complete policy matrix supplies the summary as one unit. Older files are
-translated on read where supported. Publishing again skips uploaded history.
+complete policy matrix supplies the summary as one unit. The publisher accepts
+current trainer and evaluation files only. Publishing again skips uploaded
+history. Archived runs can have standardized summary scores while their
+original curves still use earlier metric names.
 
 ## Drawer retrieval
 

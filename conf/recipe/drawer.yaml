@@ -6,7 +6,6 @@ defaults:
   - _self_
 drawer:
   enabled: true
-  experiment: delayed  # short experiment label for W&B
 curriculum:
   enabled: false
 episode_ticks: 300

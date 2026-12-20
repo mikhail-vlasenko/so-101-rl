@@ -1,7 +1,7 @@
 """Public run filters, history keys and evaluation summaries. No learner dependencies."""
 from collections import deque
 
-from src.policy.settings import policy_settings, randomized
+from src.policy.settings import randomized
 
 
 GROUPS = {
@@ -25,64 +25,45 @@ KEYS.update(short="train/success_short", curriculum_progress="curriculum/progres
 
 def run_config(cfg):
     """Project the resolved run onto scalar filters without copying local paths."""
-    policy_settings(cfg)
-    drawer, machine = cfg.get("drawer", {}), cfg.get("machine", {})
-    # The first fixed lift runs predate transfer, curricula and the desk camera.
-    if "curriculum" not in cfg:
-        cfg["curriculum"] = {"enabled": False}
-        cfg.setdefault("init_checkpoint", None)
-        cfg.setdefault("init_decoder", None)
-    ppo, desk = cfg["ppo"], cfg.get("hiwonder", {})
-    if machine.get("enabled"):
+    if not {"hardware", "critic_init", "memory"} <= cfg.keys():
+        raise ValueError("Publishing requires a current trainer config with hardware, critic_init and memory")
+    drawer, machine = cfg["drawer"], cfg["machine"]
+    ppo, desk = cfg["ppo"], cfg["hiwonder"]
+    curriculum = "staged" if cfg["curriculum"]["enabled"] else "fixed"
+    if machine["enabled"]:
         task = "sponge_machine"
         label = ("single_tray_" if machine["single_tray"] else "") + machine["stage"]
-    elif drawer.get("enabled"):
+        if machine["advance"]:
+            curriculum = "machine"
+    elif drawer["enabled"]:
         task = "drawer"
-        label = drawer.get("experiment", "delayed")
+        label = drawer["experiment"]
     else:
         task = "lift"
-        label = "staged" if cfg["curriculum"]["enabled"] else "fixed"
-    sensor = task == "drawer" and drawer.get("sensors_only")
-    if sensor is not None:
-        cfg["critic_inputs"] = "sensors" if sensor else "privileged"
-    transfer = cfg["init_checkpoint"] is not None
-    cfg["actor_init"] = "transfer" if transfer else "scratch"
-    if not transfer:
-        cfg["critic_init"] = "scratch"
-    elif sensor is False and "critic_init" not in cfg:
-        cfg["critic_init"] = "transfer"
+        label = curriculum
+    cfg["actor_init"] = "transfer" if cfg["init_checkpoint"] is not None else "scratch"
     origin = f"from{cfg['parent_job']}" if "parent_job" in cfg else cfg["actor_init"]
-    curriculum = "staged" if cfg["curriculum"]["enabled"] else "fixed"
-    if task == "sponge_machine" and machine.get("advance"):
-        curriculum = "machine"
-    cfg.update(task=task, experiment=label, origin=origin, curriculum_type=curriculum,
+    sensor = task == "drawer" and drawer["sensors_only"]
+    masks = drawer["masks"] if task == "drawer" else "lift"
+    cfg.update(training_stack="torchrl", task=task, experiment=label, origin=origin,
+               curriculum_type=curriculum, critic_inputs="sensors" if sensor else "privileged",
                action_spread="adaptive" if ppo["adaptive_spread"] else "global",
                action_noise="correlated" if ppo["noise_rho"] else "independent",
-               exploration=drawer.get("curiosity", {}).get("method", "none") if task == "drawer" else "none",
-               memory_supervision=task == "sponge_machine" and machine["memory_weight"] > 0)
-    if "geometry_weight" in ppo:
-        cfg["geometry_supervision"] = bool(cfg.get("alignment") and ppo["geometry_weight"])
-    if "segmentation_weight" in desk:
-        masks = drawer["masks"] if task == "drawer" else "lift"
-        cfg["segmentation"] = masks if desk["enabled"] and desk["segmentation_weight"] else "none"
-    if "latency" in cfg:
-        cfg["latency_enabled"] = cfg["latency"]["enabled"]
-    if "dr" in cfg:
-        cfg["sensor_randomization"] = bool(cfg["dr"]["scale"])
-        cfg["motor_randomization"] = bool(cfg.get("dynamics", {}).get("scale"))
-        cfg["domain_randomization"] = randomized(cfg)
-    if "hardware" in cfg:
-        cfg["gpu_model"] = cfg["hardware"]
-        for model in ("A100", "H100", "4090"):
-            if model in cfg["hardware"]:
-                cfg["hardware"] = model
-                break
-    if "horizon" in cfg:
-        cfg.update(short_ticks=cfg["horizon"], deadline_ticks=cfg.get("episode_ticks") or cfg["horizon"])
+               exploration=drawer["curiosity"]["method"] if task == "drawer" else "none",
+               memory_supervision=task == "sponge_machine" and machine["memory_weight"] > 0,
+               geometry_supervision=bool(cfg["alignment"] and ppo["geometry_weight"]),
+               segmentation=masks if desk["enabled"] and desk["segmentation_weight"] else "none",
+               latency_enabled=cfg["latency"]["enabled"], sensor_randomization=bool(cfg["dr"]["scale"]),
+               motor_randomization=bool(cfg["dynamics"]["scale"]), domain_randomization=randomized(cfg),
+               short_ticks=cfg["horizon"], deadline_ticks=cfg["episode_ticks"] or cfg["horizon"],
+               gpu_model=cfg["hardware"])
+    for model in ("A100", "H100", "4090"):
+        if model in cfg["gpu_model"]:
+            cfg["hardware"] = model
+            break
     cfg.pop("parent_run", None)
     for key in ("init_checkpoint", "init_decoder"):
         cfg[key] = cfg[key] is not None
-    desk.pop("teacher", None)
     return cfg
 
 
@@ -93,12 +74,6 @@ def training_metrics(row, task):
         if name is None:
             name = task+"/"+(key.removeprefix("drawer_") if task == "drawer" else key)
         result[name] = value*1000 if key == "peak_z" else value
-    if "stage_success" in row:
-        # Older machine logs included deposit rehearsals in the aggregate.
-        result["train/success_all"] = row["success"]
-        result["train/success"] = result.pop(f"{task}/stage_success")
-        if "rehearsal_success" in row:
-            result.pop("train/success_short", None)
     return result
 
 
@@ -107,13 +82,13 @@ class Milestones:
     def __init__(self, cfg):
         self.staged = cfg["curriculum_type"] != "fixed"
         schedule = cfg["machine"] if cfg["task"] == "sponge_machine" else cfg["curriculum"]
-        self.window = deque(maxlen=schedule.get("window_updates", 0))
+        self.window = deque(maxlen=schedule["window_updates"])
         self.summary = {}
 
     def observe(self, row):
-        if not self.window.maxlen or (self.staged and row.get("curriculum_progress") != 1):
+        if self.staged and row.get("curriculum_progress") != 1:
             return
-        self.window.append(row["stage_success"] if "stage_success" in row else row["success"])
+        self.window.append(row["success"])
         if len(self.window) < self.window.maxlen:
             return
         rate = sum(self.window)/len(self.window)

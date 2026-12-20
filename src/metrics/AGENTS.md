@@ -18,7 +18,8 @@ Read this before changing a task, rollout, evaluator or W&B field. See
   `progress/steps` for sample efficiency and iteration for upload resumption.
 - Derive filters from resolved settings and actual initialization. Keep local
   paths private and task names out of display names. Map shared keys once in
-  `schema.py`, keep task diagnostics separate and translate old files on read.
+  `schema.py` and keep task diagnostics separate. Publish only the current
+  trainer and evaluator formats. Handle historical migrations separately.
   The publisher runs without PyTorch, Hydra or the simulator.
 - Test a short win, a late win and a miss, plus a failed terminal or rehearsal
   where applicable. Check the resulting W&B keys with a fake run. Never upload

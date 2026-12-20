@@ -166,8 +166,9 @@ Runs with at most two requested updates skip logging. Set `WANDB_MODE=disabled`
 to skip it for longer jobs. The trainer and evaluator keep writing local files
 even if W&B is unreachable.
 
-To backfill a finished job from the login checkout, run the following with
-the W&B interpreter. It resumes the same run ID and skips uploaded updates.
+To backfill a finished job in the current format from the login checkout,
+run the following with the W&B interpreter. It resumes the same run ID and
+skips uploaded updates.
 
 ```bash
 env -u PYTHONNOUSERSITE /usr/bin/python3 -m snellius.log_wandb outputs/policies/snellius-JOBID

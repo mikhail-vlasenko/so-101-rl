@@ -204,6 +204,7 @@ lift:
       effort: 0.001
   drawer:
     enabled: false
+    experiment: delayed  # short experiment label for W&B
     sensors_only: false  # value inputs from motor state and detached GRU, no auxiliary labels
     masks: lift  # lift = sponge + jaws, tray adds the moving drawer, handle separates its pull
     travel_m: 0.125

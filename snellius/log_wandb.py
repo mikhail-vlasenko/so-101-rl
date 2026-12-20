@@ -35,72 +35,37 @@ def history(path, done):
 
 
 def evaluation(folder, task):
-    """Select one complete final evaluation. Translate older files only at this boundary."""
+    """Select a single final checkpoint and seed for the entire evaluation matrix."""
     replay = folder/"eval_unassisted/metrics.json"
     if task == "lift" and replay.is_file():
         data = json.loads(replay.read_text())
-        modes = ["reference_mean", "reference_nominal"]
-        if "conditions" in data:
-            result = evaluation_metrics(data)
-            for key in ("empty", "retry", "recovered", "solver_limit"):
-                result["eval_lift/"+key] = data["mean"][key]/data["worlds"]
-        else:
-            result = {"eval/worlds": data["worlds"], "eval/seed": data["eval_seed"]}
-            if "episode_ticks" in data:
-                result["eval/horizon_ticks"] = data["episode_ticks"]
-            modes.extend(["mean", "nominal", "sample"])
-        for mode in modes:
+        result = evaluation_metrics(data)
+        for key in ("empty", "retry", "recovered", "solver_limit"):
+            result["eval_lift/"+key] = data["mean"][key]/data["worlds"]
+        for mode in ("reference_mean", "reference_nominal"):
             if mode not in data:
                 continue
-            prefix = "eval" if mode == "mean" else f"eval_{mode}"
             for key in ("ten", "short", "empty", "retry", "recovered", "table", "solver_limit"):
                 metric = {"ten": "success", "table": "floor_before_success"}.get(key, key)
-                result[f"{prefix}/{metric}"] = data[mode][key]/data["worlds"]
+                result[f"eval_{mode}/{metric}"] = data[mode][key]/data["worlds"]
         return result
 
     pattern = ("eval_machine_final_*/metrics.json" if task == "sponge_machine"
                else "eval*_lift_policy*/metrics.json")
-    result = {}
-    # Repeated evaluations may use different seeds. Take the newest complete
-    # row per condition as a unit so old optional fields cannot leak across runs.
     paths = sorted(folder.glob(pattern), key=lambda p: (p.stat().st_mtime_ns, p.name), reverse=True)
     for path in paths:
         data = json.loads(path.read_text())
         if data["checkpoint"] != "final.pt":
             continue
-        prefix = "eval_nominal" if data.get("nominal") else "eval"
-        if prefix+"/success" in result:
-            continue
-        row = data["history"][-1]
-        if "conditions" in data:
-            if result:
-                break
-            result = evaluation_metrics(data)
-            # Video diagnostics may cover a longer horizon than the training budget.
-            for k, v in row.items():
-                if k in ("seconds", "checkpoint", "short", "by_deadline"):
-                    continue
-                if k == "stage":
-                    result["eval/stage"] = v
-                else:
-                    result[f"eval_{task}/{k}"] = v
-            return result
-        scores = {k: v for k, v in row.items() if isinstance(v, (int, float)) and k != "seconds"}
-        scores.update(seed=data["seed"], worlds=data["worlds"], horizon_ticks=data["horizon"])
-        if "stage" in row:
-            scores["stage"] = row["stage"]
-        if "by_deadline" in scores:
-            scores["full_success"] = scores["success"]
-            scores["success"] = scores.pop("by_deadline")
-        elif "short" in scores:
-            # Fixed-horizon lift trains for the short benchmark duration.
-            scores["full_success"] = scores["success"]
-            scores["success"] = scores["short"]
-        for key, name in (("pinch", "grasp"), ("peak_mm", "peak_z_mm"), ("final", "retained")):
-            if key in scores:
-                scores[name] = scores.pop(key)
-        result.update({f"{prefix}/{k}": v for k, v in scores.items()})
-    return result
+        result = evaluation_metrics(data)
+        # Video diagnostics may cover a longer horizon than the training budget.
+        for key, value in data["history"][-1].items():
+            if key in ("seconds", "checkpoint", "short", "by_deadline"):
+                continue
+            prefix = "eval" if key == "stage" else f"eval_{task}"
+            result[f"{prefix}/{key}"] = value
+        return result
+    return {}
 
 
 def publish(folder, done, revision, *, local=False):
@@ -111,7 +76,7 @@ def publish(folder, done, revision, *, local=False):
         time.sleep(2)
     cfg = yaml.safe_load((folder/"config.yaml").read_text())
     settings = yaml.safe_load((Path(__file__).resolve().parents[1]/"conf/config.yaml").read_text())["wandb"]
-    if not settings["enabled"] or (cfg.get("updates") is not None and cfg["updates"] <= 2):
+    if not settings["enabled"] or (cfg["updates"] is not None and cfg["updates"] <= 2):
         return
     import wandb
 
@@ -147,8 +112,7 @@ def publish(folder, done, revision, *, local=False):
             run.define_metric(group+"/*", step_metric=axis)
         first = run.step
         for row in history(path, done):
-            if "success" in row:
-                milestones.observe(row)
+            milestones.observe(row)
             if row["iteration"] >= first:
                 run.log(training_metrics(row, task), step=row["iteration"])
         if done is not None and int(done.read_text()) != 0:
