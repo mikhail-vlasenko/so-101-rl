@@ -52,6 +52,13 @@ job_folder() {
 }
 
 evaluation=(src.eval --run "$run" --checkpoint final.pt --lift policy)
+if [[ ${1:-} == --fresh-cache ]]; then
+  # A single diagnostic can recompile without touching other jobs' caches.
+  export WARP_CACHE_PATH="$work/warp"
+  export CUDA_CACHE_PATH="$work/cuda"
+  mkdir -p "$WARP_CACHE_PATH" "$CUDA_CACHE_PATH"
+  shift
+fi
 case ${1:-} in
   --drawer-audit|--drawer-solver|--drawer-curve)
     audit=(--initial --seconds 900 --seconds 1800)

@@ -39,6 +39,12 @@ def test_submit_pins_source_and_evaluates_final(tmp_path):
 set -eu
 test "$(cat version)" = submitted
 test "$4" = src.train && mkdir -p "$6"
+if test "$4" = research.drawer_audit; then
+    test -d "$WARP_CACHE_PATH" && test -d "$CUDA_CACHE_PATH"
+    test "$WARP_CACHE_PATH" != "$CUDA_CACHE_PATH"
+    mkdir -p "$6"
+    printf '%s\\n' "$WARP_CACHE_PATH" "$CUDA_CACHE_PATH" > "$6/caches"
+fi
 printf '%s\\n' "$@" >> "$6/steps"
 """,
     }.items():
@@ -86,6 +92,16 @@ printf '%s\\n' "$@" >> "$6/steps"
     ]
     assert (pair/"paired-jobs.txt").read_text().splitlines() == ["42", "41"]
     assert (pair/"final.pt").read_text() == "final.pt"
+
+    env["SLURM_JOB_ID"] = "47"
+    subprocess.run(["bash", queued[0], revision, "--fresh-cache", "--drawer-solver",
+                    "823173", "1024", "42"], cwd=repo, env=env, check=True)
+    audit = repo/"outputs/policies/snellius-47"
+    assert (audit/"steps").read_text().splitlines() == [
+        "python", "-u", "-m", "research.drawer_audit", "--out", str(audit),
+        "--seed", "823173", "--worlds", "1024", "--solver-factor", "4", "--seconds", "900", str(run)]
+    for cache in (audit/"caches").read_text().splitlines():
+        assert Path(cache).parent.parent == tmp_path and not Path(cache).exists()
 
     for job, flags, recipe, replay in (
         ("44", ["--audit", "+recipe=staged_drive"], ["+recipe=staged_drive"], []),

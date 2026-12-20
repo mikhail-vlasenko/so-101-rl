@@ -181,6 +181,11 @@ W&B. Training jobs publish reference metrics alongside the candidate's scores.
 
 ### Warp kernel cache
 
+To diagnose a failed replay in isolation, put `--fresh-cache` immediately
+after the commit argument and before `--drawer-solver`. This compiles in the
+job's private temporary directory. Allow time for cold compilation. The
+job removes both temporary caches on exit and leaves shared caches alone.
+
 After a node failure, a cached Warp kernel may be corrupt. If the next job
 reports CUDA error 200 and a cached PTX file starts with zero bytes, retry
 with fresh cache directories. Keep the old directories intact for other jobs.
