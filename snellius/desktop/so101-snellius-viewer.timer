@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for a detached Snellius terminal during the graphical session
+PartOf=graphical-session.target
+
+[Timer]
+OnCalendar=*-*-* *:*:00/10
+AccuracySec=1s
+
+[Install]
+WantedBy=graphical-session.target

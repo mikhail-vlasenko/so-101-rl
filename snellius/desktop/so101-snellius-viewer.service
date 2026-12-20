@@ -1,0 +1,10 @@
+[Unit]
+Description=Reattach Ghostty to the existing Snellius SSH pane
+PartOf=graphical-session.target
+ConditionPathIsSocket=/tmp/tmux-%U/so101-snellius
+
+[Service]
+Type=exec
+# Match one live SSH pane with no attached client. Never create a server or login.
+ExecCondition=/usr/bin/sh -c 'test "$(/usr/bin/tmux -N -L so101-snellius list-panes -st =snellius -F "#{session_attached}:#{pane_current_command}:#{pane_dead}")" = 0:ssh:0'
+ExecStart=/usr/bin/ghostty --gtk-single-instance=false --confirm-close-surface=true --title=Snellius -e /usr/bin/tmux -N -L so101-snellius attach-session -t =snellius

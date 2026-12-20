@@ -40,6 +40,27 @@ Write and test scripts locally, including one-offs. Commit and push them
 from the desktop. Run the published scripts on Snellius with short arguments
 or a committed config. Use Open OnDemand Files for checkpoints and results.
 
+## Automatic terminal recovery on the desktop
+
+The optional systemd user timer checks every ten seconds during a graphical
+session. If the dedicated `snellius` session has exactly one live SSH pane and
+no attached client, it opens a Ghostty window with close confirmation enabled.
+It only reattaches to the existing session. It cannot restore a lost SSH
+connection, sign in, or submit a job.
+
+Install once from the local checkout on the Omarchy desktop with the default
+tmux socket directory and Ghostty installed.
+
+```bash
+install -Dm644 -t ~/.config/systemd/user snellius/desktop/so101-snellius-viewer.{service,timer}
+systemctl --user daemon-reload
+systemctl --user enable --now so101-snellius-viewer.timer
+```
+
+To leave the terminal closed, run `systemctl --user disable --now so101-snellius-viewer.timer`
+before closing the window. To end cluster access, end the tmux session as
+described above. Recovery stays idle until you start a new session yourself.
+
 ## Once per installation
 
 From the Snellius home directory:
