@@ -143,31 +143,55 @@ small): `conda install -n mujoco_env -c conda-forge 'tk=8.6.13=xft_*'`.
 
 ## Coding Principles
 
+- **Default to replacing the old path.** Before adding a flag, mode, or
+  parallel implementation, identify a current caller, experiment, artifact,
+  or safety requirement for each path. If the new behavior supersedes the
+  old one, migrate its callers and remove it in the same change.
+- **Share decisions that must agree.** Find the existing implementation
+  before writing another. If two paths differ in one rule, isolate that rule
+  and share the rest. Keep independent checks and genuinely different
+  protocols separate when combining them would hide the difference.
+- **Keep compatibility at the boundary.** Translate supported older formats
+  when reading them. Write only the current format. Loading a saved policy
+  rarely requires keeping its original trainer or launch options.
+- **Give experiments an exit.** Prefer a recipe for a change in settings.
+  Keep one-off comparisons outside the normal training path. When a study
+  ends, preserve the result and revision and retire superseded machinery.
 - **Fail fast, fail loud.** No blanket `try/except`, no `except Exception`, no
   swallowing errors. If something breaks, let it crash with a clear traceback. Only
   catch specific exceptions when there's a real recovery path.
 - **No magic.** No `getattr`/`setattr` with string keys, no `**kwargs` passthrough
   when explicit args work, no dynamic dispatch when a simple `if`/`dict` suffices.
   Code should be readable without running it.
-- **Single source of truth.** Don't duplicate constants, config values, or defaults
-  across files. One place defines it, everywhere else reads from there.
-  `conf/config.yaml` owns all hyperparameters.
+- **Single source of truth.** Define each constant once. Use `conf/config.yaml`
+  for shared defaults and recipes for experiment overrides. Use the same
+  Hydra keys in the CLI, panel and launchers. Read the composed values.
 - **No broken intermediate states.** Don't leave code half-working. If a change
   touches multiple files, all files must be consistent before moving on.
   Tests/imports should pass at every step.
 - **Explicit over defensive.** Require values instead of falling back to defaults
   silently (`cfg["key"]` not `cfg.get("key", default)`). If a required value is
   missing, that's a bug — surface it immediately.
-- **No dead code.** Delete unused variables, imports, and functions. Don't comment
-  things out "for later." Version control exists.
-- **No redundant comments.** Don't restate what the code already says. Comments
-  explain *why*, not *what*.
+- **Review what became obsolete.** Before committing, search for the old
+  names in code, config, launchers, panel forms, tests and docs. Remove
+  unused code and stale references within scope. Check saved artifacts and
+  hardware contracts before treating a missing caller as proof of disuse.
+- **Keep comments current.** Explain constraints, units and surprising
+  decisions. Leave change history in Git and findings in `IMPROVEMENTS.md`.
 - **Detailed commit messages.** For non-trivial changes, use a descriptive subject
   plus a body that explains the behavior and contracts changed, important cross-file
   effects or decisions, and the verification performed. Avoid subject-only summaries
   that make the diff necessary to understand the commit.
-- **Verify env behavior with tests, not inline scripts.** When checking that an
-  environment, reward, or observation pipeline behaves as intended, write a pytest
-  under `tests/` (e.g. `tests/env/test_obs_noise.py`) and run it with
-  `pytest tests/<file>.py -v`. Tests are cheap, reusable, and document the contract;
-  ad-hoc `python -c` snippets disappear after one use.
+- **Test a failure you can name.** Verify environment, reward and observation
+  behavior with pytest under `tests/` instead of inline scripts. Set inputs
+  explicitly. A harmless refactor or tuning change should leave the test
+  valid. Pin exact values, layouts or wording only when they are part of
+  the contract. Exercise third-party behavior through the project code
+  that depends on it.
+
+### Questions to ask before finishing a nontrivial change
+
+1. What can I delete because of this change?
+2. Which future changes am I making harder or more expensive?
+3. Would I introduce every remaining option if I were implementing this
+   feature from scratch today?
