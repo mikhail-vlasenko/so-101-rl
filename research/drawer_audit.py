@@ -16,6 +16,7 @@ from src import drawer
 from src.eval import saved_config
 from src.lift_env import config
 from src.lift_replay import ReplayLift, fingerprint
+from src.table import lift_scene
 from src.train import policy, setup
 
 
@@ -97,6 +98,7 @@ def compare(env, folders, out, seconds, initial):
             if result["starts"] != signature:
                 raise ValueError("Mismatched initial scene or wrist image")
             result.update(seed=env.w.eval_seed, folder=folder.name, checkpoint=path.name,
+                          iterations=env.model.opt.iterations, ls_iterations=env.model.opt.ls_iterations,
                           seconds=round(elapsed, 2), gained=int((wins & ~reference).sum()),
                           lost=int((reference & ~wins).sum()))
             print("DRAWER", json.dumps(result, allow_nan=False), flush=True)
@@ -104,15 +106,26 @@ def compare(env, folders, out, seconds, initial):
             (out/f"{folder.name}-{path.stem}.json").write_text(json.dumps(result, indent=2)+"\n")
 
 
+def reference_env(cfg, solver_factor):
+    """Raise both Newton and line-search caps before Warp graph capture."""
+    if solver_factor < 1:
+        raise ValueError("Expected a positive solver factor")
+    setup(cfg.lift.eval_seed)
+    scene = lift_scene(cfg.lift)
+    scene.option.iterations *= solver_factor
+    scene.option.ls_iterations *= solver_factor
+    return ReplayLift(cfg, evaluation=True, scene=scene)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--worlds", type=int, required=True)
+    parser.add_argument("--solver-factor", type=int, default=1)
     parser.add_argument("--initial", action="store_true")
     parser.add_argument("--seconds", action="append", type=int, default=[])
     parser.add_argument("folders", type=Path, nargs="+")
     args = parser.parse_args()
     cfg = config(["+recipe=drawer", f"lift.worlds={args.worlds}", f"lift.eval_seed={args.seed}"])
-    setup(args.seed)
-    compare(ReplayLift(cfg, evaluation=True), args.folders, args.out, args.seconds, args.initial)
+    compare(reference_env(cfg, args.solver_factor), args.folders, args.out, args.seconds, args.initial)

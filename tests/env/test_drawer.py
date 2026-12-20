@@ -170,11 +170,16 @@ def test_drawer_ppo_and_live_evaluation(tmp_path):
     assert (path.parent/"live.npz").is_file()
     assert not (path.parent/"shift_live.npz").exists()
 
-    from research.drawer_audit import compare
-    from src.lift_replay import ReplayLift
+    from research.drawer_audit import compare, reference_env
     audit = tmp_path/"paired"
-    compare(ReplayLift(cfg, evaluation=True), [run], audit, [], True)
+    compare(reference_env(cfg, 1), [run], audit, [], True)
     first = json.loads((audit/"drawer-initial.json").read_text())
     final = json.loads((audit/"drawer-final.json").read_text())
     assert first["starts"] == final["starts"]
     assert first["wins"] + final["gained"] - final["lost"] == final["wins"]
+    strict = tmp_path/"strict"
+    compare(reference_env(cfg, 4), [run], strict, [], False)
+    check = json.loads((strict/"drawer-final.json").read_text())
+    assert check["starts"] == final["starts"]
+    assert check["iterations"] == 4*final["iterations"]
+    assert check["ls_iterations"] == 4*final["ls_iterations"]

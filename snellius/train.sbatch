@@ -53,7 +53,11 @@ job_folder() {
 
 evaluation=(src.eval --run "$run" --checkpoint final.pt --lift policy)
 case ${1:-} in
-  --drawer-audit)
+  --drawer-audit|--drawer-solver)
+    audit=(--initial --seconds 900 --seconds 1800)
+    if [[ $1 == --drawer-solver ]]; then
+      audit=(--solver-factor 4 --seconds 900)
+    fi
     seed=${2:?Expected a fresh evaluation seed}
     worlds=${3:?Expected a rollout count}
     shift 3
@@ -62,7 +66,7 @@ case ${1:-} in
       sources+=("$(job_folder "$job")")
     done
     srun python -u -m research.drawer_audit --out "$run" --seed "$seed" --worlds "$worlds" \
-      --initial --seconds 900 --seconds 1800 "${sources[@]}"
+      "${audit[@]}" "${sources[@]}"
     printf '%s\n' "$revision" > "$run/commit.txt"
     exit 0
     ;;

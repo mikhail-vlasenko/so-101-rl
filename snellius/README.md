@@ -125,6 +125,9 @@ This reads the initial, 15-minute, 30-minute and final policies available
 from each run. It uses the original closed drawer for 20 seconds, checks
 the initial wrist frames and poses match, and reports paired changes against
 the first initial policy. Search the Slurm log for `DRAWER` for the scores.
+Use `--drawer-solver` with the same arguments to check the 15-minute and
+final policies with both solver iteration limits quadrupled. Compare the
+start fingerprints before interpreting changes in success and solver flags.
 
 Non-test jobs stream flushed PPO updates to the configured W&B project
 under `wrist-snellius-JOBID`. The output folder contains `wandb-url.txt`.
