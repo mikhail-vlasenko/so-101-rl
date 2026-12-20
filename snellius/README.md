@@ -157,6 +157,8 @@ Use `--drawer-curve` for early acquisition. It adds the last checkpoints
 saved within five and ten minutes of training to the 15-minute and final
 comparison, including the initial policy. Use runs of at least five minutes.
 
+Pass `lift.run_name=low-lr` or another short variant label with the training
+overrides. Keep the Slurm reservation token as the job name.
 See [comparing tasks](../training.md#comparing-tasks-in-wb) for metric definitions.
 Non-test jobs stream flushed PPO updates to the configured W&B project
 under `wrist-snellius-JOBID`. The output folder contains `wandb-url.txt`.
@@ -166,8 +168,9 @@ Runs with at most two requested updates skip logging. Set `WANDB_MODE=disabled`
 to skip it for longer jobs. The trainer and evaluator keep writing local files
 even if W&B is unreachable.
 
-To backfill a finished job from the login checkout, run the following with
-the W&B interpreter. It resumes the same run ID and skips uploaded updates.
+To backfill a finished job in the current format from the login checkout,
+run the following with the W&B interpreter. It resumes the same run ID and
+skips uploaded updates.
 
 ```bash
 env -u PYTHONNOUSERSITE /usr/bin/python3 -m snellius.log_wandb outputs/policies/snellius-JOBID

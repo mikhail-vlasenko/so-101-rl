@@ -204,6 +204,7 @@ lift:
       effort: 0.001
   drawer:
     enabled: false
+    experiment: delayed  # short experiment label for W&B
     sensors_only: false  # value inputs from motor state and detached GRU, no auxiliary labels
     masks: lift  # lift = sponge + jaws, tray adds the moving drawer, handle separates its pull
     travel_m: 0.125
@@ -244,6 +245,7 @@ lift:
     damping: 0.15  # shared multiplier for actuator and joint damping on each axis
     friction: 0.25
     payload: 0.20  # vary welded mass and inertia together when mounted
+  run_name: null  # W&B legend label for this variant, defaults to the experiment label
   seed: 43
   eval_seed: 7849
   seconds: 600
