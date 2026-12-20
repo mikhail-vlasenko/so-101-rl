@@ -10,13 +10,12 @@ import numpy as np
 import torch
 
 from src.eval import reset_trial
-from src.train import policy_rgb
 from real.twin.constants import DRIVE_SESSION
 
 
 @torch.no_grad()
 def trial(env, net, *, clear, save):
-    w, task = env.w, env.machine
+    task = env.machine
     reset_trial(env)
     initial, cases = env.q.clone(), task.case.clone()
     actor = net.episode()
@@ -24,14 +23,14 @@ def trial(env, net, *, clear, save):
     frames, poses, colors = [], [], []
     for _ in range(env.limit):
         state, _ = env.observe()
+        frame = net.prepare(env.rgb)
         if save:
-            image = policy_rgb(env.rgb[rows], w.input_mode)
-            frames.append((image*255).round().byte())
+            frames.append((frame[rows]*255).round().byte())
             poses.append(env.q[rows])
             colors.append(task.color[rows])
         if clear and actor.hidden is not None:
             actor.hidden.masked_fill_(task.just_accepted[None, :, None], 0.)
-        action = actor.mean(env.rgb, state)
+        action, _ = actor.distribution_prepared(frame, state)
         env.step(action.masked_fill(env.done[:, None], 0.))
     env.check()
     metrics = task.metrics()

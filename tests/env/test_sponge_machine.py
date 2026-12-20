@@ -281,7 +281,7 @@ def test_machine_milestones_and_credit():
 
 
 @gpu
-def test_machine_ppo_and_paired_evaluation(tmp_path, request):
+def test_machine_ppo_and_paired_evaluation(tmp_path, request, monkeypatch):
     pytest.importorskip("torchrl")
     precision = torch.get_float32_matmul_precision()
     request.addfinalizer(lambda: torch.set_float32_matmul_precision(precision))
@@ -292,12 +292,25 @@ def test_machine_ppo_and_paired_evaluation(tmp_path, request):
     row = json.loads((run/"train.jsonl").read_text())
     assert row["stage"] == "transfer" and row["active_steps"] == 128
     assert np.isfinite(row["loss"]) and row["rule_strength"] == 0.
+    # Use a recognizable signal so a replay re-pooled from raw RGB would fail.
+    prepare = Policy.prepare
+    inputs = []
+
+    def marked_frame(net, rgb):
+        frame = 1 - prepare(net, rgb)
+        inputs.append(frame)
+        return frame
+
+    monkeypatch.setattr(Policy, "prepare", marked_frame)
     evaluate(run, ["lift.machine.stage=rule"], "final.pt", lift="policy")
     path, = run.glob("eval_machine_final_*/metrics.json")
     score, = json.loads(path.read_text())["history"]
     assert score["stage"] == "rule" and score["rule_strength"] == 1.
     assert "reset/machine_deposit" in score
+    ticks = cfg.lift.episode_ticks
+    assert len(inputs) == 2*ticks  # live and memory-cleared
     with np.load(path.parent/"live.npz") as data:
-        assert data["rgb"].shape == (16, 8, 32, 32, 3)
+        expected = (torch.stack(inputs[:ticks])*255).round().byte().cpu().numpy()
+        np.testing.assert_array_equal(data["rgb"], expected[:, data["rows"]])
         assert data["color"].shape == (16, 8)
         assert sorted(data["case"]) == list(range(8))
