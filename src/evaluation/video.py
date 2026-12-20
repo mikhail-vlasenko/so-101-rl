@@ -76,6 +76,9 @@ def render(folder):
                 m.mat_rgba[m.material("groundplane").id, :3] = ref["table_rgb"][index]
             row = ref["rows"][index]
             if machine:
+                if w.machine.single_tray:
+                    ids = sponge_machine.tray_geoms(m)
+                    m.geom_pos[ids, 1] = signs[index]*np.abs(m.geom_pos[ids, 1])
                 cam.lookat[:] = [w.machine.center_x, 0, .10]
                 cam.distance, cam.elevation, cam.azimuth = .62, -45, 180
             elif single:

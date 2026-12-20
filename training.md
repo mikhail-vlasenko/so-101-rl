@@ -129,6 +129,15 @@ and curriculum, so select the intended stage for continuations.
 | rule | Same color returns to source, changed color goes opposite | 80% |
 | delay | Repeat the rule at successively longer delays | 80% per delay |
 
+Use [single_tray](conf/recipe/single_tray.yaml) to practice both directions
+before the two-drawer rule. This 10 s variant reflects one physical tray
+around the central machine each reset. Delivery starts with the sponge in
+the machine and the tray rim visible in wrist RGB. A quarter of the worlds
+rehearse deposits. The gate uses the ten-update mean of the lower of the
+two side success rates at each update. Transfer then practices a round trip
+to the same tray regardless of color. It stays there until a new run with
+the two-drawer recipe. Compare `left_success` and `right_success` separately.
+
 In deliver training one eighth of worlds rehearse deposit. They do not
 vote on promotion. In rule training, wrong placements end the episode
 as failures immediately. Their delivery bonus fades to zero over 25

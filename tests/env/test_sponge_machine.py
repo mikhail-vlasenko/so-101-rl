@@ -49,8 +49,10 @@ def test_rule_and_schedule():
 def test_pre_shaping_checkpoint(tmp_path):
     settings = OmegaConf.to_container(machine().lift, resolve=True)
     del settings["machine"]["reward"]["set_down"]
+    del settings["machine"]["single_tray"]
     OmegaConf.save(settings, tmp_path/"config.yaml")
-    assert saved_config(tmp_path).lift.machine.reward.set_down == 0.
+    saved = saved_config(tmp_path).lift.machine
+    assert saved.reward.set_down == 0. and not saved.single_tray
 
 
 def test_lift_transfer():
@@ -132,8 +134,57 @@ def test_machine_reset():
 
 
 @gpu
-def test_physical_exchange():
-    cfg = machine("lift.machine.stage=rule", "lift.machine.jitter_xy=0")
+def test_single_tray_training(tmp_path):
+    pytest.importorskip("torchrl")
+    parent = tmp_path/"parent.pt"
+    torch.save(Policy(config(["recipe=staged"]).lift, 24, 48).state_dict(), parent)
+    cfg = config(["recipe=single_tray", "lift.worlds=32", "lift.updates=2",
+                  f"lift.init_checkpoint={parent}"])
+    run = tmp_path/"single"
+    train(run, cfg)
+    row = json.loads((run/"train.jsonl").read_text().splitlines()[-1])
+    assert row["stage"] == "deliver" and row["case_0/trials"] == 3
+    assert row["stage_success"] == pytest.approx((row["left_success"]+row["right_success"])/2)
+    evaluate(run, [], "final.pt")
+    path, = run.glob("eval_machine_final_*/metrics.json")
+    score, = json.loads(path.read_text())["history"]
+    assert score["case_0/trials"] == 4
+    assert score["success"] == (score["left_success"]+score["right_success"])/2
+    with pytest.raises(ValueError, match="both return trays"):
+        evaluate(run, ["lift.machine.stage=rule"], "final.pt")
+
+
+@gpu
+def test_single_tray_starts():
+    cfg = machine("lift.worlds=128", "lift.machine.single_tray=true", "lift.machine.stage=deliver")
+    env = LiftEnv(cfg)
+    task = env.machine
+    for _ in range(3):
+        env.reset()
+        assert (task.target == task.source).all()
+        assert task.source[~task.rehearsal].bincount().tolist() == [56, 56]
+        assert task.source[task.rehearsal].bincount().tolist() == [8, 8]
+        xyz = wp.to_torch(env.d.geom_xpos)
+        base, end, near, far = task.tray_ids
+        torch.testing.assert_close(xyz[:, base, 1], task.source_y/2)
+        torch.testing.assert_close(xyz[:, end, 1], 1.5*task.source_y)
+        ids = env.workspace.seg[..., 0]
+        visible = ((ids == end) | (ids == near) | (ids == far)).sum(1)
+        assert (visible[task.output] >= cfg.lift.workspace.min_pixels).all()
+        env.xyz[task.output, 1] = -task.source_y[task.output]
+        task.second.fill_(True)
+        env.grasp.fill_(True)
+        env.free.fill_(True)
+        flags = torch.full((env.steps, env.n), 4, device="cuda", dtype=torch.int32)
+        task.step(env, flags)
+        assert not task.carried[task.output].any()
+
+
+@gpu
+@pytest.mark.parametrize("single", [False, True])
+def test_physical_exchange(single):
+    stage = "transfer" if single else "rule"
+    cfg = machine(f"lift.machine.stage={stage}", f"lift.machine.single_tray={single}", "lift.machine.jitter_xy=0")
     env = LiftEnv(cfg)
     env.reset()
     task = env.machine
@@ -173,6 +224,10 @@ def test_physical_exchange():
             assert not env.done.any()
             assert (task.color == task.outgoing).all()
     assert env.success.all() and task.correct.all()
+    if single:
+        assert task.metrics()["left_success"] == task.metrics()["right_success"] == 1
+        for _ in range(c.window_updates):
+            assert not task.schedule.observe(1.)
     assert (task.over_machine & task.on_machine & task.released).all()
     if frames:
         preview(env.model, cfg.lift.machine, frames, Path(os.environ["MACHINE_PREVIEW"]))

@@ -169,6 +169,7 @@ wandb:
 lift:
   machine:
     enabled: false
+    single_tray: false  # one physical source/return tray per episode, stop at transfer
     stage: deposit  # deposit, deliver, transfer, rule, delay
     advance: true   # false trains the selected stage in isolation
     thresholds: [0.90, 0.90, 0.85, 0.80, 0.80]

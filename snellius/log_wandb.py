@@ -150,6 +150,8 @@ def publish(folder, done, revision, *, local=False):
         label = cfg["drawer"].get("experiment", "delayed")
     elif task == "sponge_machine":
         label = cfg["machine"]["stage"]
+        if cfg["machine"]["single_tray"]:
+            label = "single_tray_" + label
     else:
         label = "staged" if cfg["curriculum"]["enabled"] else "fixed"
     cfg.update(task=task, experiment=label, origin=origin)

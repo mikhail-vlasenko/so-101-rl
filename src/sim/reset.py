@@ -200,6 +200,12 @@ class Workspace:
                 move |= self.visible_pixels(env) > 0
             else:
                 pixels = self.visible_pixels(env)
+            if env.machine and env.machine.c.single_tray:
+                # The delivery starts should expose the available drawer in wrist RGB.
+                _, end, near, far = env.machine.tray_ids
+                ids = self.seg[..., 0]
+                walls = (ids == end) | (ids == near) | (ids == far)
+                move |= env.machine.output & (walls.sum(1) < self.cfg.min_pixels)
             retry = (pixels < self.cfg.min_pixels) | move
             if env.noise_model:
                 eye = wp.to_torch(env.d.cam_xpos)[:, env.noise_model.cam]

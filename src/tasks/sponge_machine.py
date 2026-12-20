@@ -14,6 +14,7 @@ STAGES = ("deposit", "deliver", "transfer", "rule", "delay")
 # Source side, visible color, output phase, processing, timer, progress,
 # destination (after emission), deposit-only flag and current rule strength.
 EXTRA = 9
+TRAY_WALLS = ("partition_3", "rim_-1_1", "rim_1_1")
 
 
 def enabled(w):
@@ -46,14 +47,22 @@ def add_machine(spec, c):
         base.add_geom(name=name, type=box, pos=pos, size=size, rgba=[*color, 1])
 
     dark, blue, wood = [.17, .24, .32], [.10, .48, .77], [.68, .47, .28]
-    part("machine_base", [0, 0, c.base_height/2], [x+2*t, c.pitch+y+2*t, c.base_height/2], dark)
+    shift = c.pitch/2 if c.single_tray else 0.
+    part("machine_base", [0, shift, c.base_height/2], [x+2*t, c.pitch+y+2*t-shift, c.base_height/2], dark)
     for i, offset in enumerate((-1.5, -.5, .5, 1.5)):
+        if c.single_tray and i == 0:
+            continue
         part(f"partition_{i}", [0, offset*c.pitch, z], [x, t, c.rim/2], blue if i in (1, 2) else wood)
     for side in (-1, 1):
-        for lane in (-1, 0, 1):
+        for lane in ((0, 1) if c.single_tray else (-1, 0, 1)):
             part(f"rim_{side}_{lane}", [side*(x+t), lane*c.pitch, z],
                  [t, c.pitch/2, c.rim/2], wood if lane else blue)
     spec.body("cube").pos = [c.center_x, 0, c.base_height+half[2]]
+
+
+def tray_geoms(model):
+    """The center walls remain fixed. Reflect only the support and outer walls."""
+    return [model.geom(name).id for name in ("machine_base", *TRAY_WALLS)]
 
 
 class Schedule:
@@ -61,6 +70,8 @@ class Schedule:
     def __init__(self, c):
         self.c = c
         self.stage = c.stage
+        if c.single_tray and self.stage in ("rule", "delay"):
+            raise ValueError("Color-rule trials need both return trays")
         self.delay = 1 if self.stage == "delay" else 0
         self.ramp = c.rule_updates
         self.window = deque(maxlen=c.window_updates)
@@ -82,7 +93,7 @@ class Schedule:
         return self.c.delay_ticks[self.delay]
 
     def observe(self, rate):
-        if not self.c.advance:
+        if not self.c.advance or (self.c.single_tray and self.stage == "transfer"):
             return False
         if self.stage == "rule" and self.strength < 1:
             self.ramp += 1
@@ -124,6 +135,13 @@ class Machine:
                 c.withdraw, c.reward.reach_width) <= 0 or c.lift_height <= c.rim+env.half[0, 2]):
             raise ValueError("Check machine lift, clearance, set-down credit and settling parameters")
         self.support = env.model.geom("machine_base").id
+        if c.single_tray:
+            import warp as wp
+
+            self.tray_ids = tray_geoms(env.model)
+            self.tray_y = env.q.new_tensor(env.model.geom_pos[self.tray_ids, 1])
+            # Warp caches static world geometry once at make_data.
+            self.geom_xpos = wp.to_torch(env.d.geom_xpos)
         dof = int(env.model.joint("cube_joint").dofadr[0])
         self.velocity = env.v[:, dof:dof+6]
         self.colors = env.q.new_tensor(list(map(list, c.colors)))
@@ -143,10 +161,19 @@ class Machine:
         self.source = self.case // 4
         self.incoming = self.case // 2 % 2
         self.outgoing = self.case % 2
-        self.target = destination(self.source, self.incoming, self.outgoing)
+        self.target = self.source if c.single_tray else destination(self.source, self.incoming, self.outgoing)
         stage = self.schedule.stage
+        if c.single_tray:
+            if stage in ("rule", "delay"):
+                raise ValueError("Color-rule trials need both return trays")
+            self.geom_xpos[:, self.tray_ids, 1] = (1-2*self.source[:, None])*self.tray_y
         count = int(n*c.rehearsal) if stage == "deliver" and not env.audit else 0
-        self.rehearsal = torch.randperm(n, device=env.q.device) < count
+        if c.single_tray:
+            if count % 8:
+                raise ValueError("Single-tray rehearsal needs a multiple of eight worlds")
+            self.rehearsal = order < count
+        else:
+            self.rehearsal = torch.randperm(n, device=env.q.device) < count
         self.deposit_only = self.rehearsal | (stage == "deposit")
         self.output = ~self.rehearsal & (stage == "deliver")
         self.wait = torch.zeros_like(order)
@@ -191,7 +218,9 @@ class Machine:
         active = live & ~waiting
         side = (env.xyz[:, 1] < 0).long()
         offset = (env.xyz[:, :2]-self.center[:2]).abs()
-        offset[:, 1] = torch.where(self.output, (offset[:, 1]-c.pitch).abs(), offset[:, 1])
+        output_offset = ((env.xyz[:, 1]-self.source_y).abs() if c.single_tray
+                         else (offset[:, 1]-c.pitch).abs())
+        offset[:, 1] = torch.where(self.output, output_offset, offset[:, 1])
         inside = (offset+footprint(env.sponge[:, 3:], env.half) <= self.bounds).all(1)
         high = env.xyz[:, 2] >= c.base_height+c.lift_height
         loaded = active & env.grasp & env.free
@@ -283,6 +312,12 @@ class Machine:
             result[key] = value[main].float().mean().item()
         if "correct_placement" in measures and self.placed.any():
             result["destination_accuracy"] = self.correct[self.placed].float().mean().item()
+        if self.c.single_tray:
+            for i, name in enumerate(("left", "right")):
+                rows = main & (self.source == i)
+                result[name+"_success"] = self.done[rows].float().mean().item()
+                if self.schedule.stage != "deposit":
+                    result[name+"_pickup"] = self.second[rows].float().mean().item()
         completed = self.done & main
         if completed.any():
             result["completion_seconds"] = self.finish_tick[completed].float().mean().item()*self.tick_seconds

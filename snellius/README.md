@@ -117,6 +117,8 @@ For the [sponge machine](../training.md#sponge-machine), pass
 `--machine-from JOBID` followed by overrides. Use a staged GRU lift
 parent with a segmentation decoder. The job starts with deposit practice,
 logs each curriculum transition and evaluates the last trained stage.
+Use `--single-tray-from JOBID` for the one-drawer practice recipe. Resume
+the two-drawer task with `--machine-from JOBID lift.machine.stage=rule`.
 To compare a promotion checkpoint and a later policy on the same starts,
 pass `--machine-eval STAGE SEED JOB CHECKPOINT [JOB CHECKPOINT ...]`.
 Repeat the job ID for two checkpoints of one run. This writes each parent’s

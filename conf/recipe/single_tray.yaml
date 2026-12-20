@@ -1,0 +1,13 @@
+# @package lift
+# Learn both directions from the visible drawer before testing the color rule.
+defaults:
+  - sponge_machine
+  - _self_
+machine:
+  single_tray: true
+  stage: deliver
+  rehearsal: 0.25
+episode_ticks: 150
+ppo:
+  batch: 1200
+  reset_spread: true

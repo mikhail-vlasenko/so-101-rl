@@ -120,7 +120,8 @@ def train(out, cfg):
                 metrics_row.update(task.metrics())
                 rate = env.success[~task.rehearsal].float().mean().item()
                 metrics_row["stage_success"] = rate
-                promoted = task.schedule.observe(rate)
+                gate = min(metrics_row["left_success"], metrics_row["right_success"]) if task.c.single_tray else rate
+                promoted = task.schedule.observe(gate)
                 if promoted:
                     print(f"Machine advancing to {task.schedule.stage}, delay {task.schedule.ticks}", flush=True)
             if curriculum:

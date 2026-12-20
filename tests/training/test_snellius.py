@@ -105,6 +105,7 @@ printf '%s\\n' "$@" >> "$6/steps"
             assert steps[steps.index("--reference")+1] == str(control/"final.pt")
 
     for job, task, recipe in (("47", "machine", "sponge_machine"),
+                              ("51", "single-tray", "single_tray"),
                               ("48", "curious", "curious"), ("49", "drawer", "drawer")):
         env["SLURM_JOB_ID"] = job
         subprocess.run(["bash", queued[0], revision, f"--{task}-from", "41", "lift.seed=123"],

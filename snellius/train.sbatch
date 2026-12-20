@@ -99,9 +99,10 @@ case ${1:-} in
     control=$(job_folder "${2:?Expected a lift or drawer job ID}")
     set -- recipe=curious "+lift.parent_job=$2" "lift.init_checkpoint=\"$control/final.pt\"" "${@:3}"
     ;;
-  --machine-from|--drawer-from)
+  --machine-from|--single-tray-from|--drawer-from)
     recipe=drawer
     if [[ $1 == --machine-from ]]; then recipe=sponge_machine; fi
+    if [[ $1 == --single-tray-from ]]; then recipe=single_tray; fi
     control=$(job_folder "${2:?Expected a lift or drawer job ID}")
     test -r "$control/segmentation.pt" || { echo "Missing $control/segmentation.pt" >&2; exit 1; }
     set -- "recipe=$recipe" "+lift.parent_job=$2" "lift.init_checkpoint=\"$control/final.pt\"" \
