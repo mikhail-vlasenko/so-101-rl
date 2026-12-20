@@ -18,6 +18,14 @@ from torchrl.objectives.value.functional import generalized_advantage_estimate
 from src.visual_curiosity import VisualCuriosity
 
 
+def reward_categories(reward, valid):
+    """Below, near and above typical reward, independent of the reward scale."""
+    median = reward[valid].median()
+    spread = (reward[valid]-median).abs().median()
+    delta = reward-median
+    return 1+(delta > 2*spread).long()-(delta < -2*spread).long()
+
+
 def residual_rewards(reward, valid, gamma, typical):
     """Subtract a time-only value prior without changing the episode ranking.
 
@@ -165,6 +173,12 @@ class PPO:
         self.curiosity = curiosity
         self.p = p
         self.typical = None
+        self.reward_head = None
+        if p.predict_reward:
+            if not net.sensors_only or not net.terminate or p.predict_reward < 0:
+                raise ValueError("Reward prediction requires finite sensor-only PPO and a positive weight")
+            with torch.random.fork_rng(devices=[]):
+                self.reward_head = nn.Linear(net.correction.geometry[0].in_features, 3).to(net.logstd.device)
         self.loss_fn = objective(net.critic, p)
         self.rehearsal = None
         if p.rehearsal.updates:
@@ -240,6 +254,9 @@ class PPO:
         batch = batch.exclude("loc", "scale")
         if labels:
             batch["labels"] = torch.cat(labels)
+        if self.reward_head is not None:
+            classes = reward_categories(rew, valid)
+            batch["reward_class"] = classes.flatten()
         metrics = torch.stack([rew.sum(0).mean(), grip.any(0).float().mean(),
                                ((z >= env.height) & grip).any(0).float().mean(),
                                won[-1].float().mean(), z.amax(0).mean()])
@@ -258,6 +275,10 @@ class PPO:
     def update(self, opt, batch, decoder=None, weight=0.):
         net, p = self.net, self.p
         stats = []
+        if self.reward_head is not None:
+            classes = batch["reward_class"][batch["valid"]]
+            counts = torch.bincount(classes, minlength=3).float()
+            balance = counts.clamp_min(1).rsqrt()
         for sample, positions in minibatches(batch, net.sequence, p):
             rgb = sample["rgb"]
             mean, features, _, _, logstd = net(
@@ -277,6 +298,10 @@ class PPO:
             if weight:
                 segmentation_loss = decoder.loss(net, rgb, sample["labels"])
                 loss = loss + weight*segmentation_loss
+            if self.reward_head is not None:
+                logits = self.reward_head(features)
+                classification = nn.functional.cross_entropy(logits, sample["reward_class"], weight=balance)
+                loss = loss + p.predict_reward*classification
             with torch.no_grad():
                 # Keep the nonnegative KL estimator used by historical audits.
                 dist = self.loss_fn.actor_network.get_dist(sample)

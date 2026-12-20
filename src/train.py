@@ -494,6 +494,8 @@ def train(out, cfg):
         else:
             curiosity = Curiosity(w.drawer.curiosity, net.logstd.device, w.seed)
     learner = PPO(net, w.ppo, curiosity)
+    if learner.reward_head is not None:
+        opt.add_param_group(dict(params=learner.reward_head.parameters()))
     curriculum = Curriculum(w) if w.curriculum.enabled else None
     torch.save(net.state_dict(), out/'initial.pt')
     torch.cuda.synchronize()
@@ -549,6 +551,8 @@ def train(out, cfg):
             iteration = next_iteration
             lr = w.ppo.lr + (w.ppo.final_lr-w.ppo.lr)*fraction
             opt.param_groups[0]["lr"] = lr
+            if learner.reward_head is not None:
+                opt.param_groups[-1]["lr"] = lr
             if w.alignment:
                 opt.param_groups[1]["lr"] = lr*w.ppo.base_lr_ratio
             stats = learner.update(opt, batch, decoder, weight)

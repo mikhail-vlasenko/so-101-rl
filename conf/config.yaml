@@ -659,6 +659,7 @@ lift:
     clip: 0.2
     center_by_tick: false  # center advantages over live worlds at the same time
     residual_value: false  # subtract a time-only potential inferred from typical reward
+    predict_reward: 0.0  # auxiliary external reward classification from current RGB
     rehearsal:
       updates: 0  # optional actor-only self-imitation steps after each PPO update
       episodes: 32  # best trajectories retained by external episode return

@@ -14,6 +14,17 @@ def settings(method):
     return cfg
 
 
+def test_reward_classes_ignore_padding_and_scale():
+    pytest.importorskip("torchrl")
+    from src.ppo import reward_categories
+
+    rewards = torch.tensor([-4., -1., 0., 1., 6., 0., 0., 0.])
+    live = torch.arange(len(rewards)) < 5
+    expected = torch.tensor([0, 1, 1, 1, 2])
+    for r in (rewards, 2*rewards+4):
+        torch.testing.assert_close(reward_categories(r, live)[live], expected)
+
+
 def test_neighbors_are_earlier_in_the_same_episode():
     z = torch.tensor([[0., 1.], [1., 1.], [3., 1.], [0., 1.]]).unsqueeze(-1)
     torch.testing.assert_close(episodic_distance(z, 1),
@@ -81,6 +92,7 @@ def test_sensor_only_ppo(tmp_path):
                   "lift.drawer.curiosity.method=disagreement", "lift.updates=1"])
     env = LiftEnv(cfg)
     net = policy(env)
+    cfg.lift.ppo.predict_reward = .1
     setup(15)
     batch, metrics = PPO(net, cfg.lift.ppo).collect(env)
     assert "labels" not in batch
@@ -91,6 +103,7 @@ def test_sensor_only_ppo(tmp_path):
         cur = VisualCuriosity(settings(method), "cuda", 15)
         other, stats = PPO(net, cfg.lift.ppo, cur).collect(env)
         torch.testing.assert_close(other["action"], batch["action"])
+        torch.testing.assert_close(other["reward_class"], batch["reward_class"])
         torch.testing.assert_close(metrics, stats[:-2])
         assert stats[-2] > 0 and stats.isfinite().all()
         assert not torch.equal(batch["value_target"], other["value_target"])
