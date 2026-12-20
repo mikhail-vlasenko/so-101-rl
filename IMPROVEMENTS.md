@@ -4,6 +4,33 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-20 · Drawer retrieval
+
+- **[Transfer the lift GRU with correlated exploration](research/drawer.md#initial-spread-and-correlated-noise).**
+  From scratch, even progress rewards that taught 256/256 openings gave
+  zero pinches in 30 minutes. From the global lift checkpoint, PPO with
+  the original delayed reward and 1.7× the learned exploration widths
+  retrieved 1,024, 0 and 1,022 of 1,024 on three seeds at ρ = 0.9.
+  Independent noise gave zero across those seeds. One correlated run
+  used an A100 while the others used H100s.
+- **[Reward the first crossing of progress thresholds](research/drawer.md#matched-global-spread-comparison).**
+  At about nine minutes, the three-seed mean rose from 57.8% with
+  delayed reward alone to 99.4% with fixed milestone rewards and 99.1%
+  with visit decay. Both supply intermediate task knowledge. With no
+  explicit progress reward, Dirichlet uncertainty reached 100% retrieval
+  by 30 minutes but only 88.9% retention at the deadline. The effect
+  depended on the lift parent and training seed.
+- **[Train a longer hold after learning to retrieve](research/drawer.md#recommended-fixed-budget).**
+  On the desktop, the first 14 minutes with decaying rewards left 915
+  of 1,024 sponges held at 20 s. A further 15 minutes without bonuses
+  at a lower learning rate and a two-second hold raised this to 1,023.
+  Starting with a two-second hold failed on that seed. The resulting
+  policy retrieved and retained 3,071 of 3,072 on three other sets.
+  Across three first-stage seeds the same schedule retrieved 9,207
+  of 9,216 and retained 9,204.
+  This uses a separate 30-minute lift parent, a fixed cabinet and a
+  fixed initial sponge position in simulation.
+
 ## 2026-12-20 · Snellius desktop
 
 - **[Restore the terminal after it closes](snellius/README.md#automatic-terminal-recovery-on-the-desktop).**

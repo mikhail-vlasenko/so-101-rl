@@ -66,7 +66,7 @@ with the configured initial standard deviation, including when switching
 from adaptive to global spread. This is mutually exclusive with scaling
 the imported spread. Evaluation always loads the trained weights unchanged.
 
-The tray travels 125 mm towards the arm. Pulling earns no bonus. Only time,
+The tray travels 125 mm towards the arm. By default, pulling earns no bonus. Only time,
 effort and table costs apply until the slide first reaches 100 mm at a
 control tick boundary. From the next tick the lift shaping and success
 condition remain active even if the drawer slides back. The sponge must
@@ -79,6 +79,13 @@ in `train.jsonl`. Evaluation records live wrist footage and uses `pinch`
 for grasp contact. It omits the tabletop shift and scripted recovery tests.
 [Physical reachability tests](tests/env/test_drawer.py) use a separate
 test-only trajectory, never supplied to PPO.
+
+See the [drawer experiments](research/drawer.md) for trained checkpoints,
+transfer commands, time to retrieval and the effect of exploration bonuses.
+`lift.drawer.curiosity.method=none` keeps the original delay. The optional
+`fixed` and `counts` modes reward intermediate progress. The `ensemble` and
+`dirichlet` modes reward uncertain interactions. These signals affect PPO
+targets during training only. The logged task return excludes them.
 
 ## Causal transformer for ten-second lift
 

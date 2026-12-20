@@ -82,12 +82,12 @@
 
 ## Drawer retrieval
 
-- Compare the drawer GRU from scratch and initialized from lift on paired
-  seeds at equal active steps. Measure how often it touches the handle,
-  opens the drawer, grasps the sponge and finishes retrieval on fresh starts.
-- If PPO stalls, branch rollouts at the failed stage to check whether
-  ordinary noise discovers successful continuations before testing
-  uncertainty-guided exploration.
+- Compare scratch and transferred drawer GRUs across independent lift
+  parents at equal active steps. Pair PPO seeds and compare fixed progress,
+  visit decay, Dirichlet and no bonus. Measure retention and time to
+  retrieval. Branch from failed grasps to test for viable continuations.
+- Vary cabinet pose, drawer resistance and hidden sponge position separately.
+  Check for side pulls, collisions and lost grasps under combined variation.
 
 ## After wrist lift
 
