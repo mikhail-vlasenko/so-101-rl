@@ -1,0 +1,6 @@
+run,training_revision,scoring_revision,checkpoint,seed,steps,eval_seed,starts,hold,teal,orange,original_layout_placements,swapped_layout_placements,both_trays,all_goals,wrong_tray,successes,timeouts,solver_limit_trials,worst_group,worst_group_n,worst_group_wins,sample_successes,sample_both_trays
+sort-gru128-s43,17da314,57ae233,final.pt,43,24021181,7849,384,382,192,192,192,192,0,0,384,766,2,53,teal_tray_swapped,192,0,757,0
+sort-layout-gru128-s43,57ae233,57ae233,step139.pt,43,5917537,9043,384,340,191,187,378,0,186,186,1,718,433,56,teal_tray_swapped,192,0,677,155
+sort-layout-gru128-s43,57ae233,57ae233,step241.pt,43,9258064,9043,384,384,188,189,377,0,185,185,57,761,334,73,teal_tray_swapped,192,0,733,168
+sort-layout-gru128-s43,57ae233,57ae233,step487.pt,43,15946988,9043,384,382,382,192,382,192,190,189,192,956,4,23,orange_tray_swapped,192,0,945,186
+sort-layout-gru128-s43,57ae233,57ae233,final.pt,43,24011605,7849,384,381,376,189,376,189,185,183,190,946,16,43,orange_tray_swapped,192,0,945,186

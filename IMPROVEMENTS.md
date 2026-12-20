@@ -4,6 +4,27 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-21 · Workbench sorting
+
+- **[Practice both delivery directions before swapping tray colors](research/sort_layout.csv).**
+  Starting from identical GRU-128 weights on a local RTX 4090, training
+  on fixed sides until both colors cleared 80% for a ten-update window,
+  then increasing tray swaps to 50% over 100 updates, raised held-out
+  success from [766/1,152](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-local-sort-gru128-s43)
+  to [946/1,152](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-local-sort-layout-gru128-s43).
+  The layout ramp began at update 140 and finished at 239. Both runs
+  used seed 43, about 24M active steps, fixed sensors and dynamics,
+  the same reward and goal-independent visual encoders. Both final
+  policies were scored with the same evaluator on 384 starts repeated
+  for hold, teal and orange. Each layout contributed 192 starts.
+  Following both tray instructions from one start rose from **0 to
+  185/384**, all on the original layout. After swapping, the curriculum
+  policy scored 189/192 for teal but **0/192 for orange**, including
+  zero orange wins with sampled actions. Wrong placements fell from
+  384 to 190, while timeouts rose from 2 to 16. The intermediate
+  checkpoints use a separate evaluation seed. This single-seed gain
+  leaves one color and side combination unsolved.
+
 ## 2026-12-20 · Workbench
 
 - **[Keep nearby obstacles visible](tests/env/test_wrist_clipping.py).**

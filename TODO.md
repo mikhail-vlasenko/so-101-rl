@@ -104,6 +104,10 @@
 
 ## Workbench
 
+- Repeat the Sort curriculum with the initial tray colors reversed and
+  matched seeds. Compare all four color and side combinations to isolate
+  whether the failure follows the physical side, color or training order.
+
 - Check continuous collision-free approaches and retreats for both tray
   positions, the offset drawer handle and the open drawer interior. Replay
   grasps with the fitted drives and reject unreachable object orientations.
