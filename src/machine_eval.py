@@ -9,6 +9,7 @@ import json
 import numpy as np
 import torch
 
+from src.eval import reset_trial
 from src.train import policy_rgb
 from real.twin.constants import DRIVE_SESSION
 
@@ -16,8 +17,7 @@ from real.twin.constants import DRIVE_SESSION
 @torch.no_grad()
 def trial(env, net, *, clear, save):
     w, task = env.w, env.machine
-    torch.manual_seed(w.eval_seed)
-    env.reset()
+    reset_trial(env)
     initial, cases = env.q.clone(), task.case.clone()
     actor = net.episode()
     rows = torch.arange(min(16, env.n), device=env.q.device)

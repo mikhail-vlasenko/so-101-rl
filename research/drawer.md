@@ -168,12 +168,12 @@ set `hold=outputs/policies/drawer-29min-retain2s-s76853` and skip training.
 parent=outputs/policies/lift-global32-drive-s31951
 drawer=outputs/policies/example-drawer-14min
 hold=outputs/policies/example-drawer-29min
-python -m src.train --run "$drawer" +recipe=drawer lift.seconds=840 lift.seed=31951 \
+python -m src.train --run "$drawer" recipe=drawer lift.seconds=840 lift.seed=31951 \
   lift.init_checkpoint="$parent/final.pt" lift.init_decoder="$parent/segmentation.pt" \
   lift.ppo.adaptive_spread=false lift.ppo.init_spread_multiplier=1.7 \
   lift.ppo.final_lr=0.000224 lift.drawer.curiosity.method=counts \
   lift.drawer.experiment=global-counts-14min
-python -m src.train --run "$hold" +recipe=drawer lift.seconds=900 lift.seed=76853 \
+python -m src.train --run "$hold" recipe=drawer lift.seconds=900 lift.seed=76853 \
   lift.hold_ticks=30 lift.ppo.adaptive_spread=false lift.ppo.lr=0.00008 \
   lift.ppo.final_lr=0.00002 lift.init_checkpoint="$drawer/final.pt" \
   lift.init_decoder="$parent/segmentation.pt" lift.drawer.experiment=retain2s-29min
@@ -196,7 +196,7 @@ two-second criterion saved by the continuation.
 run=outputs/policies/drawer-step119-retain2s-s76853
 python -m src.eval --run "$run" --checkpoint final.pt --lift policy
 python -m src.video --folder "$run/eval_drawer_final_7849_dr0_lift_policy"
-python -m src.train --run outputs/policies/repeat-retention +recipe=drawer \
+python -m src.train --run outputs/policies/repeat-retention recipe=drawer \
   lift.init_checkpoint=outputs/policies/drawer-global17x-counts-s31951/step119.pt \
   lift.init_decoder=outputs/policies/lift-global32-drive-s31951/segmentation.pt \
   lift.ppo.adaptive_spread=false lift.hold_ticks=30 lift.seed=76853 lift.seconds=900 \
@@ -217,13 +217,13 @@ of 49201 for the drawer stage.
 parent=outputs/policies/example-global-lift
 drawer=outputs/policies/example-drawer
 hold=outputs/policies/example-hold
-python -m src.train --run "$parent" +recipe=staged_drive lift.seconds=1800 \
+python -m src.train --run "$parent" recipe=staged_drive lift.seconds=1800 \
   lift.seed=31951 lift.eval_seed=918731 lift.ppo.adaptive_spread=false
-python -m src.train --run "$drawer" +recipe=drawer lift.seconds=1800 \
+python -m src.train --run "$drawer" recipe=drawer lift.seconds=1800 \
   lift.seed=49201 lift.ppo.adaptive_spread=false lift.ppo.init_spread_multiplier=1.7 \
   lift.init_checkpoint="$parent/final.pt" lift.init_decoder="$parent/segmentation.pt" \
   lift.drawer.experiment=globalCounts lift.drawer.curiosity.method=counts
-python -m src.train --run "$hold" +recipe=drawer lift.seconds=900 \
+python -m src.train --run "$hold" recipe=drawer lift.seconds=900 \
   lift.seed=76853 lift.ppo.adaptive_spread=false lift.hold_ticks=30 \
   lift.init_checkpoint="$drawer/final.pt" lift.init_decoder="$drawer/segmentation.pt" \
   lift.drawer.experiment=retain2s lift.ppo.lr=0.00008 lift.ppo.final_lr=0.00002

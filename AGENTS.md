@@ -58,7 +58,8 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
 
 - **Default lift** uses MuJoCo Warp and TorchRL. The actor sees wrist RGB
   and motor feedback. Keep simulator truth in the critic and auxiliary labels.
-  Use `lift.*` overrides and `+recipe=staged` for success-based progression.
+  The default `recipe=staged` trains a GRU with success-based progression.
+  Change tasks with `recipe=...` and settings with `lift.*` overrides.
   Store the resolved lift block with the run. Wrist `.pt` weights are
   simulation-only. No policy execution is exposed on hardware.
 - **CPU observation** uses state history, one current BPS block and the
@@ -104,7 +105,7 @@ All commands run in the `mujoco_env` conda env:
 
 ```bash
 # With the Warp and TorchRL dependencies described in training.md
-python -m src.train --run outputs/policies/example +recipe=staged
+python -m src.train --run outputs/policies/example
 python -m src.eval --run outputs/policies/example --checkpoint final.pt --lift policy
 python -m panel
 ```

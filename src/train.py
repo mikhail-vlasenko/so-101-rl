@@ -10,6 +10,7 @@ START = perf_counter()
 import copy
 import json
 import math
+from itertools import islice
 from pathlib import Path
 import argparse
 
@@ -19,6 +20,7 @@ from torch import nn
 
 from src import drawer, sponge_machine
 from src.lift_env import ConstraintOverflow, LiftEnv, config
+from src.run_config import rgb_size
 from src.temporal import TemporalTransformer
 from real.twin.constants import DRIVE_SESSION
 
@@ -37,19 +39,20 @@ class Segmentation(nn.Module):
     """
     def __init__(self, net):
         super().__init__()
-        channels = net.image[0].out_channels + net.correction.encoder[0].out_channels
+        channels = net.image.spatial_channels + net.correction.encoder.spatial_channels
         self.decoder = nn.Sequential(nn.Conv2d(channels, 32, 3, padding=1), nn.SiLU(),
                                      nn.Conv2d(32, 2, 1))
 
     def forward(self, net, rgb):
-        pixels = net.pixels(rgb)
-        first = net.image[1](net.image[0](pixels))
-        enc = net.correction.encoder
-        second = enc[3](enc[2](enc[1](enc[0](pixels))))
+        """Standalone masks for raw camera frames at evaluation time."""
+        pixels = net.pixels(net.prepare(rgb))
+        return self.decode(net.image.spatial(pixels), net.correction.encoder.spatial(pixels))
+
+    def decode(self, first, second):
         return self.decoder(torch.cat((first, second), 1))
 
-    def loss(self, net, rgb, labels):
-        logits = self(net, rgb)
+    @staticmethod
+    def loss(logits, labels):
         prob = logits.sigmoid()
         dims = (0, 2, 3)
         dice = (2*(prob*labels).sum(dims)+1)/((prob+labels).sum(dims)+1)
@@ -70,6 +73,26 @@ def extra_convs(width, count):
         yield nn.SiLU()
 
 
+class Encoder(nn.Sequential):
+    """Expose the mask-resolution activations while retaining flat checkpoint keys."""
+    def __init__(self, stem, *tail):
+        super().__init__(*stem, *tail)
+        self.split = len(stem)
+        self.spatial_channels = next(
+            layer.out_channels for layer in reversed(stem) if isinstance(layer, nn.Conv2d))
+
+    def spatial(self, x):
+        for layer in islice(self, self.split):
+            x = layer(x)
+        return x
+
+    def forward(self, x):
+        spatial = x = self.spatial(x)
+        for layer in islice(self, self.split, None):
+            x = layer(x)
+        return x, spatial
+
+
 class Correction(nn.Module):
     """Learn a residual action from wrist RGB, joint feedback and the base action.
 
@@ -79,9 +102,9 @@ class Correction(nn.Module):
     def __init__(self, size, state_dim, channels, network):
         super().__init__()
         c = network.channels
-        self.encoder = nn.Sequential(
-            nn.Conv2d(channels, c, 3, 2, 1), nn.SiLU(),
-            nn.Conv2d(c, c, 3, 1, 1), nn.SiLU(),
+        self.encoder = Encoder(
+            [nn.Conv2d(channels, c, 3, 2, 1), nn.SiLU(),
+             nn.Conv2d(c, c, 3, 1, 1), nn.SiLU()],
             nn.Conv2d(c, c, 3, 2, 1), nn.SiLU(),
             *extra_convs(c, network.extra_convs),
             nn.Flatten(), nn.Linear(c*(size//4)**2, 128), nn.LayerNorm(128), nn.SiLU())
@@ -96,6 +119,7 @@ class Policy(nn.Module):
         super().__init__()
         p = w.ppo
         self.mode = w.input_mode
+        self.rgb_size = rgb_size(w.size, self.mode)
         self.drawer = drawer.enabled(w)
         self.machine = sponge_machine.enabled(w)
         self.sensors_only = self.drawer and "sensors_only" in w.drawer and w.drawer.sensors_only
@@ -103,9 +127,9 @@ class Policy(nn.Module):
         if self.mode not in ("native", "area2", "detail2"):
             raise ValueError(f"Unknown input mode {self.mode}")
         size = w.size if self.mode == "native" else w.size//2
-        if w.gru and w.transformer:
-            raise ValueError("Choose either GRU or transformer")
-        temporal = w.gru or w.transformer
+        if w.memory not in ("gru", "transformer", "feedforward"):
+            raise ValueError("Choose lift.memory=gru, transformer or feedforward")
+        temporal = w.memory != "feedforward"
         if size % 8 or (temporal and not w.alignment):
             raise ValueError("Encoder size must be divisible by 8 and memory requires alignment")
         channels = 12 if self.mode == "detail2" else 3
@@ -117,15 +141,15 @@ class Policy(nn.Module):
         if min(network.hidden, network.layers, *network.actor, *network.control, *network.critic) < 1:
             raise ValueError("Network widths and layer count must be positive")
         c = network.channels
-        self.image = nn.Sequential(
-            nn.Conv2d(channels, c//2, 5, 2, 2), nn.SiLU(),
+        self.image = Encoder(
+            [nn.Conv2d(channels, c//2, 5, 2, 2), nn.SiLU()],
             nn.Conv2d(c//2, c, 3, 2, 1), nn.SiLU(),
             nn.Conv2d(c, c, 3, 2, 1), nn.SiLU(),
             *extra_convs(c, network.extra_convs),
             nn.Flatten(), nn.Linear(c*(size//8)**2, 64), nn.Tanh())
         self.actor = nn.Sequential(*dense_layers(64+state_dim, network.actor, nn.ELU, 6), nn.Tanh())
         if self.sensors_only:
-            if not w.gru or p.geometry_weight or w.hiwonder.segmentation_weight:
+            if w.memory != "gru" or p.geometry_weight or w.hiwonder.segmentation_weight:
                 raise ValueError("Sensor-only drawer PPO needs a GRU and zero auxiliary weights")
             critic_dim = state_dim + network.hidden
         self.critic = nn.Sequential(*dense_layers(critic_dim, network.critic, nn.ELU, 1))
@@ -139,8 +163,8 @@ class Policy(nn.Module):
             raise ValueError("Exploration requires memory and 0 <= noise_rho < 1")
         self.spread = None
         inputs = 64+128+state_dim
-        self.gru = nn.GRU(inputs, network.hidden, network.layers) if w.gru else None
-        self.transformer = TemporalTransformer(inputs, network, length) if w.transformer else None
+        self.gru = nn.GRU(inputs, network.hidden, network.layers) if w.memory == "gru" else None
+        self.transformer = TemporalTransformer(inputs, network, length) if w.memory == "transformer" else None
         if temporal:
             self.readout = nn.Linear(network.hidden, 6)
             nn.init.zeros_(self.readout.weight)
@@ -163,32 +187,32 @@ class Policy(nn.Module):
     def episode(self):
         return Episode(self)
 
-    def pixels(self, rgb):
-        x = policy_rgb(rgb, self.mode).permute(0, 3, 1, 2)
+    def prepare(self, rgb):
+        """Convert raw frames to the HWC signal stored in the rollout."""
+        return policy_rgb(rgb, self.mode)
+
+    def pixels(self, prepared):
+        x = prepared.permute(0, 3, 1, 2)
         x = (x-.5)*2
         if self.mode == "detail2":
             # Replicated kernels then compute the original 2x2 average at init.
             x = nn.functional.pixel_unshuffle(x, 2)*.25
         return x
 
-    def predict(self, rgb, state):
-        return self.forward(rgb, state)[:3]
-
-    def encode(self, rgb, state):
-        pixels = self.pixels(rgb)
-        visual = self.image(pixels)
-        base = self.actor(torch.cat([visual, state], 1))
-        if self.correction is None:
-            return base, None, visual, None
-        features = self.correction.encoder(pixels)
-        delta = self.correction.control(torch.cat([features, state, base], 1))
-        return base, features, visual, delta
-
     def forward(self, rgb, state, hidden=None, steps=1, *, positions=None):
-        base, features, visual, delta = self.encode(rgb, state)
+        return self.forward_prepared(self.prepare(rgb), state, hidden, steps, positions=positions)[:5]
+
+    def forward_prepared(self, rgb, state, hidden=None, steps=1, *, positions=None, decoder=None):
+        """Score stored frames once, optionally decoding masks from both shared maps."""
+        pixels = self.pixels(rgb)
+        visual, first = self.image(pixels)
+        base = self.actor(torch.cat([visual, state], 1))
         logstd = self.logstd.expand_as(base)
-        if delta is None:
-            return base, None, visual, None, logstd
+        if self.correction is None:
+            return base, None, visual, None, logstd, None
+        features, second = self.correction.encoder(pixels)
+        logits = decoder.decode(first, second) if decoder is not None else None
+        delta = self.correction.control(torch.cat([features, state, base], 1))
         if self.memory is not None:
             current = torch.cat((visual, features, state), 1)
             inputs = current
@@ -205,10 +229,10 @@ class Policy(nn.Module):
             if self.spread is not None:
                 offset = self.spread(torch.cat((current, outputs), 1))
                 logstd = (logstd+offset).clamp(*self.bounds)
-        return (base+self.scale*delta).clamp(-1, 1), features, visual, hidden, logstd
+        return (base+self.scale*delta).clamp(-1, 1), features, visual, hidden, logstd, logits
 
     def mean(self, rgb, state):
-        return self.predict(rgb, state)[0]
+        return self(rgb, state)[0]
 
     def initialize(self, weights, *, spread_multiplier=1., reset_spread=False):
         if not math.isfinite(spread_multiplier) or spread_multiplier <= 0:
@@ -257,7 +281,10 @@ class Episode:
         return self.distribution(rgb, state)[0]
 
     def distribution(self, rgb, state):
-        action, _, _, self.hidden, logstd = self.net(rgb, state, self.hidden)
+        return self.distribution_prepared(self.net.prepare(rgb), state)
+
+    def distribution_prepared(self, rgb, state):
+        action, _, _, self.hidden, logstd, _ = self.net.forward_prepared(rgb, state, self.hidden)
         return action, logstd
 
 
@@ -268,28 +295,16 @@ def setup(seed):
 
 
 def arguments(*, evaluation=False):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--run", type=Path, required=True, help="directory for this run")
-    parser.add_argument("--latency", choices=("true", "false"), help="override timing simulation")
     if evaluation:
         parser.add_argument("--nominal", action="store_true",
                             help="evaluate the nominal workspace before the randomization ramp")
         parser.add_argument("--checkpoint", help="evaluate just one checkpoint in the run directory")
         parser.add_argument("--lift", choices=("policy", "recovery"),
                             help="run full lift episodes with or without empty-gripper recovery")
-    else:
-        parser.add_argument("--init", help="path to initial weights")
-        parser.add_argument("--dr", type=float, help="observation randomization scale")
-    parser.add_argument("overrides", nargs="*", help="Hydra overrides")
-    args = parser.parse_args()
-    if args.latency is not None:
-        args.overrides.append("lift.latency.enabled="+args.latency)
-    if not evaluation:
-        if args.init is not None:
-            args.overrides.append("lift.init_checkpoint="+json.dumps(args.init))
-        if args.dr is not None:
-            args.overrides.append(f"lift.dr.scale={args.dr}")
-    return args
+    parser.add_argument("overrides", nargs="*", help="Hydra overrides such as lift.latency.enabled=false")
+    return parser.parse_args()
 
 
 def save_config(out, w):
@@ -327,22 +342,14 @@ def train(out, cfg):
     weight = w.hiwonder.segmentation_weight if env.desk else 0.
     # Initialize even for zero weight to match the ablation RNG stream.
     decoder = Segmentation(net).cuda().to(memory_format=torch.channels_last) if env.desk else None
-    if w.alignment:
-        groups = [dict(params=[*net.critic.parameters(), *net.correction.parameters(), net.logstd]),
-                  dict(params=[*net.image.parameters(), *net.actor.parameters()])]
-    else:
-        groups = [dict(params=net.parameters())]
-    if weight:
-        groups[0]["params"].extend(decoder.parameters())
     if w.init_decoder is not None:
         if not weight:
             raise ValueError("Loading a mask decoder requires segmentation supervision")
         decoder.load_state_dict(torch.load(w.init_decoder, weights_only=True))
-    if net.memory is not None:
-        groups[0]["params"].extend([*net.memory.parameters(), *net.readout.parameters()])
-    if net.spread is not None:
-        groups[0]["params"].extend(net.spread.parameters())
-    opt = torch.optim.Adam(groups, lr=w.ppo.lr, fused=True)
+    params = list(net.parameters())
+    if weight:
+        params.extend(decoder.parameters())
+    opt = torch.optim.Adam(params, lr=w.ppo.lr, fused=True)
     curiosity = None
     if env.drawer and w.drawer.curiosity.method != "none":
         from src.curiosity import Curiosity
@@ -401,8 +408,6 @@ def train(out, cfg):
             iteration = next_iteration
             lr = w.ppo.lr + (w.ppo.final_lr-w.ppo.lr)*fraction
             opt.param_groups[0]["lr"] = lr
-            if w.alignment:
-                opt.param_groups[1]["lr"] = lr*w.ppo.base_lr_ratio
             stats = learner.update(opt, batch, decoder, weight)
             del batch
             metrics.update(stats)

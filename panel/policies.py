@@ -18,6 +18,7 @@ from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import FileResponse
 
 from panel.registry import REPO_ROOT, ScriptSpec
+from src.run_config import policy_settings
 
 ROOT = REPO_ROOT / "outputs/policies"
 CONDITIONS = ("live", "shift_live", "shift_frozen")
@@ -187,7 +188,7 @@ def dashboard(policy: str | None, checkpoint: str | None, evaluation: str | None
         config = yaml.safe_load(raw_config)
         if not isinstance(config, dict) or "size" not in config:
             return dict(context, error="Incomplete config.yaml")
-        context.update(config=config, raw_config=raw_config, progress=training(folder, checkpoint),
+        context.update(config=policy_settings(config), raw_config=raw_config, progress=training(folder, checkpoint),
                        weights=(folder / checkpoint).stat() if checkpoint else None,
                        validation=validation(folder, files))
     except (yaml.YAMLError, ValueError, KeyError) as exc:
@@ -230,8 +231,6 @@ def check_launch(spec: ScriptSpec, values: dict[str, str]) -> None:
         if values.get("checkpoint") not in checkpoints(folder):
             raise ValueError("Select an existing checkpoint")
         return
-    if values.get("recipe") and values.get("lift.start") == "close":
-        raise ValueError("Staged recipes require workspace starts")
     if folder.exists():
         raise ValueError("Run directory already exists. Choose a new name.")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", run.name):

@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlencode
 
-import yaml
+import hydra
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -24,6 +24,7 @@ from panel import motion, policies
 from snellius import ledger
 from panel.trial_plan import CONFIG as TRIAL_CONFIG, MANUAL
 from real.diagnostics.trial_config import PROBE_ACCEL, pan_gains
+from src.run_config import rgb_size
 from src.units import raw_units_to_rad
 from panel.camera_service import CameraService, default_settings
 from panel.registry import (
@@ -132,7 +133,10 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     app.state.runner = runner if runner is not None else Runner()
     app.include_router(policies.router)
     app.include_router(motion.router)
-    defaults = yaml.safe_load((REPO_ROOT / "conf/config.yaml").read_text())["lift"]
+    with hydra.initialize_config_dir(config_dir=str(REPO_ROOT / "conf"), version_base=None):
+        config = hydra.compose(config_name="config", return_hydra_config=True)
+    defaults = config.lift
+    wrist_size = rgb_size(defaults.size, defaults.input_mode)
     rewards = [arg for arg in get_spec("train").args
                if arg.name.startswith("lift.reward.")]
     app.state.camera = CameraService(app.state.runner)
@@ -142,8 +146,9 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     templates.env.filters["local_time"] = lambda stamp: time.strftime(
         "%d %b %Y · %H:%M", time.localtime(stamp))
     templates.env.globals.update(static_v=static_version(), hardware=hardware,
-                                 project=REPO_ROOT, wrist_size=defaults["size"],
+                                 project=REPO_ROOT, wrist_size=wrist_size, rgb_size=rgb_size,
                                  defaults=defaults, rewards=rewards, recipes=RECIPES,
+                                 default_recipe=config.hydra.runtime.choices.recipe,
                                  machine_stages=MACHINE_STAGE.choices)
     app.mount("/static", StaticFiles(directory=str(PANEL_DIR / "static")), name="static")
 
@@ -369,7 +374,7 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     @app.post("/api/camera/wrist")
     def api_camera_wrist(body: WristCamera):
         try:
-            app.state.camera.start_wrist(body.device, defaults["size"])
+            app.state.camera.start_wrist(body.device, wrist_size)
         except RuntimeError as exc:
             raise HTTPException(503, str(exc)) from exc
         return {"streaming": True, "device": body.device}

@@ -11,7 +11,7 @@ from src.ppo import PPO, action_params
 @pytest.mark.parametrize("adaptive", [False, True])
 @pytest.mark.parametrize("multiplier", [1, 3, 6])
 def test_initial_spread(adaptive, multiplier):
-    w = config(["lift.gru=true", "lift.alignment=true"]).lift
+    w = config(["lift.ppo.adaptive_spread=false"]).lift
     parent = Policy(w, 24, 48)
     with torch.no_grad():
         parent.logstd.copy_(torch.linspace(.04, .09, 6).log())
@@ -61,8 +61,7 @@ def test_action_density(rho):
 def test_spread_update(rho):
     cfg = config(["lift.worlds=32", "lift.bank_size=256", "lift.horizon=8",
                   "lift.episode_ticks=16", "lift.ppo.batch=128", "lift.ppo.epochs=1",
-                  "lift.alignment=true", "lift.gru=true", "lift.input_mode=area2",
-                  "lift.size=64", "lift.workspace.min_pixels=16"])
+                  "lift.ppo.adaptive_spread=false"])
     setup(cfg.lift.seed)
     env = LiftEnv(cfg)
     parent = policy(env)
@@ -81,7 +80,8 @@ def test_spread_update(rho):
     live = batch["valid"].nonzero().flatten()
     positions = live, len(images)
     with torch.no_grad():
-        mean, _, _, _, logstd = net(images[live], states[live], steps=net.sequence, positions=positions)
+        mean, _, _, _, logstd = net.forward_prepared(
+            images[live], states[live], steps=net.sequence, positions=positions)[:5]
         params = action_params(mean, logstd, raw[live], rho, env.n, positions)
         new = IndependentNormal(*params).log_prob(raw[live])
         torch.testing.assert_close((new-old[live]).exp(), torch.ones_like(new), atol=.002, rtol=.002)

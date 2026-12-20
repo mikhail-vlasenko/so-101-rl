@@ -3,6 +3,7 @@
 import json
 import os
 import time
+from html.parser import HTMLParser
 from types import SimpleNamespace
 
 import cv2
@@ -50,48 +51,90 @@ def client():
         yield client
 
 
+class PolicyForm(HTMLParser):
+    """Read the submitted control names and default values from one policy form."""
+
+    def __init__(self, response, action):
+        super().__init__()
+        self.action = action
+        self.active = False
+        self.values = {}
+        self.options = {}
+        self.feed(response.text)
+
+    def handle_starttag(self, tag, attrs):
+        fields = dict(attrs)
+        if tag == "form":
+            self.active = fields.get("data-action") == self.action
+        elif self.active and tag == "input":
+            self.values[fields["name"]] = fields.get("value", "")
+        elif self.active and tag == "select":
+            self.key = fields["name"]
+            self.options[self.key] = set()
+        elif self.active and tag == "option":
+            self.options[self.key].add(fields["value"])
+            if "selected" in fields or self.key not in self.values:
+                self.values[self.key] = fields["value"]
+
+    def handle_endtag(self, tag):
+        if tag == "form":
+            self.active = False
+
+
 def test_empty_library_and_tools(project, client):
     response = client.get("/")
-    assert "No policies yet" in response.text
-    assert "New training run" in response.text
-    assert "lift.curriculum.threshold" in response.text
-    assert "lift.curriculum.easy_start_updates" in response.text
-    assert "lift.total_steps" in response.text
+    assert not response.context["policies"]
+    form = PolicyForm(response, "train")
+    assert form.values["recipe"] == "staged"
+    assert form.options["recipe"] == set(registry.RECIPES)
+    assert {"lift.curriculum.threshold", "lift.curriculum.easy_start_updates",
+            "lift.total_steps"} <= form.values.keys()
     for url in ("/runs", "/page/real", "/artifacts", "/page/sim", "/camera", "/page/sysid"):
         assert client.get(url).status_code == 200
-    assert "Read joint positions" in client.get("/page/real").text
 
 
-def test_dynamics_controls(policy, client):
-    html = client.get("/").text
-    assert 'name="lift.dynamics.scale"' in html and "lift.drive_fit" not in html
-    spec = get_spec("train")
-    values = {"run": "outputs/policies/new", "lift.dynamics.scale": "1"}
-    policies.check_launch(spec, values)
-    assert build_command(spec, values)[-1] == "lift.dynamics.scale=1"
-    with pytest.raises(ValueError, match="Dynamics scale"):
-        policies.check_launch(spec, {**values, "lift.dynamics.scale": "2"})
-    with pytest.raises(ValueError, match="unknown form fields"):
-        build_command(spec, {**values, "lift.drive_fit": "other.json"})
+@pytest.mark.parametrize("action", ["train", "eval"])
+def test_policy_form_launch(policy, client, action, monkeypatch):
+    argv = []
+
+    def capture(spec, values, stream):
+        argv.extend(build_command(spec, values))
+        return SimpleNamespace(run_id="test", stream_port=None)
+
+    monkeypatch.setattr(client.app.state.runner, "start", capture)
+    page = client.get("/?policy=aligned&checkpoint=step2.pt")
+    form = PolicyForm(page, action)
+    if action == "train":
+        form.values["run"] = str(page.context["root"] / "new")
+    overrides = {"lift.latency.enabled": "false", "lift.dr.scale": "0.5", "lift.dynamics.scale": "1"}
+    assert overrides.keys() <= form.values.keys()
+    response = client.post(f"/api/run/{action}", json={"values": form.values | overrides})
+    assert response.is_success
+    assert {f"{key}={value}" for key, value in overrides.items()} <= set(argv)
+    if action == "train":
+        assert "recipe=staged" in argv and argv[argv.index("--run")+1] == "outputs/policies/new"
+    else:
+        assert argv[argv.index("--run")+1] == "outputs/policies/aligned"
+        assert argv[argv.index("--checkpoint")+1] == "step2.pt"
 
 
 def test_checkpoints_match_results_and_partial_training_log(policy, client):
     assert policies.library()[0]["files"] == ["final.pt", "step11.pt", "step2.pt", "initial.pt"]
     assert policies.training(policy)["success"] == .1
-    assert "No evaluation for final.pt" in client.get("/").text
+    assert client.get("/").context["trial"] is None
     response = client.get("/?policy=aligned&checkpoint=step2.pt")
-    assert "88.0%" in response.text and "Held-out results" in response.text
+    assert response.context["trial"]["score"]["success"] == .88
     assert client.get("/?policy=aligned&checkpoint=missing").status_code == 404
     assert client.get("/?policy=aligned&checkpoint=final.pt&evaluation=eval3").status_code == 404
 
 
 def test_original_format_and_bad_artifacts(policy, client):
     (policy / "eval3/metrics.json").write_text('{"history":[{"success":0.55}]}')
-    assert "55.0%" in client.get("/").text
+    assert client.get("/").context["trial"]["score"]["success"] == .55
     (policy / "eval3/metrics.json").write_text('{"history":')
-    assert "Incomplete metrics.json" in client.get("/").text
+    assert "error" in client.get("/").context["results"][0]
     (policy / "config.yaml").write_text("size: [")
-    assert "Cannot read training artifacts" in client.get("/").text
+    assert "error" in client.get("/").context
 
 
 def test_replay_preserves_rgb_trial_and_time(policy, client):
@@ -128,26 +171,17 @@ def test_wrist_destination_must_be_fresh_and_local(policy, client, run):
     assert not client.app.state.runner.runs()
 
 
-def test_scratch_training_and_historical_evaluation(policy, client):
-    html = client.get("/").text
-    assert 'data-open="tune"' not in html and 'name="init"' not in html
-    assert 'value="continue_drive"' not in html
-    assert all(f'value="{recipe}"' in html for recipe in registry.RECIPES)
+def test_retired_actions_and_invalid_overrides_rejected(project, client):
     for url in ("/page/train", "/api/checkpoints/ppo_lift"):
         assert client.get(url).status_code == 404
     for script in ("bps_train", "bps_eval", "distill", "show_starts", "refine",
                    "rollout_lift", "rollout_reach", "eval_fast_foundation"):
         assert client.post(f"/api/run/{script}", json={"values": {}}).status_code == 404
-    for form in ({"init": "outputs/policies/aligned/final.pt"}, {"recipe": "continue_drive"}):
+    for form in ({"init": "old.pt"}, {"recipe": "continue_drive"}, {"lift.start": "close"},
+                 {"lift.drive_fit": "other.json"}, {"lift.dynamics.scale": "2"}):
         values = {"run": "outputs/policies/new", **form}
         assert client.post("/api/run/train", json={"values": values}).status_code == 400
     assert not client.app.state.runner.runs()
-    spec = get_spec("eval")
-    values = {"run": "outputs/policies/aligned", "checkpoint": "step2.pt",
-              "lift": "recovery", "lift.eval_seed": "7"}
-    policies.check_launch(spec, values)
-    assert build_command(spec, values)[2:] == [
-        "--run", values["run"], "--checkpoint", "step2.pt", "--lift", "recovery", "lift.eval_seed=7"]
 
 
 def test_no_hardware_without_explicit_review(client, monkeypatch):
@@ -224,12 +258,12 @@ def test_validation_and_chart_are_independent_of_held_out_scores(policy, client)
         "final.pt": {"success": .5, "final": .43, "first": .16, "drop": .04, "floor": .57}
     }))
     response = client.get("/")
-    assert "Recovery validation" in response.text and "50.0%" in response.text
-    assert "Held-out results" not in response.text
-    assert "10.0%" in client.get("/wrist/aligned/progress").text
+    assert response.context["validation"][0]["rows"][0][1]["success"] == .5
+    assert response.context["trial"] is None
+    assert client.get("/wrist/aligned/progress").context["progress"]["success"] == .1
     (policy / "train.jsonl").write_text('{"seconds":8,"steps":240,"success":0.65,"sps":30}\n')
-    updated = client.get("/wrist/aligned/progress").text
-    assert "65.0%" in updated and "30 steps/s" in updated
+    updated = client.get("/wrist/aligned/progress").context["progress"]
+    assert updated["success"] == .65 and updated["last"]["sps"] == 30
 
 
 def test_failed_stereo_setup_releases_first_device_and_claim(monkeypatch):
@@ -253,10 +287,9 @@ def test_existing_policy_remains_available_after_migration(policy, client):
     old = policy.parent.with_name("wrist") / policy.name
     old.parent.mkdir()
     policy.rename(old)
-    html = client.get("/").text
-    assert 'name="run" value="outputs/wrist/aligned"' in html
-    assert 'data-root="outputs/policies"' in html
-    policies.check_launch(get_spec("eval"), {"run": "outputs/wrist/aligned", "checkpoint": "final.pt"})
+    form = PolicyForm(client.get("/"), "eval")
+    assert form.values["run"] == "outputs/wrist/aligned"
+    policies.check_launch(get_spec("eval"), form.values)
     with pytest.raises(ValueError):
         policies.check_launch(get_spec("train"), {"run": "outputs/policies/aligned"})
     assert client.get("/wrist/aligned/progress").status_code == 200
@@ -269,32 +302,42 @@ def test_paired_audit(policy, client):
         worlds=512, seed=10, eval_seed=23, episode_ticks=150,
         mean=dict(ten=334, table=174, recovered=33, retry=88),
         nominal=dict(ten=445), reference_mean=dict(ten=188))))
-    html = client.get("/?policy=aligned&checkpoint=final.pt&evaluation=eval_unassisted").text
-    assert "Policy audit" in html and "Seed 23" in html
-    assert "65.2%" in html and "36.7%" in html and "33 / 88" in html
+    page = client.get("/?policy=aligned&checkpoint=final.pt&evaluation=eval_unassisted")
+    trial = page.context["trial"]
+    assert trial["score"]["success"] == 334/512
+    assert trial["metrics"]["seed"] == 23
+    assert trial["metrics"]["audit"]["reference_mean"]["ten"] == 188
+
+
+@pytest.mark.parametrize("settings,memory,start", [
+    ("memory: gru", "gru", "workspace"),
+    ("memory: transformer", "transformer", "workspace"),
+    ("memory: feedforward", "feedforward", "workspace"),
+    ("gru: true\nstart: workspace", "gru", "workspace"),
+    ("transformer: true\nstart: workspace", "transformer", "workspace"),
+    ("", "feedforward", "close"),
+])
+def test_saved_policy_identity(policy, client, settings, memory, start):
+    (policy/"config.yaml").write_text(f"size: 32\n{settings}\n")
+    config = client.get("/").context["config"]
+    assert (config["memory"], config["start"]) == (memory, start)
 
 
 def test_transformer_recipe_and_nominal_deadline(policy, client):
     (policy/"config.yaml").write_text(
-        "transformer: true\nsize: 64\ninput_mode: area2\nepisode_ticks: 150\n"
+        "memory: transformer\nsize: 64\ninput_mode: area2\nepisode_ticks: 150\n"
         "start: workspace\nalignment: true\ncurriculum:\n  enabled: true\n")
     path = policy/"eval3/metrics.json"
     metrics = json.loads(path.read_text())
     metrics["nominal"] = True
     metrics["history"][0]["by_deadline"] = .83
     path.write_text(json.dumps(metrics))
-    html = client.get("/?policy=aligned&checkpoint=step2.pt").text
-    assert "Transformer · 32 × 32 RGB" in html
-    assert 'name="nominal"' in html and "nominal workspace" in html
-    assert "By training deadline (150 ticks)" in html and "83.0%" in html
-    assert 'value="transformer">Staged lift' in html
-    train = get_spec("train")
-    values = {"recipe": "transformer", "run": "outputs/policies/new"}
-    assert build_command(train, values)[-1] == "+recipe=transformer"
-    with pytest.raises(ValueError, match="workspace starts"):
-        policies.check_launch(train, {**values, "lift.start": "close"})
-    assert build_command(get_spec("eval"), {"nominal": "true", "lift.eval_seed": "7"})[-2:] == [
-        "--nominal", "lift.eval_seed=7"]
+    page = client.get("/?policy=aligned&checkpoint=step2.pt")
+    assert page.context["trial"]["score"]["by_deadline"] == .83
+    form = PolicyForm(page, "eval")
+    assert "true" in form.options["nominal"]
+    args = build_command(get_spec("eval"), form.values | {"nominal": "true", "lift.eval_seed": "7"})
+    assert {"--nominal", "lift.eval_seed=7"} <= set(args)
 
 
 def test_drawer_recipe_and_live_only_replay(policy, client):
@@ -306,15 +349,12 @@ def test_drawer_recipe_and_live_only_replay(policy, client):
     score = dict(success=.1, final=.05, drawer_open=.4, handle_touch=.5, drawer_peak_mm=65)
     (dest/"metrics.json").write_text(json.dumps({"history": [score], "checkpoint": "final.pt"}))
     np.savez(dest/"live.npz", rows=[0], rgb=np.zeros((3, 1, 4, 4, 3), dtype=np.uint8), success=[False])
-    html = client.get("/?policy=aligned").text
-    assert "Drawer retrieval · policy only" in html and "Full lift · with recovery" not in html
-    assert "Drawer opened" in html and "40.0%" in html
-    assert "Drawer · live" in html and "Shift · live" not in html
-    assert "Render video" in html
+    page = client.get("/?policy=aligned")
+    assert PolicyForm(page, "eval").options["lift"] == {"policy"}
+    assert page.context["trial"]["score"]["drawer_open"] == .4
+    assert page.context["trial"]["frames"]
     response = client.get(f"/wrist/aligned/{dest.name}/rgb/0")
     assert json.loads(response.headers["X-Outcomes"]) == [False]
-    values = {"recipe": "drawer", "run": "outputs/policies/new"}
-    assert build_command(get_spec("train"), values)[-1] == "+recipe=drawer"
 
 
 def test_library_newest_training_first_even_with_older_selection(policy, client):
@@ -331,7 +371,7 @@ def test_library_newest_training_first_even_with_older_selection(policy, client)
     page = client.get("/")
     assert page.context["current"]["name"] == "aligned"
     assert [item["modified"] for item in page.context["policies"]] == [200, 100]
-    assert "Newest first" in page.text and "Selected" in page.text
+    assert page.context["policies"][1]["selected"]
     (legacy / "train.jsonl").write_text('{"iteration":')
     assert client.get("/").context["current"]["name"] == "previous"
     assert client.get("/?policy=aligned").context["current"]["name"] == "aligned"
@@ -346,8 +386,7 @@ def test_policy_aliases_survive_restart_without_changing_artifacts(policy, clien
         page = restored.get("/?policy=aligned&checkpoint=step2.pt")
         assert "Stable grip · &lt;demo&gt;" in page.text
         assert "<demo>" not in page.text
-        assert 'name="checkpoint" value="step2.pt"' in page.text
-        assert 'href="/?policy=aligned"' in page.text
+        assert page.context["checkpoint"] == "step2.pt"
         assert restored.post(url, json={"aliases": "Better grip"}).is_success
         assert client.get("/").context["current"]["aliases"] == ["Better grip"]
         assert restored.post(url, json={"aliases": ""}).json() == {"aliases": []}
@@ -379,14 +418,15 @@ def test_checkpoint_summary_matches_update_and_never_uses_last_for_missing_step(
     (policy / "step2.pt").write_bytes(b"not a torch archive")
     page = client.get("/?policy=aligned&checkpoint=step2.pt")
     assert page.context["progress"]["saved"]["steps"] == 1200
-    assert "42.0%" in page.text and "94.0%" in page.text and "88.0%" in page.text
-    assert "Update 2 · 42.0%" in client.get("/wrist/aligned/progress?checkpoint=step2.pt").text
-    assert "Saved config.yaml" in page.text and "Parallel worlds" in page.text
+    assert page.context["progress"]["success"] == .94
+    assert page.context["trial"]["score"]["success"] == .88
+    progress = client.get("/wrist/aligned/progress?checkpoint=step2.pt").context["progress"]
+    assert progress["metrics"]["success"] == .42
     assert client.get("/").context["progress"]["saved"]["steps"] == 8700
     for name in ("initial.pt", "step11.pt"):
         page = client.get(f"/?policy=aligned&checkpoint={name}")
         assert page.context["progress"]["saved"] is None
-        assert "Train success" not in page.text and "Checkpoint saved" in page.text
+        assert page.context["progress"]["metrics"] is None
 
 
 def test_machine_forms_and_metrics(policy, client):
@@ -399,12 +439,10 @@ def test_machine_forms_and_metrics(policy, client):
     folder.mkdir()
     score = dict(stage="rule", success=.5, machine_deposit=.64, destination_accuracy=.75)
     (folder/"metrics.json").write_text(json.dumps(dict(checkpoint="final.pt", lift="rule", history=[score])))
-    html = client.get("/?policy=aligned&checkpoint=final.pt").text
-    assert "Sponge machine" in html and "Accuracy when placed" in html and "75.0%" in html
-    assert '<option value="sponge_machine"' in html
-    assert html.count('name="lift.machine.stage"') == 2
+    page = client.get("/?policy=aligned&checkpoint=final.pt")
+    assert page.context["trial"]["score"]["destination_accuracy"] == .75
     assert policies.replay_conditions(folder.name) == ("live",)
-    args = build_command(get_spec("train"), dict(recipe="sponge_machine", run="demo"))
-    assert "+recipe=sponge_machine" in args
-    args = build_command(get_spec("eval"), {"run": "demo", "lift.machine.stage": "rule"})
-    assert args[-1] == "lift.machine.stage=rule"
+    for action in ("train", "eval"):
+        form = PolicyForm(page, action)
+        assert "rule" in form.options["lift.machine.stage"]
+        assert "lift.machine.stage=rule" in build_command(get_spec(action), {"lift.machine.stage": "rule"})

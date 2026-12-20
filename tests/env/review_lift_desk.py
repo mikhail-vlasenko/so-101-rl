@@ -55,7 +55,7 @@ def test_masks_and_gradients():
     assert desk.labels[:, 1].sum() > 0
     assert desk.labels.sum(1).max() <= 1
     seg = env.workspace.sponge_pixels(env).sum(1)
-    torch.testing.assert_close(desk.labels[:, 0].sum((1, 2))*4*desk.cfg.samples**2, seg.float())
+    torch.testing.assert_close(desk.labels[:, 0].sum((1, 2))*(2*desk.scale*desk.cfg.samples)**2, seg.float())
     labels = desk.labels.clone()
     rgb = env.rgb.clone()
     env.step(torch.ones_like(env.actions))
@@ -66,7 +66,7 @@ def test_masks_and_gradients():
     assert not torch.equal(desk.labels, labels)
     net = policy(env)
     aux = Segmentation(net).cuda()
-    aux.loss(net, rgb, labels).backward()
+    aux.loss(aux(net, rgb), labels).backward()
     for conv in [net.image[0], net.correction.encoder[0], aux.decoder[0]]:
         assert conv.weight.grad.norm() > 0
     assert net.actor[0].weight.grad is None

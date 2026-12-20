@@ -1,11 +1,13 @@
-{% macro delays(saved) %}
+{% macro randomization(saved) %}
 <label>Simulated delays
-  <select name="latency">
+  <select name="lift.latency.enabled">
     <option value="">Use {{ saved }} settings</option>
     <option value="true">On</option>
     <option value="false">Off</option>
   </select>
 </label>
+<label>Sensor randomization scale<input name="lift.dr.scale" type="number" min="0" step="any" placeholder="Use {{ saved }} settings"></label>
+<label>Dynamics scale (0–1)<input name="lift.dynamics.scale" type="number" min="0" max="1" step="any" placeholder="Use {{ saved }} settings"></label>
 {% endmacro %}
 
 {% macro machine_stage() %}
@@ -25,8 +27,9 @@
       <input required name="run" pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]*" placeholder="e.g. lift-v2" autocomplete="off">
     </label>
     <label>Training recipe<select name="recipe">
-      <option value="">Project defaults</option>
-      {% for name, label in recipes.items() %}<option value="{{ name }}">{{ label }}</option>{% endfor %}
+      {% for name, label in recipes.items() %}
+      <option value="{{ name }}" {{ 'selected' if name == default_recipe }}>{{ label }}</option>
+      {% endfor %}
     </select></label>
     <div hidden data-machine>{{ machine_stage() }}</div>
     <p class="muted">Train from scratch on CUDA in simulation. Staged lift uses ten-second episodes. Drawer retrieval allows twenty seconds to open the drawer and lift the sponge.</p>
@@ -35,13 +38,8 @@
       <label>Active steps instead of time<input name="lift.total_steps" type="number" min="1" placeholder="Use seconds"></label>
       <label>Learning rate<input name="lift.ppo.lr" type="number" min="0" step="any" placeholder="Use recipe"></label>
       <label>Final learning rate<input name="lift.ppo.final_lr" type="number" min="0" step="any" placeholder="Use recipe"></label>
-      <label>Starts<select name="lift.start">
-        <option value="workspace">Workspace</option><option value="close">Close</option>
-      </select></label>
       <label>Training seed<input name="lift.seed" type="number" min="0" placeholder="{{ defaults.seed }}"></label>
-      <label>Sensor randomization scale<input name="dr" type="number" min="0" step="any" placeholder="Use recipe"></label>
-      {{ delays('recipe') }}
-      <label>Dynamics scale (0–1)<input name="lift.dynamics.scale" type="number" min="0" max="1" step="any" placeholder="Use recipe"></label>
+      {{ randomization("recipe") }}
     </div>
     <details class="advanced" id="curriculum">
       <summary>Gradual curriculum</summary>
@@ -100,9 +98,7 @@
       <option value="true">Nominal · before randomization</option>
     </select></label>
     {% endif %}
-    {{ delays("saved") }}
-    <label>Sensor randomization scale<input type="number" step="any" min="0" name="lift.dr.scale" placeholder="Saved setting"></label>
-    <label>Dynamics scale (0–1)<input type="number" step="any" min="0" max="1" name="lift.dynamics.scale" placeholder="Saved setting"></label>
+    {{ randomization("saved") }}
     {% endif %}
     <label>Evaluation seed<input type="number" min="0" name="lift.eval_seed" placeholder="{{ config.eval_seed }}"></label>
     <p class="muted">Uses CUDA. Repeating an evaluation replaces its metrics and frames in this run. Render the video again after repeating.</p>

@@ -26,8 +26,6 @@ def validate(w):
         raise ValueError("A gradual ramp requires at least two updates")
     if type(c.easy_start_updates) is not int or c.easy_start_updates < 0 or c.easy_start_updates == 1:
         raise ValueError("Choose zero or at least two lift.curriculum.easy_start_updates")
-    if c.easy_start_updates and w.start != "workspace":
-        raise ValueError("Fading easy starts requires lift.start=workspace")
 
 
 def progress(w, iteration, steps, elapsed, longest):

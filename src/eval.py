@@ -17,7 +17,46 @@ from src.curriculum import apply_level
 from src.train import arguments, policy, policy_rgb, setup
 from src.lift_env import LiftEnv, config
 from src.recovery import Recovery
+from src.run_config import policy_settings
 from real.twin.constants import DRIVE_SESSION
+
+
+def reset_trial(env):
+    """Restart all independent environment streams before each paired rollout."""
+    seed = env.w.eval_seed
+    torch.manual_seed(seed)
+    if env.dynamics:
+        env.dynamics.seed(seed)
+    if env.noise_model:
+        env.noise_model.generator.manual_seed(seed)
+    if env.latency:
+        env.latency.seed(seed)
+    env.reset()
+
+
+def first_event(mask):
+    """First one-based row per world, or one past the trace for no event."""
+    return torch.where(mask.any(0), mask.int().argmax(0)+1, len(mask)+1)
+
+
+def hold_events(high, required):
+    """Continuous holds in physics substeps, including mid-tick completions.
+
+    Return the first completion step, longest streak and end-of-trial hold.
+    A later release changes retention without erasing a completed hold.
+    """
+    steps = torch.arange(1, len(high)+1, device=high.device, dtype=torch.int)[:, None]
+    streak = steps - torch.where(high, 0, steps).cummax(0).values
+    return first_event(streak >= required), streak.amax(0), streak[-1] >= required
+
+
+def jaw_events(jaw, grip, empty_rad):
+    """First empty closure and subsequent reopening in one-based control ticks."""
+    ticks = torch.arange(1, len(jaw)+1, device=jaw.device)[:, None]
+    loaded = grip.reshape(len(jaw), -1, jaw.size(1)).any(1)
+    empty = first_event((jaw < empty_rad) & ~loaded)
+    retry = first_event((ticks > empty) & (jaw > .1))
+    return empty, retry
 
 
 def sustained(mask, count):
@@ -31,21 +70,14 @@ def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False)
         raise ValueError("Use machine_eval.trial to score a transfer")
     if env.drawer and (shift or lift == "recovery"):
         raise ValueError("Drawer evaluation excludes sponge teleports and scripted recovery")
-    torch.manual_seed(w.eval_seed)
-    if env.dynamics:
-        env.dynamics.seed(w.eval_seed)
-    if env.noise_model:
-        env.noise_model.generator.manual_seed(w.eval_seed)
-    if env.latency:
-        env.latency.seed(w.eval_seed)
-    env.reset()
+    reset_trial(env)
     horizon = w.horizon if lift is None else env.lift_steps
-    actor = net.episode() if (w.gru or w.transformer) and not reset_memory else net
+    actor = net.episode() if w.memory != "feedforward" and not reset_memory else net
     if lift == "recovery":
         actor = Recovery(actor, env)
     initial = env.q.clone()
     initial_ee = env.ee.clone()
-    direction = (torch.arange(env.n, device="cuda") % 2)*2-1
+    direction = (torch.arange(env.n, device=env.q.device) % 2)*2-1
     frames, controls, qpos = [], [], []
     observed, hits, grips, heights, floor = [], [], [], [], []
     peaks, impulses, substep_floor, jaws = [], [], [], []
@@ -91,12 +123,12 @@ def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False)
     hit, grip, high = map(torch.cat, (hits, grips, heights))
     t = w.shift_tick*env.steps
     valid = ~hit[:t+1].any(0)
-    held = sustained(high, w.hold_ticks*env.steps)
-    success = held.any(0)
+    first_hold, _, final = hold_events(high, w.hold_ticks*env.steps)
+    success = first_hold <= len(high)
     # First attempt ends at first release after a loaded pinch lasting a full tick.
     acquired = sustained(grip, env.steps).cummax(0).values
-    released = (acquired & ~grip[env.steps-1:]).cummax(0).values
-    first = (held & ~released[(w.hold_ticks-1)*env.steps:]).any(0)
+    release_step = first_event(acquired & ~grip[env.steps-1:]) + env.steps - 1
+    first = success & (first_hold < release_step)
     # Count a drop only after an opposed lift above target. Require loss of
     # loaded contact for an entire control interval to reject momentary gaps.
     drops = (sustained(~grip, env.steps) & high.cummax(0).values[env.steps-1:]).any(0)
@@ -115,7 +147,7 @@ def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False)
     samples = torch.stack(substep_floor)
     touched_table = contact_ticks.any(0)
     result = dict(valid=valid, success=success, first=first, drop=drops,
-                  pinch=grip.any(0), sampled=env.success, final=held[-1],
+                  pinch=grip.any(0), sampled=env.success, final=final,
                   slide_mm=slide*1000, peak_mm=obs[:, :, 2].amax(0)*1000,
                   floor=touched_table, success_no_floor=success & ~touched_table,
                   floor_ticks=contact_ticks.sum(0),
@@ -131,21 +163,16 @@ def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False)
         if w.episode_ticks is not None:
             if w.episode_ticks > horizon:
                 raise ValueError("Lift audit must cover the training deadline")
-            result["by_deadline"] = held[:(w.episode_ticks-w.hold_ticks)*env.steps+1].any(0)
+            result["by_deadline"] = first_hold <= w.episode_ticks*env.steps
         # Audit physical empty closures independently of the optional controller.
-        jaw = torch.stack(jaws)
-        empty = (jaw < w.recovery.empty_rad) & ~grip.view(horizon, env.steps, -1).any(1)
-        ticks = torch.arange(1, horizon+1, device=jaw.device)[:, None]
-        result["empty_tick"] = torch.where(empty, ticks, horizon+1).amin(0)
-        reopened = (ticks > result["empty_tick"]) & (jaw > .1)
-        result["retry_tick"] = torch.where(reopened, ticks, horizon+1).amin(0)
-        result["short"] = held[:(w.horizon-w.hold_ticks)*env.steps+1].any(0)
+        result["empty_tick"], result["retry_tick"] = jaw_events(
+            torch.stack(jaws), grip, w.recovery.empty_rad)
+        result["short"] = success & (first_hold <= w.horizon*env.steps)
         result["floor_short"] = contact_ticks[:w.horizon].any(0)
         if lift == "recovery":
             result["reopened"] = actor.attempts > 0
             result["reopens"] = actor.attempts
             result["won_without_reopen"] = success & (actor.attempts == 0)
-    first_hold = held.int().argmax(0) + w.hold_ticks*env.steps
     result["hold_time"] = torch.where(success, first_hold*env.model.opt.timestep, -1.)
     if save:
         result.update(q=torch.stack(qpos), rgb=torch.stack(frames),
@@ -196,7 +223,7 @@ def compare(trials):
 
 def saved_config(out):
     cfg = config()
-    saved = OmegaConf.load(out/"config.yaml")
+    saved = policy_settings(OmegaConf.load(out/"config.yaml"))
     if "dynamics" not in saved:
         saved.dynamics = cfg.lift.dynamics
         saved.dynamics.scale = 0.
@@ -204,6 +231,7 @@ def saved_config(out):
         saved.total_steps = None
     if "curriculum" not in saved:
         saved.curriculum = cfg.lift.curriculum
+        saved.curriculum.enabled = False
     elif "easy_start_updates" not in saved.curriculum:
         saved.curriculum.easy_start_updates = 0
     if "approach_range" not in saved.curriculum:
@@ -217,19 +245,15 @@ def saved_config(out):
         saved.drawer.curiosity = cfg.lift.drawer.curiosity
     if "adaptive_spread" not in saved.ppo:
         # Historical actors used one global spread per motor and independent draws.
-        saved.ppo = OmegaConf.merge(cfg.lift.ppo, saved.ppo)
         saved.ppo.adaptive_spread = False
         saved.ppo.noise_rho = 0.
     if "episode_ticks" not in saved:
         saved.episode_ticks = None
-    if "transformer" not in saved:
-        saved.transformer = False
     if "network" not in saved:
         # Legacy checkpoints used the original fixed encoder, MLPs and single GRU.
         saved.network = cfg.lift.network
     if "input_mode" not in saved:
         saved.input_mode = "native"
-        saved.gru = False
     if "hiwonder" in saved and "wood_probability" not in saved.hiwonder:
         saved.hiwonder.wood_probability = 0.
     if "hiwonder" in saved and "decoy_probability" not in saved.hiwonder:
@@ -247,8 +271,6 @@ def saved_config(out):
         saved.reward.narrow = 0.
     if "table_per_n" not in saved.reward:
         saved.reward.table_per_n = 0.
-    if "start" not in saved:  # First close-start run predates workspace randomization.
-        saved.start = "close"
     # Historical acquisition runs had no table contact or sliding costs.
     if "table" not in saved.reward:
         saved.reward.table = 0.0

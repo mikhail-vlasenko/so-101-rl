@@ -87,10 +87,9 @@ class VisualCuriosity:
         return torch.stack([head(x) for head in self.models["heads"]])
 
     @torch.no_grad()
-    def score(self, images, last, actions, valid, mode):
-        """images[t] precedes actions[t]. Include the final arriving frame."""
+    def score(self, images, last, actions, valid):
+        """Prepared HWC images[t] precede actions[t]. Include the final arrival."""
         cfg = self.cfg
-        from src.train import policy_rgb
         h = 1 if cfg.method in ("rnd", "noveld", "episodic") else cfg.horizon
         steps, worlds = valid.shape
         if steps < h or (cfg.method in ("impact", "episodic", "noveld") and steps < cfg.visual.neighbors):
@@ -99,8 +98,8 @@ class VisualCuriosity:
         t, w = live.nonzero(as_tuple=True)
         if len(t) == 0:
             return actions.new_zeros(valid.shape), actions.new_zeros(())
-        frames = torch.cat((policy_rgb(images.flatten(0, 1), mode), policy_rgb(last, mode)))
-        frames = frames.permute(0, 3, 1, 2).mul(2).sub_(1)
+        frames = torch.cat((images.flatten(0, 1), last)).permute(0, 3, 1, 2)
+        frames.mul_(2).sub_(1)
         z = self.encode("encoder", frames).view(steps+1, worlds, -1)
         start, end = t*worlds+w, (t+h)*worlds+w
         before, after = z[t, w], z[t+h, w]

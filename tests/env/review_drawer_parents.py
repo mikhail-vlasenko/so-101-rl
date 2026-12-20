@@ -19,7 +19,7 @@ from src.train import policy, setup
 @pytest.mark.skipif("DRAWER_PARENT" not in os.environ, reason="requires global GRU run")
 def test_transfer_candidates():
     folder = Path(os.environ["DRAWER_PARENT"])
-    cfg = config(["+recipe=drawer", "lift.seed=825721", "lift.worlds=128",
+    cfg = config(["recipe=drawer", "lift.seed=825721", "lift.worlds=128",
                   "lift.ppo.adaptive_spread=false", "lift.ppo.init_spread_multiplier=1.7"])
     w = cfg.lift
     setup(w.seed)

@@ -33,7 +33,7 @@ def test_visual_scores_mask_padding_and_preserve_rng(method):
     state = torch.get_rng_state()
     aligned = VisualCuriosity(cfg, "cpu", 20)
     weights = [x.clone() for x in aligned.models.parameters()]
-    bonus, raw = aligned.score(frames[:-1], frames[-1], actions, valid, "native")
+    bonus, raw = aligned.score(frames[:-1], frames[-1], actions, valid)
     assert not bonus[~valid].any() and bonus.max() > 0 and bonus.max() <= cfg.cap
     assert raw.isfinite() and not bonus.requires_grad
     if method in ("icm", "impact", "disagreement"):
@@ -42,11 +42,11 @@ def test_visual_scores_mask_padding_and_preserve_rng(method):
     frames[6:, 1:] = float("nan")
     actions[~valid] = float("nan")
     second = VisualCuriosity(cfg, "cpu", 20)
-    again, other = second.score(frames[:-1], frames[-1], actions.clamp(-1, 1), valid, "native")
+    again, other = second.score(frames[:-1], frames[-1], actions.clamp(-1, 1), valid)
     torch.testing.assert_close((again, other), (bonus, raw))
     torch.testing.assert_close(aligned.models.state_dict(), second.models.state_dict())
     cfg.shuffle = True
-    shuffled, _ = VisualCuriosity(cfg, "cpu", 20).score(frames[:-1], frames[-1], actions, valid, "native")
+    shuffled, _ = VisualCuriosity(cfg, "cpu", 20).score(frames[:-1], frames[-1], actions, valid)
     torch.testing.assert_close(shuffled[valid].sort().values, bonus[valid].sort().values)
     assert torch.equal(state, torch.get_rng_state())
 
@@ -60,10 +60,10 @@ def test_rnd_scores_arrival_before_fit_and_learns_repeated_images():
     valid = torch.ones(4, 6, dtype=torch.bool)
     arrivals = frames[1:].flatten(0, 1).permute(0, 3, 1, 2)*2-1
     expected = (cur.encode("student", arrivals)-cur.encode("encoder", arrivals)).square().mean()
-    _, first = cur.score(frames[:-1], frames[-1], commands, valid, "native")
+    _, first = cur.score(frames[:-1], frames[-1], commands, valid)
     torch.testing.assert_close(first, expected)
     for _ in range(25):
-        _, final = cur.score(frames[:-1], frames[-1], commands, valid, "native")
+        _, final = cur.score(frames[:-1], frames[-1], commands, valid)
     assert final < first*.5
 
 
@@ -76,7 +76,7 @@ def test_sensor_only_ppo(tmp_path):
     from src.train import policy, setup, train
     from src.eval import evaluate
 
-    cfg = config(["+recipe=curious", "lift.worlds=16", "lift.bank_size=256",
+    cfg = config(["recipe=curious", "lift.worlds=16", "lift.bank_size=256",
                   "lift.horizon=8", "lift.episode_ticks=16", "lift.ppo.batch=256",
                   "lift.drawer.curiosity.method=disagreement", "lift.updates=1"])
     env = LiftEnv(cfg)

@@ -3,7 +3,6 @@
 defaults:
   - staged
   - _self_
-gru: false
-transformer: true
+memory: transformer
 network:
   layers: 2

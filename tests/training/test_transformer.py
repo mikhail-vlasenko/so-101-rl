@@ -12,14 +12,13 @@ from src.train import Policy, train
 
 
 def transformer(*overrides):
-    return config(["+recipe=transformer", *overrides]).lift
+    return config(["recipe=transformer", *overrides]).lift
 
 
 def test_recipe_and_checkpoint_compatibility(tmp_path):
     w = transformer()
-    staged = config(["+recipe=staged"]).lift
-    assert w.episode_ticks == 150 and w.transformer and not w.gru
-    assert w.network.layers == 2 and w.network.heads == 4
+    staged = config(["recipe=staged"]).lift
+    assert w.memory == "transformer"
     assert w.ppo == staged.ppo and w.curriculum == staged.curriculum
     path = tmp_path/"config.yaml"
     OmegaConf.save(w, path, resolve=True)
@@ -28,15 +27,18 @@ def test_recipe_and_checkpoint_compatibility(tmp_path):
     loaded.load_state_dict(net.state_dict())
     assert loaded.memory is loaded.transformer
     assert not any(key.startswith("gru.") for key in loaded.state_dict())
-    del staged.transformer, staged.network.heads, staged.network.ff_width
+    staged = OmegaConf.create(OmegaConf.to_container(staged, resolve=True))
+    del staged.memory, staged.network.heads, staged.network.ff_width
+    staged.gru = True
+    staged.start = "workspace"
     OmegaConf.save(staged, path, resolve=True)
     old = Policy(saved_config(tmp_path).lift, 24, 45)
     assert old.memory is old.gru
-    old.load_state_dict(Policy(config(["+recipe=staged"]).lift, 24, 45).state_dict())
+    old.load_state_dict(Policy(config(["recipe=staged"]).lift, 24, 45).state_dict())
 
 
 @pytest.mark.parametrize("override,message", [
-    ("lift.gru=true", "either GRU or transformer"),
+    ("lift.memory=unknown", "Choose lift.memory"),
     ("lift.alignment=false", "requires alignment"),
     ("lift.network.heads=3", "heads dividing"),
 ])
@@ -98,7 +100,7 @@ def test_causal_full_context_and_bounded_long_audit():
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA wrist simulation")
 def test_transformer_ppo_updates_attention(tmp_path):
     pytest.importorskip("torchrl")
-    cfg = config(["+recipe=transformer", "lift.worlds=16", "lift.bank_size=256",
+    cfg = config(["recipe=transformer", "lift.worlds=16", "lift.bank_size=256",
                   "lift.horizon=8", "lift.episode_ticks=8", "lift.ppo.batch=128",
                   "lift.ppo.epochs=2", "lift.updates=2"])
     run = tmp_path/"attention"

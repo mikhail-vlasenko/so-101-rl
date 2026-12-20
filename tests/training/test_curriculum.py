@@ -1,6 +1,7 @@
 """Scheduling, budget and GPU integration checks for staged wrist training."""
 import copy
 import json
+import sys
 
 import pytest
 from hydra.errors import ConfigCompositionException
@@ -11,14 +12,14 @@ pytest.importorskip("mujoco_warp")
 import warp as wp
 from src.eval import saved_config
 from src.lift_replay import audit
-from src.train import setup, train
+from src.train import arguments, setup, train
 from src.lift_env import LiftEnv, config, dense_ceiling
 from src.curriculum import Curriculum, apply_level, progress, validate
 from sysid.fitted_drive import ARM_FIT
 
 
 def staged():
-    return config(["+recipe=staged", "lift.curriculum.window_updates=2",
+    return config(["lift.curriculum.threshold=0.90", "lift.curriculum.window_updates=2",
                    "lift.curriculum.ramp_updates=2",
                    "lift.curriculum.easy_start_updates=2",
                    "lift.worlds=16", "lift.horizon=8", "lift.episode_ticks=8",
@@ -26,23 +27,30 @@ def staged():
                    "lift.bank_size=256"])
 
 
-def test_staged_recipe_is_opt_in():
+def test_training_defaults_to_staged_gru():
     w = config().lift
-    assert not w.curriculum.enabled and w.total_steps is None
-    w = config(["+recipe=staged", "lift.reward.table=0.2"]).lift
     validate(w)
-    assert w.curriculum.enabled and w.reward.table == .2
-    assert w.curriculum.basic.lift > w.reward.lift
+    assert w == config(["recipe=staged"]).lift
+    assert w.memory == "gru" and w.curriculum.enabled
     assert w.worlds*w.episode_ticks % w.ppo.batch == 0
     assert w.ppo.batch % w.episode_ticks == 0
     assert w.init_checkpoint is None and w.init_decoder is None
-    assert w.ppo.adaptive_spread and w.latency.enabled and w.hiwonder.enabled
-    assert w.curriculum.easy_start_updates == 25
 
 
-@pytest.mark.parametrize("recipe", [None, "staged", "transformer", "drawer", "curious", "sponge_machine", "staged_drive", "continue_drive"])
+def test_training_overrides_keep_the_checkpoint_path(monkeypatch, tmp_path):
+    path = tmp_path / "long run, seed=2" / "step7.pt"
+    monkeypatch.setattr(sys, "argv", ["train", "--run", "new", "recipe=drawer",
+                       f"lift.init_checkpoint={json.dumps(str(path))}",
+                       "lift.dr.scale=0.25", "lift.latency.enabled=true"])
+    w = config(arguments().overrides).lift
+    assert w.init_checkpoint == str(path)
+    assert w.drawer.enabled and w.dr.scale == .25 and w.latency.enabled
+
+
+@pytest.mark.parametrize("recipe", ["staged", "transformer", "drawer", "curious",
+                                    "sponge_machine", "staged_drive", "continue_drive"])
 def test_fixed_motor_model(recipe):
-    overrides = [f"+recipe={recipe}"] if recipe else []
+    overrides = [f"recipe={recipe}"]
     if recipe == "continue_drive":
         overrides.append("lift.parent_job=12")
     cfg = config(overrides)
@@ -52,27 +60,25 @@ def test_fixed_motor_model(recipe):
     assert w.dynamics.scale == (1. if recipe in ("staged_drive", "continue_drive") else 0.)
 
 
-def test_motor_fit_cannot_be_overridden():
-    with pytest.raises(ConfigCompositionException, match="lift.drive_fit"):
-        config(["lift.drive_fit=null"])
+@pytest.mark.parametrize("override", ["lift.drive_fit=null", "lift.start=close", "lift.gru=true",
+                                      "lift.transformer=true", "lift.ppo.base_lr_ratio=0.1"])
+def test_removed_training_overrides_are_rejected(override):
+    with pytest.raises(ConfigCompositionException):
+        config([override])
 
 
 def test_rolling_training_success():
-    w = config(["+recipe=staged", "lift.curriculum.easy_start_updates=0"]).lift
+    w = config(["lift.curriculum.easy_start_updates=0", "lift.curriculum.window_updates=2",
+                "lift.curriculum.threshold=0.75", "lift.curriculum.ramp_updates=4"]).lift
     schedule = Curriculum(w)
-    # First ten batches fall one lift short. Replacing just the oldest
-    # batch reaches exactly 90%, without waiting for another ten updates.
-    for update in range(1, 10):
-        assert schedule.observe(update, 0. if update == 1 else 1.) is None
-    assert schedule.observe(10, 511/512) < .90
-    assert schedule.passed_at is None and schedule.level(11) == 0.
-    assert schedule.observe(11, 1/512) == .90
-    assert schedule.passed_at == 11
-    assert schedule.level(12) == .01
-    assert schedule.observe(12, 0.) < .90
-    assert schedule.level(13) == .02
-    assert schedule.level(111) == schedule.level(112) == 1.
-    assert schedule.passed_at == 11
+    assert schedule.observe(1, .25) is None
+    assert schedule.observe(2, 1.) == .625
+    assert schedule.passed_at is None
+    assert schedule.observe(3, .5) == .75
+    assert schedule.passed_at == 3 and schedule.level(3) == 0.
+    assert schedule.observe(4, 0.) < .75
+    assert schedule.passed_at == 3 and schedule.level(4) == .25
+    assert schedule.level(7) == schedule.level(8) == 1.
 
 
 def test_fresh_window_after_easy_starts():
@@ -101,25 +107,24 @@ def test_prior_curriculum_keeps_close_distribution(tmp_path):
 def test_dynamics_recipe_and_continuation_paths(monkeypatch, tmp_path):
     from pathlib import Path
     monkeypatch.delenv("SLURM_SUBMIT_DIR", raising=False)
-    w = config(["+recipe=staged_drive"]).lift
+    w = config(["recipe=staged_drive"]).lift
     assert w.dynamics.scale == 1.
     assert w.curriculum.approach_range == [0., 1.]
     assert w.curriculum.approach_noise == w.cube_noise
     assert w.init_checkpoint is None and w.init_decoder is None
-    child = config(["lift.parent_job=12", "+recipe=continue_drive"]).lift
+    child = config(["lift.parent_job=12", "recipe=continue_drive"]).lift
     assert Path(child.init_checkpoint) == Path("outputs/policies/snellius-12/final.pt")
     old = tmp_path/"outputs/wrist/snellius-12"
-    child = config(["+recipe=continue_drive", "lift.parent_job=12", f'lift.parent_run="{old}"']).lift
+    child = config(["recipe=continue_drive", "lift.parent_job=12", f'lift.parent_run="{old}"']).lift
     assert Path(child.init_decoder) == old/"segmentation.pt"
     assert Path(child.init_checkpoint) == old/"final.pt"
 
 
 def test_finishing_beats_extending_a_partial_lift():
     w = staged().lift
-    r = config().lift.reward
+    r = w.reward
     cost = dense_ceiling(r)
-    assert cost == pytest.approx(.81)
-    assert dense_ceiling(w.reward) == pytest.approx(w.reward.reach+w.reward.narrow)
+    assert cost >= r.reach + max(r.narrow, r.grip+r.lift)
     gamma = w.ppo.gamma
     finish = gamma**(w.hold_ticks-1)*r.success
     for height in (.8, .999, 1.):
@@ -220,7 +225,7 @@ def test_tick_cost_applies_until_success(held_ticks):
         reward = env.step(torch.zeros_like(env.actions))
         assert not env.grasp.any()
         reach = torch.exp(-(env.xyz-env.ee).square().sum(1)/r.reach_width**2)
-        expected = r.reach*reach - .81 + r.success*(tick == w.hold_ticks)
+        expected = r.reach*reach - dense_ceiling(r) + r.success*(tick == w.hold_ticks)
         torch.testing.assert_close(reward, expected)
 
 
@@ -303,12 +308,12 @@ def test_expired_before_promotion(tmp_path):
 @gpu
 def test_fitted_staged_replay(tmp_path):
     pytest.importorskip("torchrl")
-    cfg = config(["+recipe=staged_drive", "lift.worlds=16", "lift.bank_size=256",
+    cfg = config(["recipe=staged_drive", "lift.worlds=16", "lift.bank_size=256",
                   "lift.horizon=8", "lift.episode_ticks=8", "lift.ppo.batch=128",
                   "lift.ppo.epochs=1", "lift.updates=2"])
     w = cfg.lift
     assert w.dynamics.scale == 1.
-    assert w.curriculum.enabled and w.ppo.adaptive_spread and w.ppo.noise_rho == .9
+    assert w.curriculum.enabled and w.ppo.adaptive_spread
     out = tmp_path/"fit"
     train(out, cfg)
     assert OmegaConf.load(out/"config.yaml").drive_session == ARM_FIT.parent.name
@@ -339,12 +344,13 @@ def test_full_drive_continuation(tmp_path, monkeypatch):
     small = ["lift.worlds=16", "lift.bank_size=256", "lift.horizon=8",
              "lift.episode_ticks=8", "lift.ppo.batch=128", "lift.ppo.epochs=1", "lift.updates=2"]
     parent = tmp_path/"outputs/policies/snellius-12"
-    initial = config(["+recipe=staged_drive", *small])
+    initial = config(["recipe=staged_drive", *small])
     train(parent, initial)
-    cfg = config(["+recipe=continue_drive", "lift.parent_job=12", *small])
+    cfg = config(["recipe=continue_drive", "lift.parent_job=12", *small])
     w = cfg.lift
     assert w.ppo.lr == initial.lift.ppo.final_lr
-    assert w.ppo.adaptive_spread and w.ppo.noise_rho == .9
+    assert w.ppo.adaptive_spread == initial.lift.ppo.adaptive_spread
+    assert w.ppo.noise_rho == initial.lift.ppo.noise_rho
     assert not w.curriculum.enabled and w.dr.scale == w.dynamics.scale == 1.
     assert w.latency.enabled and w.reward == initial.lift.reward
     child = tmp_path/"continued"

@@ -2,6 +2,7 @@ defaults:
   - _self_
   - env: lift
   - dr: full
+  - recipe: staged
 
 # Per-tick command delta shared by Warp, CPU MuJoCo and hardware.
 action_scale: 0.07
@@ -244,7 +245,7 @@ lift:
   updates: null   # set for matched PPO experiments instead of a wall-clock budget
   total_steps: null  # alternative to updates or seconds, counts live PPO transitions
   curriculum:
-    enabled: false
+    enabled: true
     threshold: 0.90  # fraction of training episodes with a successful hold
     window_updates: 10  # require one complete rolling window before ramping
     easy_start_updates: 25  # fade close starts after passing. Set 0 to start across the workspace.
@@ -259,20 +260,18 @@ lift:
       lift: 0.65
       success: 2.0
       effort: 0.006
-  worlds: 1024
+  worlds: 512
   horizon: 48
   # Override training length and terminate on the first physics-audited hold.
   # With early termination, subtract the dense reward ceiling on live ticks
   # so continued near-lifts cannot earn more by postponing the hold.
   # Keep horizon as the short evaluation window for historical comparisons.
-  episode_ticks: null
+  episode_ticks: 150
   hold_ticks: 6
-  size: 32
+  size: 64
   # For matched experiments, both modes use the same 64² sensor. Area2 averages
   # each 2×2 block. Detail2 packs all four RGB samples into independent channels.
-  input_mode: native  # native, area2 or detail2
-  gru: false
-  transformer: false  # alternative to GRU, one token per tick of the training episode
+  input_mode: area2  # native, area2 or detail2
   network:
     channels: 32  # half this many in the first base convolution
     extra_convs: 0  # 3x3 layers per encoder after the last stride
@@ -290,19 +289,19 @@ lift:
   camera_axes: [1, 0, 0, 0, 0.77, -0.64]
   fovy: 90  # square pinhole vertical angle, pending camera calibration
   hiwonder:
-    enabled: false  # opt in to the 2 MP square crop and tabletop randomization
+    enabled: true  # 2 MP square crop and tabletop randomization
     horizontal_deg: 125
     aspect: 1.7777777777777777  # 1920 / 1080
     scale_jitter: 0.10   # one lens per parallel batch, appearance per world
-    samples: 2           # per axis before area reduction
-    plain_probability: 0.22
-    wood_probability: 0.0  # fraction with a warm wood base under/around the board
+    samples: 1           # per axis before area reduction
+    plain_probability: 0.28
+    wood_probability: 0.35  # fraction with a warm wood base under/around the board
     clutter_probability: 0.85
-    decoy_probability: 0.0  # fraction of cluttered desks with yellow distractors
-    raised_probability: 0.0  # per peripheral object, training only
+    decoy_probability: 0.8  # fraction of cluttered desks with yellow distractors
+    raised_probability: 0.22  # per peripheral object, training only
     board_cells: [8, 10]  # 20 mm pitch, longer side along table Y
     board_offset_m: 0.025
-    blur_max: 0.45        # maximum blend with a 3x3 box filter
+    blur_max: 0.6        # maximum blend with a 3x3 box filter
     segmentation_weight: 0.12
   mount:
     enabled: true  # SO-101 wrist assembly, white jaws and layered sponge
@@ -327,11 +326,11 @@ lift:
     square_m: 0.020
     dark: 0.055
     light: 0.78
-  bank_size: 512
+  bank_size: 2048
   init_checkpoint: null  # optional wrist .pt weights, new optimizer and rollout seed
-  alignment: false  # add an RGB correction network with training-only grasp geometry labels
+  alignment: true  # add an RGB correction network with training-only grasp geometry labels
   latency:
-    enabled: false
+    enabled: true
     camera_ms: [30, 80]   # age of the latest available frame, resampled per tick
     encoder_ms: [2, 10]   # per read
     command_ms: [5, 20]   # inference + transport, fixed within each episode
@@ -346,7 +345,7 @@ lift:
     hold_error_rad: 0.075
     hold_gain: 0.25
   dr:
-    scale: 0.0  # 1.0 enables the full wrist-specific ranges below
+    scale: 1.0  # 1.0 enables the full wrist-specific ranges below
     angle_deg: 2.0    # max episode rotation about a random axis
     position_m: 0.002 # +/- per gripper-local axis
     exposure: 0.12
@@ -354,14 +353,13 @@ lift:
     read_noise: 0.01  # std of RGB in [0,1] per frame
     encoder_bias: ${obs_bias.qpos_sigma}
     encoder_noise: ${obs_noise.qpos_sigma}
-  start: workspace  # close reproduces the first wrist experiment
   workspace:
     xy_low: ${lift_env.cube_low}
     xy_high: ${lift_env.cube_high}
     ee_low: [0.10, -0.10, 0.03]
     ee_high: [0.30, 0.10, 0.20]
     size_jitter: ${cube_size_jitter}  # full side lengths, as in CPU lift
-    min_pixels: 4   # unoccluded sponge pixels in the actual wrist frame
+    min_pixels: 16   # unoccluded sponge pixels in the actual wrist frame
     max_attempts: 32
     # Proposal ranges in motor order. Filter on gripperframe xyz and view direction.
     joint_low: [-1.25, -1.2, -1.2, 0.3, -2.6, 0.45]
@@ -378,11 +376,14 @@ lift:
   shift_tick: 3
   reward:
     <<: *lift_basic
+    reach: 0.04
+    lift: 0.18
+    success: 20
     reach_width: 0.035
-    table: 0.0       # once per tick with any arm/table contact across all substeps
-    table_per_n: 0.0 # per N of peak summed normal force during that tick
-    slide_per_m: 0.0 # sponge displacement on ticks ending on the table
-    narrow: 0.0      # favor smaller projected sponge widths during approach
+    table: 0.35       # once per tick with any arm/table contact across all substeps
+    table_per_n: 0.04 # per N of peak summed normal force during that tick
+    slide_per_m: 16 # sponge displacement on ticks ending on the table
+    narrow: 0.35      # favor smaller projected sponge widths during approach
     span_m: 0.05     # neutral width for the narrow-side reward
   ppo:
     # TorchRL scores raw Gaussian actions. The simulator clips commands.
@@ -390,18 +391,10 @@ lift:
     std: 0.32
     init_spread_multiplier: 1.0  # one-time scale on imported wrist checkpoint spreads
     reset_spread: false  # import mean and critic but restart exploration from std
-    adaptive_spread: false  # residual log standard deviations from RGB, motors and temporal features
     spread_min: 0.01
     spread_max: 0.6
-    noise_rho: 0.0          # AR(1) correlation of standardized training noise
     correction_scale: 0.35
     geometry_weight: 0.35
-    base_lr_ratio: 0.1  # for the original actor during residual training
-    lr: 0.0005
-    final_lr: ${lift.ppo.lr}  # linear schedule over the wall-clock budget
-    batch: 4096
-    epochs: 4
-    gamma: 0.975
     gae_lambda: 0.95
     clip: 0.2
     center_by_tick: false  # center advantages over live worlds at the same time

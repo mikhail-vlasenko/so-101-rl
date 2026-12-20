@@ -74,15 +74,15 @@ case ${1:-} in
     ;;
   --curious-from)
     control=$(job_folder "${2:?Expected a lift or drawer job ID}")
-    set -- +recipe=curious "+lift.parent_job=$2" "lift.init_checkpoint=$control/final.pt" "${@:3}"
+    set -- recipe=curious "+lift.parent_job=$2" "lift.init_checkpoint=\"$control/final.pt\"" "${@:3}"
     ;;
   --machine-from|--drawer-from)
     recipe=drawer
     if [[ $1 == --machine-from ]]; then recipe=sponge_machine; fi
     control=$(job_folder "${2:?Expected a lift or drawer job ID}")
     test -r "$control/segmentation.pt" || { echo "Missing $control/segmentation.pt" >&2; exit 1; }
-    set -- "+recipe=$recipe" "+lift.parent_job=$2" "lift.init_checkpoint=$control/final.pt" \
-      "lift.init_decoder=$control/segmentation.pt" "${@:3}"
+    set -- "recipe=$recipe" "+lift.parent_job=$2" "lift.init_checkpoint=\"$control/final.pt\"" \
+      "lift.init_decoder=\"$control/segmentation.pt\"" "${@:3}"
     ;;
   --compare)
     [[ $# == 3 ]] || { echo "Expected --compare SOURCE_JOB REFERENCE_JOB" >&2; exit 2; }
@@ -106,7 +106,7 @@ case ${1:-} in
     evaluation=(src.lift_replay --run "$run" --reference "$control/final.pt")
     if [[ $1 == --continue-job ]]; then
       test -r "$control/segmentation.pt" || { echo "Missing $control/segmentation.pt" >&2; exit 1; }
-      set -- +recipe=continue_drive "lift.parent_job=$2" "lift.parent_run=\"$control\"" "${@:3}"
+      set -- recipe=continue_drive "lift.parent_job=$2" "lift.parent_run=\"$control\"" "${@:3}"
     else
       shift 2
     fi
@@ -126,7 +126,7 @@ if [[ ${WANDB_MODE:-online} != disabled ]]; then
     fi
   fi
   if [[ -x "$logger_python" ]]; then
-    env -u PYTHONNOUSERSITE "$logger_python" -u snellius/log_wandb.py "$run" \
+    env -u PYTHONNOUSERSITE "$logger_python" -u -m snellius.log_wandb "$run" \
       --revision "$revision" --done "$work/status" &
     logger_pid=$!
   else

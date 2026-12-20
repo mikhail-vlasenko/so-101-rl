@@ -1,12 +1,18 @@
 # Lift training with MuJoCo Warp and TorchRL
 
-The default policy uses wrist RGB and motor feedback. Train with
-`python -m src.train --run outputs/policies/my-run +recipe=staged` and evaluate
+The default training run uses the staged GRU with wrist RGB and motor feedback.
+Train with `python -m src.train --run outputs/policies/my-run` and evaluate
 with `python -m src.eval --run outputs/policies/my-run --checkpoint final.pt --lift policy`.
-The base config keeps fixed task settings unless a recipe or overrides enable the curriculum.
+Use `recipe=drawer`, `recipe=sponge_machine` or `recipe=transformer` to change the experiment.
 
-Use `lift.*` for trainer overrides. Existing flat run configs and PyTorch state
-dicts still load directly from their original directories. The panel reads
+Use Hydra overrides such as `lift.dr.scale=0.5`, `lift.latency.enabled=false`
+and `lift.init_checkpoint=path/to/final.pt`. Quote the path inside the override
+when it contains punctuation, for example `'lift.init_checkpoint="run 1, a/final.pt"'`.
+`lift.memory` selects `gru`, `transformer` or `feedforward`. For a feedforward
+ablation, also set `lift.ppo.noise_rho=0 lift.ppo.adaptive_spread=false`.
+The transformer recipe includes its attention depth.
+
+Existing run configs and PyTorch weights load directly from their original directories. The panel reads
 `outputs/wrist` alongside `outputs/policies`, with current runs taking precedence.
 Panel training starts a fresh policy. Use the CLI for intentional transfers
 and continuations. Wrist policies run in simulation only.
@@ -55,6 +61,12 @@ The actor sees RGB and motor feedback. Simulator state enters the value
 operator and training labels only. The optional correlated policy scores
 each raw action conditional on the previous standardized residual.
 
+For `area2`, the rollout stores the 32 × 32 float RGB frame after sensor
+effects and pooling. The actor, PPO update and visual curiosity use those
+same pixels. The segmentation decoder reuses both encoders’ spatial features.
+One Adam optimizer applies the learning-rate schedule to every trainable
+policy and decoder parameter. The curiosity model keeps its own optimizer.
+
 Existing `.pt` weights load unchanged. Evaluation needs only the original
 environment. The logged loss now includes the Gaussian entropy constants
 (including the fixed correlation factor when enabled), so its absolute
@@ -79,7 +91,7 @@ use a new run directory and an existing lift GRU with its decoder.
 ```bash
 parent=outputs/policies/lift-global32-drive-s31951
 run=outputs/policies/machine-example
-python -m src.train --run "$run" --init "$parent/final.pt" +recipe=sponge_machine \
+python -m src.train --run "$run" recipe=sponge_machine lift.init_checkpoint="$parent/final.pt" \
   lift.init_decoder="$parent/segmentation.pt" lift.worlds=8 lift.updates=2
 python -m src.eval --run "$run" --checkpoint final.pt
 python -m src.eval --run "$run" --checkpoint final.pt lift.machine.stage=rule
@@ -161,14 +173,14 @@ noise, latency and the ordinary lift curriculum disabled.
 
 ```bash
 run=outputs/policies/drawer
-python -m src.train --run "$run" +recipe=drawer lift.updates=1
+python -m src.train --run "$run" recipe=drawer lift.updates=1
 python -m src.eval --run "$run" --checkpoint final.pt --lift policy
 ```
 
 For longer runs replace the smoke-test budget with `lift.total_steps` or
 `lift.seconds`. The same recipe works with `snellius/train.sbatch`.
-To initialize from a compatible lift GRU, pass `--init path/to/final.pt`
-before the recipe and `lift.init_decoder=path/to/segmentation.pt` after it.
+To initialize from a compatible lift GRU, pass `lift.init_checkpoint=path/to/final.pt`
+and `lift.init_decoder=path/to/segmentation.pt`.
 Only the critic receives the three extra inputs for position, velocity
 and whether the drawer has opened. Their initial weights are zero on transfer.
 Set `lift.ppo.reset_spread=true` to replace imported exploration parameters
@@ -197,7 +209,7 @@ transfer commands, time to retrieval and the effect of exploration bonuses.
 `dirichlet` modes reward uncertain interactions. These signals affect PPO
 targets during training only. The logged task return excludes them.
 
-For [visual curiosity](research/visual_curiosity.md) use `+recipe=curious`
+For [visual curiosity](research/visual_curiosity.md) use `recipe=curious`
 and set `lift.drawer.curiosity.method` to `none`, `rnd`, `disagreement`,
 `icm`, `episodic`, `impact` or `noveld`. Only wrist frames and motor
 commands are used to estimate novelty. The GRU's detached state and motor
@@ -223,13 +235,12 @@ world's terminal padding cannot affect earlier ticks. Training and rollout
 use the same attention biases and no dropout.
 
 Use a new run directory and the TorchRL environment above. For the panel,
-launch `python -m panel` in that same environment. The staged GRU remains
-available as `+recipe=staged`. Keep the resolved settings with each
+launch `python -m panel` in that same environment. The default is `recipe=staged`. Keep the resolved settings with each
 checkpoint because the two memory modules have different weights.
 
 ```bash
 run=outputs/policies/transformer-lift
-python -m src.train --run "$run" +recipe=transformer lift.seed=31951 \
+python -m src.train --run "$run" recipe=transformer lift.seed=31951 \
   lift.dynamics.scale=1 lift.updates=360
 python -m src.eval --run "$run" --checkpoint final.pt --lift policy --nominal
 python -m src.eval --run "$run" --checkpoint final.pt --lift policy
@@ -257,7 +268,7 @@ pose distribution and skip the completed easy stage.
 
 ```bash
 next=outputs/policies/transformer-lift-workspace
-python -m src.train --run "$next" --init "$run/step190.pt" +recipe=transformer \
+python -m src.train --run "$next" recipe=transformer lift.init_checkpoint="$run/step190.pt" \
   lift.seed=31951 \
   lift.dynamics.scale=1 lift.updates=140 lift.curriculum.easy_start_updates=0 \
   lift.ppo.lr=0.00015
@@ -302,21 +313,21 @@ nominal lifts. Full randomization remained well beyond the training level.
 ## Gradual lift curriculum
 
 Run one of these commands with the TorchRL environment above. Both train
-the 32 × 32 HiWonder GRU from scratch. The [staged preset](conf/recipe/staged.yaml)
-sets the final reward, randomization, camera and exploration parameters.
+the 32 × 32 HiWonder GRU from scratch. The [base settings](conf/config.yaml)
+define the camera, reward and randomization. The [staged recipe](conf/recipe/staged.yaml)
+selects the memory and PPO settings.
 Override individual values on the same command line.
 
 ```bash
 python -m src.train --run outputs/policies/staged-time \
-  +recipe=staged lift.seconds=1800
+  lift.seconds=1800
 python -m src.train --run outputs/policies/staged-steps \
-  +recipe=staged lift.total_steps=40000000 \
+  lift.total_steps=40000000 \
   lift.curriculum.threshold=0.90 lift.curriculum.ramp_updates=100 \
   lift.reward.table=0.1 lift.dr.scale=0.8
 ```
 
-For a custom run use `lift.curriculum.enabled=true` with the desired
-target settings. Existing runs default to a fixed environment.
+Use `lift.curriculum.enabled=false` to train at the target settings from the first update.
 
 1. Start just above a flat, nominal-size sponge. Jitter the arm, sponge
    position and yaw using the curriculum ranges in `config.yaml`. Keep the
@@ -367,7 +378,7 @@ the parent's network or exploration settings when continuing a variant.
 For example, with a fitted B run saved under `outputs/policies/snellius-12`:
 
 ```bash
-python -m src.train --run outputs/policies/continued +recipe=continue_drive \
+python -m src.train --run outputs/policies/continued recipe=continue_drive \
   lift.parent_job=12 lift.seed=31952 lift.eval_seed=918731 lift.seconds=3600
 python -m src.lift_replay --run outputs/policies/continued \
   --reference outputs/policies/snellius-12/final.pt
@@ -416,7 +427,8 @@ jitter. Coefficients above one extend the approach past `arm_high`.
 `lift.curriculum.approach_noise` gives the half-ranges for x, y and yaw.
 The first recipe on Snellius (`4a1b799`) is reproduced by adding
 `lift.curriculum.approach_range=[0,1] lift.curriculum.approach_noise=[0.007,0.014,0.08]`.
-The separate historical `lift.start=close` mode is unchanged.
+Standalone close starts are available only when evaluating historical weights.
+New runs use the workspace and can sample close starts through the curriculum.
 
 Two ten-minute RTX 4090 pilots used the staged recipe, seed 31951, the
 same initial weights and 512 worlds per update. The measured gripper

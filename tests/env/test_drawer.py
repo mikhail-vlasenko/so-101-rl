@@ -20,7 +20,7 @@ from real.twin.constants import DRIVE_SESSION
 
 
 def test_drawer_passive():
-    cfg = config(["+recipe=drawer"])
+    cfg = config(["recipe=drawer"])
     model = lift_scene(cfg.lift).compile()
     assert model.nu == 6
     data = mujoco.MjData(model)
@@ -87,7 +87,7 @@ def pull_and_lift(cfg):
 
 
 def test_physical_pull():
-    pull_and_lift(config(["+recipe=drawer"]))
+    pull_and_lift(config(["recipe=drawer"]))
 
 
 def test_drawer_curve_respects_training_budgets(tmp_path):
@@ -102,8 +102,8 @@ def test_drawer_curve_respects_training_budgets(tmp_path):
 
 
 def test_transfer_lift_preserves_actor_and_critic():
-    old = Policy(config(["+recipe=staged"]).lift, 24, 48)
-    new = Policy(config(["+recipe=drawer"]).lift, 24, 51)
+    old = Policy(config(["recipe=staged"]).lift, 24, 48)
+    new = Policy(config(["recipe=drawer"]).lift, 24, 51)
     new.initialize(old.state_dict())
     pixels = torch.rand(3, 64, 64, 3)
     motors = torch.randn(3, 24)
@@ -114,8 +114,8 @@ def test_transfer_lift_preserves_actor_and_critic():
 
 
 def test_sensor_transfer_reuses_actor_only():
-    old = Policy(config(["+recipe=staged", "lift.ppo.adaptive_spread=false"]).lift, 24, 48)
-    w = config(["+recipe=curious"]).lift
+    old = Policy(config(["recipe=staged", "lift.ppo.adaptive_spread=false"]).lift, 24, 48)
+    w = config(["recipe=curious"]).lift
     new = Policy(w, 24, 51)
     original = {k: v.clone() for k, v in new.critic.state_dict().items()}
     new.initialize(old.state_dict())
@@ -129,8 +129,8 @@ def test_sensor_transfer_reuses_actor_only():
 
 
 def test_reset_exploration_keeps_lift_mean():
-    old = Policy(config(["+recipe=staged", "lift.ppo.std=0.16"]).lift, 24, 48)
-    w = config(["+recipe=drawer", "lift.ppo.adaptive_spread=false"]).lift
+    old = Policy(config(["recipe=staged", "lift.ppo.std=0.16"]).lift, 24, 48)
+    w = config(["recipe=drawer", "lift.ppo.adaptive_spread=false"]).lift
     new = Policy(w, 24, 51)
     new.initialize(old.state_dict(), reset_spread=True)
     rgb, motors = torch.rand(3, 64, 64, 3), torch.rand(3, 24)
@@ -142,7 +142,7 @@ def test_reset_exploration_keeps_lift_mean():
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires Warp on CUDA")
 def test_drawer_warp():
-    cfg = config(["+recipe=drawer", "lift.worlds=16", "lift.bank_size=256"])
+    cfg = config(["recipe=drawer", "lift.worlds=16", "lift.bank_size=256"])
     initial, actions = pull_and_lift(cfg)
     env = LiftEnv(cfg)
     env.reset()
@@ -189,7 +189,7 @@ def test_drawer_ppo_and_live_evaluation(tmp_path, request):
     # require the original matrix precision.
     precision = torch.get_float32_matmul_precision()
     request.addfinalizer(lambda: torch.set_float32_matmul_precision(precision))
-    cfg = config(["+recipe=drawer", "lift.worlds=16", "lift.bank_size=256",
+    cfg = config(["recipe=drawer", "lift.worlds=16", "lift.bank_size=256",
                   "lift.horizon=8", "lift.episode_ticks=16", "lift.ppo.batch=256", "lift.updates=1"])
     run = tmp_path/"drawer"
     train(run, cfg)

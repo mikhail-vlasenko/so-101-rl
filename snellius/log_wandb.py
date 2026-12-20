@@ -12,6 +12,8 @@ import time
 
 import yaml
 
+from src.run_config import policy_settings
+
 
 def history(path, done):
     """Leave a partial final write for the next poll."""
@@ -139,7 +141,7 @@ def publish(folder, done, revision, *, local=False):
         raise ValueError("Expected a snellius-JOBID output folder")
     ppo = cfg["ppo"]
     task = task_name(cfg)
-    memory = "transformer" if cfg.get("transformer") else "gru" if cfg.get("gru") else "feedforward"
+    memory = policy_settings(cfg)["memory"]
     spread = "adaptive" if ppo["adaptive_spread"] else "global"
     origin = "scratch" if cfg["init_checkpoint"] is None else "transfer"
     if "parent_job" in cfg:
@@ -150,7 +152,7 @@ def publish(folder, done, revision, *, local=False):
         label = cfg["machine"]["stage"]
     else:
         label = "staged" if cfg["curriculum"]["enabled"] else "fixed"
-    cfg.update(task=task, memory=memory, experiment=label, origin=origin)
+    cfg.update(task=task, experiment=label, origin=origin)
     tags = ["local" if local else "snellius", "wrist", task, memory, label, spread, origin]
     name = f"{task}-{label}-{memory}-{spread}-{origin}-rho{ppo['noise_rho']}-s{cfg['seed']}-{job}"
     if revision is None:

@@ -15,6 +15,10 @@ class Scaled:
         self.net = net
         self.scale = torch.tensor([arm]*4 + [roll, jaw], device="cuda")
 
+    def episode(self):
+        self.net = self.net.episode()
+        return self
+
     def mean(self, rgb, state):
         return (self.net.mean(rgb, state)*self.scale).clamp(-1, 1)
 

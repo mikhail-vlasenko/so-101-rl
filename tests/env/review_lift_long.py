@@ -38,10 +38,7 @@ class AlternatingHolds(LiftEnv):
 @pytest.fixture
 def long_cfg():
     cfg = config(["lift.worlds=32", "lift.bank_size=256", "lift.horizon=8",
-                  "lift.episode_ticks=16", "lift.ppo.batch=128", "lift.ppo.epochs=1",
-                  "lift.dr.scale=1", "lift.latency.enabled=true", "lift.alignment=true",
-                  "lift.hiwonder.enabled=true", "lift.hiwonder.samples=1", "lift.size=64",
-                  "lift.workspace.min_pixels=16", "lift.input_mode=area2", "lift.gru=true"])
+                  "lift.episode_ticks=16", "lift.ppo.batch=128", "lift.ppo.epochs=1"])
     setup(cfg.lift.seed)
     return cfg
 
@@ -66,8 +63,9 @@ def test_padding_and_recurrent_update(long_cfg):
     live = valid.flatten().nonzero().flatten()
     rgb, state = batch["rgb"], batch["state"]
     with torch.no_grad():
-        full = net(rgb, state, steps=16)[0]
-        compact = net(rgb[live], state[live], steps=16, positions=(live, len(rgb)))[0]
+        full = net.forward_prepared(rgb, state, steps=16)[0]
+        compact = net.forward_prepared(
+            rgb[live], state[live], steps=16, positions=(live, len(rgb)))[0]
         torch.testing.assert_close(compact, full[live], atol=.0002, rtol=.002)
     rew, val = torch.randn_like(valid.float()), torch.randn_like(valid.float())
     rew[~valid] = val[~valid] = torch.nan

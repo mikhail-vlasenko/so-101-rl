@@ -31,17 +31,10 @@ nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv
 mkdir "$run"
 echo "$revision" > "$run/commit.txt"
 cp "$0" "$run/sweep.sh"
-common=(--dr 1 --latency true lift.alignment=true
-  lift.hiwonder.enabled=true
-  lift.bank_size=2048 lift.seed=21249
-  lift.ppo.epochs=3 lift.ppo.gamma=0.99
-  lift.ppo.lr=0.00014 lift.ppo.final_lr=0.00005 lift.ppo.base_lr_ratio=0.3
-  lift.hiwonder.wood_probability=0.35 lift.hiwonder.plain_probability=0.28
-  lift.hiwonder.blur_max=0.6 lift.hiwonder.decoy_probability=0.8
-  lift.hiwonder.raised_probability=0.22 lift.reward.reach=0.04
-  lift.reward.grip=0.08 lift.reward.lift=0.18 lift.reward.success=10
-  lift.reward.table=0.35 lift.reward.slide_per_m=16 lift.reward.narrow=0.35
-  lift.reward.table_per_n=0.04)
+# The sweep uses the short, fixed horizon so each batch holds whole episodes.
+common=(lift.seed=21249 lift.curriculum.enabled=false lift.episode_ticks=null
+  lift.ppo.adaptive_spread=false lift.ppo.noise_rho=0
+  lift.ppo.lr=0.00014 lift.ppo.final_lr=0.00005 lift.reward.success=10)
 
 bench() {
   local id=$1
@@ -50,7 +43,7 @@ bench() {
   nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -lms 200 > "$run/$id.mem" &
   local monitor=$!
   local rc=0
-  python -u -m src.train --run "$run/$id" "${common[@]}" lift.worlds="$worlds" lift.ppo.batch="$batch" lift.hiwonder.samples="$samples" lift.size="$side" lift.workspace.min_pixels=$((side*side/256)) lift.input_mode="$mode" lift.gru=true lift.updates=10 "$@" > "$run/$id.log" 2>&1 || rc=$?
+  python -u -m src.train --run "$run/$id" "${common[@]}" lift.worlds="$worlds" lift.ppo.batch="$batch" lift.hiwonder.samples="$samples" lift.size="$side" lift.workspace.min_pixels=$((side*side/256)) lift.input_mode="$mode" lift.updates=10 "$@" > "$run/$id.log" 2>&1 || rc=$?
   kill "$monitor"
   echo "END $id rc=$rc MiB=$(sort -nr "$run/$id.mem" | sed -n '1p')"
   if ((rc)); then tail -12 "$run/$id.log"; return "$rc"; fi
@@ -68,7 +61,7 @@ worlds=2048
 side=64
 mode=area2
 # camera CHANNELS [WORLDS] compares the same 128 rays per axis with
-# reduction in the renderer or after rollout storage in the policy.
+# reduction in the renderer or before rollout storage in the policy.
 if [[ $suite == camera || $suite == native128 ]]; then
   channels=${2:?Pass the encoder width}
   worlds=${3:-$worlds}

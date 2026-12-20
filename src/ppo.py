@@ -108,7 +108,8 @@ class PPO:
         net = self.net
         env.reset()
         w = env.w
-        images = torch.empty((env.limit, env.n, w.size, w.size, 3), device=net.logstd.device)
+        # Save exactly the frames used for sampling, before channel packing.
+        images = env.rgb.new_empty((env.limit, env.n, net.rgb_size, net.rgb_size, 3))
         data = []
         labels = []
         actor = net.episode()
@@ -116,11 +117,11 @@ class PPO:
         trace = [self.curiosity.snapshot(env)] if self.curiosity and not visual else []
         noise = None
         for frame in images:
-            frame.copy_(env.rgb)
+            frame.copy_(net.prepare(env.rgb))
             if env.desk and w.hiwonder.segmentation_weight:
                 labels.append(env.desk.labels)
             state, critic = env.observe()
-            mean, logstd = actor.distribution(frame, state)
+            mean, logstd = actor.distribution_prepared(frame, state)
             if net.sensors_only:
                 # Cache the pre-action observation at collection time. The
                 # value objective must not train the policy's representation.
@@ -148,7 +149,8 @@ class PPO:
         training_reward = rew
         if self.curiosity:
             if visual:
-                bonus, prediction_loss = self.curiosity.score(images, env.rgb, act, valid, w.input_mode)
+                bonus, prediction_loss = self.curiosity.score(
+                    images, net.prepare(env.rgb), act, valid)
             else:
                 bonus, prediction_loss = self.curiosity.score(
                     state, act, torch.stack(trace), valid, env.drawer.threshold/env.drawer.travel)
@@ -188,9 +190,9 @@ class PPO:
         net, p = self.net, self.p
         stats = []
         for sample, positions in minibatches(batch, net.sequence, p):
-            rgb = sample["rgb"]
-            mean, features, _, _, logstd = net(
-                rgb, sample["state"], steps=net.sequence, positions=positions)
+            mean, features, _, _, logstd, logits = net.forward_prepared(
+                sample["rgb"], sample["state"], steps=net.sequence, positions=positions,
+                decoder=decoder if weight else None)
             sample["loc"], sample["scale"] = action_params(
                 mean, logstd, sample["action"], net.rho, p.batch//net.sequence, positions)
             losses = self.loss_fn(sample)
@@ -204,7 +206,7 @@ class PPO:
                 loss = loss + p.geometry_weight*geometry_loss
             segmentation_loss = loss.new_zeros(())
             if weight:
-                segmentation_loss = decoder.loss(net, rgb, sample["labels"])
+                segmentation_loss = decoder.loss(logits, sample["labels"])
                 loss = loss + weight*segmentation_loss
             with torch.no_grad():
                 # Keep the nonnegative KL estimator used by historical audits.

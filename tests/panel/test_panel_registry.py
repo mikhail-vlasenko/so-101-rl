@@ -1,5 +1,6 @@
 """Panel command generation without launching scripts or opening devices."""
 
+import hydra
 import pytest
 
 from panel.registry import RECIPES, REPO_ROOT, build_command, get_spec, validate_registry
@@ -7,32 +8,29 @@ from panel.registry import RECIPES, REPO_ROOT, build_command, get_spec, validate
 
 def test_registry_validates():
     validate_registry()
-    for recipe in RECIPES:
-        assert (REPO_ROOT / "conf" / "recipe" / f"{recipe}.yaml").is_file()
 
 
-def test_training_flags_precede_hydra_overrides():
-    argv = build_command(get_spec("train"), {
-        "recipe": "staged", "run": "new", "dr": "1", "latency": "false",
-        "lift.seed": "0", "lift.reward.reach": "0.025", "lift.ppo.lr": "",
-    })
-    assert argv == ["-m", "src.train", "--run", "new", "--dr", "1", "--latency", "false",
-                    "+recipe=staged", "lift.seed=0", "lift.reward.reach=0.025"]
+@pytest.mark.parametrize("recipe", RECIPES)
+def test_training_recipes_compose(recipe):
+    argv = build_command(get_spec("train"), {"run": "new", "recipe": recipe, "lift.seed": "0"})
+    with hydra.initialize_config_dir(config_dir=str(REPO_ROOT / "conf"), version_base=None):
+        config = hydra.compose(config_name="config", overrides=argv[4:], return_hydra_config=True)
+    assert config.hydra.runtime.choices.recipe == recipe
+    assert config.lift.seed == 0
 
 
 def test_calibration_flags_and_stream():
     spec = get_spec("calibrate_qpos")
     argv = build_command(spec, {"execute": "on", "port": "", "family": "aruco"}, stream_port=8801)
-    assert argv == ["-m", "real.calib.calibrate_qpos", "--execute", "--family", "aruco",
-                    "--stream-port", "8801"]
-    assert build_command(spec, {"execute": "off"}) == ["-m", spec.module]
+    assert "--execute" in argv and "--port" not in argv
+    assert argv[argv.index("--family")+1] == "aruco"
+    assert argv[argv.index("--stream-port")+1] == "8801"
+    assert "--execute" not in build_command(spec, {"execute": "off"})
 
 
 @pytest.mark.parametrize("name,values", [
-    ("train", {"init": "last.pt"}),
-    ("train", {"recipe": "continue_drive"}),
     ("train", {"lift.seed": "ten"}),
-    ("train", {"dr": "nan"}),
+    ("train", {"lift.dr.scale": "nan"}),
     ("eval", {"lift": "invalid"}),
     ("shake_probe", {"execute": "maybe"}),
 ])

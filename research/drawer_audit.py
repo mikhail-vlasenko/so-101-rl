@@ -13,7 +13,7 @@ import numpy as np
 import torch
 
 from src import drawer
-from src.eval import saved_config
+from src.eval import hold_events, reset_trial, saved_config
 from src.lift_env import config
 from src.lift_replay import ReplayLift, fingerprint
 from src.table import lift_scene
@@ -36,9 +36,7 @@ def checkpoints(folder, seconds, initial):
 
 @torch.no_grad()
 def trial(env, net):
-    w = env.w
-    torch.manual_seed(w.eval_seed)
-    env.reset()
+    reset_trial(env)
     signature = fingerprint([env.q, env.rgb])
     memory = net.episode()
     touched = torch.zeros_like(env.success)
@@ -64,17 +62,16 @@ def trial(env, net):
         held.masked_fill_(active & env.success, t)
     env.check()
     win = held > 0
-    # Longest uninterrupted high grasp, including those after a retry.
-    high = torch.cat(high)
-    ticks = torch.arange(1, len(high)+1, device=high.device)[:, None]
-    duration = (ticks - torch.where(high, 0, ticks).cummax(0).values).amax(0)
-    torch.testing.assert_close(duration >= env.required, win)
+    # Check the online win tick independently against every physics sample.
+    first, duration, final = hold_events(torch.cat(high), env.required)
+    expected = (first+env.steps-1)//env.steps
+    torch.testing.assert_close(torch.where(win, held, env.limit+1), expected.to(held.dtype))
     longest = duration*env.model.opt.timestep
     seconds = (held[win]*env.steps*env.model.opt.timestep).cpu().numpy()
     result = dict(starts=signature, worlds=env.n, handle=int(touched.sum()), opened=int(opened.sum()),
-                  pinch=int(pinch.sum()), high=int(high.any(0).sum()), wins=int(win.sum()),
+                  pinch=int(pinch.sum()), high=int((duration > 0).sum()), wins=int(win.sum()),
                   one_s=int((longest >= 1).sum()), two_s=int((longest >= 2).sum()),
-                  at_end=int(high[-env.required:].all(0).sum()),
+                  at_end=int(final.sum()),
                   win_handle=int((win & touched).sum()), win_no_limit=int((win & ~limited).sum()),
                   ten=int((seconds <= 10).sum()), table=int(floor.sum()),
                   win_no_table=int((win & ~floor).sum()), peak_p95_n=round(float(peak.quantile(.95)), 2),
@@ -129,5 +126,5 @@ if __name__ == "__main__":
     parser.add_argument("--seconds", action="append", type=int, default=[])
     parser.add_argument("folders", type=Path, nargs="+")
     args = parser.parse_args()
-    cfg = config(["+recipe=drawer", f"lift.worlds={args.worlds}", f"lift.eval_seed={args.seed}"])
+    cfg = config(["recipe=drawer", f"lift.worlds={args.worlds}", f"lift.eval_seed={args.seed}"])
     compare(reference_env(cfg, args.solver_factor), args.folders, args.out, args.seconds, args.initial)

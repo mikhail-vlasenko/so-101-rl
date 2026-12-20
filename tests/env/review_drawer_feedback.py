@@ -24,8 +24,8 @@ from src.train import policy
 def test_drawer_feedback(sensors):
     run = Path(os.environ["DRAWER_RUN"])
     trained = saved_config(run).lift
-    assert trained.drawer.enabled and trained.gru
-    cfg = config(["+recipe=drawer", "lift.eval_seed=807931", "lift.worlds=512"])
+    assert trained.drawer.enabled and trained.memory == "gru"
+    cfg = config(["recipe=drawer", "lift.eval_seed=807931", "lift.worlds=512"])
     assert cfg.lift.eval_seed not in (trained.seed, trained.eval_seed)
     if sensors == "delay":
         cfg.lift.latency.enabled = True

@@ -1,43 +1,11 @@
 # @package lift
-# HiWonder 32x32 GRU with the target settings from the scratch comparison.
-# Pass the lift threshold first above the sponge, then across the workspace.
-curriculum:
-  enabled: true
-worlds: 512
-episode_ticks: 150
-bank_size: 2048
-size: 64
-input_mode: area2
-workspace:
-  min_pixels: 16
-alignment: true
-gru: true
-dr:
-  scale: 1.0
-latency:
-  enabled: true
-hiwonder:
-  enabled: true
-  samples: 1
-  wood_probability: 0.35
-  plain_probability: 0.28
-  blur_max: 0.6
-  decoy_probability: 0.8
-  raised_probability: 0.22
-reward:
-  reach: 0.04
-  lift: 0.18
-  success: 20
-  table: 0.35
-  table_per_n: 0.04
-  slide_per_m: 16
-  narrow: 0.35
+# Staged GRU with state-dependent exploration and correlated action noise.
+memory: gru
 ppo:
   adaptive_spread: true
   noise_rho: 0.9
   gamma: 0.99
   lr: 0.00035
   final_lr: 0.00008
-  base_lr_ratio: 1.0
   epochs: 3
   batch: 4800

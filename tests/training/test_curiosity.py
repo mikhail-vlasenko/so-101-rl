@@ -100,7 +100,7 @@ def test_ppo_bonus_keeps_same_first_actions_and_task_returns():
     from src.ppo import PPO
     from src.train import policy, setup
 
-    cfg = config(["+recipe=drawer", "lift.worlds=16", "lift.bank_size=256",
+    cfg = config(["recipe=drawer", "lift.worlds=16", "lift.bank_size=256",
                   "lift.horizon=8", "lift.episode_ticks=16", "lift.ppo.batch=256"])
     env = LiftEnv(cfg)
     net = policy(env)

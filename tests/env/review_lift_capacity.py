@@ -20,7 +20,7 @@ from src.curriculum import apply_level
 @pytest.mark.skipif("WRIST_CAPACITY_POLICY" not in os.environ, reason="needs compatible weights")
 @torch.no_grad()
 def test_capacity(monkeypatch):
-    cfg = config(["+recipe=staged", "lift.worlds=1024"])
+    cfg = config(["recipe=staged", "lift.worlds=1024"])
     w = cfg.lift
     setup(w.seed)
     weights = torch.load(Path(os.environ["WRIST_CAPACITY_POLICY"]), map_location="cpu", weights_only=True)

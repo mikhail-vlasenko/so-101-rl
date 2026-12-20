@@ -11,9 +11,9 @@ import torch
 
 from src import drawer
 from src.curriculum import apply_level
-from src.eval import saved_config
-from src.lift_env import LiftEnv, hold_progress
-from src.train import Episode, policy, setup
+from src.eval import hold_events, jaw_events, reset_trial, saved_config
+from src.lift_env import LiftEnv
+from src.train import policy, setup
 from real.twin.constants import DRIVE_SESSION
 
 
@@ -26,47 +26,42 @@ class ReplayLift(LiftEnv):
 
 def trial(env, net, sample):
     w = env.w
-    torch.manual_seed(w.eval_seed)
-    if env.dynamics:
-        env.dynamics.seed(w.eval_seed)
-    env.noise_model.generator.manual_seed(w.eval_seed)
-    env.latency.seed(w.eval_seed)
-    env.reset()
+    reset_trial(env)
     initial = env.q.clone()
-    actor = Episode(net)
+    actor = net.episode()
     ticks = w.episode_ticks
-    gen = torch.Generator(device="cuda").manual_seed(w.eval_seed+w.seed)
-    draws = torch.randn(ticks, *env.actions.shape, device="cuda", generator=gen)
-    finite = torch.ones((), dtype=torch.bool, device=env.q.device)
-    streak = torch.zeros_like(env.streak)
-    empty = torch.full_like(streak, ticks+1)
-    retry = empty.clone()
-    hold = empty.clone()
-    peak = torch.zeros_like(env.table_peak_n)
-    z = torch.zeros_like(env.actions)
-    rho = net.rho
-    for t in range(1, ticks+1):
+    device = env.q.device
+    if sample:
+        gen = torch.Generator(device=device).manual_seed(w.eval_seed+w.seed)
+        draws = torch.randn(ticks, *env.actions.shape, device=device, generator=gen)
+        rho = net.rho
+    finite = torch.ones((), dtype=torch.bool, device=device)
+    grips, heights, jaws, peaks = [], [], [], []
+    for t in range(ticks):
         state, _ = env.observe()
         mean, logstd = actor.distribution(env.rgb, state)
         std = logstd.exp()
         finite &= std.isfinite().all()
-        innovation = draws[t-1]
-        z = innovation if t == 1 else rho*z + math.sqrt(1-rho*rho)*innovation
-        env.step(mean+std*z if sample else mean)
+        if sample:
+            z = draws[t] if t == 0 else rho*z + math.sqrt(1-rho*rho)*draws[t]
+            mean = mean + std*z
+        env.step(mean)
         _, grip, high = env.substeps()
-        streak, won = hold_progress(streak, high, w.hold_ticks*env.steps)
-        peak = torch.where(hold > t, torch.maximum(peak, env.table_peak_n), peak)
-        hold.masked_fill_(won & (hold > t), t)
-        jaw = env.q[:, env.joints[-1:]].squeeze(1)
-        missed = (jaw < w.recovery.empty_rad) & ~grip.any(0) & (hold > t) & (empty > t)
-        empty.masked_fill_(missed, t)
-        retry.masked_fill_((empty < t) & (jaw > .1) & (hold > t) & (retry > t), t)
+        grips.append(grip)
+        heights.append(high)
+        jaws.append(env.q[:, env.joints[-1:]].squeeze(1))
+        peaks.append(env.table_peak_n)
     env.check()
-    short = hold <= w.horizon
+    first, _, _ = hold_events(torch.cat(heights), w.hold_ticks*env.steps)
+    hold = (first+env.steps-1)//env.steps
     ten = hold <= ticks
-    reopened = retry <= ticks
-    row = dict(short=short, ten=ten, empty=empty <= ticks, retry=reopened,
-               recovered=reopened & ten, peak_n=peak,
+    empty, retry = jaw_events(torch.stack(jaws), torch.cat(grips), w.recovery.empty_rad)
+    # A recovery needs an earlier miss and retry. Force includes the winning
+    # tick, even if the lift completed partway through it.
+    times = torch.arange(1, ticks+1, device=device)[:, None]
+    peak = torch.where(times <= hold, torch.stack(peaks), 0.).amax(0)
+    row = dict(short=ten & (hold <= w.horizon), ten=ten, empty=empty < hold,
+               retry=retry < hold, recovered=(retry < hold) & ten, peak_n=peak,
                solver_limit=env.overflow != 0)
     if not finite:
         raise ValueError("Nonfinite exploration scale")
@@ -96,7 +91,7 @@ def audit(root, reference=None):
         raise FileExistsError(f"Audit already exists at {out}")
     cfg = saved_config(root)
     w = cfg.lift
-    if (drawer.enabled(w) or w.start != "workspace" or not (w.gru or w.transformer)
+    if (drawer.enabled(w) or w.memory == "feedforward"
             or not w.episode_ticks or not w.latency.enabled or not w.dr.scale):
         raise ValueError("Replay needs recurrent workspace lift with a deadline, latency and sensor DR")
     if w.eval_seed == w.seed:

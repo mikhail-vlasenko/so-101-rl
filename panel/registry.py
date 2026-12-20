@@ -46,7 +46,7 @@ class Resource(Enum):
 
 @dataclass(frozen=True)
 class ArgSpec:
-    # CLI flag or positional Hydra override, including the +recipe prefix.
+    # CLI flag or positional Hydra override.
     name: str
     kind: str
     label: str
@@ -55,8 +55,7 @@ class ArgSpec:
 
     @property
     def field_name(self) -> str:
-        """Form-field key: the name without CLI/hydra prefixes."""
-        return self.name.lstrip("+-")
+        return self.name.removeprefix("--")
 
 
 @dataclass(frozen=True)
@@ -74,7 +73,11 @@ class ScriptSpec:
 
 MACHINE_STAGE = ArgSpec("lift.machine.stage", "choice", "Machine stage",
                         choices=("deposit", "deliver", "transfer", "rule", "delay"))
-_DYNAMICS = ArgSpec("lift.dynamics.scale", "float", "Dynamics scale")
+_RANDOMIZATION = (
+    ArgSpec("lift.latency.enabled", "choice", "Simulate sensor delays", choices=("true", "false")),
+    ArgSpec("lift.dr.scale", "float", "Sensor randomization scale"),
+    ArgSpec("lift.dynamics.scale", "float", "Dynamics scale"),
+)
 SCRIPTS: tuple[ScriptSpec, ...] = (
     ScriptSpec(
         id="train", title="Train lift policy", page="policies",
@@ -82,9 +85,7 @@ SCRIPTS: tuple[ScriptSpec, ...] = (
         description="TorchRL PPO on CUDA. Requires the MuJoCo Warp overlay and a new directory.",
         args=(
             ArgSpec("--run", "str", "New run directory"),
-            ArgSpec("--dr", "float", "Sensor randomization scale"),
-            ArgSpec("--latency", "choice", "Simulate sensor delays", choices=("true", "false")),
-            ArgSpec("+recipe", "choice", "Training recipe", choices=tuple(RECIPES)),
+            ArgSpec("recipe", "choice", "Training recipe", choices=tuple(RECIPES)),
             ArgSpec("lift.seconds", "int", "Training time (seconds)"),
             ArgSpec("lift.total_steps", "int", "Active steps instead of time"),
             ArgSpec("lift.curriculum.enabled", "choice", "Gradual curriculum", choices=("true", "false")),
@@ -94,9 +95,8 @@ SCRIPTS: tuple[ScriptSpec, ...] = (
             ArgSpec("lift.seed", "int", "Training seed"),
             ArgSpec("lift.ppo.lr", "float", "Learning rate"),
             ArgSpec("lift.ppo.final_lr", "float", "Final learning rate"),
-            _DYNAMICS,
+            *_RANDOMIZATION,
             MACHINE_STAGE,
-            ArgSpec("lift.start", "choice", "Starts", choices=("close", "workspace")),
             ArgSpec("lift.bank_size", "int", "Arm pose bank size"),
             ArgSpec("lift.ppo.gamma", "float", "Discount factor"),
             ArgSpec("lift.reward.reach", "float", "Reach"),
@@ -118,11 +118,9 @@ SCRIPTS: tuple[ScriptSpec, ...] = (
             ArgSpec("--run", "str", "Run directory"),
             ArgSpec("--checkpoint", "str", "Checkpoint filename"),
             ArgSpec("--lift", "choice", "Full lift episode (optional)", choices=("policy", "recovery")),
-            ArgSpec("--latency", "choice", "Override saved sensor delays", choices=("true", "false")),
             ArgSpec("--nominal", "flag", "Nominal workspace"),
             ArgSpec("lift.eval_seed", "int", "Evaluation seed"),
-            ArgSpec("lift.dr.scale", "float", "Sensor randomization scale"),
-            _DYNAMICS,
+            *_RANDOMIZATION,
             MACHINE_STAGE,
         ),
     ),
@@ -576,7 +574,7 @@ def validate_registry(scripts: tuple[ScriptSpec, ...] = SCRIPTS) -> None:
                 f"{actx}: choices iff kind=choice"
             if a.kind == "choice" and a.default:
                 assert a.default in a.choices, f"{actx}: default not in choices"
-            if a.name == "+recipe":
+            if a.name == "recipe":
                 assert s.id == "train" and a.kind == "choice"
             elif a.name.startswith("lift."):
                 assert s.id in {"train", "eval"} and a.kind in ("int", "float", "choice")

@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 from omegaconf import OmegaConf
 
 from src import drawer, sponge_machine
+from src.run_config import policy_settings
 from src.table import LAYERS, mounted, resize_sponge, lift_scene
 
 
@@ -22,7 +23,7 @@ def drawer_framing(z):
 
 def render(folder):
     metrics = json.loads((folder/"metrics.json").read_text())
-    w = OmegaConf.load(folder.parent/"config.yaml")
+    w = policy_settings(OmegaConf.load(folder.parent/"config.yaml"))
     records = []
     machine = sponge_machine.enabled(w)
     single = drawer.enabled(w) or machine
@@ -42,7 +43,7 @@ def render(folder):
     cam = mujoco.MjvCamera()
     cam.lookat[:] = [0.21, 0, 0.102]
     cam.distance, cam.elevation, cam.azimuth = 0.356, -17, 107
-    if "start" in w and w.start == "workspace":
+    if w.start == "workspace":
         cam.distance = 0.55
     if drawer.enabled(w):
         slide = m.joint("drawer_slide").qposadr[0]

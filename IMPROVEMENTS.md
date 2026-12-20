@@ -4,6 +4,18 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-20 · Wrist PPO memory
+
+- **[Pool wrist frames once and reuse encoder features](research/ppo_memory.csv).**
+  In five staged GRU updates per revision on an RTX 4090, the float32
+  rollout buffer fell from **3.52 to 0.88 GiB** (512 worlds × 150 ticks).
+  Peak PyTorch allocation fell from **6.59 to 3.16 GiB**, measured with
+  `torch.cuda.max_memory_allocated()` per update including collection.
+  This excludes Warp allocations. GPU load varied during the comparison,
+  so the timings cannot establish a speedup or predict training quality.
+  [Matched CPU checks](tests/training/test_ppo.py) cover shared segmentation
+  gradients and all three image modes. Only `area2` reduces frame storage.
+
 ## 2026-12-20 · Training and evaluation metrics
 
 - **[Use one success measure per evaluation condition](tests/snellius/test_wandb.py).**

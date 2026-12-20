@@ -94,7 +94,7 @@ sbatch --test-only snellius/train.sbatch "$(git rev-parse HEAD)" lift.updates=2
 The submit helper pulls the latest changes and passes the exact commit to Slurm.
 The job checks out that revision in a fresh temporary directory on the
 compute node. Leave the login clone in place. Pass absolute paths to any
-previous weights, including --init and lift.init_decoder. The trainer
+previous weights, including `lift.init_checkpoint` and `lift.init_decoder`. The trainer
 creates a fresh optimizer. Allow time for Warp compilation and evaluation.
 
 ```bash
@@ -110,7 +110,7 @@ use Slurm environment variables, for example
 Set SBATCH_ACCOUNT if required by the allocation. Each job runs training and
 then evaluates final.pt using policy actions only. Two PPO updates check the pipeline only.
 For a [staged lift run](../training.md#gradual-lift-curriculum),
-pass `+recipe=staged lift.seconds=900` to the same job. Allow extra
+pass `lift.seconds=900` to the same job. Allow extra
 allocation time for startup and final evaluation.
 
 For the [sponge machine](../training.md#sponge-machine), pass
@@ -120,7 +120,7 @@ logs each curriculum transition and evaluates the last trained stage.
 Allow time for a second evaluation with memory cleared at acceptance
 once the policy trains complete transfers.
 
-For [drawer retrieval](../training.md#drawer-retrieval) pass `+recipe=drawer`
+For [drawer retrieval](../training.md#drawer-retrieval) pass `recipe=drawer`
 or `--drawer-from JOBID` followed by overrides. The latter initializes the
 policy and segmentation decoder from the named run with a fresh optimizer.
 Match the parent memory and spread architecture. Use `lift.drawer.experiment`
@@ -131,7 +131,7 @@ For observation-only exploration use `--curious-from JOBID` with a
 global-spread GRU and `lift.drawer.curiosity.method=rnd` (or another
 visual method). It needs only the policy checkpoint, skips importing the
 lift value function and does not load a segmentation decoder. Use
-`+recipe=curious` for the corresponding scratch run.
+`recipe=curious` for the corresponding scratch run.
 
 For a separate matched evaluation pass `--drawer-audit SEED WORLDS JOBID ...`.
 This reads the initial, 15-minute, 30-minute and final policies available
@@ -158,12 +158,12 @@ To backfill a finished job from the login checkout, run the following with
 the W&B interpreter. It resumes the same run ID and skips uploaded updates.
 
 ```bash
-env -u PYTHONNOUSERSITE /usr/bin/python3 snellius/log_wandb.py outputs/policies/snellius-JOBID
+env -u PYTHONNOUSERSITE /usr/bin/python3 -m snellius.log_wandb outputs/policies/snellius-JOBID
 ```
 
 The older Anaconda path in the W&B shebang may be missing on H100
 nodes. The batch script also checks system Python for the user package.
-For a completed desktop run use `python snellius/log_wandb.py --local
+For a completed desktop run use `python -m snellius.log_wandb --local
 --revision REVISION outputs/policies/UNIQUE-NAME` in the desktop environment.
 
 ### Paired lift experiments
@@ -175,11 +175,11 @@ own. Run these commands separately.
 
 ```bash
 # From scratch, with nominal, target and sampled lift counts.
-SBATCH_TIMELIMIT=00:38:00 bash snellius/submit.sh --audit +recipe=staged_drive \
+SBATCH_TIMELIMIT=00:38:00 bash snellius/submit.sh --audit recipe=staged_drive \
   lift.seconds=1800 lift.seed=31951 lift.eval_seed=918731
 # Train a variant and also score the saved reference on the same starts.
 SBATCH_TIMELIMIT=00:38:00 bash snellius/submit.sh --reference-job 30749280 \
-  +recipe=staged_drive lift.ppo.adaptive_spread=false lift.seconds=1800 \
+  recipe=staged_drive lift.ppo.adaptive_spread=false lift.seconds=1800 \
   lift.seed=31951 lift.eval_seed=918731
 # Continue the fitted B run at full DR and compare with its parent.
 SBATCH_TIMELIMIT=01:08:00 bash snellius/submit.sh --continue-job 30749280 \

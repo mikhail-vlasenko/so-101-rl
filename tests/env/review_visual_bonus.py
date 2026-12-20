@@ -46,7 +46,7 @@ def matched_controls(motion, pulled, stationary):
 @torch.no_grad()
 def test_visual_bonus():
     parent = Path(os.environ["VISUAL_LIFT_PARENT"])
-    cfg = config(["+recipe=curious", "lift.seed=825721", "lift.ppo.init_spread_multiplier=1.7"])
+    cfg = config(["recipe=curious", "lift.seed=825721", "lift.ppo.init_spread_multiplier=1.7"])
     w = cfg.lift
     setup(w.seed)
     env = Probe(cfg)
@@ -54,7 +54,7 @@ def test_visual_bonus():
     net.initialize(torch.load(parent/"final.pt", weights_only=True),
                    spread_multiplier=w.ppo.init_spread_multiplier)
     batch, _ = PPO(net, w.ppo).collect(env)
-    rgb = policy_rgb(batch["rgb"], w.input_mode)
+    rgb = batch["rgb"]
     last = policy_rgb(env.rgb, w.input_mode)
     images = rgb.view(env.limit, env.n, *rgb.shape[1:])
     commands = batch["action"].view(env.limit, env.n, -1)
@@ -80,7 +80,7 @@ def test_visual_bonus():
         settings.method = method
         model = VisualCuriosity(settings, net.logstd.device, w.seed)
         for visit in range(1, 12):
-            bonus, raw = model.score(images, last, commands, valid, "native")
+            bonus, raw = model.score(images, last, commands, valid)
             if visit in (1, 11):
                 metrics = torch.stack([raw, bonus[pulled].mean(), bonus[stationary][controls].mean(),
                                        bonus[reveal].mean(), bonus[eligible].mean()])

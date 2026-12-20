@@ -80,29 +80,26 @@ if (checkpoint) checkpoint.onchange = () => {
 for (const button of document.querySelectorAll("[data-open]")) {
   button.onclick = () => document.getElementById(button.dataset.open).showModal();
 }
+const randomizationFields = ["lift.latency.enabled", "lift.dr.scale", "lift.dynamics.scale"];
 for (const form of document.querySelectorAll(".policy-form")) {
   const recipe = form.elements.namedItem("recipe");
   if (recipe) {
-    const starts = form.elements.namedItem("lift.start");
     const curriculum = form.querySelector("#curriculum");
-    const narrow = form.elements.namedItem("lift.reward.narrow");
     const update = () => {
       const machine = recipe.value === "sponge_machine";
       const field = form.querySelector("[data-machine]");
       field.hidden = field.querySelector("select").disabled = !machine;
-      for (const key of ["dr", "latency", "lift.dynamics.scale"]) form.elements.namedItem(key).disabled = machine;
-      starts.disabled = Boolean(recipe.value);
+      for (const key of randomizationFields) form.elements.namedItem(key).disabled = machine;
       for (const reward of form.querySelectorAll('[name^="lift.reward."]')) reward.disabled = machine;
-      narrow.disabled = machine || !recipe.value;
       curriculum.hidden = curriculum.querySelector("fieldset").disabled =
-        machine || ["drawer", "curious"].includes(recipe.value) || (!starts.disabled && starts.value === "close");
+        machine || ["drawer", "curious"].includes(recipe.value);
     };
-    recipe.onchange = starts.onchange = update;
+    recipe.onchange = update;
     update();
   }
   const nominal = form.elements.namedItem("nominal");
   if (nominal) nominal.onchange = () => {
-    for (const key of ["latency", "lift.dr.scale", "lift.dynamics.scale"]) {
+    for (const key of randomizationFields) {
       form.elements.namedItem(key).disabled = Boolean(nominal.value);
     }
   };

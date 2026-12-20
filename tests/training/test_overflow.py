@@ -28,7 +28,7 @@ def test_overflow_classification():
 @pytest.mark.parametrize("expire", [False, True])
 def test_drop_batch_before_update(tmp_path, monkeypatch, expire):
     pytest.importorskip("torchrl")
-    cfg = config(["+recipe=staged", "lift.worlds=16", "lift.bank_size=256",
+    cfg = config(["recipe=staged", "lift.worlds=16", "lift.bank_size=256",
                   "lift.horizon=8", "lift.episode_ticks=8", "lift.ppo.batch=128",
                   "lift.ppo.epochs=1", "lift.curriculum.window_updates=2"])
     if expire:

@@ -117,13 +117,12 @@ class LiftEnv:
         # Warp 4.2 uses primitive box-box contacts with this flag.
         model.opt.disableflags |= int(mujoco.mjtDisableBit.mjDSBL_NATIVECCD)
         assert model.opt.cone == mujoco.mjtCone.mjCONE_ELLIPTIC
-        if w.start not in ("workspace", "close"):
-            raise ValueError(f"Unknown start mode {w.start}")
-        randomized = w.start == "workspace"
+        # Only the earliest saved policies used a fixed close-only scene.
+        randomized = not (evaluation and "start" in w and w.start == "close")
         is_drawer = drawer.enabled(w)
         if is_drawer and (not randomized or w.curriculum.enabled or w.episode_ticks is None
                           or not w.alignment):
-            raise ValueError("Use +recipe=drawer with unassisted workspace lift settings")
+            raise ValueError("Use recipe=drawer with unassisted workspace lift settings")
         use_desk = enabled(w)
         if use_desk and not (randomized and mounted(w) and w.checker.enabled and w.hiwonder.samples >= 1):
             raise ValueError("HiWonder needs the mounted workspace, checker and positive sampling rate")

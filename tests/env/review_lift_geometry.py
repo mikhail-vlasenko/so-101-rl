@@ -1,4 +1,4 @@
-"""Opt-in GPU tests for the standalone wrist experiment."""
+"""Opt-in contact and geometry checks with isolated camera and drive effects."""
 import copy
 
 import mujoco
@@ -16,9 +16,17 @@ from src.units import SERVO_RAW_UNIT_RAD
 from src.recovery import Recovery
 
 
+def scene(*overrides):
+    # Immediate, noiseless observation for geometry checks. Enable specific
+    # effects in the tests that measure them.
+    return config(["lift.worlds=64", "lift.bank_size=512", "lift.dr.scale=0",
+                   "lift.latency.enabled=false", "lift.hiwonder.enabled=false",
+                   "lift.episode_ticks=null", "lift.reward.narrow=0", *overrides])
+
+
 @pytest.fixture(scope="module")
 def cfg():
-    return config(["lift.worlds=64", "lift.ppo.batch=512"])
+    return scene("lift.ppo.batch=384")
 
 
 @pytest.fixture(scope="module")
@@ -77,7 +85,7 @@ def test_wrist_observation(env):
 
 @pytest.mark.parametrize("payload_scale", [0, .5, 1])
 def test_live_drive(payload_scale):
-    cfg = config(["lift.worlds=64"])
+    cfg = scene()
     cfg.lift.mount.enabled = cfg.lift.checker.enabled = bool(payload_scale)
     if payload_scale:
         cfg.lift.mount.board_kg *= payload_scale
@@ -139,8 +147,7 @@ def test_one_update(cfg):
 
 
 def test_alignment_labels_and_update():
-    cfg = config(["lift.worlds=64", "lift.ppo.batch=512", "lift.dr.scale=1",
-                  "lift.alignment=true"])
+    cfg = scene("lift.ppo.batch=384", "lift.dr.scale=1")
     sim = LiftEnv(cfg)
     sim.reset()
     net = policy(sim)
@@ -166,8 +173,9 @@ def test_alignment_labels_and_update():
 
 
 def test_approach_width_shaping():
-    cfg = config(["lift.worlds=64", "lift.alignment=true", "lift.reward.narrow=0.4",
-                  "lift.reward.reach=0", "lift.reward.grip=0", "lift.reward.lift=0"])
+    cfg = scene("lift.reward.narrow=0.4", "lift.reward.table=0", "lift.reward.table_per_n=0",
+                "lift.reward.slide_per_m=0", "lift.reward.reach=0", "lift.reward.grip=0",
+                "lift.reward.lift=0")
     sim = LiftEnv(cfg)
     sim.reset()
     r = cfg.lift.reward
@@ -250,9 +258,9 @@ def test_workspace_geometry(env):
     torch.testing.assert_close(env.half, half)
 
 
-def test_close_start_reference():
-    cfg = config(["lift.worlds=64", "lift.start=close"])
-    env = LiftEnv(cfg)
+def test_curriculum_approach():
+    env = LiftEnv(scene())
+    env.easy_count = env.n
     env.reset()
     assert (env.ee[:, 2] > 2*env.base_z).all()
     assert (env.xyz[:, :2]-env.center[:2]).abs().le(env.noise[:2]).all()
@@ -286,11 +294,11 @@ def test_table_normals():
     np.testing.assert_array_equal(flags.numpy(), [16 | 4, 16])
 
 
-@pytest.mark.parametrize("evaluation", [False, True])
-def test_table_and_drag_costs(evaluation):
-    cfg = config(["lift.worlds=64", "lift.start=close", "lift.reward.table=0.1",
-                  "lift.reward.table_per_n=0.05", "lift.reward.slide_per_m=10"])
-    env = LiftEnv(cfg, evaluation=evaluation)
+def test_table_and_drag_costs():
+    cfg = scene("lift.reward.table=0.1", "lift.reward.table_per_n=0.05",
+                "lift.reward.slide_per_m=10", "lift.curriculum.approach_range=[0,1]")
+    env = LiftEnv(cfg)
+    env.easy_count = env.n
     env.reset()
     r = cfg.lift.reward
     env.step(torch.zeros_like(env.actions))
@@ -322,7 +330,7 @@ def test_table_and_drag_costs(evaluation):
 
 
 def test_wrist_dr():
-    cfg = config(["lift.worlds=64", "lift.dr.scale=1"])
+    cfg = scene("lift.dr.scale=1")
     env = LiftEnv(cfg, evaluation=True)
     env.reset()
     dr = env.noise_model

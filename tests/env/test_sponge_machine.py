@@ -22,7 +22,7 @@ gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
 
 
 def machine(*overrides):
-    return config(["+recipe=sponge_machine", "lift.worlds=8", "lift.bank_size=256", *overrides])
+    return config(["recipe=sponge_machine", "lift.worlds=8", "lift.bank_size=256", *overrides])
 
 
 def test_rule_and_schedule():
@@ -43,7 +43,7 @@ def test_rule_and_schedule():
 
 
 def test_lift_transfer():
-    old = Policy(config(["+recipe=staged"]).lift, 24, 48)
+    old = Policy(config(["recipe=staged"]).lift, 24, 48)
     new = Policy(machine().lift, 24, 48+EXTRA)
     new.initialize(old.state_dict())
     rgb, state, critic = torch.rand(3, 64, 64, 3), torch.randn(3, 24), torch.randn(3, 48)

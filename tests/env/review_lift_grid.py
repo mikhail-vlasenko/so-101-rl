@@ -8,7 +8,8 @@ from src.lift_env import LiftEnv, config
 
 
 def test_grid_pitch():
-    cfg = config(["lift.worlds=16", "lift.checker.enabled=true"])
+    cfg = config(["lift.worlds=16", "lift.size=32", "lift.hiwonder.enabled=false",
+                  "lift.dr.scale=0", "lift.workspace.min_pixels=4"])
     side = OmegaConf.load("real/vision/camera_intrinsics.yaml").square_size_m
     assert cfg.lift.checker.square_m == side
     env = LiftEnv(cfg)

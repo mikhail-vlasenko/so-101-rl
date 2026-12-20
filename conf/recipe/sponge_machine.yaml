@@ -1,5 +1,5 @@
 # @package lift
-# Use --init with a staged lift GRU. The machine owns its own progression.
+# Use lift.init_checkpoint with a staged lift GRU. The machine owns its own progression.
 defaults:
   - staged
   - _self_

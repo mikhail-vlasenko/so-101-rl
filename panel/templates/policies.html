@@ -43,8 +43,8 @@
           <button class="alias-edit" data-open="alias-dialog">{{ 'Edit aliases' if current.aliases else '+ Add alias' }}</button>
         </div>
         <span class="aliases">{{ current.aliases|join(' · ') }}</span>
-        {% set pixels = config.size // 2 if config.input_mode == "area2" else config.size %}
-        <span class="muted">{{ "Sponge machine" if config.machine and config.machine.enabled else "Drawer retrieval" if config.drawer and config.drawer.enabled else "Sponge lift" }} · {% if config.transformer %}Transformer · {% elif config.gru %}GRU · {% else %}Feedforward · {% endif %}{{ pixels }} × {{ pixels }} RGB &nbsp;·&nbsp; {{ config.start or "close" }} starts{% if config.alignment %} &nbsp;·&nbsp; correction network{% endif %}</span>
+        {% set pixels = rgb_size(config.size, config.input_mode) %}
+        <span class="muted">{{ "Sponge machine" if config.machine and config.machine.enabled else "Drawer retrieval" if config.drawer and config.drawer.enabled else "Sponge lift" }} · {{ "GRU" if config.memory == "gru" else config.memory|capitalize }} · {{ pixels }} × {{ pixels }} RGB &nbsp;·&nbsp; {{ config.start }} starts{% if config.alignment %} &nbsp;·&nbsp; correction network{% endif %}</span>
       </div>
       <div class="inline">
         <select id="checkpoint" aria-label="Checkpoint">

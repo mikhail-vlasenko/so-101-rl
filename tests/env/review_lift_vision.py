@@ -407,7 +407,7 @@ def test_vision_benchmark():
     w = cfg.lift
     if "WRIST_VISION_WORLDS" in os.environ:
         w.worlds = int(os.environ["WRIST_VISION_WORLDS"])
-    assert w.worlds >= 8 and w.start == "workspace" and w.latency.enabled and w.dr.scale > 0
+    assert w.worlds >= 8 and w.latency.enabled and w.dr.scale > 0
     seed = int(os.environ.get("WRIST_VISION_SEED", "83893"))
     assert seed not in (w.seed, w.eval_seed)
     w.eval_seed = seed
@@ -465,7 +465,7 @@ def test_clutter_memory():
     run = Path(os.environ["WRIST_GRU_RUN"])
     cfg = saved_config(run)
     w = cfg.lift
-    assert w.gru
+    assert w.memory == "gru"
     w.eval_seed = int(os.environ["WRIST_VISION_SEED"])
     w.worlds = int(os.environ["WRIST_VISION_WORLDS"])
     dest = run/f"vision_{w.eval_seed}_{w.worlds}"

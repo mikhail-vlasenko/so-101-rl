@@ -15,6 +15,7 @@ from src.lift_env import ANGLE_SCALE, LiftEnv, config
 
 def test_subtick_delay():
     env = LiftEnv(config(["lift.worlds=64", "lift.latency.enabled=true",
+                        "lift.dr.scale=0", "lift.hiwonder.enabled=false",
                         "lift.latency.camera_ms=[80,80]", "lift.latency.encoder_ms=[10,10]",
                         "lift.latency.command_ms=[10,10]", "lift.latency.drop_probability=0"]))
     env.reset()
@@ -75,6 +76,7 @@ def test_timing_rng_and_drop():
 
 def test_zero_delay_and_applied_controls():
     cfg = config(["lift.worlds=64", "lift.latency.enabled=true", "lift.horizon=8",
+                  "lift.dr.scale=0", "lift.hiwonder.enabled=false",
                   "lift.latency.camera_ms=[0,0]", "lift.latency.encoder_ms=[0,0]",
                   "lift.latency.command_ms=[0,0]", "lift.latency.drop_probability=0"])
     env = LiftEnv(cfg, evaluation=True)

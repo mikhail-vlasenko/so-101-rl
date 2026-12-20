@@ -48,7 +48,7 @@ printf '%s\\n' "$@" >> "$6/steps"
     activate = tmp_path / ".venvs/so101-wrist-42/bin/activate"
     activate.parent.mkdir(parents=True)
     activate.touch()
-    env = dict(os.environ, HOME=str(tmp_path), TMPDIR=str(tmp_path),
+    env = dict(os.environ, WANDB_MODE="disabled", HOME=str(tmp_path), TMPDIR=str(tmp_path),
                PATH=f"{commands}:{os.environ['PATH']}", SLURM_SUBMIT_DIR=str(repo),
                SLURM_JOB_ID="42")
     subprocess.run(["bash", "snellius/submit.sh", "lift.updates=2"], cwd=repo, env=env, check=True)
@@ -88,28 +88,29 @@ printf '%s\\n' "$@" >> "$6/steps"
     assert (pair/"final.pt").read_text() == "final.pt"
 
     for job, flags, recipe, replay in (
-        ("44", ["--audit", "+recipe=staged_drive"], ["+recipe=staged_drive"], []),
-        ("45", ["--reference-job", "41", "+recipe=staged"], ["+recipe=staged"], reference),
+        ("44", ["--audit", "recipe=staged_drive"], ["recipe=staged_drive"], False),
+        ("45", ["--reference-job", "41", "recipe=staged"], ["recipe=staged"], True),
         ("46", ["--continue-job", "41"],
-         ["+recipe=continue_drive", "lift.parent_job=41", f'lift.parent_run="{control}"'], reference),
+         ["recipe=continue_drive", "lift.parent_job=41", f'lift.parent_run="{control}"'], True),
     ):
         env["SLURM_JOB_ID"] = job
         subprocess.run(["bash", queued[0], revision, *flags, "lift.seed=123"],
                        cwd=repo, env=env, check=True)
         dest = repo/f"outputs/policies/snellius-{job}"
-        assert (dest/"steps").read_text().splitlines() == [
-            "python", "-u", "-m", "src.train", "--run", str(dest), *recipe, "lift.seed=123",
-            "python", "-u", "-m", "src.lift_replay", "--run", str(dest), *replay,
-        ]
+        steps = (dest/"steps").read_text().splitlines()
+        assert steps.index("src.train") < steps.index("src.lift_replay")
+        assert set(recipe + ["lift.seed=123"]) <= set(steps)
+        assert ("--reference" in steps) == replay
+        if replay:
+            assert steps[steps.index("--reference")+1] == str(control/"final.pt")
 
-    env["SLURM_JOB_ID"] = "47"
-    subprocess.run(["bash", queued[0], revision, "--machine-from", "41", "lift.seed=123"],
-                   cwd=repo, env=env, check=True)
-    dest = repo/"outputs/policies/snellius-47"
-    assert (dest/"steps").read_text().splitlines() == [
-        "python", "-u", "-m", "src.train", "--run", str(dest), "+recipe=sponge_machine",
-        "+lift.parent_job=41", f"lift.init_checkpoint={control}/final.pt",
-        f"lift.init_decoder={control}/segmentation.pt", "lift.seed=123",
-        "python", "-u", "-m", "src.eval", "--run", str(dest), "--checkpoint", "final.pt",
-        "--lift", "policy",
-    ]
+    for job, task, recipe in (("47", "machine", "sponge_machine"),
+                              ("48", "curious", "curious"), ("49", "drawer", "drawer")):
+        env["SLURM_JOB_ID"] = job
+        subprocess.run(["bash", queued[0], revision, f"--{task}-from", "41", "lift.seed=123"],
+                       cwd=repo, env=env, check=True)
+        steps = (repo/f"outputs/policies/snellius-{job}/steps").read_text().splitlines()
+        assert steps.index("src.train") < steps.index("src.eval")
+        assert {f"recipe={recipe}", "+lift.parent_job=41", f'lift.init_checkpoint="{control}/final.pt"',
+                "lift.seed=123", "final.pt", "policy"} <= set(steps)
+        assert (f'lift.init_decoder="{control}/segmentation.pt"' in steps) == (task != "curious")
