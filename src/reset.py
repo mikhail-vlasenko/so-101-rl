@@ -140,9 +140,12 @@ class Workspace:
     def _workspace_proposal(self, env, move):
         # A sponge overlapping the shoulder can be invalid for every arm
         # pose. Redraw xy on collision, keeping the sampled face and size.
-        xyz = env.xyz[env.easy_count:]
-        xy = self.xy_low + torch.rand_like(xyz[:, :2])*(self.xy_high-self.xy_low)
-        xyz[:, :2] = torch.where(move[:, None], xy, xyz[:, :2])
+        if env.drawer:
+            xyz = env.drawer.target.expand(env.n, -1)
+        else:
+            xyz = env.xyz[env.easy_count:]
+            xy = self.xy_low + torch.rand_like(xyz[:, :2])*(self.xy_high-self.xy_low)
+            xyz[:, :2] = torch.where(move[:, None], xy, xyz[:, :2])
         xyz1 = torch.cat([xyz, torch.ones_like(xyz[:, :1])], 1)
         local = (xyz1 @ self.transforms).view(len(xyz), -1, 3)
         in_view = local[:, :, :2].abs().amax(2) < -local[:, :, 2]*self.tangent
@@ -153,7 +156,11 @@ class Workspace:
         return env.bank[proposed], ~in_view.any(1)
 
     def place(self, env):
-        self._sponge(env)
+        if env.drawer:
+            # reset_data restores the flat pose on the tray.
+            env.base_z = env.xyz[:, 2].clone()
+        else:
+            self._sponge(env)
         env.rc.render_seg.fill_(True)
         retry = torch.ones(env.n, dtype=torch.bool, device="cuda")
         move = retry
@@ -178,11 +185,15 @@ class Workspace:
             self.blocked.zero_()
             wp.launch(_blocked, env.d.naconmax, inputs=[
                 env.d.nacon, env.d.contact.worldid, env.d.contact.geom,
-                env.obj, env.floor, self.blocked])
+                env.obj, env.drawer.support if env.drawer else env.floor, self.blocked])
             move = wp.to_torch(self.blocked) != 0
             if k < env.n:
                 move[k:] |= unseen
-            pixels = self.visible_pixels(env)
+            if env.drawer:
+                pixels = (self.seg[..., 0] == env.drawer.handle).sum(1)
+                move |= self.visible_pixels(env) > 0
+            else:
+                pixels = self.visible_pixels(env)
             retry = (pixels < self.cfg.min_pixels) | move
             if env.noise_model:
                 eye = wp.to_torch(env.d.cam_xpos)[:, env.noise_model.cam]

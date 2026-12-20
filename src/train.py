@@ -17,6 +17,7 @@ from omegaconf import OmegaConf
 import torch
 from torch import nn
 
+from src import drawer
 from src.lift_env import ANGLE_SCALE, ConstraintOverflow, LiftEnv, config
 from src.recovery import reopening
 from src.desk import add_props, enabled
@@ -97,6 +98,7 @@ class Policy(nn.Module):
         super().__init__()
         p = w.ppo
         self.mode = w.input_mode
+        self.drawer = drawer.enabled(w)
         self.terminate = w.episode_ticks is not None
         if self.mode not in ("native", "area2", "detail2"):
             raise ValueError(f"Unknown input mode {self.mode}")
@@ -222,6 +224,13 @@ class Policy(nn.Module):
             weights["critic.0.weight"] = nn.functional.pad(weights["critic.0.weight"], (0, 8))
             for name, value in self.correction.state_dict().items():
                 weights["correction."+name] = value
+        if self.drawer:
+            # Transfer an ordinary lift critic without disturbing the final
+            # eight geometry inputs, also used as supervision by PPO.
+            first = weights["critic.0.weight"]
+            if first.size(1)+3 == self.critic[0].in_features:
+                weights["critic.0.weight"] = torch.cat(
+                    [first[:, :-8], first.new_zeros(first.size(0), 3), first[:, -8:]], 1)
         self.load_state_dict(weights)
         if spread_multiplier != 1.:
             # Scale only imported exploration parameters. Loading trained weights
@@ -471,6 +480,8 @@ def train(out, cfg):
     keys = ['return', 'grasp', 'high', 'success', 'peak_z']
     if env.terminate:
         keys.extend(['active_steps', 'short'])
+    if env.drawer:
+        keys.extend(['handle_touch', 'drawer_open', 'drawer_peak_mm'])
     keys.extend(['loss', 'std', 'kl', 'geometry_loss', 'segmentation_loss'])
     with (out / 'train.jsonl').open('w') as log:
         while True:

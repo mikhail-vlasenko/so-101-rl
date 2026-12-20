@@ -24,6 +24,10 @@ CONDITIONS = ("live", "shift_live", "shift_frozen")
 router = APIRouter()
 
 
+def replay_conditions(evaluation: str):
+    return ("live",) if evaluation.startswith("eval_drawer") else CONDITIONS
+
+
 def child(parent: Path, name: str) -> Path:
     if not name or name.startswith(".") or Path(name).name != name or (parent / name).is_symlink():
         raise ValueError(f"Invalid artifact name {name!r}")
@@ -127,7 +131,7 @@ def evaluations(folder: Path) -> list[dict]:
         results.append(dict(name=dest.name, metrics=metrics, score=metrics["history"][-1],
                             checkpoint=metrics.get("checkpoint", "final.pt"),
                             video=rendered,
-                            frames=all((dest / f"{c}.npz").is_file() for c in CONDITIONS),
+                            frames=all((dest / f"{c}.npz").is_file() for c in replay_conditions(dest.name)),
                             modified=path.stat().st_mtime))
     return sorted(results, key=lambda e: (e.get("video", False), e.get("modified", 0)), reverse=True)
 
@@ -188,7 +192,7 @@ def check_launch(spec: ScriptSpec, values: dict[str, str]) -> None:
         dest = child(policy, folder.name)
         if not folder.name.startswith("eval") or not child(dest, "metrics.json").is_file():
             raise ValueError("Missing evaluation metrics")
-        if not all(child(dest, f"{c}.npz").is_file() for c in CONDITIONS):
+        if not all(child(dest, f"{c}.npz").is_file() for c in replay_conditions(dest.name)):
             raise ValueError("Missing trial data")
         return
     run = Path(values.get("run", "").strip())
@@ -255,7 +259,7 @@ def replay(policy: str, evaluation: str, index: int):
     trial = None
     outcomes = []
     try:
-        for condition in CONDITIONS:
+        for condition in replay_conditions(evaluation):
             with np.load(artifact(policy, evaluation, f"{condition}.npz"), allow_pickle=False) as data:
                 rows = data["rows"]
                 if not 0 <= index < len(rows):

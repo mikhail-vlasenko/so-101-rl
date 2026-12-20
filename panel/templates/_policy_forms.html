@@ -11,6 +11,7 @@
 {% if mode == 'train' or (checkpoint and config and (modern or mode == 'evaluate')) %}
 {% set tune = mode == 'tune' %}
 {% set evaluate = mode == 'evaluate' %}
+{% set drawer = (tune or evaluate) and config.drawer and config.drawer.enabled %}
 {% set staged = defaults.transformer is defined and tune and
     (config.transformer or (config.gru and config.curriculum and config.curriculum.enabled)) %}
 <dialog id="{{ mode }}">
@@ -26,9 +27,13 @@
       <input type="hidden" name="checkpoint" value="{{ checkpoint }}">
       <label>Episode
         <select name="lift">
+          {% if drawer %}
+          <option value="policy">Drawer retrieval · policy only</option>
+          {% else %}
           <option value="">Short benchmark</option>
           <option value="policy">Full lift · policy only</option>
           <option value="recovery">Full lift · with recovery</option>
+          {% endif %}
         </select>
       </label>
       {% if defaults.transformer is defined and config.curriculum and config.curriculum.enabled %}
@@ -50,11 +55,13 @@
       <input type="hidden" name="init" value="{{ current.path }}/{{ checkpoint }}">
       <input type="hidden" name="lift.alignment" value="{{ 'true' if config.alignment else 'false' }}">
       <input type="hidden" name="lift.size" value="{{ config.size }}">
-      {% if staged %}
+      {% if drawer %}
+      <input type="hidden" name="recipe" value="drawer">
+      {% elif staged %}
       <input type="hidden" name="recipe" value="{{ 'transformer' if config.transformer else 'staged' }}">
       {% endif %}
       <label>Method<select id="method"><option value="train">PPO · fresh optimizer</option>
-        {% if config.start == "workspace" %}<option value="refine">Search action gains and biases</option>{% endif %}
+        {% if config.start == "workspace" and not drawer %}<option value="refine">Search action gains and biases</option>{% endif %}
       </select></label>
       {% endif %}
       <label>New folder under {{ root }}
@@ -66,8 +73,9 @@
           <option value="">Project defaults</option>
           <option value="staged">Staged lift · GRU</option>
           <option value="transformer">Staged lift · Transformer</option>
+          <option value="drawer">Drawer retrieval · GRU</option>
         </select></label>
-        <p class="muted">Both staged recipes use workspace starts and ten-second episodes. Blank fields keep the recipe settings.</p>
+        <p class="muted">Staged lift uses ten-second episodes. Drawer retrieval allows twenty seconds to open the drawer and lift the sponge. Keep the gradual curriculum off for the drawer.</p>
         {% elif staged %}
         <input type="hidden" name="lift.curriculum.enabled" value="false">
         {% endif %}

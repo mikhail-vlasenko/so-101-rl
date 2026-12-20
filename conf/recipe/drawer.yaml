@@ -1,0 +1,28 @@
+# @package lift
+# Unassisted retrieval. Keep the staged GRU and PPO, with no lift
+# curriculum, scripted opening, handle reward or drawer progress reward.
+defaults:
+  - staged
+  - _self_
+drawer:
+  enabled: true
+curriculum:
+  enabled: false
+episode_ticks: 300
+worlds: 256
+drive_fit: sysid_logs/sessions/20261219-230156-123663/fit.json
+workspace:
+  # Reject starts without a view of the handle. The sponge is hidden.
+  ee_low: [0.14, -0.10, 0.095]
+  joint_low: [-0.60, -1.2, -1.2, 0.3, -2.6, 0.45]
+  joint_high: [0.60, 0.9, 1.45, 1.65, 2.6, 1.1]
+dr:
+  scale: 0.0
+latency:
+  enabled: false
+hiwonder:
+  raised_probability: 0.0
+  clutter_probability: 0.0
+reward:
+  # Transporting the sponge with the drawer is intentional.
+  slide_per_m: 0.0

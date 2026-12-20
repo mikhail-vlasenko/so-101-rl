@@ -310,3 +310,23 @@ def test_transformer_recipe_and_nominal_deadline(policy, client):
         policies.check_launch(train, {**values, "lift.start": "close"})
     assert build_command(get_spec("eval"), {"nominal": "true", "lift.eval_seed": "7"})[-2:] == [
         "--nominal", "lift.eval_seed=7"]
+
+
+def test_drawer_recipe_and_live_only_replay(policy, client):
+    (policy/"config.yaml").write_text(
+        "drawer:\n  enabled: true\ngru: true\nsize: 64\ninput_mode: area2\nepisode_ticks: 300\n"
+        "start: workspace\nalignment: true\ncurriculum:\n  enabled: false\n")
+    dest = policy/"eval_drawer_final_7_dr0_lift_policy"
+    dest.mkdir()
+    score = dict(success=.1, final=.05, drawer_open=.4, handle_touch=.5, drawer_peak_mm=65)
+    (dest/"metrics.json").write_text(json.dumps({"history": [score], "checkpoint": "final.pt"}))
+    np.savez(dest/"live.npz", rows=[0], rgb=np.zeros((3, 1, 4, 4, 3), dtype=np.uint8), success=[False])
+    html = client.get("/?policy=aligned").text
+    assert 'name="recipe" value="drawer"' in html
+    assert "Drawer opened" in html and "40.0%" in html
+    assert "Drawer · live" in html and "Shift · live" not in html
+    assert "Render video" in html
+    response = client.get(f"/wrist/aligned/{dest.name}/rgb/0")
+    assert json.loads(response.headers["X-Outcomes"]) == [False]
+    values = {"recipe": "drawer", "run": "outputs/policies/new"}
+    assert build_command(get_spec("train"), values)[-1] == "+recipe=drawer"

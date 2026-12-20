@@ -440,6 +440,12 @@ ik_capacity:
 
 # Default RGB lift trainer (src/train.py). The SB3 trainer uses train/ppo above.
 lift:
+  drawer:
+    enabled: false
+    travel_m: 0.125
+    open_m: 0.100
+    damping: 1.2
+    friction_n: 0.15
   # Optional sysid_logs/sessions/<timestamp>/fit.json from the bare arm.
   # This changes the actuator model and profile. mount owns the payload.
   drive_fit: null

@@ -7,6 +7,10 @@ import mujoco
 from mujoco_warp._src.math import quat_to_mat
 import warp as wp
 
+# Negative codes in the jaw lookup distinguish non-jaw drawer contacts.
+PULL_BAR = -2
+TRAY = -3
+
 
 @wp.kernel
 def contacts(count: wp.array[int], ids: wp.array[int], pair: wp.array[wp.vec2i],
@@ -21,6 +25,9 @@ def contacts(count: wp.array[int], ids: wp.array[int], pair: wp.array[wp.vec2i],
     b = pair[i][1]
     w = ids[i]
     if a != cube and b != cube:
+        # A closed gripper can hook the bar with its outer collision mesh.
+        if distance[i] <= 0.0 and (jaw[a] == PULL_BAR or jaw[b] == PULL_BAR):
+            wp.atomic_or(flags, w, 32)
         if (a == floor or b == floor) and distance[i] <= 0.0:
             wp.atomic_or(flags, w, 16)
             # Elliptic contacts without adhesion have the normal force in
@@ -32,9 +39,9 @@ def contacts(count: wp.array[int], ids: wp.array[int], pair: wp.array[wp.vec2i],
         return
     other = b if a == cube else a
     row = address[i, 0]
-    if other == floor and row >= 0 and distance[i] <= 0.0:
+    if (other == floor or jaw[other] == TRAY) and row >= 0 and distance[i] <= 0.0:
         wp.atomic_or(flags, w, 4)
-    if other != floor:
+    if other != floor and jaw[other] != TRAY:
         wp.atomic_or(flags, w, 8)
     j = jaw[other]
     if j >= 0:

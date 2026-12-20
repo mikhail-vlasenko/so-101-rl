@@ -80,6 +80,15 @@
   enabling torque. Replay saved actions against Warp in dry-run mode and
   check raw packets, observations and recovery before panel registration.
 
+## Drawer retrieval
+
+- Compare the drawer GRU from scratch and initialized from lift on paired
+  seeds at equal active steps. Measure how often it touches the handle,
+  opens the drawer, grasps the sponge and finishes retrieval on fresh starts.
+- If PPO stalls, branch rollouts at the failed stage to check whether
+  ordinary noise discovers successful continuations before testing
+  uncertainty-guided exploration.
+
 ## After wrist lift
 
 - Start wrist pick-and-place with one fixed bin. Score release,

@@ -1,0 +1,75 @@
+"""A passive desktop drawer, pulled towards the base along -X.
+
+The tray and handle are one rigid body. Only contact moves the sponge.
+The roof and front panel hide the flat sponge at reset. All dimensions
+are in metres. Opening is an episode milestone, never an action or bonus.
+"""
+import math
+
+import mujoco
+import torch
+
+
+def enabled(w):
+    return "drawer" in w and w.drawer.enabled
+
+
+def add_drawer(spec, cfg):
+    if not 0 < cfg.open_m <= cfg.travel_m:
+        raise ValueError("Drawer opening threshold must be within its travel")
+    if min(cfg.damping, cfg.friction_n) < 0:
+        raise ValueError("Drawer resistance must be nonnegative")
+    shell = [.20, .29, .38, 1]
+    wood = [.55, .33, .18, 1]
+    pull = [.08, .74, .82, 1]
+
+    def box(body, name, center, half, color):
+        body.add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_BOX, pos=center,
+                      size=half, rgba=color, density=320)
+
+    case = spec.worldbody.add_body(name="cabinet", pos=[.300, 0, 0])
+    box(case, "cabinet_top", [.072, 0, .068], [.072, .084, .004], shell)
+    box(case, "cabinet_back", [.141, 0, .032], [.003, .084, .032], shell)
+    tray = spec.worldbody.add_body(name="drawer", pos=case.pos)
+    tray.add_joint(name="drawer_slide", type=mujoco.mjtJoint.mjJNT_SLIDE,
+                   axis=[-1, 0, 0], limited=True, range=[0, cfg.travel_m],
+                   damping=cfg.damping, frictionloss=cfg.friction_n)
+    box(tray, "tray", [.067, 0, .007], [.067, .076, .003], wood)
+    box(tray, "drawer_front", [0, 0, .033], [.003, .076, .029], wood)
+    box(tray, "drawer_back", [.131, 0, .023], [.003, .076, .013], wood)
+    box(tray, "pull_bar", [-.050, 0, .044], [.006, .052, .007], pull)
+    for side, sign in (("left", 1), ("right", -1)):
+        box(case, f"cabinet_{side}", [.069, sign*.081, .032], [.069, .003, .032], shell)
+        box(tray, f"tray_{side}", [.065, sign*.073, .023], [.062, .003, .013], wood)
+        box(tray, f"pull_{side}", [-.0235, sign*.048, .044], [.0205, .004, .007], pull)
+    cube = spec.body("cube")
+    bottom = spec.geom("tray")
+    cube.pos = [case.pos[0]+.055, 0, bottom.pos[2]+bottom.size[2]+spec.geom("cube_geom").size[2]]
+    cube.quat = [math.sqrt(.5), 0, 0, math.sqrt(.5)]
+
+
+class Drawer:
+    def __init__(self, env):
+        model = env.model
+        joint = model.joint("drawer_slide")
+        self.travel = joint.range[1]
+        self.threshold = env.w.drawer.open_m
+        self.position = env.q[:, int(joint.qposadr[0])]
+        self.velocity = env.v[:, int(joint.dofadr[0])]
+        self.handle = model.geom("pull_bar").id
+        self.support = model.geom("tray").id
+        self.target = torch.tensor(model.body("drawer").pos + model.geom("pull_bar").pos,
+                                   dtype=env.q.dtype, device=env.q.device)
+
+    def reset(self):
+        self.peak = torch.zeros_like(self.position)
+        self.opened = self.peak.bool()
+        self.unlocked = self.opened
+        self.touched = self.peak.bool()
+
+    def update(self, flags):
+        # A hold can only start on the tick *after* crossing the threshold.
+        self.unlocked = self.opened
+        self.peak = torch.maximum(self.peak, self.position)
+        self.opened = self.peak >= self.threshold
+        self.touched |= ((flags & 32) != 0).any(0)

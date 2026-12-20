@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from omegaconf import OmegaConf
 
+from src import drawer
 from src.table import mounted, resize_sponge, lift_scene
 
 
@@ -16,7 +17,8 @@ def render(folder):
     metrics = json.loads((folder/"metrics.json").read_text())
     w = OmegaConf.load(folder.parent/"config.yaml")
     records = []
-    for name in ("live", "shift_live", "shift_frozen"):
+    retrieval = drawer.enabled(w)
+    for name in (("live",) if retrieval else ("live", "shift_live", "shift_frozen")):
         with np.load(folder/f"{name}.npz") as f:
             records.append(dict(f))
     ref = records[0]
@@ -34,6 +36,10 @@ def render(folder):
     cam.distance, cam.elevation, cam.azimuth = 0.356, -17, 107
     if "start" in w and w.start == "workspace":
         cam.distance = 0.55
+    if retrieval:
+        cam.lookat[:] = [.22, 0, .107]
+        cam.distance, cam.elevation, cam.azimuth = .56, -26, 59
+        slide = m.joint("drawer_slide").qposadr[0]
     opt = mujoco.MjvOption()
     opt.geomgroup[:] = [1, 0, 1, 0, 0, 1]
     opt.sitegroup[:] = 0
@@ -46,13 +52,15 @@ def render(folder):
     signs = ref["sign"][ref["rows"]]
     selected = [np.flatnonzero(signs == sign)[0] for sign in np.unique(signs)]
     horizon = len(ref["q"])
+    stills = (0, horizon//2, horizon-1) if retrieval else (0, metrics["shift_tick"], 10, w.horizon-1, horizon-1)
     speed, rate = ("real time", "15") if horizon > w.horizon else ("half speed", "15/2")
-    width, height = 1152, 800
+    width, height = (1024, 600) if retrieval else (1152, 800)
+    view_width, view_height = (640, 480) if retrieval else (352, 352)
     cmd = ["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
            "-s", f"{width}x{height}", "-framerate", rate, "-i", "-", "-c:v",
            "libx264", "-crf", "17", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
            str(folder/"rollouts.mp4")]
-    with mujoco.Renderer(m, height=352, width=352) as renderer, subprocess.Popen(
+    with mujoco.Renderer(m, height=view_height, width=view_width) as renderer, subprocess.Popen(
             cmd, stdin=subprocess.PIPE) as video:
         for index in selected:
             if "half" in ref:
@@ -62,30 +70,45 @@ def render(folder):
                 m.light_diffuse[0] = ref["diffuse"][index]
                 m.mat_rgba[m.material("groundplane").id, :3] = ref["table_rgb"][index]
             row = ref["rows"][index]
-            mm = 1000*metrics["shift_m"]*signs[index]
+            if not retrieval:
+                mm = 1000*metrics["shift_m"]*signs[index]
             for t in range(horizon):
                 canvas = Image.new("RGB", (width, height), "#101922")
                 draw = ImageDraw.Draw(canvas)
-                draw.text((16, 12), f"SO-101    /    {overview}     |     trial {row}", ink, font=title)
-                draw.text((735, 16), f"t = {t/15:.2f} s     |     {speed}     |     {mm:+.0f} mm", muted, font=font)
+                if retrieval:
+                    draw.text((24, 21), "SO-101    /    Drawer retrieval", ink, font=title)
+                    draw.text((700, 24), f"Trial {row}     /     {t/15:.2f} s", muted, font=font)
+                else:
+                    draw.text((16, 12), f"SO-101    /    {overview}     |     trial {row}", ink, font=title)
+                    draw.text((735, 16), f"t = {t/15:.2f} s     |     {speed}     |     {mm:+.0f} mm", muted, font=font)
                 for col, rec in enumerate(records):
                     x = col*384+16
-                    draw.text((x, 59), labels[col], accent if col == 1 else ink, font=title)
                     q = rec["q"][t, index]
                     data.qpos[:] = q
                     mujoco.mj_forward(m, data)
                     renderer.update_scene(data, camera=cam, scene_option=opt)
-                    canvas.paste(Image.fromarray(renderer.render()), (x, 100))
+                    scene = Image.fromarray(renderer.render())
+                    rgb = Image.fromarray(rec["rgb"][t, index])
+                    if retrieval:
+                        canvas.paste(scene, (24, 74))
+                        canvas.paste(rgb.resize((288, 288), Image.Resampling.NEAREST), (700, 74))
+                        draw.text((700, 375), f"Wrist RGB   /   {rgb.width} x {rgb.height}", muted, font=font)
+                        draw.text((700, 433), f"Opening    {1000*q[slide]:.0f} mm", ink, font=title)
+                        draw.text((700, 472), f"Sponge height    {1000*q[z_index]:.0f} mm", ink, font=title)
+                        if 0 < rec["hold_time"][row] <= t/15:
+                            draw.text((700, 526), "Lift scored", accent, font=title)
+                        continue
+                    draw.text((x, 59), labels[col], accent if col == 1 else ink, font=title)
+                    canvas.paste(scene, (x, 100))
                     draw.text((x, 461), f"Sponge center    {1000*q[z_index]:.0f} mm", ink, font=font)
                     if col and t == metrics["shift_tick"]:
                         draw.text((x+227, 461), "SHIFT", accent, font=font)
                     if "hold_time" in rec and 0 < rec["hold_time"][row] <= t/15:
                         draw.text((x+227, 461), "Lift scored", accent, font=font)
-                    rgb = Image.fromarray(rec["rgb"][t, index])
                     canvas.paste(rgb.resize((256, 256), Image.Resampling.NEAREST), (x+48, 499))
                     draw.text((x+48, 764), f"Policy input   /   {rgb.width} x {rgb.height}", muted, font=font)
                 video.stdin.write(canvas.tobytes())
-                if index == selected[0] and t in (0, metrics["shift_tick"], 10, w.horizon-1, horizon-1):
+                if index == selected[0] and t in stills:
                     canvas.save(folder/f"frame{t}.png")
         video.stdin.close()
         if video.wait():

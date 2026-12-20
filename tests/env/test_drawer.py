@@ -1,0 +1,159 @@
+"""A test-only reachability witness. No waypoints are used in training or eval."""
+import json
+
+import mujoco
+import numpy as np
+import pytest
+import torch
+from scipy.optimize import least_squares
+
+pytest.importorskip("mujoco_warp")
+import warp as wp
+
+from src.lift_env import LiftEnv, config
+from src.eval import evaluate
+from src.servo_target import ServoTargetLimiter
+from src.table import lift_scene
+from src.train import Policy, train
+from sysid.fitted_drive import load_drive
+
+
+def test_drawer_passive():
+    cfg = config(["+recipe=drawer"])
+    model = lift_scene(cfg.lift).compile()
+    assert model.nu == 6
+    data = mujoco.MjData(model)
+    joints = model.jnt_qposadr[model.actuator_trnid[:, 0]]
+    data.qpos[joints] = data.ctrl[:] = data.act[:] = cfg.lift.arm_high
+    mujoco.mj_forward(model, data)
+    start = data.body("cube").xpos.copy()
+    mujoco.mj_step(model, data, nstep=150)
+    assert data.ncon and all({model.geom(a).name, model.geom(b).name} == {"cube_geom", "tray"}
+                             for a, b in data.contact.geom)
+    assert abs(data.joint("drawer_slide").qpos[0]) < .001
+    np.testing.assert_allclose(data.body("cube").xpos, start, atol=.001)
+
+
+def pull_and_lift(cfg):
+    """Solve nominal vertical approaches and replay through the fitted servo profile."""
+    model = lift_scene(cfg.lift).compile()
+    profile = load_drive(model, cfg.lift.drive_fit)
+    scale = cfg.lift_env.action_scale
+    limiter = ServoTargetLimiter(model, scale)
+    data = mujoco.MjData(model)
+    fk = mujoco.MjData(model)
+    joints = limiter.jm.qposadr()
+
+    def pose(x, z, jaw):
+        def error(q):
+            fk.qpos[joints] = [0, *q, 0, jaw]
+            mujoco.mj_kinematics(model, fk)
+            ee = fk.site("gripperframe").xpos
+            return [ee[0]-x, ee[2]-z, .10*fk.body("gripper").xmat[2]]
+
+        result = least_squares(error, cfg.lift.arm_high[1:4],
+                               bounds=(limiter.low[1:4], limiter.high[1:4]))
+        assert result.success
+        return np.array([0, *result.x, 0, jaw])
+
+    # Lower the closed jaws behind the bar, draw it towards the shoulder,
+    # withdraw vertically, then straddle and lift the exposed sponge.
+    trajectory = [(.284, .110, -.14, 8), (.284, .034, -.14, 15),
+                  (.25, .034, -.14, 10), (.21, .034, -.14, 10),
+                  (.17, .034, -.14, 10), (.148, .034, -.14, 10),
+                  (.148, .108, -.14, 16), (.23, .110, .82, 14),
+                  (.23, .024, .82, 20), (.23, .024, -.1, 15),
+                  (.23, .14, -.1, 26), (.23, .14, -.1, 12)]
+    initial = reference = pose(*trajectory[0][:3])
+    data.qpos[joints] = data.ctrl[:] = data.act[:] = reference
+    profile.reset(reference)
+    limiter.reset(reference)
+    actions = []
+    for x, z, jaw, count in trajectory:
+        for desired in np.linspace(reference, pose(x, z, jaw), count):
+            action, reference, commands = limiter.policy_tick(
+                reference, (desired-reference)/scale, [], profile, cfg.lift_env.n_substeps)
+            actions.append(action)
+            for cmd in commands:
+                data.ctrl[:] = cmd
+                mujoco.mj_step(model, data)
+    assert data.joint("drawer_slide").qpos[0] > cfg.lift.drawer.open_m
+    assert data.body("cube").xpos[2] > cfg.lift_env.target_height
+    return initial, np.array(actions)
+
+
+def test_physical_pull():
+    pull_and_lift(config(["+recipe=drawer"]))
+
+
+def test_transfer_lift_preserves_actor_and_critic():
+    old = Policy(config(["+recipe=staged"]).lift, 24, 48)
+    new = Policy(config(["+recipe=drawer"]).lift, 24, 51)
+    new.initialize(old.state_dict())
+    pixels = torch.rand(3, 64, 64, 3)
+    motors = torch.randn(3, 24)
+    torch.testing.assert_close(old(pixels, motors), new(pixels, motors))
+    critic = torch.randn(3, 48)
+    extra = torch.cat([critic[:, :-8], torch.randn(3, 3), critic[:, -8:]], 1)
+    torch.testing.assert_close(old.critic(critic), new.critic(extra))
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires Warp on CUDA")
+def test_drawer_warp():
+    cfg = config(["+recipe=drawer", "lift.worlds=16", "lift.bank_size=256"])
+    initial, actions = pull_and_lift(cfg)
+    env = LiftEnv(cfg)
+    env.reset()
+    assert not env.workspace.visible_pixels(env).any()
+    assert ((env.workspace.seg[..., 0] == env.drawer.handle).sum(1) >= cfg.lift.workspace.min_pixels).all()
+    assert (env.drawer.position == 0).all()
+    assert not env.drawer.opened.any()
+    state, critic = env.observe()
+    assert state.shape == (env.n, 24) and critic.shape == (env.n, 51)
+    torch.testing.assert_close(critic[:, -8:], env.alignment())
+    start, raw = env._pose_bank([initial]).expand(env.n, -1).chunk(2, 1)
+    env.q[:, env.joints] = start
+    wp.to_torch(env.d.act).copy_(start)
+    wp.to_torch(env.d.ctrl).copy_(start)
+    env.drive.reset(start, raw)
+    env.render()
+    env.capture_image()
+    rewards, costs, unlocked, successes = [], [], [], []
+    r = cfg.lift.reward
+    for action in torch.as_tensor(actions, device="cuda"):
+        reward = env.step(action.expand(env.n, -1))
+        rewards.append(reward)
+        costs.append(env.tick_cost + r.effort*action.square().sum()
+                     + r.table*env.table_contact + r.table_per_n*env.table_peak_n)
+        unlocked.append(env.drawer.unlocked)
+        successes.append(env.success)
+    env.check()
+    locked = ~torch.stack(unlocked)
+    paid = torch.stack(rewards)
+    torch.testing.assert_close(paid[locked], -torch.stack(costs)[locked])
+    assert not torch.stack(successes)[locked].any()
+    assert ((paid > 0).sum(0) == 1).all()
+    assert env.drawer.touched.all()
+    assert env.drawer.opened.all()
+    assert env.success.all()
+    env.reset()
+    assert not (env.drawer.opened | env.drawer.touched | env.success).any()
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires Warp on CUDA")
+def test_drawer_ppo_and_live_evaluation(tmp_path):
+    pytest.importorskip("torchrl")
+    cfg = config(["+recipe=drawer", "lift.worlds=16", "lift.bank_size=256",
+                  "lift.horizon=8", "lift.episode_ticks=16", "lift.ppo.batch=256", "lift.updates=1"])
+    run = tmp_path/"drawer"
+    train(run, cfg)
+    row = json.loads((run/"train.jsonl").read_text())
+    assert row["active_steps"] == 256 and np.isfinite(row["loss"])
+    evaluate(run, [], "final.pt", lift="policy")
+    path, = run.glob("eval_drawer*_lift_policy*/metrics.json")
+    result = json.loads(path.read_text())
+    assert result["horizon"] == 16 and result["paired"] is None
+    for metric in ("handle_touch", "drawer_open", "drawer_peak_mm", "success"):
+        assert metric in row and metric in result["history"][-1]
+    assert (path.parent/"live.npz").is_file()
+    assert not (path.parent/"shift_live.npz").exists()

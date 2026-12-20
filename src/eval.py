@@ -25,6 +25,8 @@ def sustained(mask, count):
 @torch.no_grad()
 def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False):
     w = env.w
+    if env.drawer and (shift or lift == "recovery"):
+        raise ValueError("Drawer evaluation excludes sponge teleports and scripted recovery")
     torch.manual_seed(w.eval_seed)
     if env.dynamics:
         env.dynamics.seed(w.eval_seed)
@@ -43,6 +45,7 @@ def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False)
     frames, controls, qpos = [], [], []
     observed, hits, grips, heights, floor = [], [], [], [], []
     peaks, impulses, substep_floor, jaws = [], [], [], []
+    drawer_positions = []
     if mode == "constant":
         fixed = env.rgb[:1].clone().expand_as(env.rgb)
     for i in range(horizon):
@@ -64,6 +67,8 @@ def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False)
             frames.append((view*255).round().byte())
             qpos.append(env.q.clone())
         env.step(actor.mean(image, state))
+        if env.drawer:
+            drawer_positions.append(env.drawer.position.clone())
         if save:
             controls.append(wp.to_torch(env.applied).clone())
         hit, grip, high = env.substeps()
@@ -97,6 +102,10 @@ def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False)
     delta = torch.diff(xy, dim=0, prepend=base[None])
     if shift:
         delta[w.shift_tick, :, 0] -= direction*w.shift_m
+    if env.drawer:
+        # Do not charge a sponge riding on the moving support for sliding.
+        travel = torch.stack(drawer_positions)
+        delta[:, :, 0] += torch.diff(travel, dim=0, prepend=torch.zeros_like(travel[:1]))
     slide = (delta.norm(dim=2)*(obs[:, :, 7] == 0)).sum(0)
     contact_ticks = torch.stack(floor)
     samples = torch.stack(substep_floor)
@@ -111,6 +120,9 @@ def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False)
                   table_peak_n=torch.stack(peaks).amax(0),
                   table_impulse_ns=torch.stack(impulses).sum(0),
                   solver_limit=env.overflow != 0)
+    if env.drawer:
+        result.update(handle_touch=env.drawer.touched, drawer_open=env.drawer.opened,
+                      drawer_peak_mm=env.drawer.peak*1000)
     if lift:
         if w.episode_ticks is not None:
             if w.episode_ticks > horizon:
@@ -262,6 +274,11 @@ def evaluate(out, overrides, checkpoint=None, lift=None, *, nominal=False):
     if nominal and not w.curriculum.enabled:
         raise ValueError("Nominal evaluation requires a staged lift run")
     env = LiftEnv(cfg, evaluation=True)
+    if env.drawer:
+        if lift == "recovery" or any(item.startswith("lift.shift_") for item in overrides):
+            raise ValueError("Use policy-only drawer evaluation without shift overrides")
+        lift = "policy"
+        env.lift_steps = w.episode_ticks
     if nominal:
         apply_level(env, copy.deepcopy(w), 0.)
         w.dynamics.scale = 0.
@@ -289,12 +306,16 @@ def evaluate(out, overrides, checkpoint=None, lift=None, *, nominal=False):
         row = dict(seconds=round(sec, 3), **report(live, slice(None)))
         history.append(row)
         print(path.stem, row, flush=True)
-    trials = {"live": live,
-              "frozen": rollout(env, net, "frozen", False, lift=lift),
-              "shift_live": rollout(env, net, "live", True, save=True, lift=lift),
-              "shift_frozen": rollout(env, net, "frozen", True, save=True, lift=lift)}
-    paired, eligible = compare(trials)
-    constant = report(rollout(env, net, "constant", False, lift=lift), slice(None))
+    trials = {"live": live}
+    if env.drawer:
+        eligible = np.ones(env.n, dtype=bool)
+        paired = constant = None
+    else:
+        trials.update(frozen=rollout(env, net, "frozen", False, lift=lift),
+                      shift_live=rollout(env, net, "live", True, save=True, lift=lift),
+                      shift_frozen=rollout(env, net, "frozen", True, save=True, lift=lift))
+        paired, eligible = compare(trials)
+        constant = report(rollout(env, net, "constant", False, lift=lift), slice(None))
     summary = dict(history=history, paired=paired, constant=constant,
                    successes=int(live["success"].sum()),
                    checkpoint=checkpoints[-1].name, seed=w.eval_seed, dr_scale=w.dr.scale,
@@ -302,10 +323,11 @@ def evaluate(out, overrides, checkpoint=None, lift=None, *, nominal=False):
                    latency=OmegaConf.to_container(w.latency),
                    nominal=nominal, lift=lift, horizon=live["q"].shape[0], worlds=env.n,
                    recovery=OmegaConf.to_container(w.recovery) if lift == "recovery" else None,
-                   by_start=by_start(live, env.cube_index),
+                   by_start={} if env.drawer else by_start(live, env.cube_index),
                    shift_tick=w.shift_tick, shift_m=w.shift_m)
-    print(json.dumps(summary["paired"]), "constant", constant)
-    dest = out/f"eval{w.shift_tick}"
+    if paired is not None:
+        print(json.dumps(paired), "constant", constant)
+    dest = out/"eval_drawer" if env.drawer else out/f"eval{w.shift_tick}"
     if w.shift_m != OmegaConf.load(out/"config.yaml").shift_m:
         dest = out/f"eval{w.shift_tick}_{1000*w.shift_m:g}mm"
     if checkpoint is not None:
@@ -320,8 +342,9 @@ def evaluate(out, overrides, checkpoint=None, lift=None, *, nominal=False):
         dest = out/f"{dest.name}_nominal"
     dest.mkdir(exist_ok=True)
     (dest/"metrics.json").write_text(json.dumps(summary, indent=2)+"\n")
-    for name in ("live", "shift_live", "shift_frozen"):
-        trial = trials[name]
+    for name, trial in trials.items():
+        if name == "frozen":
+            continue
         # Only selected rows need full image sequences on disk.
         chosen = np.flatnonzero(eligible)[:16]
         clip = dict(rows=chosen, rgb=trial["rgb"][:, chosen],

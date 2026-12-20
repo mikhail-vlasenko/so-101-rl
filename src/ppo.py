@@ -142,6 +142,9 @@ class PPO:
         if env.terminate:
             batch["valid"] = valid.flatten()
             metrics = torch.cat([metrics, torch.stack([valid.sum(), won[w.horizon-1].float().mean()])])
+        if env.drawer:
+            metrics = torch.cat([metrics, torch.stack([env.drawer.touched.float().mean(),
+                env.drawer.opened.float().mean(), env.drawer.peak.mean()*1000])])
         return batch, metrics
 
     def update(self, opt, batch, decoder=None, weight=0.):

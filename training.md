@@ -40,6 +40,42 @@ environment. The logged loss now includes the Gaussian entropy constants
 value shifts relative to older runs. The policy gradients are unchanged by
 these constants. The `kl` metric retains the previous nonnegative estimator.
 
+## Drawer retrieval
+
+The [drawer recipe](conf/recipe/drawer.yaml) keeps the staged GRU, 32 × 32
+wrist input, motor feedback and PPO settings. It uses the fitted drive,
+256 worlds and 300 ticks (20 seconds). The drawer and sponge start in fixed
+positions. The arm starts in a random collision-free pose with the pull bar
+visible and the sponge hidden. Desk appearance varies, with clutter, sensor
+noise, latency and the ordinary lift curriculum disabled.
+
+```bash
+run=outputs/policies/drawer
+python -m src.train --run "$run" +recipe=drawer lift.updates=1
+python -m src.eval --run "$run" --checkpoint final.pt --lift policy
+```
+
+For longer runs replace the smoke-test budget with `lift.total_steps` or
+`lift.seconds`. The same recipe works with `snellius/train.sbatch`.
+To initialize from a compatible lift GRU, pass `--init path/to/final.pt`
+before the recipe and `lift.init_decoder=path/to/segmentation.pt` after it.
+Only the critic receives the three extra inputs for position, velocity
+and whether the drawer has opened. Their initial weights are zero on transfer.
+
+The tray travels 125 mm towards the arm. Pulling earns no bonus. Only time,
+effort and table costs apply until the slide first reaches 100 mm at a
+control tick boundary. From the next tick the lift shaping and success
+condition remain active even if the drawer slides back. The sponge must
+be held between opposing jaws, unsupported, with its center at least 100 mm
+above the table continuously for 0.4 seconds. The usual geometry and mask
+auxiliary losses stay active throughout.
+
+Read `handle_touch`, `drawer_peak_mm`, `drawer_open`, `grasp` and `success`
+in `train.jsonl`. Evaluation records live wrist footage and uses `pinch`
+for grasp contact. It omits the tabletop shift and scripted recovery tests.
+[Physical reachability tests](tests/env/test_drawer.py) use a separate
+test-only trajectory, never supplied to PPO.
+
 ## Causal transformer for ten-second lift
 
 The [transformer recipe](conf/recipe/transformer.yaml) inherits the GRU

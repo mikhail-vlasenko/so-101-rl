@@ -68,14 +68,14 @@
           <div id="rgb" data-url="{{ media }}/rgb" {{ 'hidden' if trial.video }}>
             <div class="row"><label>Trial <select id="sample" aria-label="Trial"></select></label><small id="trial-id"></small></div>
             <div class="strip">
-              {% for label in ['Original · live', 'Shift · live', 'Shift · frozen'] %}<figure><figcaption>{{ label }}</figcaption><canvas></canvas><small></small></figure>{% endfor %}
+              {% for label in (['Drawer · live'] if score.drawer_open is defined else ['Original · live', 'Shift · live', 'Shift · frozen']) %}<figure><figcaption>{{ label }}</figcaption><canvas></canvas><small></small></figure>{% endfor %}
             </div>
             <div class="inline">
               <button id="play" disabled>Play</button>
               <input id="seek" type="range" min="0" value="0" aria-label="Replay tick">
               <code id="tick"></code>
             </div>
-            <p class="muted">Recorded actor inputs · {{ (1000*metrics.shift_m)|round(1) }} mm shift at tick {{ metrics.shift_tick }}</p>
+            <p class="muted">Recorded actor inputs{% if score.drawer_open is not defined %} · {{ (1000*metrics.shift_m)|round(1) }} mm shift at tick {{ metrics.shift_tick }}{% endif %}</p>
           </div>
           {% elif not trial.video %}<p class="muted">Trial frames unavailable</p>{% endif %}
           <div class="row caption"><span>Seed {{ metrics.seed if metrics.seed is defined else config.eval_seed }} · {{ metrics.lift or "short episode" }} · {{ metrics.horizon or config.horizon }} ticks{% if metrics.nominal %} · nominal workspace{% endif %}</span><a href="{{ media }}/metrics.json" target="_blank">Metrics ↗</a></div>
@@ -84,6 +84,11 @@
           <div class="row"><h2>Held-out results</h2><span class="badge">{{ metrics.worlds or config.worlds }} trials</span></div>
           <div class="stat"><strong>{{ pct(score.success) }}</strong> Sustained lift</div>
           <dl>
+          {% if score.drawer_open is defined %}
+          <div><dt>Handle contact</dt><dd>{{ pct(score.handle_touch) }}</dd></div>
+          <div><dt>Drawer opened</dt><dd>{{ pct(score.drawer_open) }}</dd></div>
+          <div><dt>Mean peak opening</dt><dd>{{ "%.1f mm"|format(score.drawer_peak_mm) }}</dd></div>
+          {% endif %}
           {% if score.by_deadline is number %}
           <div><dt>By training deadline ({{ config.episode_ticks }} ticks)</dt><dd>{{ pct(score.by_deadline) }}</dd></div>
           {% endif %}
