@@ -74,6 +74,8 @@ def publish(folder, done, revision, *, local=False):
         label = cfg["drawer"]["experiment"] if "experiment" in cfg["drawer"] else "delayed"
         origin = f"from{cfg['parent_job']}" if "parent_job" in cfg else "scratch"
         scale = f"std{ppo['std']}" if cfg["init_checkpoint"] is None else f"x{ppo['init_spread_multiplier']}"
+        if "reset_spread" in ppo and ppo["reset_spread"]:
+            scale = f"reset{ppo['std']}"
         if origin == "scratch" and cfg["init_checkpoint"] is not None:
             origin = "warm"
         name = f"drawer-{label}-{origin}-{kind}-{scale}-rho{ppo['noise_rho']}-s{cfg['seed']}-{job}"

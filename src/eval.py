@@ -207,6 +207,10 @@ def saved_config(out):
         saved.curriculum.approach_noise = saved.cube_noise
     if "init_spread_multiplier" not in saved.ppo:
         saved.ppo.init_spread_multiplier = cfg.lift.ppo.init_spread_multiplier
+    if "reset_spread" not in saved.ppo:
+        saved.ppo.reset_spread = False
+    if "drawer" in saved and "curiosity" not in saved.drawer:
+        saved.drawer.curiosity = cfg.lift.drawer.curiosity
     if "adaptive_spread" not in saved.ppo:
         # Historical actors used one global spread per motor and independent draws.
         saved.ppo = OmegaConf.merge(cfg.lift.ppo, saved.ppo)

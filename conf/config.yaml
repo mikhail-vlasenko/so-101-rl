@@ -629,6 +629,7 @@ lift:
     # Normalize advantages across all live ticks before splitting episodes.
     std: 0.32
     init_spread_multiplier: 1.0  # one-time scale on imported wrist checkpoint spreads
+    reset_spread: false  # import mean and critic but restart exploration from std
     adaptive_spread: false  # residual log standard deviations from RGB, motors and temporal features
     spread_min: 0.01
     spread_max: 0.6

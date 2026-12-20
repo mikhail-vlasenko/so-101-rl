@@ -98,6 +98,18 @@ def test_transfer_lift_preserves_actor_and_critic():
     torch.testing.assert_close(old.critic(critic), new.critic(extra))
 
 
+def test_reset_exploration_keeps_lift_mean():
+    old = Policy(config(["+recipe=staged", "lift.ppo.std=0.16"]).lift, 24, 48)
+    w = config(["+recipe=drawer", "lift.ppo.adaptive_spread=false"]).lift
+    new = Policy(w, 24, 51)
+    new.initialize(old.state_dict(), reset_spread=True)
+    rgb, motors = torch.rand(3, 64, 64, 3), torch.rand(3, 24)
+    torch.testing.assert_close(old.mean(rgb, motors), new.mean(rgb, motors))
+    torch.testing.assert_close(new.logstd.exp(), torch.full((6,), w.ppo.std))
+    with pytest.raises(ValueError, match="fresh spread"):
+        new.initialize(old.state_dict(), spread_multiplier=2., reset_spread=True)
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires Warp on CUDA")
 def test_drawer_warp():
     cfg = config(["+recipe=drawer", "lift.worlds=16", "lift.bank_size=256"])

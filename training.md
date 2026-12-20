@@ -61,6 +61,10 @@ To initialize from a compatible lift GRU, pass `--init path/to/final.pt`
 before the recipe and `lift.init_decoder=path/to/segmentation.pt` after it.
 Only the critic receives the three extra inputs for position, velocity
 and whether the drawer has opened. Their initial weights are zero on transfer.
+Set `lift.ppo.reset_spread=true` to replace imported exploration parameters
+with the configured initial standard deviation, including when switching
+from adaptive to global spread. This is mutually exclusive with scaling
+the imported spread. Evaluation always loads the trained weights unchanged.
 
 The tray travels 125 mm towards the arm. Pulling earns no bonus. Only time,
 effort and table costs apply until the slide first reaches 100 mm at a
