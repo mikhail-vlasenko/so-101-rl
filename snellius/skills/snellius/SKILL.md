@@ -26,8 +26,12 @@ for setup. Leave login and MFA to the user.
    Reserve each single-GPU job under the appropriate entry before sbatch.
    Use its token as the Slurm job name, set the matching wall limit and
    disable requeue. Record the returned ID immediately.
-4. Read squeue, sacct, logs and result files directly. Check progress yourself.
+4. Ignore projected start times from Slurm, including `sbatch --test-only`
+   and `squeue --start`, when deciding whether to submit or keep a job queued.
+   Jobs can start much earlier. For a fixed end time, set `--deadline` in
+   cluster local time and allow for startup and evaluation in the wall limit.
+5. Read squeue, sacct, logs and result files directly. Check progress yourself.
    Verify job identity and final ElapsedRaw before updating the ledger. Hold
    uncertain reservations. No automatic retries, repairs or cancellations.
-5. Use Open OnDemand Files for downloads. Report job IDs, revision, GPU time,
+6. Use Open OnDemand Files for downloads. Report job IDs, revision, GPU time,
    incomplete cases and results. Distinguish throughput from policy quality.
