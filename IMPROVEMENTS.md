@@ -4,6 +4,17 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-21 · Reusing rare drawer wins
+
+- **[Replay successful actions with positive advantage](research/discovery/README.md#equal-experience-at-the-first-win).**
+  Starting from identical batches with 1–3 wins, 50 more batches of PPO
+  gave zero held-out retrievals on each of three desktop seeds at both
+  learning rates. One extra actor update per rollout on recent successful
+  episodes gave **52, 43 and 15 of 256**. Only 10, 21 and 2 were still
+  held at 20 seconds. Critic-only replay scored 0, 0 and 66. This measures
+  early acquisition on one lift parent, with a fixed drawer and additional
+  optimization. It leaves eventual convergence and discovery unresolved.
+
 ## 2026-12-21 · Workbench sorting
 
 - **[Practice both delivery directions before swapping tray colors](research/sort_layout.csv).**
