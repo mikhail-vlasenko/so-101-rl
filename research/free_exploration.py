@@ -1,6 +1,6 @@
 """Fixed-duration exploration with no extrinsic reward before standard transfer.
 
-For every trainable variant keep segmentation and entropy. Hide all privileged
+Keep segmentation and entropy except for the two isolation controls. Hide all privileged
 critic channels and zero the value head initially, so the no-bonus variant
 has exactly zero actor advantage. Restore the original critic for subsequent
 drawer training. Diagnostics never enter the policy, bonus or return.
@@ -57,6 +57,8 @@ class ExplorationEnv(LiftEnv):
 VARIANTS = {
     "static": ("none", "random"),
     "plain": ("none", "random"),
+    "masks": ("none", "random"),
+    "entropy": ("none", "random"),
     "random": ("episodic", "random"),
     "frozen": ("episodic", "frozen"),
     "live": ("episodic", "live"),
@@ -73,6 +75,10 @@ def run(out, parent, seed, variant, updates):
                   f"lift.init_checkpoint={parent}", f"lift.updates={updates}",
                   "lift.ppo.lr=0.00008", "lift.ppo.final_lr=0.00008"])
     w = cfg.lift
+    if variant == "masks":
+        w.ppo.entropy = 0.
+    if variant == "entropy":
+        w.hiwonder.segmentation_weight = 0.
     out.mkdir(parents=True)
     setup(seed)
     env = ExplorationEnv(cfg)
