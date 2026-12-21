@@ -126,6 +126,11 @@ from the average over seen placements only, excluding holds. Report
 `all_placements` and `all_goals` for the fraction of scene resets that
 pass every corresponding instruction on separate trials.
 
+Preview the actual policy frames with `python -m pytest -q tests/env/review_multitask.py`.
+Use `python -m research.instructions RUN_DIR ...` for validated, per-instruction
+counts across finished runs or `--progress` for the latest ten training updates.
+On the cluster, numeric job IDs resolve to the local policy directories.
+
 ## Workbench sort
 
 The [sort recipe](conf/recipe/sort.yaml) trains one policy from scratch on
