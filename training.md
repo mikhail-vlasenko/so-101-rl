@@ -153,6 +153,11 @@ the whole object inside at rest, support on the floor, no foreign contact
 and withdrawal for six ticks. The alternative never affects training,
 episode termination or checkpoint scoring. Compare counts in the same
 replay since contact trajectories can vary slightly across GPU runs.
+`timeout_overhang` counts ungripped targets touching the tray floor with
+center inside and footprint outside at the deadline. `wins_moved_other`
+counts wins where the other object's center moved at least 30 mm in XY
+during the trial. `far_wins` and `far_wins_moved_other` restrict this
+comparison to reaching for the farther object.
 
 ## Workbench sort
 

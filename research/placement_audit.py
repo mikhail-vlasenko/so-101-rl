@@ -4,6 +4,8 @@ Run python -m research.placement_audit FOLDER [--goal sponge_left ...].
 Replay mean actions on the final evaluation seed. All events are counts and
 can overlap. Compare strict carry to a diagnostic that requires the center
 over the tray while gripped, with the same full containment at release.
+For two-object studies, count successful trials moving the other object
+horizontally by at least 30 mm from its start at any active control tick.
 """
 import argparse
 import csv
@@ -18,15 +20,22 @@ from src.policy.checkpoint import load_weights, saved_config
 from src.policy.model import policy
 from src.sim.env import LiftEnv, setup
 from src.sim.geometry import FOREIGN_CONTACT, TRAY_CONTACT
-from src.tasks.placement import footprint, placement, settled
+from src.tasks.placement import WALL_COMPRESSION_M, footprint, placement, settled
 
 
 def replay(env, net, goal):
     task = env.sort
-    if not task.direct or goal not in task.names or not task.goals[task.names.index(goal)].destination:
-        raise ValueError(f"Choose a placement in {task.names}")
+    placements = {task.names[i]: i for i, g in enumerate(task.goals) if g.destination}
+    if not task.direct or goal not in placements:
+        raise ValueError(f"Choose a placement in {list(placements)}")
+    index = placements[goal]
     reset_trial(env)
-    task.instruct(env, torch.full_like(task.goal, task.names.index(goal)))
+    task.instruct(env, torch.full_like(task.goal, index))
+    if task.pair:
+        other = task.pair.sponge if task.goals[index].subject == "brick" else task.pair.brick
+        start = other[:, :2].clone()
+        far = start[:, 0] < env.xyz[:, 0]
+        moved = torch.zeros_like(env.done)
     actor = net.episode()
     events = []
     rest = torch.zeros_like(task.rest)
@@ -35,6 +44,8 @@ def replay(env, net, goal):
         live = ~env.done
         action = actor.mean(env.rgb, env.observe()[0])
         env.step(action.masked_fill(~live[:, None], 0.))
+        if task.pair:
+            moved |= live & ((other[:, :2]-start).norm(dim=1) >= .030)
         grip = env.grasp & env.free
         lateral = env.xyz[:, 1]*task.target_y.sign()
         desired = lateral > 0
@@ -61,11 +72,23 @@ def replay(env, net, goal):
     any_tick = torch.stack(events).any(0)
     if (env.success & ~any_tick[:, -1]).any():
         raise AssertionError("A strict win must also satisfy the center criterion")
-    return dict(goal=goal, starts=env.n, wins=int(env.success.sum()),
-                wrong_object=int(task.wrong_object.sum()), wrong_tray=int(task.wrong.sum()),
-                timeouts=int((~env.done).sum()), **dict(zip(keys, any_tick.sum(0).tolist(), strict=True)),
-                timeout_center_settled=int((~env.done & any_tick[:, -1]).sum()),
-                timeout_gripped=int((~env.done & grip).sum()))
+    # At the deadline the center can be in the tray, with a corner
+    # still resting on or beyond the rim. Count these separately.
+    margin = (task.bounds-offset.abs()-footprint(env.sponge[:, 3:], env.half)).amin(1)
+    overhang = ((offset.abs() <= task.bounds).all(1) & (margin < -WALL_COMPRESSION_M)
+                & ((flags & TRAY_CONTACT) != 0).any(0) & ~grip)
+    row = dict(
+        goal=goal, starts=env.n, wins=int(env.success.sum()),
+        wrong_object=int(task.wrong_object.sum()), wrong_tray=int(task.wrong.sum()),
+        timeouts=int((~env.done).sum()), **dict(zip(keys, any_tick.sum(0).tolist(), strict=True)),
+        timeout_center_settled=int((~env.done & any_tick[:, -1]).sum()),
+        timeout_overhang=int((~env.done & overhang).sum()),
+        timeout_gripped=int((~env.done & grip).sum()))
+    if task.pair:
+        row.update(wins_moved_other=int((env.success & moved).sum()),
+                   far_wins=int((env.success & far).sum()),
+                   far_wins_moved_other=int((env.success & far & moved).sum()))
+    return row
 
 
 @torch.no_grad()

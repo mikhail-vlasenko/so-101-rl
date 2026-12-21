@@ -104,6 +104,10 @@
 
 ## Workbench
 
+- Compare matched direct-instruction policies with a penalty for moving
+  the unrequested object. Report placement wins and displacement split by
+  near and far targets before promoting a new reward.
+
 - Review held-out placement replays where the center entered the tray
   during a grasp but the corners cleared only after release. Decide
   whether to count these drops, checking for pushes and rim bounces
