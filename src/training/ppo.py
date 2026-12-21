@@ -5,6 +5,7 @@ the memory module sees padded sequences. Score the live rows together so the CNN
 critic, PPO reductions and auxiliary supervision all see the same samples.
 The policy stays a plain PyTorch module for checkpoints and eval.
 """
+import copy
 import math
 
 import torch
@@ -64,6 +65,19 @@ def action_params(mean, logstd, action, rho, worlds, positions=None):
     loc = mean + rho*scale*previous
     conditional = torch.cat((scale[:worlds], scale[worlds:]*math.sqrt(1-rho*rho)))
     return loc, conditional
+
+
+def reference_kl(reference, sample, positions):
+    """KL(current || transfer) on the same histories, including correlated noise."""
+    with torch.no_grad():
+        mean, _, _, _, logstd, _, _ = reference.forward_prepared(
+            sample["rgb"], sample["state"], steps=reference.sequence, positions=positions)
+        total = len(sample) if positions is None else positions[1]
+        loc, scale = action_params(mean, logstd, sample["action"], reference.rho,
+                                   total//reference.sequence, positions)
+    ratio = sample["scale"]/scale
+    delta = (sample["loc"]-loc)/scale
+    return (.5*(ratio.square()+delta.square()-1)-ratio.log()).sum(1).mean()
 
 
 def objective(critic, p):
@@ -148,9 +162,13 @@ class Rehearsal:
 
 
 class PPO:
-    def __init__(self, net, p, curiosity=None, *, memory_weight=0.):
+    def __init__(self, net, p, curiosity=None, *, memory_weight=0., parent_kl=0.):
         self.net = net
         self.memory_weight = memory_weight
+        self.parent = copy.deepcopy(net).requires_grad_(False) if parent_kl else None
+        if self.parent is not None and self.parent.gru is not None:
+            self.parent.gru.flatten_parameters()
+        self.parent_kl = parent_kl
         self.curiosity = curiosity
         self.p = p
         self.loss_fn = objective(net.critic, p)
@@ -266,6 +284,10 @@ class PPO:
             losses = self.loss_fn(sample)
             loss = losses["loss_objective"] + losses["loss_entropy"]
             row = {"policy_loss": losses["loss_objective"].detach()}
+            if self.parent is not None:
+                divergence = reference_kl(self.parent, sample, positions)
+                loss = loss + self.parent_kl*divergence
+                row["parent_kl"] = divergence.detach()
             if p.value_weight:
                 loss = loss + losses["loss_critic"]
                 row["value_loss"] = losses["loss_critic"].detach()

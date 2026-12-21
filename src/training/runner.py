@@ -66,7 +66,11 @@ def train(out, cfg):
             raise ValueError("Sensor-only PPO excludes simulator-based bonuses")
         else:
             curiosity = Curiosity(w.drawer.curiosity, net.logstd.device, w.seed)
-    learner = PPO(net, w.ppo, curiosity, memory_weight=w.machine.memory_weight if env.machine else 0.)
+    penalty = w.drawer.parent_kl if env.drawer else 0.
+    if penalty < 0 or (penalty and w.init_checkpoint is None):
+        raise ValueError("A positive parent KL requires a transferred drawer policy")
+    learner = PPO(net, w.ppo, curiosity, memory_weight=w.machine.memory_weight if env.machine else 0.,
+                  parent_kl=penalty)
     curriculum = Curriculum(w) if w.curriculum.enabled else None
     if env.sort:
         # Match scene and exploration draws across network widths.
@@ -117,6 +121,7 @@ def train(out, cfg):
             iteration = next_iteration
             lr = w.ppo.lr + (w.ppo.final_lr-w.ppo.lr)*fraction
             opt.param_groups[0]["lr"] = lr
+            learner.parent_kl = penalty*(1-fraction)
             stats = learner.update(opt, batch, decoder, weight)
             del batch
             if env.sort:

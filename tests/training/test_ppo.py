@@ -174,3 +174,23 @@ def test_named_metrics_mask_finished_worlds():
     assert metrics["handle_touch"] == 1. and metrics["drawer_open"] == .5
     stats = learner.update(torch.optim.Adam(net.parameters()), batch)
     assert stats["std"] > 0 and stats["kl"] >= 0 and stats["loss"].isfinite()
+
+
+def test_parent_kl_conditions_on_previous_raw_command_and_ignores_padding():
+    from src.training.ppo import action_params, reference_kl
+
+    w = config(["recipe=drawer_visual", "lift.episode_ticks=3"]).lift
+    net = Policy(w, 24, 51)
+    reference = PPO(net, w.ppo, parent_kl=.1).parent
+    sample = TensorDict(dict(rgb=torch.rand(5, 32, 32, 3), state=torch.rand(5, 24),
+                             action=torch.randn(5, 6)), batch_size=[5])
+    positions = torch.tensor([0, 1, 2, 3, 5]), 6
+    mean, _, _, _, std, _, _ = net.forward_prepared(
+        sample["rgb"], sample["state"], steps=3, positions=positions)
+    sample["loc"], sample["scale"] = action_params(mean, std, sample["action"], net.rho, 2, positions)
+    assert reference_kl(reference, sample, positions).abs() < 1e-6
+    sample["loc"] = sample["loc"] + sample["scale"]
+    loss = reference_kl(reference, sample, positions)
+    torch.testing.assert_close(loss, torch.tensor(3.))
+    loss.backward()
+    assert net.logstd.grad is not None and all(p.grad is None for p in reference.parameters())
