@@ -146,3 +146,25 @@ def test_layout_curriculum_only_changes_tray_assignment():
         assert env.lighting is env.noise_model is env.dynamics is env.latency is None
     audit = LiftEnv(cfg, evaluation=True)
     assert (2*audit.sort.goal+audit.sort.swap).bincount().tolist() == [8]*6
+
+
+def test_direction_goal_factors_and_fixed_sensors():
+    from src.workbench.sort import direct_goals, encode, SIDES
+    w = config(["recipe=direction"]).lift
+    assert not (w.dr.scale or w.dynamics.scale or w.latency.enabled or w.hiwonder.enabled)
+    hold, left, right = map(encode, direct_goals(("sponge",), SIDES))
+    assert left[:4] == right[:4] and left[4:] != right[4:]
+    assert hold[2:4] == left[2:4] and not any(hold[4:])
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires Warp on CUDA")
+def test_direction_uses_identical_trays_and_side_commands():
+    from src.sim.env import LiftEnv
+    env = LiftEnv(config(["recipe=direction", "lift.worlds=12", "lift.bank_size=256"]))
+    task = env.sort
+    assert torch.equal(task.rgba[:, task.trays[0]], task.rgba[:, task.trays[1]])
+    assert task.goal.bincount().tolist() == [4, 4, 4]
+    assert (task.target_y[task.goal == 1] > 0).all()
+    assert (task.target_y[task.goal == 2] < 0).all()
+    assert env.observe()[0].shape == (env.n, 30)
+    assert env.required == 15*env.steps

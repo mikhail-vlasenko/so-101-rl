@@ -90,6 +90,16 @@ environment. The logged loss now includes the Gaussian entropy constants
 value shifts relative to older runs. The policy gradients are unchanged by
 these constants. The `kl` metric retains the previous nonnegative estimator.
 
+## Workbench direct instructions
+
+`recipe=direction` uses identical left and right trays and a sponge.
+One third of episodes request a one-second hold above the lift threshold
+near the center line. The other instructions require a carried, released
+and settled placement on the requested side. The actor sees six fixed
+bits for relation, subject and destination alongside motor state. Geometry
+labels and target coordinates remain private. Compare `eval_sort/all_goals`
+on identical starts as well as left, right and hold success.
+
 ## Workbench sort
 
 The [sort recipe](conf/recipe/sort.yaml) trains one policy from scratch on

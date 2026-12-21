@@ -28,6 +28,7 @@ RECIPES = {
     "staged": "Staged lift · GRU",
     "staged_drive": "Staged GRU · Closer starts and motor DR",
     "transformer": "Staged lift · Transformer",
+    "direction": "Workbench · hold, left or right",
     "sort": "Workbench sort · GRU",
     "sort_curriculum": "Workbench sort · fixed to shuffled trays",
     "sponge_machine": "Sponge machine · GRU",

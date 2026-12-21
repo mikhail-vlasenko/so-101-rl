@@ -96,7 +96,7 @@
             <p class="muted">Recorded actor inputs{% if score.drawer_open is not defined and score.machine_deposit is not defined %} · {{ (1000*metrics.shift_m)|round(1) }} mm shift at tick {{ metrics.shift_tick }}{% endif %}</p>
           </div>
           {% elif score.both_trays is defined %}
-          <p>Each of the {{ metrics.starts }} starts is repeated with three instructions. Both trays counts starts where the same policy places the sponge in each requested color on separate attempts.</p>
+          <p>Each of the {{ metrics.starts }} starts is repeated with three instructions. Both trays counts starts where the same policy places the sponge in each requested tray on separate attempts.</p>
           {% elif not trial.video %}<p class="muted">Trial frames unavailable</p>{% endif %}
           <div class="row caption"><span>Seed {{ metrics.seed if metrics.seed is defined else config.eval_seed }} · {{ metrics.lift or "short episode" }} · {{ metrics.horizon or config.horizon }} ticks{% if metrics.nominal %} · nominal workspace{% endif %}</span><a href="{{ media }}/metrics.json" target="_blank">Metrics ↗</a></div>
         </div>
@@ -105,11 +105,11 @@
           {% if score.both_trays is defined %}
           <div class="stat"><strong>{{ pct(score.success) }}</strong> Goal success</div>
           <dl>
-          {% for name, value in [('Hold', score.hold_success), ('Teal tray', score.teal_tray_success),
-                                  ('Orange tray', score.orange_tray_success), ('Wrong tray', score.wrong_tray),
+          {% for name, value in [('Hold', score.hold_success), ('Left', score.left_success), ('Right', score.right_success),
+                                  ('Teal tray', score.teal_tray_success), ('Orange tray', score.orange_tray_success), ('Wrong tray', score.wrong_tray),
                                   ('Both trays', score.both_trays), ('All three goals', score.all_goals),
                                   ('Solver limit', score.solver_limit)] %}
-            <div><dt>{{ name }}</dt><dd>{{ pct(value) }}</dd></div>
+            {% if value is number %}<div><dt>{{ name }}</dt><dd>{{ pct(value) }}</dd></div>{% endif %}
           {% endfor %}
           </dl>
           {% elif score.machine_deposit is defined %}

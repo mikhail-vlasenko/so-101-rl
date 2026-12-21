@@ -17,8 +17,8 @@
         <span>Curriculum &nbsp; {{ "%.0f%%"|format(100*progress.last.curriculum_progress) }}</span></div>
       {% endif %}
       <div class="row caption">
-        {% for label, key in [('Hold', 'hold_success'), ('Teal tray', 'teal_tray_success'), ('Orange tray', 'orange_tray_success'), ('Wrong tray', 'wrong_tray')] %}
-        <span>{{ label }} &nbsp; <b>{{ "%.1f%%"|format(100*progress.last[key]) }}</b></span>
+        {% for label, key in [('Hold', 'hold_success'), ('Left', 'left_success'), ('Right', 'right_success'), ('Teal tray', 'teal_tray_success'), ('Orange tray', 'orange_tray_success'), ('Wrong tray', 'wrong_tray')] %}
+        {% if progress.last[key] is number %}<span>{{ label }} &nbsp; <b>{{ "%.1f%%"|format(100*progress.last[key]) }}</b></span>{% endif %}
         {% endfor %}
       </div>
       {% endif %}
