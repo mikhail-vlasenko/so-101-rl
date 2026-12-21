@@ -102,6 +102,19 @@ case ${1:-} in
     printf '%s\n' "$revision" > "$run/commit.txt"
     exit 0
     ;;
+  --transfer-audit)
+    [[ $# -ge 4 ]] || { echo "Expected --transfer-audit PARENT_JOB SEED JOB ..." >&2; exit 2; }
+    control=$(job_folder "$2")
+    seed=$3
+    shift 3
+    sources=()
+    for job in "$@"; do
+      sources+=("$(job_folder "$job")")
+    done
+    srun python -u -m research.transfer_audit --out "$run" --parent "$control" --seed "$seed" "${sources[@]}"
+    printf '%s\n' "$revision" > "$run/commit.txt"
+    exit 0
+    ;;
   --free-exploration)
     [[ $# == 4 ]] || { echo "Expected --free-exploration PARENT_JOB SEED VARIANT" >&2; exit 2; }
     control=$(job_folder "$2")
