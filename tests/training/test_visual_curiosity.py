@@ -196,3 +196,31 @@ def test_drawer_masks_are_visible_only_and_never_actor_inputs(tmp_path, request)
     cfg.lift.drawer.curiosity.method = "none"
     train(tmp_path/"continued", cfg)
     evaluate(tmp_path/"continued", [], "final.pt", "policy")
+
+
+def test_policy_neighbors_use_one_detached_snapshot_per_rollout():
+    from src.policy.model import Policy
+    from src.policy.settings import config
+
+    w = config(["recipe=drawer_visual"]).lift
+    net = Policy(w, 24, 51)
+    frames = torch.rand(12, 32, 32, 3)
+    encoders = {}
+    for mode in ("live", "ema", "frozen"):
+        cfg = settings("episodic")
+        cfg.visual.encoder = mode
+        encoders[mode] = VisualCuriosity(cfg, "cpu", 77, net).wrist
+    original = encoders["live"].encode(frames, 6)
+    assert not original.requires_grad
+    for cnn in encoders.values():
+        torch.testing.assert_close(cnn.encode(frames, 6), original)
+    with torch.no_grad():
+        net.image[0].weight.add_(0.1)
+    frozen = encoders["frozen"].encode(frames, 6)
+    live = encoders["live"].encode(frames, 6)
+    encoders["ema"].sync()
+    ema = encoders["ema"].encode(frames, 6)
+    torch.testing.assert_close(frozen, original)
+    assert 0 < (ema-frozen).norm() < (live-frozen).norm()
+    torch.testing.assert_close(ema.norm(dim=1), torch.full((len(frames),), cfg.visual.features**.5))
+    assert all(p.requires_grad for p in net.parameters())

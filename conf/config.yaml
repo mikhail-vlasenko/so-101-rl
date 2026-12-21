@@ -232,6 +232,8 @@ lift:
       visual:
         features: 64
         neighbors: 3
+        encoder: random  # episodic kNN can also use frozen, live or ema policy CNNs
+        ema_decay: 0.9   # once per completed rollout
         scale: 0.05  # positive deviations in rollout units, before cap and weight
         inverse_weight: 1.0
         fit_fraction: 0.25

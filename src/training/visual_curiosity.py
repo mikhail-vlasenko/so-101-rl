@@ -1,8 +1,9 @@
 """Exploration from the policy's wrist frames and bounded command stream.
 
 Adaptations of RND, action-conditioned disagreement, ICM, episodic kNN
-and RIDE. No policy weights, segmentation, task state or rewards enter
-the models. Score the complete rollout against the previous networks.
+and RIDE. Only episodic kNN can read policy CNNs, including indirect
+mask supervision. No simulator state or task reward enters scoring.
+Score the complete rollout against the previous networks.
 Use only earlier frames in the same world as episodic memory. The validity
 mask excludes post-terminal padding, including it from neither fit nor
 normalization. A rollout is one episode per world.
@@ -13,9 +14,12 @@ Disagreement measures spread
 over predictions of change in that embedding. ICM learns an embedding by
 predicting the mean command between two frames and rewards forward error.
 Impact multiplies displacement in that same inverse-dynamics representation
-by episodic novelty. Episodic alone uses frozen random features. These are
+by episodic novelty. Episodic defaults to frozen random features. These are
 comparative PPO bonuses, not calibrated posterior variances.
 """
+import copy
+import math
+
 import torch
 from torch import nn
 from torch.nn import functional as F
@@ -49,8 +53,40 @@ def episodic_distance(z, neighbors):
     return kth.squeeze(2).T
 
 
+class WristFeatures:
+    """Compare the two pre-GRU image vectors with equal weight, excluding motor state.
+
+    One encoder snapshot scores all arrivals and their episode-local neighbors.
+    Match the radius of the layer-normalized random baseline before log1p.
+    """
+    def __init__(self, net, visual):
+        if net is None or net.correction is None or visual.encoder not in ("frozen", "live", "ema"):
+            raise ValueError("Choose frozen, live or ema with a two-encoder wrist policy")
+        if not 0 <= visual.ema_decay < 1:
+            raise ValueError("Expected 0 <= ema_decay < 1")
+        self.net = net
+        self.source = nn.ModuleList([net.image, net.correction.encoder])
+        self.encoders = self.source if visual.encoder == "live" else copy.deepcopy(self.source).requires_grad_(False)
+        self.decay = visual.ema_decay if visual.encoder == "ema" else None
+        self.radius = math.sqrt(visual.features/2)
+
+    @torch.no_grad()
+    def sync(self):
+        if self.decay is not None:
+            for dest, src in zip(self.encoders.parameters(), self.source.parameters(), strict=True):
+                dest.lerp_(src, 1-self.decay)
+
+    @torch.no_grad()
+    def encode(self, frames, batch):
+        features = []
+        for images in frames.split(batch):
+            pixels = self.net.pixels(images)
+            features.append(torch.cat([F.normalize(cnn(pixels)[0], dim=1) for cnn in self.encoders], 1))
+        return torch.cat(features)*self.radius
+
+
 class VisualCuriosity:
-    def __init__(self, cfg, device, seed):
+    def __init__(self, cfg, device, seed, net=None):
         v = cfg.visual
         if cfg.method not in METHODS:
             raise ValueError(f"Unknown visual method {cfg.method}")
@@ -61,12 +97,18 @@ class VisualCuriosity:
         self.cfg = cfg
         self.generator = torch.Generator(device=device).manual_seed(seed)
         self.inverse_features = cfg.method in ("icm", "impact")
+        self.wrist = None
+        if v.encoder != "random":
+            if cfg.method != "episodic":
+                raise ValueError("Policy features require episodic novelty")
+            self.wrist = WristFeatures(net, v)
         self.models = nn.ModuleDict()
         d = v.features
         # Construct CPU modules without advancing any policy RNG.
         with torch.random.fork_rng(devices=[]):
             torch.random.default_generator.manual_seed(seed)
-            self.models["encoder"] = encoder(d).requires_grad_(self.inverse_features)
+            if self.wrist is None:
+                self.models["encoder"] = encoder(d).requires_grad_(self.inverse_features)
             if cfg.method in ("rnd", "noveld"):
                 self.models["student"] = encoder(d)
             if self.inverse_features:
@@ -98,9 +140,14 @@ class VisualCuriosity:
         t, w = live.nonzero(as_tuple=True)
         if len(t) == 0:
             return actions.new_zeros(valid.shape), actions.new_zeros(())
-        frames = torch.cat((images.flatten(0, 1), last)).permute(0, 3, 1, 2)
-        frames.mul_(2).sub_(1)
-        z = self.encode("encoder", frames).view(steps+1, worlds, -1)
+        frames = torch.cat((images.flatten(0, 1), last))
+        if self.wrist is None:
+            frames = frames.permute(0, 3, 1, 2).mul_(2).sub_(1)
+            encoded = self.encode("encoder", frames)
+        else:
+            self.wrist.sync()
+            encoded = self.wrist.encode(frames, cfg.batch)
+        z = encoded.view(steps+1, worlds, -1)
         start, end = t*worlds+w, (t+h)*worlds+w
         before, after = z[t, w], z[t+h, w]
         commands = actions.clamp(-1, 1).unfold(0, h, 1)[live].transpose(1, 2)

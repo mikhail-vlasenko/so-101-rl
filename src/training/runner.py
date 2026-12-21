@@ -61,7 +61,7 @@ def train(out, cfg):
         if w.drawer.curiosity.horizon > env.limit:
             raise ValueError("Prediction horizon must fit inside the episode")
         if w.drawer.curiosity.method in METHODS:
-            curiosity = VisualCuriosity(w.drawer.curiosity, net.logstd.device, w.seed)
+            curiosity = VisualCuriosity(w.drawer.curiosity, net.logstd.device, w.seed, net)
         elif net.sensors_only:
             raise ValueError("Sensor-only PPO excludes simulator-based bonuses")
         else:
