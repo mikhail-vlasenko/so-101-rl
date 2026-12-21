@@ -4,6 +4,21 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-21 · Direct multitask control
+
+- **[Select object features after shared vision](research/multitask.md).**
+  On an RTX 4090, one GRU policy trained on all six direct commands
+  improved from 1,398 to 2,862 wins in 2,880 trials. The number of
+  starts solving every instruction rose from **0 to 464 of 480**.
+  The original policy solved only one of 1,440 far-target trials.
+  Both used seed 241, about 21.1M active steps, both object orders,
+  fixed sensors and dynamics. The new readout adds parameters and
+  removes the direct subject input to the controller. Transfer to
+  withheld placements varied across two seeds, reaching 85–97% on
+  brick right and 27–56% on sponge left. Some successful policies
+  also disturbed the other object. See [the full counts](research/multitask.csv)
+  and [the separate placement replays](research/multitask_placements.csv).
+
 ## 2026-12-21 · Workbench sorting
 
 - **[Practice both delivery directions before swapping tray colors](research/sort_layout.csv).**
