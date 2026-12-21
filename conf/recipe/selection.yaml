@@ -5,6 +5,10 @@ defaults:
   - _self_
 lift:
   worlds: 480   # divisible by both layouts and 4, 5 or 6 training goals
+  # Optional position curriculum: start with sponge nearer, brick farther.
+  curriculum:
+    easy_start_updates: 0
+    threshold: 0.70
   sort:
     study: selection
     xy_jitter: [0.008, 0.015]

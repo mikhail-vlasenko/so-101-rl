@@ -142,7 +142,8 @@ def train(out, cfg):
             if curriculum and env.sort:
                 level = next_level
                 metrics_row.update(curriculum.sort_position(level))
-                rate = curriculum.observe_trays(iteration, metrics_row)
+                rates = tuple(metrics_row[key] for key in env.sort.gate_keys)
+                rate = curriculum.observe_layout(iteration, rates)
                 if rate is not None:
                     metrics_row["rolling_success"] = rate
                 promoted = iteration == curriculum.passed_at

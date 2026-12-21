@@ -92,15 +92,15 @@ class Curriculum:
         stage = "target" if level == 1 else "mix_layouts" if level else "fixed_layout"
         return dict(curriculum_progress=level, stage=stage)
 
-    def observe_trays(self, iteration, row):
-        # HOLD is easier and a policy always going to one side can still
-        # score 2/3 overall. Neither should unlock the shuffled layouts.
+    def observe_layout(self, iteration, rates):
+        # Gate on the weakest rolling command, not the aggregate or a
+        # mean of minima. Keep the same set of commands for the full window.
         if self.passed_at is not None:
             return None
-        self.lifts.append((row["teal_tray_success"], row["orange_tray_success"]))
+        self.lifts.append(rates)
         if len(self.lifts) < self.lifts.maxlen:
             return None
-        rate = min(map(sum, zip(*self.lifts)))/len(self.lifts)
+        rate = min(map(sum, zip(*self.lifts, strict=True)))/len(self.lifts)
         if rate >= self.settings.threshold:
             self.passed_at = iteration
         return rate

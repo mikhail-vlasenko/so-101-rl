@@ -82,10 +82,12 @@ class Sort:
         w = env.w
         self.c = c = w.machine
         self.direct = "study" in w.sort
-        if self.direct and w.curriculum.enabled:
-            raise ValueError("Direct goals do not use the color layout curriculum")
+        if self.direct and not uses_pair(w) and w.curriculum.enabled:
+            raise ValueError("Identical trays have no layout curriculum")
         self.goals, self.names, self.allowed = vocabulary(w.sort)
         self.training_ids = torch.tensor(self.allowed, device=env.q.device)
+        self.gate_keys = [self.names[i]+"_success" for i in self.allowed
+                          if self.direct or self.goals[i].destination]
         self.hold_radius = w.sort.hold_radius if self.direct else None
         if (env.n % (2*len(self.allowed)) or w.drawer.enabled or c.enabled
                 or (w.curriculum.enabled and w.curriculum.easy_start_updates)
@@ -136,12 +138,13 @@ class Sort:
         # pairs, equally often for every instruction, including HOLD.
         case = torch.randperm(env.n, device=env.q.device)
         pairs = env.n // (2*len(self.allowed))
-        self.flips = 0 if self.direct else round(self.layout_level*pairs)
-        self.swap = (case % 2) * (case // (2*len(self.allowed)) < self.flips)
+        self.flips = round(self.layout_level*pairs)
+        layout = (case % 2) * (case // (2*len(self.allowed)) < self.flips)
+        self.swap = torch.zeros_like(layout) if self.direct else layout
         for side, ids in enumerate(self.trays):
             self.rgba[:, ids, :3] = self.colors[self.swap ^ side, None]
         if self.pair:
-            self.pair.place(self, case % 2)
+            self.pair.place(self, layout)
         else:
             self.place_object(env.sponge, env.half)
         self.instruct(env, self.training_ids[case // 2 % len(self.allowed)])
@@ -216,20 +219,21 @@ class Sort:
 
     def metrics(self, env):
         metrics = {}
-        if not self.direct:
-            metrics["swap_fraction"] = self.swap.float().mean()
+        layout = self.pair.order if self.pair else self.swap
+        if self.pair or not self.direct:
+            metrics["swap_fraction"] = layout.float().mean()
         if self.pair:
             metrics["wrong_object"] = self.wrong_object.float().mean()
             metrics["hold_success"] = (env.success & self.hold).sum()/self.hold.sum()
         for i, name in enumerate(SIDES[:len(self.trays)]):
             placement = (self.side == i) & ~self.hold
             metrics[name+"_success"] = (env.success & placement).sum()/placement.sum()
-        if not self.direct:
-            original = (self.swap == 0) & ~self.hold
+        if self.pair or not self.direct:
+            original = (layout == 0) & ~self.hold
             metrics["original_success"] = (env.success & original).sum()/original.sum()
-        if self.flips:
-            swapped = (self.swap == 1) & ~self.hold
-            metrics["swapped_success"] = (env.success & swapped).sum()/swapped.sum()
+            if self.flips:
+                swapped = (layout == 1) & ~self.hold
+                metrics["swapped_success"] = (env.success & swapped).sum()/swapped.sum()
         for i in self.allowed:
             name = self.names[i]
             mask = self.goal == i

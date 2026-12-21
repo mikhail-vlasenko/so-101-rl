@@ -113,7 +113,7 @@ def test_layout_ramp_needs_both_colors_across_the_whole_window():
                 "lift.curriculum.ramp_updates=4"]).lift
     schedule = Curriculum(w)
     def observe(i, teal, orange):
-        return schedule.observe_trays(i, dict(teal_tray_success=teal, orange_tray_success=orange))
+        return schedule.observe_layout(i, (teal, orange))
     assert observe(1, 1., 0.) is None
     assert observe(2, 1., 0.) == 0.
     assert schedule.level(3) == 0.

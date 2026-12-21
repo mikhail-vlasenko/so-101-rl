@@ -13,7 +13,7 @@
       </svg>
       {% if progress.last.hold_success is number %}
       {% if progress.last.curriculum_progress is number %}
-      <div class="row caption"><span>Tray swaps &nbsp; {{ "%.1f%%"|format(100*progress.last.swap_fraction) }}</span>
+      <div class="row caption"><span>Layout swaps &nbsp; {{ "%.1f%%"|format(100*progress.last.swap_fraction) }}</span>
         <span>Curriculum &nbsp; {{ "%.0f%%"|format(100*progress.last.curriculum_progress) }}</span></div>
       {% endif %}
       <div class="row caption">

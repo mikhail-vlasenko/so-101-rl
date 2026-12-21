@@ -91,3 +91,24 @@ def test_production_resets_keep_both_objects_visible():
         assert ((ids == env.sort.pair.geom).sum(1) >= env.w.workspace.min_pixels).all()
         assert not env.workspace.blocked.numpy().any()
         assert env.sort.names.index("brick_right") not in env.sort.goal.tolist()
+
+
+@GPU
+def test_position_curriculum_only_swaps_objects_and_ignores_holdout():
+    cfg = config(["recipe=composition", "lift.curriculum.enabled=true",
+                  "lift.worlds=40", "lift.bank_size=256"])
+    env = LiftEnv(cfg)
+    task = env.sort
+    assert len(task.gate_keys) == 5 and "brick_right_success" not in task.gate_keys
+    for level in (0., .5, 1.):
+        task.layout_level = level
+        env.reset()
+        assert not task.swap.any()
+        assert (task.pair.sponge[:, 0] > task.pair.brick[:, 0]).float().mean() == level/2
+        for i in task.allowed:
+            assert task.pair.order[task.goal == i].float().mean() == level/2
+        row = task.metrics(env)
+        assert all(key in row for key in task.gate_keys)
+        assert ("swapped_success" in row) == bool(level)
+    audit = LiftEnv(cfg, evaluation=True)
+    assert audit.sort.pair.order.float().mean() == .5

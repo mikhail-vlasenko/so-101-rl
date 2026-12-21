@@ -34,7 +34,10 @@ def run_config(cfg):
         task = "sort"
         label = cfg["sort"].get("study", "shuffled")
         if cfg["curriculum"]["enabled"]:
-            label, curriculum = "layout_curriculum", "tray_layout"
+            if "study" in cfg["sort"]:
+                curriculum = "object_order"
+            else:
+                label, curriculum = "layout_curriculum", "tray_layout"
     elif machine["enabled"]:
         task = "sponge_machine"
         label = ("single_tray_" if machine["single_tray"] else "") + machine["stage"]

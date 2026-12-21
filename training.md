@@ -116,6 +116,12 @@ geometry predictor receives subject bits after the image encoder.
 | `combined` | both | hold or deliver each object to either side |
 | `composition` | both | the same set excluding `lift.sort.holdout=brick_right` |
 
+Set `lift.curriculum.enabled=true` on any two-object recipe to fix the
+sponge in the near slot until the weakest training instruction averages
+70% over ten updates. The swap rate then increases to 50% over 100
+updates. This changes neither lighting nor sensors. Evaluation always
+balances both orders, even if training stalls at the first gate.
+
 For transfers set `lift.init_checkpoint` to an absolute path. Saved
 `goal_history` is the union of allowed commands over the parent chain.
 Composition rejects a parent exposed to the held-out instruction.
