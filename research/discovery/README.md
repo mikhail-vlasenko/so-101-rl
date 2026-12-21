@@ -337,3 +337,36 @@ reward-free study. Local full training used `python -m src.train` with the train
 51fda6c. Revision 8685194 changed only the Slurm wrapper while the last
 seed was finishing. See
 [the visual result guide](../visual_results.md) for parent setup.
+
+## Replication and replay wave
+
+[The 44-job manifest](wave.csv) records the inputs to revision
+`0f315e016b6ea8fe43bd3ef463d11c76fce4f3c1`. All 42 drawer runs use
+`--drawer-visual-from PARENT_JOB` with the listed overrides, the same
+privileged critic setup, fresh mask decoder, default PPO schedule, and
+a target of 9 million live transitions. Curiosity, when enabled, applies
+throughout task training. No reward-free warmup or filtering for an
+initial successful batch is used in this wave.
+
+- **Factorial.** Parent A (30749996) with no novelty, frozen lift features
+  or EMA features, each with and without success replay. The first two
+  drawer seeds (48163, 60289) run on A100. The third (91411) runs on
+  H100. Compare within seed because the last seed also changes hardware.
+- **Masks.** Reuse the two A100 plain PPO runs from the factorial as
+  controls for mask weights 0.03, 0.01, 0 and a linear ramp towards 0.12
+  over the active-step schedule. All use parent A without curiosity or
+  replay. The logged mask weight applies at the start of each update.
+- **Generalization.** Train B (30770460) and C (30770461) independently
+  for 30 minutes from scratch using the staged drive recipe with global
+  action spread. Their eight children each depend on successful completion
+  of the corresponding lift job. Compare the four no-bonus and frozen
+  variants on the same two A100 drawer seeds across A, B and C. A is a
+  historical parent, so differences can include trainer revision effects.
+
+Only a physically successful hold qualifies for replay. The archive
+retains 32 complete successful sequences. One extra actor update after
+each PPO update samples up to 16 of them and weights actions by positive
+Monte Carlo advantage. The returns include the same bonus as the critic
+saw during collection. Until a win occurs, only PPO trains. Earlier wins
+lead to more replay opportunities. This comparison does not fix extra
+optimizer work across methods.
