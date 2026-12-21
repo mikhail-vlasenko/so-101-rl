@@ -44,16 +44,18 @@ same scene distribution. They do not test novel objects, hidden goals or search.
 
 | Omitted placement | Seed | Seen placements / 1,440 | Omitted / 480 | Sampled omitted / 480 | All six / 480 |
 |---|---:|---:|---:|---:|---:|
+| Brick left | 241 | 1,428 | 29 | 33 | 29 |
 | Brick right | 107 | 1,429 | 409 | 392 | 396 |
 | Brick right | 241 | 1,423 | 464 | 457 | 443 |
 | Sponge left | 107 | 1,430 | 131 | 164 | 129 |
 | Sponge left | 241 | 1,425 | 268 | 250 | 261 |
+| Sponge right | 241 | 1,405 | 266 | 275 | 254 |
 
-For comparison the fully trained object readout at seed 241 scored
-479 on brick right and 472 on sponge left. The two diagonal omissions
-confound object and side. Withhold the other diagonal before attributing
-the gap to either. The 2,880 trials per policy reuse 480 starts
-under six commands.
+The fully trained object readout at seed 241 scored 478 and 479 on brick
+left and right, 472 and 475 on sponge left and right. With the matching
+instruction withheld, sponge results were similar across sides but brick
+results differed by 435 wins. Only one seed covers all four omissions.
+The 2,880 trials per policy reuse 480 starts under six commands.
 
 ## What failed?
 
@@ -61,6 +63,12 @@ under six commands.
 actions. GPU contact trajectories vary slightly between replays. Compare
 events within a row. These diagnostics never change the official scores.
 
+- **Instruction following, seed 241.** Across four policies, each tested
+  on its own omission, 1,904 of 1,920 trials carried the requested object
+  at least halfway toward the requested tray. None crossed halfway toward
+  the opposite tray in an unsupported grasp. This diagnostic tests direction,
+  not successful release. On brick left only 98 of 480 ever got the entire
+  brick above the destination while gripped, despite 478 crossing halfway.
 - **Sponge left, seed 107.** Of 354 replay timeouts, 264 carried the center
   over the tray and left the whole sponge settled inside. The official rule
   also requires the entire footprint over the tray while still gripped.
@@ -91,5 +99,26 @@ sensors and dynamics. Local GPU sharing makes throughput comparisons unreliable.
 
 The readout and both sponge-left runs and brick-right 241 used `5971cc7`.
 The shared baseline and brick-right 107 used `e46bc6a`, which exposes
-support and release for replay without changing reward. The replay audit
-is at `89620c7`.
+support and release for replay without changing reward. The brick-left
+and sponge-right runs used `89620c7` and `cda43af` with the same training
+code. The replay audit is at `89620c7`.
+
+## Snellius A100 check
+
+[Completed job metrics, revisions, elapsed GPU seconds and run links](multitask_snellius.csv)
+are separate from the local step-matched comparison. Seed 241, final
+checkpoint, same starts. The three combined runs each used 48 minutes of
+training time. Their numbers of active steps differ.
+
+| Method | Active steps | Trials won / 2,880 | All six / 480 | Wrong object |
+|---|---:|---:|---:|---:|
+| Shared, both orders | 21.1M | 1,381 | 0 | 1,436 |
+| Shared, fixed order then swaps | 25.8M | 2,099 | 194 | 702 |
+| Object readout, both orders | 23.2M | 2,842 | 446 | 0 |
+
+The fixed-order curriculum improved the baseline but still failed on
+roughly half the sponge trials. With the object readout, all 38 misses
+were timeouts. This repeats the local result on another GPU at the same
+training seed. The shared one-tray control scored 955/1,920. A separate
+shared model trained without brick right scored 153/480 on that pairing,
+with only 63/480 under sampled actions.

@@ -1,4 +1,8 @@
 run,eval_seed,goal,starts,wins,wrong_object,wrong_tray,timeouts,lift,halfway,opposite,center_over,full_over,supported,released,center_settled,timeout_center_settled,timeout_overhang,timeout_gripped,wins_moved_other,far_wins,far_wins_moved_other
+objects-brick-left-241,7849,sponge_left,480,475,0,0,5,479,479,0,479,478,476,476,476,1,2,0,89,237,0
+objects-brick-left-241,7849,sponge_right,480,475,0,0,5,478,478,0,478,478,476,476,475,0,3,0,38,240,0
+objects-brick-left-241,7849,brick_left,480,29,1,0,450,478,478,0,478,98,32,31,95,66,107,52,8,19,0
+objects-brick-left-241,7849,brick_right,480,478,0,0,2,478,478,0,478,478,478,478,478,0,0,0,69,239,0
 objects-brick-right-107,7849,sponge_left,480,475,0,0,5,480,480,0,480,480,479,479,475,0,3,0,2,235,0
 objects-brick-right-107,7849,sponge_right,480,476,0,0,4,479,479,0,479,478,477,477,477,1,2,0,4,236,0
 objects-brick-right-107,7849,brick_left,480,479,0,0,1,479,479,0,479,479,479,479,479,0,0,0,14,239,10
@@ -19,3 +23,7 @@ objects-sponge-left-241,7849,sponge_left,480,267,1,0,212,477,477,0,477,477,426,4
 objects-sponge-left-241,7849,sponge_right,480,471,0,0,9,477,479,0,479,479,476,476,471,0,7,0,13,234,0
 objects-sponge-left-241,7849,brick_left,480,473,0,0,7,479,479,0,478,478,478,478,473,0,5,0,40,235,1
 objects-sponge-left-241,7849,brick_right,480,478,0,0,2,475,480,0,480,479,478,478,478,0,1,0,29,239,1
+objects-sponge-right-241,7849,sponge_left,480,471,0,0,9,478,478,0,477,477,476,476,471,0,5,2,96,238,0
+objects-sponge-right-241,7849,sponge_right,480,274,0,0,206,471,471,0,471,469,417,416,275,1,77,49,31,151,0
+objects-sponge-right-241,7849,brick_left,480,475,0,0,5,477,477,0,477,477,476,476,475,0,2,1,18,239,0
+objects-sponge-right-241,7849,brick_right,480,453,0,0,27,473,472,0,472,472,471,471,453,0,15,1,43,218,2

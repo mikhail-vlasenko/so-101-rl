@@ -15,9 +15,14 @@ when a faster start leaves more time for harder training.
   fixed sensors and dynamics. The new readout adds parameters and
   removes the direct subject input to the controller. Transfer to
   withheld placements varied across two seeds, reaching 85–97% on
-  brick right and 27–56% on sponge left. Some successful policies
-  also disturbed the other object. See [the full counts](research/multitask.csv)
+  brick right and 27–56% on sponge left. The remaining omissions at
+  seed 241 scored only 6% on brick left and 55% on sponge right.
+  Some successful policies also disturbed the other object. See [the full counts](research/multitask.csv)
   and [the separate placement replays](research/multitask_placements.csv).
+  In [48-minute A100 comparisons](research/multitask_snellius.csv) at the
+  same seed, all-six success was 0/480 with the original architecture,
+  194/480 with the position curriculum and 446/480 with the readout.
+  Active step counts differed across these wall-time runs.
 
 ## 2026-12-21 · Workbench sorting
 
