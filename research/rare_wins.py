@@ -1,4 +1,4 @@
-"""Branch four learners from the exact same low-success drawer rollout.
+"""Branch learners from the exact same low-success drawer rollout.
 
 Run inside one allocation. Only the initial batch is conditioned on 1-3 wins.
 Each learner starts with the same network, decoder, empty Adam state, and
@@ -22,9 +22,9 @@ from src.policy.model import policy
 from src.policy.segmentation import Segmentation
 from src.policy.settings import config
 from src.sim.env import LiftEnv, setup
-from src.training.ppo import PPO, action_params
+from src.training.ppo import PPO, action_params, targets
 
-MODES = ("plain", "slow", "actor", "critic")
+MODES = ("plain", "slow", "actor", "critic", "lambda97")
 
 
 class Recorded(LiftEnv):
@@ -97,12 +97,28 @@ class SuccessMemory:
         return loss.detach().item()
 
 
+@torch.no_grad()
+def retarget(batch, metrics, reward, net, p):
+    """Change only the first rollout's GAE targets. Never mutate the shared batch."""
+    valid = batch["valid"].view_as(reward)
+    critics = batch["critic"].view(*reward.shape, -1)
+    values = torch.stack([net.critic(row).flatten() for row in critics])
+    returns, advantage = targets(reward, values, valid, p, center_by_tick=p.center_by_tick)
+    explained = 1-(returns[valid]-values[valid]).var()/returns[valid].var().clamp_min(1e-12)
+    adjusted = batch.clone(recurse=False)
+    adjusted["value_target"] = returns.flatten()[:, None]
+    adjusted["advantage"] = advantage.flatten()[:, None]
+    return adjusted, metrics | {"explained_variance": explained}
+
+
 def branch(folder, mode, env, audit, base, masks, first, updates, signature):
     w = copy.deepcopy(env.w)
     w.run_name = w.drawer.experiment = mode
     p = w.ppo
     if mode == "slow":
         p.lr, p.final_lr = .00008, .00003
+    if mode == "lambda97":
+        p.gae_lambda = .97
     folder.mkdir()
     save_config(folder, w, "transfer")
     net, decoder = copy.deepcopy(base), copy.deepcopy(masks)
@@ -117,6 +133,8 @@ def branch(folder, mode, env, audit, base, masks, first, updates, signature):
         for i in range(updates+1):
             if i == 0:
                 batch, metrics, reward, wins = first
+                if mode == "lambda97":
+                    batch, metrics = retarget(batch, metrics, reward, net, p)
             else:
                 batch, metrics = learner.collect(env)
                 reward, wins = experiences(batch, env)
@@ -126,6 +144,14 @@ def branch(folder, mode, env, audit, base, masks, first, updates, signature):
                 memory.remember(batch, reward, wins)
             stats = learner.update(opt, batch, decoder, w.hiwonder.segmentation_weight)
             row = scalars(metrics | stats)
+            if i == 0:
+                valid = batch["valid"].view_as(reward)
+                advantage = batch["advantage"].view_as(reward)
+                for lag in (0, 30, 60, 90):
+                    index = valid.sum(0)-1-lag
+                    eligible = wins & (index >= 0)
+                    if eligible.any():
+                        row[f"advantage_before_{lag}"] = advantage[index[eligible], eligible].mean().item()
             if memory:
                 row["replay_loss"] = memory.update(net, opt, p)
                 row["archive"] = len(memory.data)
@@ -140,7 +166,7 @@ def branch(folder, mode, env, audit, base, masks, first, updates, signature):
     print("BRANCH", json.dumps(result), flush=True)
 
 
-def run(out, parent, seed, updates):
+def run(out, parent, seed, updates, modes):
     cfg = config(["recipe=drawer_visual", "lift.drawer.curiosity.method=none", f"lift.seed={seed}",
                   f"lift.init_checkpoint={parent}", "lift.total_steps=9000000"])
     w = cfg.lift
@@ -161,11 +187,11 @@ def run(out, parent, seed, updates):
     else:
         raise RuntimeError("No 1-3 win rollout in 20 attempts")
     signature = fingerprint([batch["action"], reward, wins])
-    meta = dict(attempts=attempt, batch=signature, wins=int(wins.sum()), fresh_updates=updates)
+    meta = dict(attempts=attempt, batch=signature, wins=int(wins.sum()), fresh_updates=updates, modes=modes)
     print("FIRST", json.dumps(meta), flush=True)
     (out/"first.json").write_text(json.dumps(meta))
     audit = reference_env(config(["recipe=drawer", "lift.eval_seed=683017"]), 4)
-    for mode in MODES:
+    for mode in modes:
         branch(out/mode, mode, env, audit, net, masks, (batch, metrics, reward, wins), updates, signature)
 
 
@@ -175,5 +201,6 @@ if __name__ == "__main__":
     parser.add_argument("--parent", type=Path, required=True)
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--updates", type=int, default=50)
+    parser.add_argument("--modes", nargs="+", choices=MODES, default=MODES)
     args = parser.parse_args()
-    run(args.out, args.parent, args.seed, args.updates)
+    run(args.out, args.parent, args.seed, args.updates, args.modes)

@@ -62,7 +62,7 @@ def free(folder):
 def branches(folder):
     first = json.loads((folder/"first.json").read_text())
     starts = set()
-    for mode in ("plain", "slow", "actor", "critic"):
+    for mode in first.get("modes", ("plain", "slow", "actor", "critic")):
         rows = history(folder/mode)
         result = json.loads((folder/mode/"audit.json").read_text())
         starts.add(result["starts"])
@@ -71,6 +71,8 @@ def branches(folder):
             raise ValueError(f"Check shared batch or starts for {folder}")
         fresh = rows[1:]
         yield dict(mode=mode, seed=result["seed"], attempts=first["attempts"], first=first["wins"],
+                   adv2=round(rows[0]["advantage_before_30"], 3) if "advantage_before_30" in rows[0] else None,
+                   adv4=round(rows[0]["advantage_before_60"], 3) if "advantage_before_60" in rows[0] else None,
                    fresh=len(fresh), steps=rows[-1]["steps"]-rows[0]["steps"],
                    new10=count(fresh[:10], "success"), new=count(fresh, "success"),
                    opened=count(fresh, "drawer_open"), end10=count(fresh[-10:], "success"),
