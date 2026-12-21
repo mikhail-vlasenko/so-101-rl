@@ -139,3 +139,26 @@ def test_object_readout_selects_after_shared_vision():
         mean, _, _, hidden, _ = net(rgb, state)
     torch.testing.assert_close(hidden[:, 0], hidden[:, 1])
     torch.testing.assert_close(mean[0], mean[1])
+
+
+@GPU
+def test_changing_which_target_is_scored_preserves_contact_semantics():
+    from src.sim.geometry import SUPPORT_CONTACT, TRAY_CONTACT
+    env = LiftEnv(config(["recipe=combined", "lift.worlds=12", "lift.bank_size=256"]))
+    task = env.sort
+    env.reset()
+    flags = torch.zeros((env.steps, env.n), device=env.q.device, dtype=torch.int)
+    env.ee.zero_()
+    env.load_buffer.zero_()
+    env.flag_buffer.zero_()
+    env.poses.zero_()
+    task.carried.fill_(True)
+    env.xyz[:, 0] = task.c.center_x
+    env.xyz[:, 1] = task.c.pitch
+    env.xyz[:, 2] = task.c.base_height + env.half[:, 2]
+    flags.fill_(SUPPORT_CONTACT | TRAY_CONTACT)
+    for _ in range(task.c.settle_ticks):
+        task.step(env, flags)
+    assert task.supported.all() and task.released.all()
+    assert torch.equal(env.success, ~task.hold & (task.side == 0))
+    assert torch.equal(task.wrong, ~task.hold & (task.side == 1))

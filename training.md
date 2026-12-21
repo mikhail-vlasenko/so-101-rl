@@ -144,6 +144,16 @@ Use `python -m research.instructions RUN_DIR ...` for validated, per-instruction
 counts across finished runs or `--progress` for the latest ten training updates.
 On the cluster, numeric job IDs resolve to the local policy directories.
 
+To diagnose placement timeouts, run
+`python -m research.placement_audit RUN_DIR --goal sponge_left brick_right`.
+The official rule requires a gripped object fully over the tray before
+release. This separate replay also counts `center_settled` when only the
+center crossed into the tray while gripped above the rim. Both require
+the whole object inside at rest, support on the floor, no foreign contact
+and withdrawal for six ticks. The alternative never affects training,
+episode termination or checkpoint scoring. Compare counts in the same
+replay since contact trajectories can vary slightly across GPU runs.
+
 ## Workbench sort
 
 The [sort recipe](conf/recipe/sort.yaml) trains one policy from scratch on

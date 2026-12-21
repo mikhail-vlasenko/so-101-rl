@@ -188,14 +188,14 @@ class Sort:
         x, y, z = env.xyz.unbind(1)
         offset = torch.stack([x-c.center_x, y.abs()-c.pitch], 1)
         half = footprint(env.sponge[:, 3:], env.half)
-        self.carried, _, _, released = placement(
+        self.carried, _, self.supported, self.released = placement(
             offset, half, -self.bounds, self.bounds, rim=c.rim, carried=self.carried,
             carrying=grip & (z >= c.base_height+c.rim+env.half[:, 2]),
             on_base=((flags & TRAY_CONTACT) != 0).any(0),
             clear=((flags & FOREIGN_CONTACT) == 0).all(0))
         distance = (env.xyz-env.ee).norm(dim=1)
         speed, spin = (self.pair.velocity if self.pair else self.velocity).split(3, 1)
-        at_rest = settled(released, distance, speed.norm(dim=1), spin.norm(dim=1), c)
+        at_rest = settled(self.released, distance, speed.norm(dim=1), spin.norm(dim=1), c)
         self.rest = (self.rest+1)*at_rest
         placed = live & ~self.hold & (self.rest >= c.settle_ticks)
         correct = (y < 0) == self.side
@@ -209,7 +209,7 @@ class Sort:
         carry = (1-torch.hypot(x-c.center_x, y-self.target_y)/c.pitch).clamp(0, 1)
         progress = reach + r.touch*env.touch + r.grasp*env.grasp + r.lift*grip*height
         progress += c.reward.carry*grip*~self.hold*carry
-        landed = released & correct & ~self.hold
+        landed = self.released & correct & ~self.hold
         set_down = (c.reward.reach+r.touch+r.grasp+r.lift+c.reward.carry+r.release
                     + (distance/c.withdraw).clamp_max(1))
         progress = torch.where(landed, set_down, progress)

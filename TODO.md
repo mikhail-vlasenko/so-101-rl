@@ -104,6 +104,11 @@
 
 ## Workbench
 
+- Review held-out placement replays where the center entered the tray
+  during a grasp but the corners cleared only after release. Decide
+  whether to count these drops, checking for pushes and rim bounces
+  before changing the shared carry rule.
+
 - Repeat the Sort curriculum with the initial tray colors reversed and
   matched seeds. Compare all four color and side combinations to isolate
   whether the failure follows the physical side, color or training order.
