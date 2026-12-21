@@ -1,5 +1,13 @@
 # What happens after the first successful drawer retrieval?
 
+**Start with frozen lift features for episodic novelty.** On A100 the
+[short transfer study](#independent-high-limit-checks) raised early drawer
+retrieval from 54.2% with random features to 78.0% with frozen features.
+On the desktop, the [longer comparison](#does-changing-the-search-representation-help-ppo)
+also favored frozen features. A separate [actor replay test](#equal-experience-at-the-first-win)
+helped all three seeds capitalize on their own first wins. We did not combine
+these interventions. Neither result establishes a faster first discovery.
+
 All comparisons use the existing 20-second drawer with one hidden sponge.
 The actor sees wrist RGB and motor feedback. A segmentation loss trains both
 CNNs, with separate sponge, jaw, tray and handle labels. A qualifying
@@ -51,7 +59,7 @@ batches including the shared batch. Its actor had reached 76/256 from a one-win 
 all methods on a new shared batch and used only the complete comparison.
 GPU simulations can diverge even on the same seed. The completed 31951
 run used the four-branch driver at 166d1bd with contiguous GRU weights.
-The two other runs used the five-branch implementation at 7bcba54.
+The other two used the five-branch implementation at 7bcba54.
 
 ## A modest increase in GAE decay time
 
@@ -131,3 +139,201 @@ is an essential control. No curiosity method increased sampled retrievals
 over it. An episodic kNN signal measures visual novelty, and the predictor
 ensemble gives a disagreement proxy, with no calibration of epistemic
 uncertainty. There are only three seeds and one lift parent.
+
+## Does changing the search representation help PPO?
+
+The [full desktop comparison](local_training.csv) uses the same lift parent as
+the replay and floor probes. All runs start with a fresh optimizer, the
+inherited privileged critic and 1.7× the learned global action widths.
+Train to at least 9 million live transitions and stop at the next complete
+batch boundary. One batch contains 256 starts. This matches samples to
+within one batch. Policies that win quickly get more episodes and more
+updates per sample. Report active steps separately from time because the
+4090 also served other work. Each seed is a training replicate. GPU contact
+ordering can vary. Only the replay study forks literally identical rollouts.
+
+Use `recipe=drawer_visual` with `lift.total_steps=9000000`, the lift
+checkpoint and one of `random`, `frozen`, `live`, `ema` for
+`lift.drawer.curiosity.visual.encoder`. The latter three use the two
+policy CNNs. Frozen starts from the transferred weights and stays fixed
+for scoring. The actor CNNs themselves continue learning in every arm.
+Only the representation used to allocate bonus changes. The default LR
+decays from 0.00035 to 0.00008. Plain PPO sets
+`lift.drawer.curiosity.method=none`. The no-mask variant additionally sets
+`lift.hiwonder.segmentation_weight=0` during drawer training only.
+Lift pretraining, the critic and actor observations remain unchanged.
+
+[Primary audit](../transfer_audit.py) uses 256 new starts, seed 791473.
+[Confirmation](confirmation.csv) uses another 512, seed 492793. Both
+use mean actions, no curiosity and Newton/line search caps of 40/80.
+Within each evaluation set, the initial joint and image fingerprints
+match across policies. No drawer solver flags occurred on either set.
+
+| Method | Retrieved /256 | Confirmed /512 | Held at 20 s /512 |
+|---|---|---|---|
+| Plain PPO | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| Plain without masks | 256 / 0 / 0 | 512 / 0 / 0 | 378 / 0 / 0 |
+| Random episodic | 1 / 0 / 0 | 1 / 0 / 0 | 0 / 0 / 0 |
+| Frozen lift episodic | 254 / 162 / 255 | 507 / 372 / 512 | 13 / 99 / 241 |
+| Live episodic | 255 / 35 / 0 | 511 / 69 / 0 | 67 / 11 / 0 |
+| EMA episodic | 0 / 0 / 256 | 3 / 0 / 512 | 0 / 0 / 14 |
+
+Training seeds are 31951, 49201, 76853. Frozen features were the only
+choice with a majority of held-out successes on every seed. Retention
+is much worse, with only 353/1,536 held at 20 seconds on confirmation.
+Training stops on a 0.4-second hold. No retention fine-tuning was used.
+Dropping the mask loss helped one seed dramatically and failed on two.
+The comparison to random features also changes feature dimension,
+architecture, pretraining and branch normalization. Comparisons among
+the three policy-CNN methods isolate how the scoring weights are updated.
+
+### Preserving lift
+
+The parent solved 212/256 fully randomized lift starts and 1/256 drawers
+on the primary set. On desktop seed 31951, adding a linearly decaying
+penalty (`lift.drawer.parent_kl=0.1`) to plain PPO reduced final conditional
+KL from 3.98 to 1.21 nats on the same recorded parent histories. It
+preserved 86/256 lifts versus 2/256 for plain and 20/256 for slow PPO
+(0.00008 to 0.00003). All three retrieved 0/256. These two extra controls
+only ran on one full desktop seed. The three frozen-feature drawer policies
+retained 21, 62 and 45 lifts. These lift runs use the original solver
+settings and have some solver flags, reported in the CSV.
+
+The shorter A100 comparison starts from cluster lift 30749996 and uses
+50 task updates, LR 0.00035 to 0.000236. The [training logs summarized by
+job](cluster_training.csv) show opening counts during batches 31–40
+rising from 151, 308 and 142 out of 2,560 to 604, 552 and 507 with
+the KL penalty. No constrained run retrieved in the standard mean-action
+evaluation. Keeping the arm interacting longer was insufficient on its own.
+
+## Reward-free exploration and transfer on A100
+
+The cluster parent is the 30-minute global-spread lift GRU from
+[30749996](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749996).
+It has the same role as the desktop checkpoint but different weights.
+Hardware, simulator execution and parent training are confounded. Treat
+the two studies separately. The three seeds in each comparison are
+31951, 49201 and 76853.
+
+Use the [same reward-free protocol](../free_exploration.py) for 30 updates,
+then restore the original privileged critic, keep the actor and decoder,
+start a fresh optimizer and switch off all bonuses. Run 50 task updates
+at LR 0.00008 to 0.000059. The schedule approximates the first 50 updates
+of the slow 9M schedule. The comparison fixes episodes. Successful
+retrieval shortens them, so the task stage spans 3.16–3.84M live steps.
+The unchanged control takes no optimizer steps during exploration. The
+masks-and-entropy control learns with zero policy advantages.
+
+| Exploration phase | Retrievals in 30 batches, by seed | All openings | First 10 batches, wins | Last 10 batches, wins | After PPO, /256 by seed | Held at 20 s, /256 by seed |
+|---|---|---:|---:|---:|---|---|
+| Unchanged lift | 43 / 50 / 62 | 13,559 | 40 | 48 | 1 / 6 / 0 | 1 / 4 / 0 |
+| Masks and entropy | 2 / 11 / 5 | 2,768 | 17 | 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| Random episodic | 86 / 90 / 54 | 8,605 | 56 | 91 | 138 / 123 / 160 | 126 / 114 / 136 |
+| Frozen lift episodic | 188 / 248 / 171 | 11,252 | 89 | 311 | 196 / 203 / 193 | 180 / 191 / 166 |
+| Live episodic | 136 / 151 / 177 | 11,265 | 79 | 221 | 201 / 174 / 180 | 163 / 150 / 161 |
+| EMA episodic | 182 / 201 / 179 | 11,155 | 80 | 287 | 187 / 200 / 189 | 169 / 165 / 148 |
+| Disagreement | 32 / 44 / 66 | 11,130 | 54 | 40 | 0 / 10 / 1 | 0 / 8 / 1 |
+
+[Exploration measurements](cluster_free.csv) cover 7,680 episodes per seed.
+Openings and ten-batch counts are summed over seeds. Each ten-batch
+window contains 7,680 episodes across the three seeds. In the first
+batch, before any PPO updates, frozen lift novelty and unchanged lift
+each retrieved seven in total. Over 30 batches, frozen features gave
+607 retrievals in 11,252 openings (5.39%) and unchanged lift gave 155 in
+13,559 openings (1.14%). The conditional rates describe different states
+and do not isolate a causal effect of opening. The frozen variant also
+increased table contacts from 1,613 to 2,367 episodes.
+
+[After PPO](cluster_training.csv), the three learned encoders outperformed
+random features on each seed. The 16-win pooled gap between frozen and
+EMA is too small to rank them confidently. The outcomes support more
+frequent useful interactions without task feedback on this parent. They do
+not establish faster discovery of a first reward. There are already wins
+in the first batch. Disagreement did not outperform the unchanged parent.
+The learner still has mask supervision. None of the episodic representations
+is a calibrated estimate of uncertainty.
+
+There is an important time-budget qualification. The longer
+[unchanged-control run 30766959](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30766959)
+continued with 9,018,228 task steps, reaching 90% over ten batches at
+7,222,490. It scored 256/256 and held 175 at 20 seconds, with 63 solver
+flags. A fresh 512-start high-limit audit (30769630) confirmed 511
+retrievals, 393 held, zero solver flags and zero table contacts before
+success. The initial high-limit audit attempt 30768067 failed to load a
+Warp conditional kernel. The independent job used an isolated cache.
+These are separate runs and there is no matched 9M cluster comparison.
+
+### Independent high-limit checks
+
+Use these results for comparing methods. The regular training evaluations
+above have up to 91 solver flags per 256 starts. The [high-limit audit](cluster_audit.csv)
+uses 512 fresh starts per policy, evaluation seed 791473 and 40/80 drawer
+solver limits. All drawer flag counts were zero. Holding at the deadline
+requires a qualifying 0.4-second interval ending at 20 seconds. Tables
+count contact before the first win or timeout. All methods use the same
+geometry and one lift parent. The independent units are the three training
+seeds. The 1,536 decisions per row make the individual rates precise but
+do not establish a reliable small difference between learning methods.
+
+| Before task PPO | Retrieved /512 by seed | Mean | Held at 20 s /512 by seed | Table contacts /1,536 |
+|---|---|---:|---|---:|
+| Unchanged lift | 0 / 11 / 0 | 0.7% | 0 / 10 / 0 | 0 |
+| Masks and entropy | 0 / 0 / 0 | 0% | 0 / 0 / 0 | 0 |
+| Random episodic | 272 / 248 / 312 | 54.2% | 246 / 220 / 260 | 6 |
+| Frozen lift episodic | 387 / 418 / 393 | 78.0% | 345 / 372 / 334 | 13 |
+| Live episodic | 370 / 361 / 364 | 71.3% | 302 / 306 / 316 | 15 |
+| EMA episodic | 374 / 413 / 372 | 75.5% | 326 / 360 / 294 | 19 |
+| Disagreement | 0 / 31 / 0 | 2.0% | 0 / 28 / 0 | 0 |
+
+Separately, [job 30769858](cluster_audit.csv) compared plain PPO and
+the KL penalty on the same starts. The lift parent retrieved 313/512 on
+the original randomized lift task. Plain PPO retained 2, 81 and 4 lifts
+after 50 drawer updates. KL retained 167, 156 and 182. Conditional KL
+on common histories fell from 1.50, 1.43 and 1.46 nats to 0.53, 0.59
+and 0.56. Drawer retrievals were 0, 55 and 0 without the penalty and
+2, 0 and 0 with it. Original-task evaluation used ordinary lift physics.
+The evidence supports better lift retention, with no reliable benefit
+for learning the new task.
+
+## Run index and reproduction
+
+[Every Slurm job, revision, seed, partition, state and GPU seconds](jobs.csv)
+is listed separately. The study charged 19,459 seconds (5h24m19s) out of
+40 GPU-hours. 33 jobs completed, one failed and 28 expired before allocation.
+This includes startup and evaluation. It excludes the separate desktop work
+and pretraining the two lift parents. All allocated jobs used full A100s.
+The H100 queue never started these jobs. The short A100 screen replaced the
+unavailable full cluster grid, leaving the full comparison on the desktop.
+Do not pool the studies or attribute their differences to hardware.
+
+Use the ledger procedure in [the controller guide](../../snellius/controller.md)
+for any new jobs. After the revision argument to `snellius/train.sbatch`:
+
+- `--free-screen 30749996 31951 frozen` uses revision 8685194. Replace
+  `frozen` with `live`, `ema`, `random`, `disagreement`, `static` or `plain`.
+  Here `static` leaves lift unchanged and `plain` updates masks and
+  entropy alone. All seven then train plain slow PPO. The warmup logs
+  live in `outputs/discovery/JOBID` and the task logs under
+  `outputs/policies/snellius-JOBID`. The full-length control at 7bcba54
+  uses `--free-exploration 30749996 31951 static`.
+- `--drawer-visual-from 30749996 lift.drawer.curiosity.method=none lift.seed=31951 lift.updates=50 lift.ppo.final_lr=0.000236 lift.drawer.parent_kl=0.1`
+  is the early KL experiment at 8685194. Use 0 for the matched control.
+- `--fresh-cache --transfer-audit 30749996 791473 30769702 30769703`
+  at 7bcba54 runs the independent audit on a list of job IDs.
+  The source field in the audit CSV identifies each training job.
+  For training and warmup summaries use [discovery_report.py](../discovery_report.py)
+  with `train` and `free`, respectively, followed by the training job IDs.
+  The `open40` field counts openings in batches 31–40, `end10` counts
+  training wins over the final ten batches, and threshold steps are first
+  crossings of the corresponding ten-batch rates. Blank crossings are misses.
+
+Local runs use the overlay in [training.md](../../training.md). The common
+parent directory is `outputs/policies/lift-global32-drive-s31951` in the
+desktop checkout. For the shared-batch study pass its `final.pt` to
+`python -m research.rare_wins --parent PATH --out FRESH_DIR --seed 31951`.
+The four-branch version omits `lambda97`. Use the same arguments plus
+`--variant frozen` with `python -m research.free_exploration` for the
+reward-free study. Local full training used `python -m src.train` with the trainer from
+51fda6c. Revision 8685194 changed only the Slurm wrapper while the last
+seed was finishing. See
+[the visual result guide](../visual_results.md) for parent setup.

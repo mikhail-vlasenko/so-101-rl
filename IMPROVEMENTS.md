@@ -4,6 +4,25 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-21 · Using the lift CNN for episodic novelty
+
+- **[Freeze a copy of the pretrained visual encoders for similarity search](research/discovery/README.md#independent-high-limit-checks).**
+  After 30 fixed-length batches with no task reward and 50 slow PPO
+  updates, three A100 seeds retrieved **78.0%** with frozen lift features,
+  75.5% with EMA, 71.3% with live features and 54.2% with random features.
+  The unchanged lift control reached 0.7% this early, then a separate
+  longer run on one seed reached 511/512. Frozen features elicited more
+  reward-free retrievals than the unchanged parent on Snellius, but not
+  with the desktop parent. Table contacts increased. This supports
+  early transfer with supervised visual features. First reward discovery
+  and an epistemic mechanism remain unproven.
+- **[Keep frozen lift novelty during desktop PPO](research/discovery/confirmation.csv).**
+  On a different parent with nine million active steps, frozen features
+  gave 1,391/1,536 confirmed retrievals across three seeds versus 1/1,536
+  for random features. Only 353 remained held at 20 seconds. This fixed
+  layout comparison used the default learning rate, and the actor's own
+  encoders continued to train throughout.
+
 ## 2026-12-21 · Reusing rare drawer wins
 
 - **[Replay successful actions with positive advantage](research/discovery/README.md#equal-experience-at-the-first-win).**
