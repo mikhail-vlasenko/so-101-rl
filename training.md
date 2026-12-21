@@ -122,6 +122,13 @@ sponge in the near slot until the weakest training instruction averages
 updates. This changes neither lighting nor sensors. Evaluation always
 balances both orders, even if training stalls at the first gate.
 
+For a separate comparison, `lift.sort.object_readout=true` computes two
+learned descriptions from the same visual features. The subject selects
+one description after encoding. The geometry predictor, GRU and action
+heads share that selected vector. Remove the raw subject bits from the
+motor input in this experiment, keeping relation and destination explicit.
+Train the modified architecture from scratch.
+
 For transfers set `lift.init_checkpoint` to an absolute path. Saved
 `goal_history` is the union of allowed commands over the parent chain.
 Composition rejects a parent exposed to the held-out instruction.

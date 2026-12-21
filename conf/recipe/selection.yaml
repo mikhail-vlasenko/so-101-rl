@@ -11,6 +11,7 @@ lift:
     threshold: 0.70
   sort:
     study: selection
+    object_readout: false  # one learned projection per subject after visual encoding
     xy_jitter: [0.008, 0.015]
     separation: 0.096  # near and far slots, in metres
     wrong_height: 0.05  # lifting the other object ends the trial

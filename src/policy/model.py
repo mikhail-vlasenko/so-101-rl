@@ -127,7 +127,10 @@ class Policy(nn.Module):
         self.logstd = nn.Parameter(torch.full((6,), p.std).log())
         nn.init.orthogonal_(self.actor[-2].weight, gain=0.01)
         nn.init.zeros_(self.actor[-2].bias)
-        self.correction = Correction(size, state_dim, channels, network, uses_pair(w)) if w.alignment else None
+        separate = uses_pair(w) and "object_readout" in w.sort and w.sort.object_readout
+        if separate and not w.alignment:
+            raise ValueError("Object readout needs the alignment encoder")
+        self.correction = Correction(size, state_dim, channels, network, uses_pair(w) and not separate) if w.alignment else None
         self.scale = p.correction_scale if w.alignment else 0.
         self.rho = p.noise_rho
         if not 0 <= self.rho < 1 or ((self.rho or p.adaptive_spread) and not temporal):
@@ -150,6 +153,9 @@ class Policy(nn.Module):
                                             nn.SiLU(), nn.Linear(64, 6))
             nn.init.zeros_(self.spread[-1].weight)
             nn.init.zeros_(self.spread[-1].bias)
+        # All object descriptions are computed from the same image. Only
+        # the policy selects one, then shares motor control across subjects.
+        self.objects = nn.Linear(128, len(SUBJECTS)*128) if separate else None
 
     @property
     def memory(self):
@@ -177,11 +183,18 @@ class Policy(nn.Module):
         """Score stored frames once, optionally decoding masks from both shared maps."""
         pixels = self.pixels(rgb)
         visual, first = self.image(pixels)
+        if self.objects is not None:
+            selection = subject_bits(state)
+            state = state.clone()
+            subject_bits(state).zero_()
         base = self.actor(torch.cat([visual, state], 1))
         logstd = self.logstd.expand_as(base)
         if self.correction is None:
             return base, None, visual, None, logstd, None, None
         features, second = self.correction.encoder(pixels)
+        if self.objects is not None:
+            descriptions = self.objects(features).view(len(features), len(SUBJECTS), -1)
+            features = (descriptions * selection.unsqueeze(-1)).sum(1)
         logits = decoder.decode(first, second) if decoder is not None else None
         delta = self.correction.control(torch.cat([features, state, base], 1))
         outputs = None

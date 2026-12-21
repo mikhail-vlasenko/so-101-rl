@@ -112,3 +112,30 @@ def test_position_curriculum_only_swaps_objects_and_ignores_holdout():
         assert ("swapped_success" in row) == bool(level)
     audit = LiftEnv(cfg, evaluation=True)
     assert audit.sort.pair.order.float().mean() == .5
+
+
+def test_object_readout_selects_after_shared_vision():
+    from src.policy.model import Policy
+    from src.policy.instruction import subject_bits
+
+    cfg = config(["recipe=combined", "lift.sort.object_readout=true"])
+    net = Policy(cfg.lift, 30, 58)
+    rgb = torch.rand(1, 64, 64, 3).expand(2, -1, -1, -1)
+    state = torch.zeros(2, 30)
+    subject_bits(state).copy_(torch.eye(2))
+    before = state.clone()
+    _, selected, visual, _, _ = net(rgb, state)
+    torch.testing.assert_close(state, before)
+    torch.testing.assert_close(visual[0], visual[1])
+    assert not torch.equal(selected[0], selected[1])
+    selected[0].sum().backward()
+    first, second = net.objects.weight.grad.chunk(2)
+    assert first.abs().sum() > 0 and not second.any()
+    # With identical readouts there is no other path for object identity.
+    with torch.no_grad():
+        for param in net.objects.parameters():
+            a, b = param.chunk(2)
+            b.copy_(a)
+        mean, _, _, hidden, _ = net(rgb, state)
+    torch.testing.assert_close(hidden[:, 0], hidden[:, 1])
+    torch.testing.assert_close(mean[0], mean[1])
