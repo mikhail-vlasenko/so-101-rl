@@ -12,7 +12,6 @@ from pathlib import Path
 from time import perf_counter
 
 import torch
-from torchrl.objectives.value.functional import reward2go
 
 from research.drawer_audit import reference_env, trial
 from src.evaluation.replay import fingerprint
@@ -22,7 +21,7 @@ from src.policy.model import policy
 from src.policy.segmentation import Segmentation
 from src.policy.settings import config
 from src.sim.env import LiftEnv, setup
-from src.training.ppo import PPO, action_params, targets
+from src.training.ppo import PPO, SuccessMemory, targets
 
 MODES = ("plain", "slow", "actor", "critic", "lambda97")
 
@@ -42,59 +41,6 @@ def experiences(batch, env):
     valid = batch["valid"].view(env.limit, env.n)
     reward = torch.stack(env.rewards).masked_fill(~valid, 0)
     return reward, env.success.clone()
-
-
-class SuccessMemory:
-    """FIFO of successful complete sequences. Take one extra step after PPO.
-
-    For the actor, weight log likelihood by positive Monte Carlo advantage,
-    with no gradient on the width. The critic control fits those same returns.
-    """
-    def __init__(self, mode, gamma, capacity, seed):
-        if mode not in ("actor", "critic"):
-            raise ValueError(mode)
-        self.mode = mode
-        self.gamma = gamma
-        self.capacity = capacity
-        self.data = None
-        self.generator = torch.Generator().manual_seed(seed)
-
-    @torch.no_grad()
-    def remember(self, batch, reward, wins):
-        if not wins.any():
-            return
-        fields = batch.select("state", "rgb", "action", "critic", "valid")
-        rows = fields.view(reward.shape).transpose(0, 1)[wins].contiguous()
-        returns = reward2go(reward[:, wins].T.contiguous(), torch.zeros_like(rows["valid"]),
-                            self.gamma, time_dim=1)
-        rows["mc"] = returns
-        merged = rows if self.data is None else torch.cat((self.data, rows))
-        self.data = merged[-self.capacity:]
-
-    def update(self, net, opt, p):
-        ids = torch.randperm(len(self.data), generator=self.generator)[:p.batch//net.sequence]
-        seq = self.data[ids.to(self.data.device)].transpose(0, 1).flatten(0, 1)
-        live = seq["valid"].nonzero().flatten()
-        sample = seq[live]
-        value = net.critic(sample["critic"]).flatten()
-        gap = sample["mc"]-value
-        if self.mode == "critic":
-            loss = gap.square().mean()
-        else:
-            positions = live, len(seq)
-            mean, _, _, _, logstd, _, _ = net.forward_prepared(
-                sample["rgb"], sample["state"], steps=net.sequence, positions=positions)
-            loc, scale = action_params(mean, logstd.detach(), sample["action"], net.rho, len(ids), positions)
-            weight = gap.detach().clamp_min(0)
-            if not weight.any():
-                return 0.
-            nll = .5*((sample["action"]-loc)/scale).square().sum(1)
-            loss = (weight*nll).sum()/weight.sum()
-        opt.zero_grad(set_to_none=True)
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(net.parameters(), p.grad_clip)
-        opt.step()
-        return loss.detach().item()
 
 
 @torch.no_grad()
@@ -153,7 +99,7 @@ def branch(folder, mode, env, audit, base, masks, first, updates, signature):
                     if eligible.any():
                         row[f"advantage_before_{lag}"] = advantage[index[eligible], eligible].mean().item()
             if memory:
-                row["replay_loss"] = memory.update(net, opt, p)
+                row["replay_loss"] = memory.update(net, opt, p).item()
                 row["archive"] = len(memory.data)
             steps += int(row["active_steps"])
             row.update(iteration=i+1, steps=steps, lr=lr, seconds=perf_counter()-start)

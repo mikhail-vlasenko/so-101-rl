@@ -219,3 +219,25 @@ def test_local_sort_curriculum_publishes_matched_results(tmp_path, monkeypatch):
     assert run.summary["eval/terminal_failure"] == .25
     assert run.summary["eval_sort/both_trays"] == .25
     assert "eval/success_full_mean_dr_on" not in run.summary
+
+
+def test_success_replay_history_includes_effective_mask_weight(tmp_path, monkeypatch):
+    folder = tmp_path/"snellius-330"
+    folder.mkdir()
+    cfg = run_settings("drawer_visual", "lift.run_name=frozen-replay",
+                       "lift.drawer.curiosity.visual.encoder=frozen", "lift.drawer.success_replay=true",
+                       "lift.init_checkpoint=/local/parent.pt", critic_init="transfer")
+    (folder/"config.yaml").write_text(yaml.safe_dump(cfg))
+    row = dict(iteration=1, seconds=4., steps=120, success=.01, mask_weight=.12,
+               replay_episodes=3, replay_loss=2.3)
+    (folder/"train.jsonl").write_text(json.dumps(row)+"\n")
+    wandb = MagicMock()
+    run = wandb.init.return_value
+    run.step, run.url, run.summary = 0, "https://wandb.fake/run", {}
+    done = tmp_path/"done"
+    done.write_text("0")
+    monkeypatch.setitem(sys.modules, "wandb", wandb)
+    publish(folder, done, "abc")
+    point = run.log.call_args.args[0]
+    assert point["exploration/replay_episodes"] == 3 and point["exploration/replay_loss"] == 2.3
+    assert point["ppo/mask_weight"] == .12

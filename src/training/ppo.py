@@ -14,7 +14,7 @@ from tensordict import TensorDict
 from tensordict.nn import ProbabilisticTensorDictModule
 from torchrl.modules import IndependentNormal, ValueOperator
 from torchrl.objectives import ClipPPOLoss
-from torchrl.objectives.value.functional import generalized_advantage_estimate
+from torchrl.objectives.value.functional import generalized_advantage_estimate, reward2go
 
 from src.metrics.episodes import Episodes, first_event
 from src.training.visual_curiosity import VisualCuriosity
@@ -161,8 +161,66 @@ class Rehearsal:
         return torch.stack(losses).mean(), self.scores.mean()
 
 
+class SuccessMemory:
+    """FIFO of successful complete sequences. Take one extra step after PPO.
+
+    For the actor, weight log likelihood by positive Monte Carlo advantage,
+    with no gradient on the width. The critic control fits those same returns.
+    Only physical wins enter the archive. Match the reward used by the
+    value function, including any intrinsic bonus at collection time.
+    """
+    def __init__(self, mode, gamma, capacity, seed):
+        if mode not in ("actor", "critic"):
+            raise ValueError(mode)
+        if capacity < 1:
+            raise ValueError("Success replay needs positive capacity")
+        self.mode = mode
+        self.gamma = gamma
+        self.capacity = capacity
+        self.data = None
+        self.generator = torch.Generator().manual_seed(seed)
+
+    @torch.no_grad()
+    def remember(self, batch, reward, wins):
+        # Select before copying images, including when every world wins.
+        selected = wins.nonzero().flatten()[-self.capacity:]
+        if not len(selected):
+            return
+        fields = batch.select("state", "rgb", "action", "critic", "valid")
+        rows = fields.view(reward.shape).transpose(0, 1)[selected].contiguous()
+        live_reward = reward[:, selected].T.masked_fill(~rows["valid"], 0).contiguous()
+        rows["mc"] = reward2go(live_reward, torch.zeros_like(rows["valid"]), self.gamma, time_dim=1)
+        keep = self.capacity-len(rows)
+        self.data = rows if not keep or self.data is None else torch.cat((self.data[-keep:], rows))
+
+    def update(self, net, opt, p):
+        ids = torch.randperm(len(self.data), generator=self.generator)[:p.batch//net.sequence]
+        seq = self.data[ids.to(self.data.device)].transpose(0, 1).flatten(0, 1)
+        live = seq["valid"].nonzero().flatten()
+        sample = seq[live]
+        value = net.critic(sample["critic"]).flatten()
+        gap = sample["mc"]-value
+        if self.mode == "critic":
+            loss = gap.square().mean()
+        else:
+            positions = live, len(seq)
+            mean, _, _, _, logstd, _, _ = net.forward_prepared(
+                sample["rgb"], sample["state"], steps=net.sequence, positions=positions)
+            loc, scale = action_params(mean, logstd.detach(), sample["action"], net.rho, len(ids), positions)
+            weight = gap.detach().clamp_min(0)
+            if not weight.any():
+                return weight.new_zeros(())
+            nll = .5*((sample["action"]-loc)/scale).square().sum(1)
+            loss = (weight*nll).sum()/weight.sum()
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(net.parameters(), p.grad_clip)
+        opt.step()
+        return loss.detach()
+
+
 class PPO:
-    def __init__(self, net, p, curiosity=None, *, memory_weight=0., parent_kl=0.):
+    def __init__(self, net, p, curiosity=None, *, memory_weight=0., parent_kl=0., success_memory=None):
         self.net = net
         self.memory_weight = memory_weight
         self.parent = copy.deepcopy(net).requires_grad_(False) if parent_kl else None
@@ -172,6 +230,7 @@ class PPO:
         self.curiosity = curiosity
         self.p = p
         self.loss_fn = objective(net.critic, p)
+        self.success_memory = success_memory
         self.rehearsal = None
         if p.rehearsal.updates:
             if not net.sensors_only:
@@ -268,6 +327,8 @@ class PPO:
         if self.curiosity:
             metrics["bonus"] = bonus.sum(0).mean()
             metrics["visual_signal" if visual else "prediction_loss"] = prediction_loss
+        if self.success_memory is not None:
+            self.success_memory.remember(batch, training_reward, won[-1])
         if self.rehearsal:
             self.rehearsal.remember(batch, rew.sum(0))
         return batch, metrics
@@ -318,6 +379,12 @@ class PPO:
             stats.append(torch.stack(tuple(row.values())))
             opt.step()
         result = dict(zip(row, torch.stack(stats).mean(0), strict=True))
+        if self.success_memory is not None:
+            replay = self.success_memory
+            size = 0 if replay.data is None else len(replay.data)
+            result["replay_episodes"] = net.logstd.new_tensor(size)
+            if size:
+                result["replay_loss"] = replay.update(net, opt, p)
         if self.rehearsal:
             result["imitation_mse"], result["archive_return"] = self.rehearsal.update(net, opt, p.grad_clip)
         return result

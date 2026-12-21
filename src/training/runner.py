@@ -17,7 +17,7 @@ from src.training.curriculum import Curriculum, apply_level, progress, validate
 
 
 def train(out, cfg):
-    from src.training.ppo import PPO
+    from src.training.ppo import PPO, SuccessMemory
 
     w = cfg.lift
     validate(w)
@@ -69,8 +69,15 @@ def train(out, cfg):
     penalty = w.drawer.parent_kl if env.drawer else 0.
     if penalty < 0 or (penalty and w.init_checkpoint is None):
         raise ValueError("A positive parent KL requires a transferred drawer policy")
+    memory = None
+    if w.drawer.success_replay:
+        if not env.drawer or net.sensors_only or w.ppo.rehearsal.updates:
+            raise ValueError("Success replay requires a privileged drawer critic without return rehearsal")
+        memory = SuccessMemory("actor", w.ppo.gamma, w.ppo.rehearsal.episodes, w.seed)
+    if w.drawer.ramp_masks and (not env.drawer or not weight):
+        raise ValueError("A drawer mask ramp needs a positive final segmentation weight")
     learner = PPO(net, w.ppo, curiosity, memory_weight=w.machine.memory_weight if env.machine else 0.,
-                  parent_kl=penalty)
+                  parent_kl=penalty, success_memory=memory)
     curriculum = Curriculum(w) if w.curriculum.enabled else None
     if env.sort:
         # Match scene and exploration draws across network widths.
@@ -122,12 +129,15 @@ def train(out, cfg):
             lr = w.ppo.lr + (w.ppo.final_lr-w.ppo.lr)*fraction
             opt.param_groups[0]["lr"] = lr
             learner.parent_kl = penalty*(1-fraction)
-            stats = learner.update(opt, batch, decoder, weight)
+            mask_weight = weight*fraction if w.drawer.ramp_masks else weight
+            stats = learner.update(opt, batch, decoder, mask_weight)
             del batch
             if env.sort:
                 metrics.update(env.sort.metrics(env))
             metrics.update(stats)
             metrics_row = scalars(metrics)
+            if env.drawer:
+                metrics_row["mask_weight"] = mask_weight
             promoted = False
             if env.machine:
                 task = env.machine

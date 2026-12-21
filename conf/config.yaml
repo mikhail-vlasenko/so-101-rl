@@ -205,6 +205,8 @@ lift:
   drawer:
     enabled: false
     experiment: delayed  # short experiment label for W&B
+    success_replay: false  # one advantage-weighted actor update on recent wins after each PPO update
+    ramp_masks: false  # scale segmentation_weight linearly from zero with training progress
     parent_kl: 0.0  # initial conditional KL penalty, linear decay to zero
     sensors_only: false  # value inputs from motor state and detached GRU, no auxiliary labels
     masks: lift  # lift = sponge + jaws, tray adds the moving drawer, handle separates its pull
@@ -410,7 +412,7 @@ lift:
     center_by_tick: false  # center advantages over live worlds at the same time
     rehearsal:
       updates: 0  # optional actor-only self-imitation steps after each PPO update
-      episodes: 32  # best trajectories retained by external episode return
+      episodes: 32  # capacity for top-return rehearsal or recent successful episodes
     grad_clip: 1.0
     value_weight: 0.5
     entropy: 0.0005

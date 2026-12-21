@@ -10,7 +10,7 @@ from tensordict import TensorDict
 
 from src.policy.model import Policy
 from src.policy.settings import config
-from src.training.ppo import PPO, Rehearsal, minibatches, objective, targets
+from src.training.ppo import PPO, Rehearsal, SuccessMemory, minibatches, objective, targets
 
 
 def test_rehearsal_tracks_top_returns_and_keeps_temporal_order():
@@ -163,7 +163,8 @@ def test_named_metrics_mask_finished_worlds():
     env = Rollout()
     env.w = w
     net = Policy(w, 24, 51)
-    learner = PPO(net, w.ppo)
+    memory = SuccessMemory("actor", w.ppo.gamma, 2, w.seed)
+    learner = PPO(net, w.ppo, success_memory=memory)
     batch, metrics = learner.collect(env)
     assert batch["rgb"].shape == (4, w.size//2, w.size//2, 3)
     torch.testing.assert_close(batch["rgb"], net.prepare(env.frames[:-1].flatten(0, 1)))
@@ -174,6 +175,10 @@ def test_named_metrics_mask_finished_worlds():
     assert metrics["handle_touch"] == 1. and metrics["drawer_open"] == .5
     stats = learner.update(torch.optim.Adam(net.parameters()), batch)
     assert stats["std"] > 0 and stats["kl"] >= 0 and stats["loss"].isfinite()
+    assert stats["replay_episodes"] == 1
+    assert stats["replay_loss"].isfinite()
+    assert memory.data["valid"].tolist() == [[True, False]]
+    assert net.logstd.grad is None and all(p.grad is None for p in net.critic.parameters())
 
 
 def test_parent_kl_conditions_on_previous_raw_command_and_ignores_padding():
