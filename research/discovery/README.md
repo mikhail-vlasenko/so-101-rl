@@ -90,3 +90,44 @@ like this. Compare real pulls of at least 1 mm to movement under 0.1 mm
 matched for scalar RGB change with replacement. These comparisons describe
 sensitivity on fixed data. They cannot establish better exploration or
 calibrated epistemic uncertainty.
+
+## Thirty updates with no task reward
+
+Each [desktop comparison](local_free.csv) uses the same lift parent and
+three training seeds. Each method gets 23,040 episodes, in 30 synchronized
+batches per seed. All episodes last 300 control ticks. The [driver](../free_exploration.py)
+suppresses all extrinsic rewards including costs, never stops after a win,
+hides every privileged critic channel and starts the value head at zero.
+It still measures events from the simulator. The actor never receives the
+diagnostic signals. All trained variants use LR 0.00008. Segmentation
+remains a supervised perception prior except in the entropy-only isolation.
+The final ten batches are 7,680 episodes per method.
+
+| Learning signal | Retrievals by seed | Open, last ten | Saw sponge | Grasp | Table contact |
+|---|---|---:|---:|---:|---:|
+| Unchanged lift policy | 41 / 45 / 41 | 68.7% | 88.1% | 1.51% | 5.3% |
+| Masks and entropy | 3 / 8 / 7 | 6.3% | 51.0% | 0.22% | 31.3% |
+| + random episodic | 30 / 30 / 30 | 47.7% | 88.1% | 0.93% | 16.3% |
+| + frozen lift episodic | 36 / 22 / 41 | 54.9% | 91.4% | 1.02% | 16.1% |
+| + live episodic | 37 / 38 / 25 | 59.3% | 91.9% | 1.12% | 16.8% |
+| + EMA episodic | 27 / 26 / 32 | 55.2% | 91.8% | 0.96% | 16.9% |
+| + disagreement | 21 / 28 / 30 | 57.7% | 86.1% | 0.78% | 15.3% |
+| Masks only | 6 / 3 / 2 | 6.3% | 50.6% | 0.16% | 29.9% |
+| Entropy only | 42 / 50 / 43 | 68.2% | 88.0% | 1.41% | 5.9% |
+
+Seed order is 31951, 49201, 76853. Plus rows include both masks and
+entropy. Except for the opening column, all measurements cover the full
+30 batches. Sponge visibility requires any visible sponge pixel. Table
+contact counts episodes with any contact, including time after a win.
+The CSV also records mean occupied 2 cm bins per batch across gripper xyz
+and drawer travel. The masks-and-entropy control visits more bins than
+the unchanged policy while retrieving far less often.
+
+Zero task and intrinsic rewards with the initially zero value function give
+exactly zero policy advantages here. In this setting, the mask gradient on
+shared CNNs alone is sufficient to disrupt the transferred behavior. The
+effect of masks during task training can be different. The unchanged parent
+is an essential control. No curiosity method increased sampled retrievals
+over it. An episodic kNN signal measures visual novelty, and the predictor
+ensemble gives a disagreement proxy, with no calibration of epistemic
+uncertainty. There are only three seeds and one lift parent.
