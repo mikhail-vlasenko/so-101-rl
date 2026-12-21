@@ -115,15 +115,22 @@ case ${1:-} in
     printf '%s\n' "$revision" > "$run/commit.txt"
     exit 0
     ;;
-  --free-exploration)
-    [[ $# == 4 ]] || { echo "Expected --free-exploration PARENT_JOB SEED VARIANT" >&2; exit 2; }
+  --free-exploration|--free-screen)
+    # A 50-update screen follows the opening LR schedule of the 9M-step study.
+    label=free
+    budget=(lift.ppo.final_lr=0.00003 lift.total_steps=9000000)
+    if [[ $1 == --free-screen ]]; then
+      label=screen
+      budget=(lift.ppo.final_lr=0.000059 lift.updates=50)
+    fi
+    [[ $# == 4 ]] || { echo "Expected $1 PARENT_JOB SEED VARIANT" >&2; exit 2; }
     control=$(job_folder "$2")
     warm="$repo/outputs/discovery/$SLURM_JOB_ID"
     srun python -u -m research.free_exploration --out "$warm" --parent "$control/final.pt" --seed "$3" --variant "$4"
-    set -- recipe=drawer_visual "+lift.parent_job=$2" "lift.seed=$3" "lift.run_name=free-$4" \
-      "lift.drawer.experiment=free-$4" "lift.init_checkpoint=\"$warm/final.pt\"" \
+    set -- recipe=drawer_visual "+lift.parent_job=$2" "lift.seed=$3" "lift.run_name=$label-$4" \
+      "lift.drawer.experiment=$label-$4" "lift.init_checkpoint=\"$warm/final.pt\"" \
       "lift.init_decoder=\"$warm/segmentation.pt\"" lift.ppo.init_spread_multiplier=1 \
-      lift.drawer.curiosity.method=none lift.ppo.lr=0.00008 lift.ppo.final_lr=0.00003 lift.total_steps=9000000
+      lift.drawer.curiosity.method=none lift.ppo.lr=0.00008 "${budget[@]}"
     ;;
   --rare-wins)
     [[ $# == 3 ]] || { echo "Expected --rare-wins PARENT_JOB SEED" >&2; exit 2; }
