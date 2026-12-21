@@ -5,6 +5,7 @@ import math
 import torch
 from torch import nn
 
+from src.policy.instruction import SUBJECTS, subject_bits, uses_pair
 from src.policy.settings import rgb_size
 from src.policy.temporal import TemporalTransformer
 from src.tasks import drawer, sponge_machine
@@ -59,7 +60,7 @@ class Correction(nn.Module):
     The auxiliary branch predicts geometry from the shared features. Its
     labels never enter either actor and inference skips the prediction.
     """
-    def __init__(self, size, state_dim, channels, network):
+    def __init__(self, size, state_dim, channels, network, paired):
         super().__init__()
         c = network.channels
         self.encoder = Encoder(
@@ -69,9 +70,18 @@ class Correction(nn.Module):
             *extra_convs(c, network.extra_convs),
             nn.Flatten(), nn.Linear(c*(size//4)**2, 128), nn.LayerNorm(128), nn.SiLU())
         self.control = nn.Sequential(*dense_layers(128+state_dim+6, network.control, nn.SiLU, 6))
-        self.geometry = nn.Sequential(nn.Linear(128, 128), nn.SiLU(), nn.Linear(128, 8))
+        self.paired = paired
+        inputs = 128 + (len(SUBJECTS) if paired else 0)
+        self.geometry = nn.Sequential(nn.Linear(inputs, 128), nn.SiLU(), nn.Linear(128, 8))
         nn.init.zeros_(self.control[-1].weight)
         nn.init.zeros_(self.control[-1].bias)
+
+    def predict_geometry(self, features, state):
+        # A single scene has two possible alignment labels. Select which
+        # one to predict only after the shared image-only encoder.
+        if self.paired:
+            features = torch.cat((features, subject_bits(state)), 1)
+        return self.geometry(features)
 
 
 class Policy(nn.Module):
@@ -117,7 +127,7 @@ class Policy(nn.Module):
         self.logstd = nn.Parameter(torch.full((6,), p.std).log())
         nn.init.orthogonal_(self.actor[-2].weight, gain=0.01)
         nn.init.zeros_(self.actor[-2].bias)
-        self.correction = Correction(size, state_dim, channels, network) if w.alignment else None
+        self.correction = Correction(size, state_dim, channels, network, uses_pair(w)) if w.alignment else None
         self.scale = p.correction_scale if w.alignment else 0.
         self.rho = p.noise_rho
         if not 0 <= self.rho < 1 or ((self.rho or p.adaptive_spread) and not temporal):
@@ -219,6 +229,11 @@ class Policy(nn.Module):
             if first.size(1)+extra == self.critic[0].in_features:
                 weights["critic.0.weight"] = torch.cat(
                     [first[:, :-8], first.new_zeros(first.size(0), extra), first[:, -8:]], 1)
+        if self.correction is not None and self.correction.paired:
+            key = "correction.geometry.0.weight"
+            weight = weights[key]
+            if weight.size(1)+len(SUBJECTS) == self.correction.geometry[0].in_features:
+                weights[key] = torch.nn.functional.pad(weight, (0, len(SUBJECTS)))
         self.load_state_dict(weights)
         if spread_multiplier != 1.:
             # Scale only imported exploration parameters. Loading trained weights

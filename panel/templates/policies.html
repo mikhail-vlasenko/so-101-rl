@@ -72,7 +72,7 @@
       <section class="review">
         <div class="card playback">
           <div class="row">
-            <h2>{{ "Matched scenes" if score.both_trays is defined else "Trial replay" }}</h2>
+            <h2>{{ "Matched scenes" if score.all_goals is defined or score.both_trays is defined else "Trial replay" }}</h2>
             <div class="inline">
             {% if trial.video and trial.frames %}
               <button class="secondary" id="switch">Wrist RGB</button>
@@ -95,19 +95,24 @@
             </div>
             <p class="muted">Recorded actor inputs{% if score.drawer_open is not defined and score.machine_deposit is not defined %} · {{ (1000*metrics.shift_m)|round(1) }} mm shift at tick {{ metrics.shift_tick }}{% endif %}</p>
           </div>
-          {% elif score.both_trays is defined %}
-          <p>Each of the {{ metrics.starts }} starts is repeated with three instructions. Both trays counts starts where the same policy places the sponge in each requested tray on separate attempts.</p>
+          {% elif score.all_goals is defined or score.both_trays is defined %}
+          <p>Each of the {{ metrics.starts }} starts is repeated with every instruction. All goals counts starts solved under every instruction on separate attempts.</p>
           {% elif not trial.video %}<p class="muted">Trial frames unavailable</p>{% endif %}
           <div class="row caption"><span>Seed {{ metrics.seed if metrics.seed is defined else config.eval_seed }} · {{ metrics.lift or "short episode" }} · {{ metrics.horizon or config.horizon }} ticks{% if metrics.nominal %} · nominal workspace{% endif %}</span><a href="{{ media }}/metrics.json" target="_blank">Metrics ↗</a></div>
         </div>
         <section class="card scores">
           <div class="row"><h2>Held-out results</h2><span class="badge">{{ metrics.worlds or config.worlds }} trials</span></div>
-          {% if score.both_trays is defined %}
+          {% if score.all_goals is defined or score.both_trays is defined %}
           <div class="stat"><strong>{{ pct(score.success) }}</strong> Goal success</div>
           <dl>
           {% for name, value in [('Hold', score.hold_success), ('Left', score.left_success), ('Right', score.right_success),
                                   ('Teal tray', score.teal_tray_success), ('Orange tray', score.orange_tray_success), ('Wrong tray', score.wrong_tray),
-                                  ('Both trays', score.both_trays), ('All three goals', score.all_goals),
+                                  ('Sponge hold', score.sponge_hold_success), ('Brick hold', score.brick_hold_success),
+                                  ('Sponge left', score.sponge_left_success), ('Sponge right', score.sponge_right_success),
+                                  ('Brick left', score.brick_left_success), ('Brick right', score.brick_right_success),
+                                  ('Lifted wrong object', score.wrong_object), ('Seen goals', score.seen_success),
+                                  ('Held out · ' ~ score.held_out_goal, score.held_out_success),
+                                  ('Both trays', score.both_trays), ('All goals', score.all_goals),
                                   ('Solver limit', score.solver_limit)] %}
             {% if value is number %}<div><dt>{{ name }}</dt><dd>{{ pct(value) }}</dd></div>{% endif %}
           {% endfor %}
@@ -162,14 +167,14 @@
     {% else %}
       <div class="card {{ 'empty' if not validation and not progress }}">
         <h2>No evaluation for {{ checkpoint or 'this policy' }}</h2>
-        <p class="muted">{% if config.sort is defined %}Evaluate all three goals on identical starts.{% else %}Evaluate in simulation to compare lifts with live and frozen wrist images.{% endif %}</p>
+        <p class="muted">{% if config.sort is defined %}Evaluate every goal on identical starts.{% else %}Evaluate in simulation to compare lifts with live and frozen wrist images.{% endif %}</p>
       </div>
     {% endif %}
     {% if results %}
     <section class="card">
       <div class="row"><h2>Evaluations</h2><span class="muted">All checkpoints</span></div>
       <div class="scroll"><table>
-        <thead><tr><th>Weights</th><th>Controller</th><th>Seed</th><th>DR</th><th>Delay</th><th>Success</th><th>{{ "Both trays" if config.sort is defined else "Held" }}</th><th></th></tr></thead>
+        <thead><tr><th>Weights</th><th>Controller</th><th>Seed</th><th>DR</th><th>Delay</th><th>Success</th><th>{{ "All goals" if config.sort is defined else "Held" }}</th><th></th></tr></thead>
         <tbody>
         {% for result in results %}
           {% if result.error %}<tr><td colspan="8">{{ result.name }} · {{ result.error }}</td></tr>
@@ -180,7 +185,7 @@
             <td>{{ m.seed if m.seed is defined else config.eval_seed }}</td>
             <td>{{ m.dr_scale if m.dr_scale is defined else '—' }}</td>
             <td>{{ 'Nominal' if m.nominal else (('On' if m.latency.enabled else 'Off') if m.latency else '—') }}</td>
-            <td>{{ pct(result.score.success) }}</td><td>{{ pct(result.score.both_trays if config.sort is defined else result.score.final) }}</td>
+            <td>{{ pct(result.score.success) }}</td><td>{{ pct(result.score.all_goals if config.sort is defined else result.score.final) }}</td>
             <td>{% if result.checkpoint in current.files %}<a href="/?policy={{ current.name|urlencode }}&checkpoint={{ result.checkpoint }}&evaluation={{ result.name|urlencode }}">{{ 'Viewing' if result == trial else 'Open →' }}</a>{% else %}Weights missing{% endif %}</td>
           </tr>
           {% endif %}

@@ -19,11 +19,12 @@ from src.sim.scene import LAYERS, layer_shapes, mounted
 
 @wp.kernel
 def _blocked(count: wp.array[int], ids: wp.array[int], pairs: wp.array[wp.vec2i],
-             cube: int, floor: int, blocked: wp.array[int]):
+             cube: int, second: int, floor: int, blocked: wp.array[int]):
     i = wp.tid()
     if i < count[0]:
         a, b = pairs[i][0], pairs[i][1]
-        if not ((a == cube and b == floor) or (a == floor and b == cube)):
+        if not (((a == cube or a == second) and b == floor)
+                or (a == floor and (b == cube or b == second))):
             wp.atomic_or(blocked, ids[i], 1)
 
 
@@ -140,7 +141,9 @@ class Workspace:
     def _workspace_proposal(self, env, move):
         # A sponge overlapping the shoulder can be invalid for every arm
         # pose. Redraw xy on collision, keeping the sampled face and size.
-        if env.machine or env.sort:
+        if env.sort and env.sort.pair:
+            xyz = env.sort.pair.midpoint
+        elif env.machine or env.sort:
             xyz = env.xyz
         elif env.drawer:
             xyz = env.drawer.target.expand(env.n, -1)
@@ -158,6 +161,7 @@ class Workspace:
         return env.bank[proposed], ~in_view.any(1)
 
     def place(self, env):
+        pair = env.sort.pair if env.sort else None
         if env.sort:
             support = env.floor
         elif env.machine:
@@ -193,7 +197,7 @@ class Workspace:
             self.blocked.zero_()
             wp.launch(_blocked, env.d.naconmax, inputs=[
                 env.d.nacon, env.d.contact.worldid, env.d.contact.geom,
-                env.obj, support, self.blocked])
+                env.obj, pair.geom if pair else -1, support, self.blocked])
             move = wp.to_torch(self.blocked) != 0
             if k < env.n:
                 move[k:] |= unseen
@@ -202,6 +206,9 @@ class Workspace:
                 move |= self.visible_pixels(env) > 0
             else:
                 pixels = self.visible_pixels(env)
+            if pair:
+                # The requested subject must never change pose rejection.
+                pixels = torch.minimum(pixels, (self.seg[..., 0] == pair.geom).sum(1))
             if env.machine and env.machine.c.single_tray:
                 # The delivery starts should expose the available drawer in wrist RGB.
                 _, end, near, far = env.machine.tray_ids

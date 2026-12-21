@@ -137,7 +137,7 @@ def evaluation_metrics(data):
             row.get(k) == final.get(k) for k in ("stage", "delay_ticks", "rule_strength"))]
         if len(comparable) > 1:
             key = "by_deadline" if "by_deadline" in final else "short"
-            if "stage" in final or "both_trays" in final:
+            if "stage" in final or "all_goals" in final:
                 key = "success"
             result["eval/best_success"] = max(row[key] for row in comparable)
     return result

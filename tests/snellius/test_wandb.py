@@ -122,6 +122,10 @@ def test_partial_line(tmp_path, monkeypatch):
     ("drawer_visual", "drawer", "privileged", "handle", "fixed"),
     ("single_tray", "sponge_machine", "privileged", "lift", "machine"),
     ("sort", "sort", "privileged", "none", "fixed"),
+    ("direction", "sort", "privileged", "none", "fixed"),
+    ("selection", "sort", "privileged", "none", "fixed"),
+    ("combined", "sort", "privileged", "none", "fixed"),
+    ("composition", "sort", "privileged", "none", "fixed"),
     ("sort_curriculum", "sort", "privileged", "none", "tray_layout"),
 ])
 def test_run_filters_come_from_effective_settings(recipe, task, critic, masks, curriculum):

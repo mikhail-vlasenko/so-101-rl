@@ -81,7 +81,7 @@
     <label>Episode
       <select name="lift">
         {% if config.sort is defined %}
-        <option value="policy">Workbench sort · all three goals</option>
+        <option value="policy">Workbench sort · all goals</option>
         {% elif machine %}
         <option value="policy">Sponge machine · policy only</option>
         {% elif drawer %}
@@ -104,7 +104,7 @@
     {% endif %}
     <label>Evaluation seed<input type="number" min="0" name="lift.eval_seed" placeholder="{{ config.eval_seed }}"></label>
     {% if config.sort is defined %}
-    <p class="muted">Replays each start with three instructions on CUDA. Saves metrics only.</p>
+    <p class="muted">Replays each start with every instruction on CUDA. Saves metrics only.</p>
     {% else %}
     <p class="muted">Uses CUDA. Repeating an evaluation replaces its metrics and frames in this run. Render the video again after repeating.</p>
     {% endif %}

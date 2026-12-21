@@ -33,7 +33,7 @@ def test_sort_swaps_colors_and_instructions_independently():
     assert env.xyz[:, :2].std(0).min() > .005
     state, _ = env.observe()
     rgb = env.rgb.clone()
-    task.instruct((task.goal+1) % 3)
+    task.instruct(env, (task.goal+1) % 3)
     changed, _ = env.observe()
     torch.testing.assert_close(env.rgb, rgb)
     torch.testing.assert_close(state[:, :24], changed[:, :24])
@@ -44,9 +44,9 @@ def test_sort_swaps_colors_and_instructions_independently():
     env.render()
     assert (rgb != env.rgb).any()
     torch.testing.assert_close(env.observe()[0], changed)
-    task.instruct(torch.ones_like(task.goal))
+    task.instruct(env, torch.ones_like(task.goal))
     assert torch.equal(task.side, task.swap)
-    task.instruct(torch.full_like(task.goal, 2))
+    task.instruct(env, torch.full_like(task.goal, 2))
     assert torch.equal(task.side, 1-task.swap)
 
 
@@ -58,7 +58,7 @@ def test_sort_requires_carry_and_stable_release_in_requested_color():
     env = LiftEnv(config(["recipe=sort", "lift.worlds=12", "lift.bank_size=256"]))
     env.reset()
     task = env.sort
-    task.instruct(torch.ones_like(task.goal))  # teal, on either side
+    task.instruct(env, torch.ones_like(task.goal))  # teal, on either side
     env.xyz[:, 0] = task.c.center_x
     env.xyz[:, 1] = task.c.pitch
     env.ee.zero_()
@@ -95,7 +95,7 @@ def test_sort_evaluation_replays_identical_scenes_with_each_instruction():
     env = LiftEnv(config(["recipe=sort", "lift.worlds=12", "lift.bank_size=256"]), evaluation=True)
     for i, _ in enumerate(GOALS):
         reset_trial(env)
-        env.sort.instruct(torch.full_like(env.sort.goal, i))
+        env.sort.instruct(env, torch.full_like(env.sort.goal, i))
         state, _ = env.observe()
         if i == 0:
             pose, pixels, motor = env.q.clone(), env.rgb.clone(), state[:, :24].clone()

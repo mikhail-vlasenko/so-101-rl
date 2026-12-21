@@ -100,6 +100,32 @@ bits for relation, subject and destination alongside motor state. Geometry
 labels and target coordinates remain private. Compare `eval_sort/all_goals`
 on identical starts as well as left, right and hold success.
 
+### Object selection and composition
+
+The three two-object recipes keep the direct instruction vocabulary.
+The wrist must see both the sponge and the red Workbench brick at reset.
+Their near and far slots swap equally often within every instruction.
+Each pose has its own XY and yaw jitter. Raising the other object to
+50 mm terminates the trial as a failure. The actor never receives the
+slot, segmentation, world pose or target geom. Only the auxiliary
+geometry predictor receives subject bits after the image encoder.
+
+| Recipe | Physical trays | Training instructions |
+|---|---|---|
+| `selection` | left | hold either object or deliver either to the left |
+| `combined` | both | hold or deliver each object to either side |
+| `composition` | both | the same set excluding `lift.sort.holdout=brick_right` |
+
+For transfers set `lift.init_checkpoint` to an absolute path. Saved
+`goal_history` is the union of allowed commands over the parent chain.
+Composition rejects a parent exposed to the held-out instruction.
+The six evaluation commands are identical between combined and composition.
+Compare `eval_sort/held_out_success` to that exact command from a matched
+combined run. The within-run `generalization_gap` subtracts held-out accuracy
+from the average over seen placements only, excluding holds. Report
+`all_placements` and `all_goals` for the fraction of scene resets that
+pass every corresponding instruction on separate trials.
+
 ## Workbench sort
 
 The [sort recipe](conf/recipe/sort.yaml) trains one policy from scratch on

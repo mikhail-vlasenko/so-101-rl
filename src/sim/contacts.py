@@ -8,13 +8,14 @@ from src.sim.geometry import FOREIGN_CONTACT, GRASP_MAX_DISTANCE_M, SUPPORT_CONT
 PULL_BAR = -2
 TRAY = -3
 TRAY_WALL = -4
+LOOSE_OBJECT = -5
 
 
 @wp.kernel
 def contacts(count: wp.array[int], ids: wp.array[int], pair: wp.array[wp.vec2i],
               frame: wp.array[wp.mat33], distance: wp.array[float],
               address: wp.array2d[int], force: wp.array2d[float],
-              rotation: wp.array2d[wp.quat], jaw: wp.array[int], cube: int, floor: int,
+              rotation: wp.array2d[wp.quat], jaw: wp.array[int], targets: wp.array[int], floor: int,
               flags: wp.array[int], loads: wp.array3d[float], table_force: wp.array[float]):
     i = wp.tid()
     if i >= count[0]:
@@ -22,7 +23,11 @@ def contacts(count: wp.array[int], ids: wp.array[int], pair: wp.array[wp.vec2i],
     a = pair[i][0]
     b = pair[i][1]
     w = ids[i]
+    cube = targets[w]
     if a != cube and b != cube:
+        # A non-target object resting on the ground is not an arm strike.
+        if jaw[a] == LOOSE_OBJECT or jaw[b] == LOOSE_OBJECT:
+            return
         # A closed gripper can hook the bar with its outer collision mesh.
         if distance[i] <= 0.0 and (jaw[a] == PULL_BAR or jaw[b] == PULL_BAR):
             wp.atomic_or(flags, w, 32)

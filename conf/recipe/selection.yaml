@@ -1,0 +1,13 @@
+# @package _global_
+# Swap physical objects independently of requested identity. One left tray.
+defaults:
+  - direction
+  - _self_
+lift:
+  worlds: 480   # divisible by both layouts and 4, 5 or 6 training goals
+  sort:
+    study: selection
+    xy_jitter: [0.008, 0.015]
+    separation: 0.096  # near and far slots, in metres
+    wrong_height: 0.05  # lifting the other object ends the trial
+    holdout: null

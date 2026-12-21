@@ -31,9 +31,9 @@ def setup(seed):
 
 @wp.kernel
 def _snapshot(geoms: wp.array2d[wp.vec3], sites: wp.array2d[wp.vec3],
-              cube: int, ee: int, out: wp.array2d[float]):
+              targets: wp.array[int], ee: int, out: wp.array2d[float]):
     w = wp.tid()
-    xyz = geoms[w, cube]
+    xyz = geoms[w, targets[w]]
     out[w, 0] = wp.length_sq(xyz-sites[w, ee])
     out[w, 1] = xyz[2]
 
@@ -54,10 +54,11 @@ class ConstraintOverflow(RuntimeError):
 @wp.kernel
 def _alignment(body: wp.array2d[wp.quat], geoms: wp.array2d[wp.quat],
                sites: wp.array2d[wp.vec3], centers: wp.array2d[wp.vec3],
-               sizes: wp.array2d[wp.vec3], gripper: int, ee: int, cube: int,
+               sizes: wp.array2d[wp.vec3], gripper: int, ee: int, targets: wp.array[int],
                labels: wp.array2d[float]):
     """Gripper-local center, box extents and closest face normal to the jaw axis."""
     i = wp.tid()
+    cube = targets[i]
     local = wp.transpose(quat_to_mat(body[i, gripper]))
     offset = local @ (centers[i, cube]-sites[i, ee])
     axes = local @ quat_to_mat(geoms[i, cube])
@@ -150,6 +151,9 @@ class LiftEnv:
             for name in names:
                 jaw[model.geom(name).id] = i
         self.obj = model.geom("cube_geom").id
+        # The captured physics graph keeps this address. Change its contents
+        # at reset so contact loads, geometry labels and hold checks agree.
+        self.targets = wp.full(n, self.obj, dtype=int)
         self.floor = model.geom("floor").id
         self.half = wp.to_torch(self.m.geom_size)[:, self.obj].expand(n, -1)
         self.base_z = self.half[:, 2]
@@ -259,11 +263,11 @@ class LiftEnv:
             c = d.contact
             wp.launch(contacts, d.naconmax, inputs=[
                 d.nacon, c.worldid, c.geom, c.frame, c.dist, c.efc_address, d.efc.force,
-                d.geom_xquat, self.jaw, self.obj, self.floor,
+                d.geom_xquat, self.jaw, self.targets, self.floor,
                 self.flag_buffer[k], self.load_buffer[k], self.table_buffer[k]])
             if self.poses is not None:
                 wp.launch(_snapshot, self.n, inputs=[
-                    d.geom_xpos, d.site_xpos, self.obj, self.ee_id, self.poses[k]])
+                    d.geom_xpos, d.site_xpos, self.targets, self.ee_id, self.poses[k]])
         if self.latency:
             mjw.fwd_kinematics(self.m, d)
             self.latency.expose()
@@ -326,7 +330,7 @@ class LiftEnv:
         labels = wp.empty((self.n, 8))
         wp.launch(_alignment, self.n, inputs=[
             self.d.xquat, self.d.geom_xquat, self.d.site_xpos, self.d.geom_xpos,
-            self.m.geom_size, self.gripper_id, self.ee_id, self.obj, labels])
+            self.m.geom_size, self.gripper_id, self.ee_id, self.targets, labels])
         return wp.to_torch(labels)
 
     def observe(self):
@@ -375,6 +379,8 @@ class LiftEnv:
         if self.latency:
             self.latency.sample()
         wp.capture_launch(self.graph)
+        if self.sort and self.sort.pair:
+            self.sort.pair.refresh(self)
         if self.noise_model:
             self.noise_model.advance()
         self.capture_image(allow_drop=True)

@@ -5,20 +5,21 @@ supply a side, with identical tray appearance. Both use goal-independent RGB,
 and only the value function and reward have access to target coordinates.
 """
 import math
+from pathlib import Path
+
+from omegaconf import OmegaConf
 
 import torch
 import warp as wp
 
+from src.policy.instruction import SIDES, SUBJECTS, encode, uses_pair
 from src.sim.geometry import FOREIGN_CONTACT, TRAY_CONTACT
 from src.tasks.lift import hold_progress
 from src.tasks.placement import footprint, placement, settled
-from src.workbench.world import Goal, TRAYS, TRAY_COLORS, add_fixture
+from src.workbench.objects import Pair
+from src.workbench.world import Goal, TRAYS, TRAY_COLORS, add_fixture, add_object
 
 GOALS = (Goal("hold", "sponge"), *(Goal("inside", "sponge", name) for name in TRAYS))
-
-
-SIDES = ("left", "right")
-SUBJECTS = ("sponge", "brick")
 
 
 def direct_goals(subjects, sides):
@@ -26,17 +27,54 @@ def direct_goals(subjects, sides):
                  for subject in subjects for side in (None, *sides))
 
 
-def encode(goal):
-    """Fixed columns let the same checkpoint see additional subjects and goals."""
-    return [goal.relation == "hold", goal.relation == "inside",
-            *(goal.subject == name for name in SUBJECTS),
-            *(goal.destination == name for name in SIDES)]
+def vocabulary(c):
+    """Evaluation goals and allowed training IDs, independent of simulation."""
+    if "study" not in c:
+        return GOALS, [g.destination or g.relation for g in GOALS], list(range(len(GOALS)))
+    if c.study == "direction":
+        goals = direct_goals(("sponge",), SIDES)
+        return goals, [g.destination or g.relation for g in goals], list(range(len(goals)))
+    if c.study not in ("selection", "combined", "composition"):
+        raise ValueError(f"Unknown Workbench study {c.study}")
+    goals = direct_goals(SUBJECTS, SIDES[:1] if c.study == "selection" else SIDES)
+    names = [g.subject+"_"+(g.destination or g.relation) for g in goals]
+    if c.study == "composition":
+        if c.holdout not in [name for name, g in zip(names, goals, strict=True) if g.destination]:
+            raise ValueError("Choose one held-out object and destination")
+    elif c.holdout is not None:
+        raise ValueError("Only composition allows excluding a goal")
+    return goals, names, [i for i, name in enumerate(names) if name != c.holdout]
+
+
+def goal_history(w):
+    """Reject contaminated transfers, including indirect exposure in earlier stages."""
+    goals, _, allowed = vocabulary(w.sort)
+    current = {goals[i].subject+"_"+(goals[i].destination or "hold") for i in allowed}
+    if w.init_checkpoint is not None:
+        parent = OmegaConf.load(Path(w.init_checkpoint).parent/"config.yaml")
+        if "goal_history" in parent:
+            current.update(parent.goal_history)
+        elif parent.init_checkpoint is None and "sort" in parent and "study" in parent.sort:
+            # First direction runs predate saved ancestry and started from scratch.
+            current.update(goal_history(parent))
+        else:
+            raise ValueError("Cannot verify the training goals of this parent")
+    if w.sort.study == "composition" and w.sort.holdout in current:
+        raise ValueError(f"Parent already trained on {w.sort.holdout}")
+    return sorted(current)
+
+
+def fixtures(c):
+    return TRAYS[:1] if "study" in c and c.study == "selection" else TRAYS
 
 
 def add_trays(spec, w):
     c = w.machine
-    for name, sign in zip(TRAYS, (1, -1), strict=True):
-        add_fixture(spec, name, [c.center_x, sign*c.pitch], c)
+    for i, name in enumerate(fixtures(w.sort)):
+        add_fixture(spec, name, [c.center_x, (1-2*i)*c.pitch], c)
+    if uses_pair(w):
+        # Until the first reset, keep the brick clear of the pose-bank check.
+        add_object(spec, "brick").pos = [1., -1., 1.]
 
 
 class Sort:
@@ -44,16 +82,16 @@ class Sort:
         w = env.w
         self.c = c = w.machine
         self.direct = "study" in w.sort
-        if self.direct and (w.sort.study != "direction" or w.curriculum.enabled):
-            raise ValueError("Use recipe=direction without the color layout curriculum")
-        self.goals = direct_goals(("sponge",), SIDES) if self.direct else GOALS
-        self.names = [g.destination or g.relation for g in self.goals]
+        if self.direct and w.curriculum.enabled:
+            raise ValueError("Direct goals do not use the color layout curriculum")
+        self.goals, self.names, self.allowed = vocabulary(w.sort)
+        self.training_ids = torch.tensor(self.allowed, device=env.q.device)
         self.hold_radius = w.sort.hold_radius if self.direct else None
-        if (env.n % (2*len(self.goals)) or w.drawer.enabled or c.enabled
+        if (env.n % (2*len(self.allowed)) or w.drawer.enabled or c.enabled
                 or (w.curriculum.enabled and w.curriculum.easy_start_updates)
                 or w.latency.enabled or w.dr.scale or w.dynamics.scale or w.hiwonder.enabled
                 or w.workspace.size_jitter or not w.mount.enabled or not w.episode_ticks):
-            raise ValueError("Use recipe=sort with six balanced cases and fixed sensors and dynamics")
+            raise ValueError("Use balanced pairs for every training goal and fixed sensors and dynamics")
         # Evaluation always tests both layouts, including early checkpoints.
         self.layout_level = 0. if w.curriculum.enabled and not env.audit else 1.
         self.r = w.sort.reward
@@ -64,7 +102,7 @@ class Sort:
                                         for name in TRAYS])
         self.rgba = wp.to_torch(env.m.geom_rgba)
         self.trays = []
-        for name in TRAYS:
+        for name in fixtures(w.sort):
             base = env.model.geom(name+"_base").id
             ids = (env.model.geom_bodyid == env.model.geom_bodyid[base]).nonzero()[0]
             jaw[ids] = wall_tag
@@ -82,31 +120,42 @@ class Sort:
                                          for g in self.goals], device=env.q.device)
         dof = int(env.model.joint("cube_joint").dofadr[0])
         self.velocity = env.v[:, dof:dof+6]
+        self.pair = Pair(env, jaw, self.velocity) if uses_pair(w) else None
+        self.brick_goals = torch.tensor([g.subject == "brick" for g in self.goals], device=env.q.device)
+
+    def place_object(self, body, size):
+        body[:, :2] = self.origin + torch.empty_like(body[:, :2]).uniform_(-1, 1)*self.jitter
+        body[:, 2] = size[:, 2]
+        yaw = (torch.empty_like(body[:, 0]).uniform_(-self.yaw, self.yaw)+math.pi/2)*.5
+        body[:, 3] = yaw.cos()
+        body[:, 4:6] = 0.
+        body[:, 6] = yaw.sin()
 
     def reset(self, env):
         # Each pair shares a goal. Flip only the second member of selected
         # pairs, equally often for every instruction, including HOLD.
         case = torch.randperm(env.n, device=env.q.device)
-        pairs = env.n // (2*len(self.goals))
+        pairs = env.n // (2*len(self.allowed))
         self.flips = 0 if self.direct else round(self.layout_level*pairs)
-        self.swap = (case % 2) * (case // (2*len(self.goals)) < self.flips)
+        self.swap = (case % 2) * (case // (2*len(self.allowed)) < self.flips)
         for side, ids in enumerate(self.trays):
             self.rgba[:, ids, :3] = self.colors[self.swap ^ side, None]
-        self.instruct(case // 2 % len(self.goals))
-        env.xyz[:, :2] = self.origin + torch.empty_like(env.xyz[:, :2]).uniform_(-1, 1)*self.jitter
-        env.xyz[:, 2] = env.half[:, 2]
-        yaw = (torch.empty_like(env.xyz[:, 0]).uniform_(-self.yaw, self.yaw)+math.pi/2)*.5
-        env.sponge[:, 3] = yaw.cos()
-        env.sponge[:, 4:6] = 0.
-        env.sponge[:, 6] = yaw.sin()
-        self.best = torch.zeros_like(yaw)
+        if self.pair:
+            self.pair.place(self, case % 2)
+        else:
+            self.place_object(env.sponge, env.half)
+        self.instruct(env, self.training_ids[case // 2 % len(self.allowed)])
+        self.best = torch.zeros_like(env.xyz[:, 2])
         self.carried = torch.zeros_like(self.swap, dtype=torch.bool)
         self.picked = torch.zeros_like(self.carried)
         self.wrong = torch.zeros_like(self.carried)
+        self.wrong_object = torch.zeros_like(self.carried)
         self.done = torch.zeros_like(self.carried)
         self.rest = torch.zeros_like(self.swap)
 
-    def instruct(self, goal):
+    def instruct(self, env, goal):
+        if self.pair:
+            self.pair.select(env, self.brick_goals[goal])
         self.goal = goal
         destination = self.destinations[goal]
         self.hold = destination < 0
@@ -121,6 +170,9 @@ class Sort:
     def step(self, env, flags):
         c, r = self.c, self.r
         live = ~self.done
+        if self.pair:
+            self.wrong_object |= live & (self.pair.other_z >= self.pair.wrong_height)
+            live = live & ~self.wrong_object
         grip = live & env.grasp & env.free
         high = env.substeps()[2]
         if self.direct:
@@ -139,7 +191,7 @@ class Sort:
             on_base=((flags & TRAY_CONTACT) != 0).any(0),
             clear=((flags & FOREIGN_CONTACT) == 0).all(0))
         distance = (env.xyz-env.ee).norm(dim=1)
-        speed, spin = self.velocity.split(3, 1)
+        speed, spin = (self.pair.velocity if self.pair else self.velocity).split(3, 1)
         at_rest = settled(released, distance, speed.norm(dim=1), spin.norm(dim=1), c)
         self.rest = (self.rest+1)*at_rest
         placed = live & ~self.hold & (self.rest >= c.settle_ticks)
@@ -147,7 +199,7 @@ class Sort:
         self.wrong |= placed & ~correct
         won = live & ((self.hold & held) | (placed & correct))
         env.success = env.success | won
-        self.done = env.success | self.wrong
+        self.done = env.success | self.wrong | self.wrong_object
 
         reach = c.reward.reach*torch.exp(-(distance/c.reward.reach_width).square())
         height = ((z-env.base_z)/(env.height-env.base_z)).clamp(0, 1)
@@ -166,8 +218,11 @@ class Sort:
         metrics = {}
         if not self.direct:
             metrics["swap_fraction"] = self.swap.float().mean()
-        for name, mask in (("left", self.side == 0), ("right", self.side == 1)):
-            placement = mask & ~self.hold
+        if self.pair:
+            metrics["wrong_object"] = self.wrong_object.float().mean()
+            metrics["hold_success"] = (env.success & self.hold).sum()/self.hold.sum()
+        for i, name in enumerate(SIDES[:len(self.trays)]):
+            placement = (self.side == i) & ~self.hold
             metrics[name+"_success"] = (env.success & placement).sum()/placement.sum()
         if not self.direct:
             original = (self.swap == 0) & ~self.hold
@@ -175,7 +230,8 @@ class Sort:
         if self.flips:
             swapped = (self.swap == 1) & ~self.hold
             metrics["swapped_success"] = (env.success & swapped).sum()/swapped.sum()
-        for i, name in enumerate(self.names):
+        for i in self.allowed:
+            name = self.names[i]
             mask = self.goal == i
             metrics[name+"_success"] = (env.success & mask).sum()/mask.sum()
             metrics[name+"_lift"] = (self.picked & mask).sum()/mask.sum()

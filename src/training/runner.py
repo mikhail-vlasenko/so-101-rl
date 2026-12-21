@@ -25,6 +25,10 @@ def train(out, cfg):
         raise ValueError("Check training duration, resolution and hold length")
     if w.episode_ticks is not None and (type(w.episode_ticks) is not int or w.episode_ticks < w.horizon):
         raise ValueError("lift.episode_ticks must cover the short horizon")
+    if "sort" in w and "study" in w.sort:
+        from src.workbench.sort import goal_history
+        from omegaconf import OmegaConf
+        OmegaConf.update(w, "goal_history", goal_history(w), force_add=True)
     out.mkdir(parents=True, exist_ok=False)
     setup(w.seed)
     env = LiftEnv(copy.deepcopy(cfg) if w.curriculum.enabled else cfg)

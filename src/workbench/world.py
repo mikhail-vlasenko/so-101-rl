@@ -114,6 +114,15 @@ def _layout(layout, rng, spec, w):
     return supports, slots[-2:], opened
 
 
+def add_object(spec, other):
+    half, mass, rgb = OBJECTS[other]
+    body = spec.worldbody.add_body(name=other)
+    body.add_freejoint(name=other+"_joint")
+    body.add_geom(name=other, type=mujoco.mjtGeom.mjGEOM_BOX, size=half, mass=mass,
+                  rgba=[*rgb, 1], friction=[1.2, .01, .001], condim=6, solref=[.01, 1])
+    return body
+
+
 def generate(seed, cfg, layout=None):
     """Build a fresh MjModel and initialized MjData, including servo filter state."""
     if layout is None:
@@ -127,11 +136,7 @@ def generate(seed, cfg, layout=None):
     spec = lift_scene(w)
     supports, slots, opened = _layout(layout, rng, spec, w)
     other = str(rng.choice(list(OBJECTS)))
-    half, mass, rgb = OBJECTS[other]
-    body = spec.worldbody.add_body(name=other)
-    body.add_freejoint(name=other+"_joint")
-    body.add_geom(name=other, type=mujoco.mjtGeom.mjGEOM_BOX, size=half, mass=mass,
-                  rgba=[*rgb, 1], friction=[1.2, .01, .001], condim=6, solref=[.01, 1])
+    add_object(spec, other)
     model = spec.compile()
     data = mujoco.MjData(model)
     if "drawer" in supports:

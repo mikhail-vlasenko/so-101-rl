@@ -1,0 +1,9 @@
+# @package _global_
+# All six goals in evaluation. Never draw the held-out instruction in training.
+defaults:
+  - combined
+  - _self_
+lift:
+  sort:
+    study: composition
+    holdout: brick_right

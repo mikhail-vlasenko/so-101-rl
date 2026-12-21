@@ -285,7 +285,7 @@ def test_table_normals():
               wp.array([0., -.001, -.001, .001, 0., 0.], dtype=float),
               wp.array([[0], [3], [4], [4], [-1], [99]], dtype=int),
               wp.array([[2., 11., 13., 3., 17.], [1., 1., 1., 1., 1.]], dtype=float),
-              wp.zeros((2, 4), dtype=wp.quat), wp.array([-1, -1, 0, 1], dtype=int), 1, 0,
+              wp.zeros((2, 4), dtype=wp.quat), wp.array([-1, -1, 0, 1], dtype=int), wp.full(2, 1, dtype=int), 0,
               flags, wp.zeros((2, 2, 6))]
     wp.launch(contacts, n, inputs=[*inputs, normal])
     np.testing.assert_array_equal(normal.numpy(), [5., 0.])

@@ -17,7 +17,7 @@ from src.policy.checkpoint import load_weights
 @torch.no_grad()
 def trial(env, net, *, sample=False):
     task = env.sort
-    wins, mistakes, limits = [], [], []
+    wins, mistakes, limits, wrong_objects = [], [], [], []
     scores = {}
     condition = Condition()
     first, end = [], []
@@ -27,10 +27,15 @@ def trial(env, net, *, sample=False):
             condition.start(env)
             swap = task.swap.clone()
             condition.initial += (swap,)
+            if task.pair:
+                order = task.pair.order.clone()
+                condition.initial += (order,)
         else:
             torch.testing.assert_close(env.q, condition.initial[0], rtol=0, atol=0)
             torch.testing.assert_close(task.swap, swap)
-        task.instruct(torch.full_like(task.goal, i))
+            if task.pair:
+                torch.testing.assert_close(task.pair.order, order)
+        task.instruct(env, torch.full_like(task.goal, i))
         actor = net.episode()
         noise = ActionNoise(env, net, env.limit) if sample else None
         won, done = [], []
@@ -48,6 +53,11 @@ def trial(env, net, *, sample=False):
         name = task.names[i]
         scores[name+"_success"] = env.success.float().mean().item()
         scores[name+"_lift"] = task.picked.float().mean().item()
+        if task.pair:
+            wrong_objects.append(task.wrong_object)
+            scores[name+"_wrong_object"] = task.wrong_object.float().mean().item()
+            for side, slot in enumerate(("near", "far")):
+                scores[name+"_sponge_"+slot] = env.success[order == side].float().mean().item()
         wins.append(env.success)
         limits.append(env.overflow != 0)
         if goal.destination:
@@ -57,7 +67,13 @@ def trial(env, net, *, sample=False):
     count = len(task.goals)
     condition.episodes.pool_repeats(env.limit, count)
     ids = torch.arange(count, device=swap.device).repeat_interleave(env.n)
-    if task.direct:
+    if task.pair:
+        slots = order.repeat(count)
+        condition.groups = {
+            f"{name}_sponge_{slot}": (ids == i) & (slots == side)
+            for i, name in enumerate(task.names) for side, slot in enumerate(("near", "far"))
+        }
+    elif task.direct:
         condition.groups = {name: ids == i for i, name in enumerate(task.names)}
     else:
         layouts = swap.repeat(count)
@@ -73,8 +89,24 @@ def trial(env, net, *, sample=False):
     if not task.direct:
         for side, layout in enumerate(("original", "swapped")):
             scores[layout+"_success"] = placements[:, swap == side].float().mean().item()
-    scores["both_trays"] = placements.all(0).float().mean().item()
-    scores["all_goals"] = torch.stack(wins).all(0).float().mean().item()
+    outcomes = torch.stack(wins)
+    scores["all_placements"] = placements.all(0).float().mean().item()
+    if not task.pair:
+        scores["both_trays"] = scores["all_placements"]
+    else:
+        scores["wrong_object"] = torch.stack(wrong_objects).float().mean().item()
+        scores["seen_success"] = outcomes[task.allowed].float().mean().item()
+        seen = [i for i in task.allowed if task.goals[i].destination]
+        scores["seen_placement_success"] = outcomes[seen].float().mean().item()
+        scores["all_seen_placements"] = outcomes[seen].all(0).float().mean().item()
+        for i, name in enumerate(task.names):
+            if i not in task.allowed:
+                scores["held_out_goal"] = name
+                scores["held_out_success"] = scores[name+"_success"]
+                scores["generalization_gap"] = scores["seen_placement_success"]-scores["held_out_success"]
+        for side, slot in enumerate(("near", "far")):
+            scores["sponge_"+slot+"_success"] = outcomes[:, order == side].float().mean().item()
+    scores["all_goals"] = outcomes.all(0).float().mean().item()
     scores["wrong_tray"] = torch.stack(mistakes).float().mean().item()
     scores["solver_limit"] = torch.stack(limits).float().mean().item()
     return scores, condition
@@ -93,7 +125,10 @@ def evaluate_sort(out, env, net, checkpoints, progress):
         history.append(score)
         print(path.name, score, flush=True)
     sampled_scores, sampled = trial(env, net, sample=True)
-    score["sample_both_trays"] = sampled_scores["both_trays"]
+    if not env.sort.pair:
+        score["sample_both_trays"] = sampled_scores["both_trays"]
+    elif "held_out_success" in sampled_scores:
+        score["sample_held_out_success"] = sampled_scores["held_out_success"]
     score["sample_all_goals"] = sampled_scores["all_goals"]
     seed = env.w.eval_seed
     dest = out/f"eval_sort_{path.stem}_{seed}"
