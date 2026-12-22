@@ -75,13 +75,17 @@ def _assembly(spec, mount):
                      pos=lens_pos, quat=quat, size=[radius, radius, half_length], mass=0)
 
 
-def _sponge(spec, mount):
+def _target_layers(spec, w):
+    mount = w.mount
     if not 0 < mount.scrub_fraction < 1:
         raise ValueError("Scrub layer must occupy part of the sponge")
     collision = spec.geom("cube_geom")
     collision.group = 3
     x, y, z = collision.size
     colors = (mount.foam_rgb, mount.scrub_rgb)
+    if drawer.enabled(w) and w.drawer.object == "brick":
+        # Preserve the two existing segmentation IDs for the single solid box.
+        colors = (collision.rgba[:3], collision.rgba[:3])
     for name, color, (height, center) in zip(LAYERS, colors, layer_shapes(z, mount.scrub_fraction), strict=True):
         spec.body("cube").add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_BOX, group=2,
                                    size=[x, y, height], pos=[0, 0, center], rgba=[*color, 1],
@@ -100,7 +104,7 @@ def lift_scene(w):
     hand = spec.body("gripper")
     if mounted(w):
         _assembly(spec, w.mount)
-        _sponge(spec, w.mount)
+        _target_layers(spec, w)
         hand.add_camera(name="wrist", pos=list(w.mount.camera_pos),
                         quat=list(w.mount.camera_quat), fovy=w.fovy)
     else:

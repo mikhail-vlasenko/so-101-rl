@@ -204,6 +204,7 @@ lift:
       effort: 0.001
   drawer:
     enabled: false
+    object: sponge  # sponge or the red workbench brick
     experiment: delayed  # short experiment label for W&B
     success_replay: false  # one advantage-weighted actor update on recent wins after each PPO update
     ramp_masks: false  # scale segmentation_weight linearly from zero with training progress
@@ -235,7 +236,9 @@ lift:
       visual:
         features: 64
         neighbors: 3
-        encoder: random  # episodic kNN can also use frozen, live or ema policy CNNs
+        # Episodic kNN uses random, frozen/live/ema policy features, or
+        # an independent online encoder (inverse, contrastive, combined).
+        encoder: random
         ema_decay: 0.9   # once per completed rollout
         scale: 0.05  # positive deviations in rollout units, before cap and weight
         inverse_weight: 1.0

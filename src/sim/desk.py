@@ -179,6 +179,25 @@ def _resolve(src: wp.array3d[wp.vec3], ids: wp.array2d[wp.vec2i],
         masks[i, y, x, 3] = handle*weight
 
 
+def mask_classes(model, layers, channels):
+    """Classify visible geom IDs. Channel zero covers the current retrieval target."""
+    jaw_materials = {model.material(name).id for name in JAW_MATERIALS}
+    payload = model.body("wrist_payload").id
+    moving = model.body("drawer").id if channels > 2 else None
+    classes = [0]*model.ngeom
+    for i in range(model.ngeom):
+        if i in layers:
+            classes[i] = 1
+        elif model.geom_matid[i] in jaw_materials and model.geom_bodyid[i] != payload:
+            classes[i] = 2
+        elif model.geom_bodyid[i] == moving:
+            classes[i] = 3
+    if channels == 4:
+        for name in ("pull_bar", "pull_left", "pull_right"):
+            classes[model.geom(name).id] = 4
+    return classes
+
+
 class Desk:
     def __init__(self, env):
         w = env.w
@@ -204,22 +223,10 @@ class Desk:
         self.center = (low+high)/2
         self.clear = (high-low)/2+env.workspace.nominal[:2]
         self.board = wp.vec2(*(w.checker.square_m*n/2 for n in c.board_cells))
-        jaw_materials = {env.model.material(name).id for name in JAW_MATERIALS}
-        payload = env.model.body("wrist_payload").id
-        moving = env.model.body("drawer").id if channels > 2 else None
-        classes = [0]*env.model.ngeom
-        for i in range(env.model.ngeom):
-            if i in env.workspace.layers:
-                classes[i] = 1
-            elif env.model.geom_matid[i] in jaw_materials and env.model.geom_bodyid[i] != payload:
-                classes[i] = 2
-            elif env.model.geom_bodyid[i] == moving:
-                classes[i] = 3
-        if channels == 4:
-            for name in ("pull_bar", "pull_left", "pull_right"):
-                classes[env.model.geom(name).id] = 4
+        classes = mask_classes(env.model, env.workspace.layers, channels)
         self.classes = wp.array(classes, dtype=int)
         self.evaluation = env.audit
+        self.brick = bool(env.drawer) and w.drawer.object == "brick"
         self.foam, self.scrub = env.workspace.layers
         self.rgba = wp.to_torch(env.m.geom_rgba)
         self.nominal_foam = self.rgba[0, self.foam, :3].clone()
@@ -262,12 +269,19 @@ class Desk:
             p[:, 10:13:2] *= torch.empty_like(p[:, 10:13:2]).uniform_(.78, 1.05)
             p[:, 13] += (p[:, 13] == 4) & (r[:, 9] < clutter*c.decoy_probability*.7)
         self.blur = (c.blur_max*strength*r[:, 11]**3)[:, None, None, None]
-        # Correlate R and G to retain the pale yellow cue.
-        foam = 0.7+0.28*r[:, 12]
-        self.rgba[:, self.foam, :3] = torch.stack(
-            (foam, foam-0.18*r[:, 13], 0.2+0.46*r[:, 14]), 1)
-        self.rgba[:, self.scrub, :3] = torch.stack(
-            (0.04+0.16*r[:, 15], 0.18+0.26*r[:, 16], 0.06+0.42*r[:, 17]), 1)
+        if self.brick:
+            # Vary the shade of the entire brick together, preserving its red hue.
+            red = self.nominal_foam*(.85+.3*r[:, 12:13])
+            self.rgba[:, self.foam, :3] = red
+            self.rgba[:, self.scrub, :3] = red
+        else:
+            # Correlate R and G to retain the pale yellow cue.
+            foam = 0.7+0.28*r[:, 12]
+            self.rgba[:, self.foam, :3] = torch.stack(
+                (foam, foam-0.18*r[:, 13], 0.2+0.46*r[:, 14]), 1)
+            self.rgba[:, self.scrub, :3] = torch.stack(
+                (0.04+0.16*r[:, 15], 0.18+0.26*r[:, 16], 0.06+0.42*r[:, 17]), 1)
+
         if strength < 1:
             # Move from a centered, full-contrast checker and the mounted sponge colors.
             p[:, 2:5].sub_(self.neutral).mul_(strength).add_(self.neutral)

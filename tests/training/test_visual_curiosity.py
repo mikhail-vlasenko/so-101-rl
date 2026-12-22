@@ -6,13 +6,52 @@ import pytest
 import torch
 from omegaconf import OmegaConf
 
-from src.training.visual_curiosity import METHODS, VisualCuriosity, episodic_distance
+from src.training.visual_curiosity import METHODS, SELF_SUPERVISED, VisualCuriosity, episodic_distance
 
 
 def settings(method):
     cfg = OmegaConf.load(Path("conf/config.yaml")).lift.drawer.curiosity
     cfg.method = method
     return cfg
+
+
+@pytest.mark.parametrize("mode", SELF_SUPERVISED)
+def test_dedicated_encoder_scores_before_fit_and_ignores_padding(mode):
+    torch.manual_seed(31)
+    cfg = settings("episodic")
+    cfg.visual.encoder = mode
+    cfg.visual.fit_fraction = 1
+    frames = torch.rand(10, 6, 32, 32, 3)
+    actions = torch.randn(9, 6, 6)
+    valid = torch.ones(9, 6, dtype=torch.bool)
+    valid[5:, 1:] = False
+    state = torch.get_rng_state()
+    cur = VisualCuriosity(cfg, "cpu", 90)
+    reference = VisualCuriosity(settings("episodic"), "cpu", 90)
+    initial = reference.models["encoder"]
+    expected = reference.score(frames[:-1], frames[-1], actions, valid)
+    score = cur.score(frames[:-1], frames[-1], actions, valid)
+    torch.testing.assert_close(score, expected)
+    assert not score[0][~valid].any()
+    assert torch.equal(state, torch.get_rng_state())
+    assert all(p.grad is None and not p.requires_grad for p in cur.models["target"].parameters())
+    assert any(not torch.equal(x, y) for x, y in zip(initial.parameters(), cur.models["encoder"].parameters()))
+    for old, new, target in zip(initial.parameters(), cur.models["encoder"].parameters(),
+                                cur.models["target"].parameters(), strict=True):
+        torch.testing.assert_close(target, old.lerp(new, 1-cfg.visual.ema_decay))
+    frames[6:, 1:] = float("nan")
+    actions[~valid] = float("nan")
+    other = VisualCuriosity(cfg, "cpu", 90)
+    torch.testing.assert_close(other.score(frames[:-1], frames[-1], actions.clamp(-1, 1), valid), score)
+    torch.testing.assert_close(other.models.state_dict(), cur.models.state_dict())
+    # Only inverse dynamics should change the encoder in response to actions.
+    zero = VisualCuriosity(cfg, "cpu", 90)
+    zero.score(frames[:-1], frames[-1], torch.zeros_like(actions), valid)
+    changed = any(not torch.equal(x, y) for x, y in zip(cur.models["encoder"].parameters(),
+                                                       zero.models["encoder"].parameters()))
+    assert changed == (mode != "contrastive")
+    next_bonus, _ = cur.score(frames[:-1], frames[-1], actions, valid)
+    assert next_bonus.isfinite().all() and not torch.equal(next_bonus, score[0])
 
 
 def test_neighbors_are_earlier_in_the_same_episode():
@@ -131,8 +170,11 @@ def test_drawer_visual_preserves_critic_and_legacy_mask_compatibility(tmp_path):
     torch.testing.assert_close(child.critic(extended), parent.critic(inputs))
     assert child.mask_channels == 4
     del w.drawer.masks
+    del w.drawer.object
     OmegaConf.save(w, tmp_path/"config.yaml")
-    legacy = Policy(saved_config(tmp_path).lift, 24, 51)
+    saved = saved_config(tmp_path).lift
+    assert saved.drawer.object == "sponge"
+    legacy = Policy(saved, 24, 51)
     legacy.load_state_dict(child.state_dict())
     Segmentation(legacy).load_state_dict(Segmentation(parent).state_dict())
 

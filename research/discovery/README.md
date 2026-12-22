@@ -418,3 +418,39 @@ thresholds. The CSV extends the training report with Slurm state and
 elapsed seconds, parent lift scores, the first winning batch and its end
 time (`firstBatch`, `firstSec`), and time at `step90` (`sec90`).
 The `first` field counts wins in batch one.
+
+## Brick transfer and self-supervised visual novelty
+
+Use `--drawer-visual-from 30749996` with `lift.drawer.object=brick`,
+9M active steps and paired seeds 48163 and 60289 on A100. Only the
+object changes relative to the corresponding sponge baselines. The
+workbench brick is a red 52 × 32 × 28 mm box weighing 18 g. Its shade
+varies across resets. This changes contact mechanics as well as appearance.
+All policies transfer the same lift GRU, use the privileged critic and
+fresh segmentation decoder, and train without replay. Only the dedicated
+exploration CNNs start from random weights.
+
+Select `lift.drawer.curiosity.visual.encoder` for episodic kNN following
+the [visual curiosity implementation](../../src/training/visual_curiosity.py).
+
+| Encoder | Features used for the bonus |
+|---|---|
+| frozen | Copy of the two lift CNNs at initialization |
+| ema | Moving average of the two policy CNNs |
+| inverse | Separate CNN predicting the mean clipped command between views three ticks apart |
+| contrastive | Separate CNN matching a frame to its exposure and color perturbation against other frames in the minibatch |
+| combined | Both losses on the same separate CNN |
+
+The three dedicated encoders use a 64-dimensional representation and
+learn from a random quarter of valid three-tick windows. Each scores
+the full rollout before learning. After fitting, update the scoring copy
+once with EMA decay 0.9. The policy EMA uses the same decay. All methods
+reward one-tick arrivals using the third nearest prior frame within
+the episode. No target labels or simulator state enter the dedicated
+encoders. The policy itself still receives segmentation supervision.
+The dedicated architecture differs from the policy CNNs, so compare the
+three dedicated variants directly to isolate the effect of the loss.
+
+Compare first winning batch, steps to sustained 10% and 90% training
+success, and held-out retrieval and end-of-episode holds separately.
+Use the matching parent A sponge runs for the frozen and EMA comparisons.

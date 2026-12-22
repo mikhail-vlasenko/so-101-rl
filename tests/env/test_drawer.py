@@ -1,5 +1,6 @@
 """A test-only reachability witness. No waypoints are used in training or eval."""
 import json
+from types import SimpleNamespace
 
 import mujoco
 import numpy as np
@@ -21,9 +22,60 @@ from src.training.runner import train
 from real.twin.constants import DRIVE_SESSION
 
 
-def test_drawer_passive():
-    cfg = config(["recipe=drawer"])
+def test_brick_visible_mask_and_partial_reward():
+    from src.sim.desk import mask_classes
+    from src.sim.scene import LAYERS
+    from src.tasks import drawer, lift
+
+    cfg = config(["recipe=drawer_visual", "lift.drawer.object=brick"])
+    w = cfg.lift
+    model = lift_scene(w).compile()
+    layers = [model.geom(name).id for name in LAYERS]
+    classes = mask_classes(model, layers, drawer.mask_channels(w))
+    assert {i for i, label in enumerate(classes) if label == 1} == set(layers)
+    assert all(model.geom_bodyid[i] == model.body("cube").id for i in layers)
+    assert classes[model.geom("tray").id] == 3
+    assert classes[model.geom("pull_bar").id] == 4
+
+    # Identical half-lifts before and after unlocking, plus a narrow approach.
+    base = float(model.body("cube").pos[2])
+    height = cfg.lift_env.target_height
+    width = 2*float(model.geom("cube_geom").size[1])
+    alignment = torch.zeros(3, 8)
+    alignment[:, 3] = width/.02-2
+    xyz = torch.zeros(3, 3)
+    xyz[:, 2] = (base+height)/2
+    env = SimpleNamespace(w=w, xyz=xyz, base_z=base, height=height, terminate=True,
+                          drawer=SimpleNamespace(unlocked=torch.tensor([False, True, True])),
+                          grasp=torch.tensor([True, True, False]), free=torch.ones(3, dtype=torch.bool),
+                          streak=torch.zeros(3, dtype=torch.int), required=w.hold_ticks,
+                          success=torch.zeros(3, dtype=torch.bool), actions=torch.zeros(3, 6),
+                          table_contact=torch.zeros(3), table_peak_n=torch.zeros(3),
+                          tick_cost=lift.dense_ceiling(w.reward), alignment=lambda: alignment,
+                          substeps=lambda: (None, None, torch.zeros(1, 3, dtype=torch.bool)))
+    partial = lift.step(env, torch.zeros(3), None)+env.tick_cost
+    r = w.reward
+    torch.testing.assert_close(partial, torch.tensor([
+        0., r.reach+r.grip+.5*r.lift, r.reach+r.narrow*(1-width/r.span_m)]))
+    assert not env.success.any()
+
+
+@pytest.mark.parametrize("target", ["sponge", "brick"])
+def test_drawer_passive(target):
+    cfg = config(["recipe=drawer", f"lift.drawer.object={target}"])
     model = lift_scene(cfg.lift).compile()
+    if target == "brick":
+        from src.sim.objects import OBJECTS
+        from src.sim.scene import LAYERS
+
+        half, mass, rgb = OBJECTS["brick"]
+        np.testing.assert_allclose(model.geom("cube_geom").size, half)
+        np.testing.assert_allclose(model.geom("cube_geom").friction, [1.2, .01, .001])
+        assert model.body("cube").mass[0] == pytest.approx(mass)
+        assert model.site("cube_tag").pos[2] == pytest.approx(half[2])
+        for name in LAYERS:
+            np.testing.assert_allclose(model.geom(name).rgba[:3], rgb)
+            np.testing.assert_allclose(model.geom(name).size[:2], half[:2])
     assert model.nu == 6
     data = mujoco.MjData(model)
     joints = model.jnt_qposadr[model.actuator_trnid[:, 0]]
@@ -88,8 +140,9 @@ def pull_and_lift(cfg):
     return initial, np.array(actions)
 
 
-def test_physical_pull():
-    pull_and_lift(config(["recipe=drawer"]))
+@pytest.mark.parametrize("target", ["sponge", "brick"])
+def test_physical_pull(target):
+    pull_and_lift(config(["recipe=drawer", f"lift.drawer.object={target}"]))
 
 
 def test_drawer_curve_respects_training_budgets(tmp_path):
@@ -149,11 +202,17 @@ def test_reset_exploration_keeps_lift_mean():
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires Warp on CUDA")
-def test_drawer_warp():
-    cfg = config(["recipe=drawer", "lift.worlds=16", "lift.bank_size=256"])
+@pytest.mark.parametrize("target", ["sponge", "brick"])
+def test_drawer_warp(target):
+    cfg = config(["recipe=drawer_visual", "lift.worlds=16", "lift.bank_size=256", f"lift.drawer.object={target}"])
     initial, actions = pull_and_lift(cfg)
     env = LiftEnv(cfg)
     env.reset()
+    if target == "brick":
+        a, b = env.workspace.layers
+        rgb = env.desk.rgba[:, a, :3]
+        torch.testing.assert_close(rgb, env.desk.rgba[:, b, :3])
+        assert (rgb[:, 0] > 3*rgb[:, 1:].amax(1)).all()
     assert not env.workspace.visible_pixels(env).any()
     assert ((env.workspace.seg[..., 0] == env.drawer.handle).sum(1) >= cfg.lift.workspace.min_pixels).all()
     assert (env.drawer.position == 0).all()
@@ -170,14 +229,21 @@ def test_drawer_warp():
     env.capture_image()
     rewards, costs, unlocked, successes = [], [], [], []
     r = cfg.lift.reward
+    seen = False
     for action in torch.as_tensor(actions, device="cuda"):
         reward = env.step(action.expand(env.n, -1))
+        pixels = env.workspace.visible_pixels(env)
+        if not seen and pixels.any():
+            samples = (2*env.desk.scale*env.desk.cfg.samples)**2
+            torch.testing.assert_close(env.desk.labels[:, 0].sum((1, 2))*samples, pixels.float())
+            seen = True
         rewards.append(reward)
         costs.append(env.tick_cost + r.effort*action.square().sum()
                      + r.table*env.table_contact + r.table_per_n*env.table_peak_n)
         unlocked.append(env.drawer.unlocked)
         successes.append(env.success)
     env.check()
+    assert seen
     locked = ~torch.stack(unlocked)
     paid = torch.stack(rewards)
     torch.testing.assert_close(paid[locked], -torch.stack(costs)[locked])

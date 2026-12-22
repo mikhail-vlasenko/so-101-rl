@@ -25,6 +25,7 @@ from torch import nn
 from torch.nn import functional as F
 
 METHODS = ("rnd", "noveld", "disagreement", "icm", "episodic", "impact")
+SELF_SUPERVISED = ("inverse", "contrastive", "combined")
 
 
 def encoder(features):
@@ -39,6 +40,20 @@ def encoder(features):
 def predictor(inputs, width, outputs):
     return nn.Sequential(nn.Linear(inputs, width), nn.SiLU(), nn.Linear(width, width),
                          nn.SiLU(), nn.Linear(width, outputs))
+
+
+def contrastive_loss(cnn, images, clean, generator):
+    """InfoNCE on matching frames under independent exposure and color shifts.
+
+    Keep spatial position intact. Other frames in this minibatch are negatives,
+    so mapping every view to a constant cannot minimize the loss.
+    """
+    n = len(images)
+    jitter = torch.rand(n, 5, 1, 1, device=images.device, generator=generator) - .5
+    augmented = images*(1+.5*jitter[:, :1]) + .4*jitter[:, 1:2] + .3*jitter[:, 2:]
+    other = cnn(augmented.clamp(-1, 1))
+    logits = F.normalize(clean) @ F.normalize(other).T / .1
+    return F.cross_entropy(logits, torch.arange(n, device=images.device))
 
 
 def episodic_distance(z, neighbors):
@@ -96,11 +111,15 @@ class VisualCuriosity:
             raise ValueError("Check visual exploration parameters")
         self.cfg = cfg
         self.generator = torch.Generator(device=device).manual_seed(seed)
-        self.inverse_features = cfg.method in ("icm", "impact")
+        self.learned = v.encoder in SELF_SUPERVISED
+        self.contrastive = v.encoder in ("contrastive", "combined")
+        self.inverse_features = cfg.method in ("icm", "impact") or v.encoder in ("inverse", "combined")
         self.wrist = None
-        if v.encoder != "random":
-            if cfg.method != "episodic":
-                raise ValueError("Policy features require episodic novelty")
+        if v.encoder != "random" and cfg.method != "episodic":
+            raise ValueError("Custom visual encoders require episodic novelty")
+        if self.learned and not 0 <= v.ema_decay < 1:
+            raise ValueError("Expected 0 <= ema_decay < 1")
+        if not self.learned and v.encoder != "random":
             self.wrist = WristFeatures(net, v)
         self.models = nn.ModuleDict()
         d = v.features
@@ -108,7 +127,7 @@ class VisualCuriosity:
         with torch.random.fork_rng(devices=[]):
             torch.random.default_generator.manual_seed(seed)
             if self.wrist is None:
-                self.models["encoder"] = encoder(d).requires_grad_(self.inverse_features)
+                self.models["encoder"] = encoder(d).requires_grad_(self.inverse_features or self.learned)
             if cfg.method in ("rnd", "noveld"):
                 self.models["student"] = encoder(d)
             if self.inverse_features:
@@ -118,6 +137,8 @@ class VisualCuriosity:
                 self.models["heads"] = nn.ModuleList(
                     predictor(d+6*cfg.horizon, cfg.width, d) for _ in range(count))
         self.models.to(device)
+        if self.learned:
+            self.models["target"] = copy.deepcopy(self.models["encoder"]).requires_grad_(False)
         parameters = [p for p in self.models.parameters() if p.requires_grad]
         self.opt = torch.optim.Adam(parameters, lr=cfg.lr) if parameters else None
 
@@ -143,7 +164,7 @@ class VisualCuriosity:
         frames = torch.cat((images.flatten(0, 1), last))
         if self.wrist is None:
             frames = frames.permute(0, 3, 1, 2).mul_(2).sub_(1)
-            encoded = self.encode("encoder", frames)
+            encoded = self.encode("target" if self.learned else "encoder", frames)
         else:
             self.wrist.sync()
             encoded = self.wrist.encode(frames, cfg.batch)
@@ -179,9 +200,45 @@ class VisualCuriosity:
             values = values[order]
         bonus = torch.zeros_like(valid, dtype=actions.dtype)
         bonus[h-1:][live] = values
-        if self.opt is not None:
+        if self.learned:
+            self.fit_episodic(frames, actions, valid)
+        elif self.opt is not None:
             self.fit(frames, start, end, before, after, commands, w, worlds)
         return cfg.weight*bonus, mean
+
+    @torch.no_grad()
+    def fit_episodic(self, frames, actions, valid):
+        """Fit after scoring. The fit horizon never delays the one-tick kNN bonus."""
+        cfg = self.cfg
+        h = cfg.horizon
+        # A live last command implies the whole preceding window is live.
+        t, w = valid[h-1:].nonzero(as_tuple=True)
+        if not len(t):
+            return
+        worlds = valid.size(1)
+        order = torch.randperm(len(t), generator=self.generator, device=t.device)
+        count = max(1, int(cfg.visual.fit_fraction*len(t)))
+        cnn = self.models["encoder"]
+        commands = actions.unfold(0, h, 1)
+        for rows in order[:count].split(min(cfg.batch, 512)):
+            start = t[rows]*worlds + w[rows]
+            images = frames[start]
+            with torch.enable_grad():
+                first = cnn(images)
+                loss = first.new_zeros(())
+                if self.inverse_features:
+                    last = cnn(frames[start+h*worlds])
+                    target = commands[t[rows], w[rows]].clamp(-1, 1).mean(-1)
+                    guess = self.models["inverse"](torch.cat((first, last), 1))
+                    loss = cfg.visual.inverse_weight * F.mse_loss(guess, target)
+                if self.contrastive:
+                    # Balance the temperature-scaled cross entropy against command MSE.
+                    loss = loss + .1*contrastive_loss(cnn, images, first, self.generator)
+                self.opt.zero_grad(set_to_none=True)
+                loss.backward()
+                self.opt.step()
+        for dest, src in zip(self.models["target"].parameters(), cnn.parameters(), strict=True):
+            dest.lerp_(src, 1-cfg.visual.ema_decay)
 
     @torch.enable_grad()
     def fit(self, frames, start, end, before, after, commands, world, worlds):

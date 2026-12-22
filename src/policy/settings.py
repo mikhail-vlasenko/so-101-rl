@@ -10,6 +10,7 @@ def policy_settings(saved):
     if "drawer" in saved:
         # Early drawer runs reused the lift decoder for sponge and jaw pixels.
         saved["drawer"].setdefault("masks", "lift")
+        saved["drawer"].setdefault("object", "sponge")
     if "machine" in saved:
         saved["machine"].setdefault("single_tray", False)
         saved["machine"].setdefault("memory_weight", 0.)

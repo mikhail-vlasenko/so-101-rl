@@ -11,6 +11,7 @@ import mujoco
 import numpy as np
 
 from src.policy.settings import config
+from src.sim.objects import OBJECTS, configure_box
 from src.sim.scene import lift_scene
 from src.tasks.drawer import add_cabinet, SPAWN_OFFSET_X
 from src.tasks.placement import Support, add_support
@@ -24,12 +25,6 @@ def settings(overrides=()):
     return config(["+workbench=default", *overrides])
 
 
-# Half extents, mass (kg), RGB. The sponge always comes from the lift XML.
-OBJECTS = {
-    "brick": ((.026, .016, .014), .018, (.85, .17, .11)),
-    "block": ((.018, .018, .018), .025, (.10, .36, .86)),
-    "eraser": ((.024, .012, .010), .014, (.88, .43, .69)),
-}
 TRAY_COLORS = {"teal_tray": (.08, .57, .53), "orange_tray": (.92, .47, .12)}
 TRAYS = tuple(TRAY_COLORS)
 LAYOUTS = ("retrieve", "sort", "search", "arrange")
@@ -127,11 +122,9 @@ def generate(seed, cfg, layout=None):
     spec = lift_scene(w)
     supports, slots, opened = _layout(layout, rng, spec, w)
     other = str(rng.choice(list(OBJECTS)))
-    half, mass, rgb = OBJECTS[other]
     body = spec.worldbody.add_body(name=other)
     body.add_freejoint(name=other+"_joint")
-    body.add_geom(name=other, type=mujoco.mjtGeom.mjGEOM_BOX, size=half, mass=mass,
-                  rgba=[*rgb, 1], friction=[1.2, .01, .001], condim=6, solref=[.01, 1])
+    configure_box(body.add_geom(name=other, type=mujoco.mjtGeom.mjGEOM_BOX), other)
     model = spec.compile()
     data = mujoco.MjData(model)
     if "drawer" in supports:

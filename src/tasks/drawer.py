@@ -1,13 +1,14 @@
 """A passive desktop drawer, pulled towards the base along -X.
 
-The tray and handle are one rigid body. Only contact moves the sponge.
-The roof and front panel hide the flat sponge at reset. All dimensions
+The tray and handle are one rigid body. Only contact moves the object.
+The roof and front panel hide the object at reset. All dimensions
 are in metres. Opening is an episode milestone, never an action or bonus.
 """
 import math
 
 import torch
 
+from src.sim.objects import configure_box
 from src.tasks.placement import Support
 
 EXTRA = 3
@@ -67,6 +68,12 @@ def add_cabinet(spec, cfg, *, y):
 
 
 def add_drawer(spec, cfg):
+    if cfg.object == "brick":
+        target = spec.geom("cube_geom")
+        configure_box(target, cfg.object)
+        spec.site("cube_tag").pos[2] = target.size[2]
+    elif cfg.object != "sponge":
+        raise ValueError("Drawer object must be sponge or brick")
     support = add_cabinet(spec, cfg, y=0.)
     cube = spec.body("cube")
     bottom = spec.geom(support.geom)
