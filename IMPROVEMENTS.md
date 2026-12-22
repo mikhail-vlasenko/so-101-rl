@@ -4,6 +4,18 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-23 · Drawer retrieval across lift parents
+
+- **[Replay recent successful actions during PPO](research/discovery/README.md#a100-results).**
+  Across three lift parents and two paired A100 seeds each, replay raised
+  final retrievals from 512 to **1,519 of 1,536**. All six replay runs
+  reached 90% training success, compared with two plain runs, both from
+  one parent. Replay adds an actor update and only 522 trials ended with
+  a hold. Frozen novelty alone reached 90% sooner than the combination in
+  all six pairs and retrieved 1,279/1,280 in five available evaluations.
+  One timed out before evaluation. Solver limits were frequent and all
+  runs discovered a retrieval early on this fixed layout.
+
 ## 2026-12-21 · Using the lift CNN for episodic novelty
 
 - **[Freeze a copy of the pretrained visual encoders for similarity search](research/discovery/README.md#independent-high-limit-checks).**

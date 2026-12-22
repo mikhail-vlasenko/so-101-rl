@@ -5,8 +5,10 @@
 retrieval from 54.2% with random features to 78.0% with frozen features.
 On the desktop, the [longer comparison](#does-changing-the-search-representation-help-ppo)
 also favored frozen features. A separate [actor replay test](#equal-experience-at-the-first-win)
-helped all three seeds capitalize on their own first wins. We did not combine
-these interventions. Neither result establishes a faster first discovery.
+helped all three seeds capitalize on their own first wins. In the
+[paired A100 runs](#a100-results), both approaches worked independently.
+Combining them delayed the 90% training threshold relative to frozen
+novelty alone. First retrieval was easy throughout.
 
 All comparisons use the existing 20-second drawer with one hidden sponge.
 The actor sees wrist RGB and motor feedback. A segmentation loss trains both
@@ -370,3 +372,49 @@ Monte Carlo advantage. The returns include the same bonus as the critic
 saw during collection. Until a win occurs, only PPO trains. Earlier wins
 lead to more replay opportunities. This comparison does not fix extra
 optimizer work across methods.
+
+### A100 results
+
+As of 23 December 2026, [Slurm and evaluation records](wave_results.csv)
+cover 38 A100 allocations, totaling 15 h 59 min 22 s. Six H100 jobs for
+seed 91411 were pending on priority. The new lift parents B and C scored
+377 and 394 of 512 on the randomized lift evaluation (seed 918731).
+
+All 36 drawer policies recorded a training retrieval by batch four
+(at most 27.79 training seconds). Four plain PPO runs then lost the
+behavior entirely. Even those four had 6–16 wins in the first ten batches.
+The two successes for plain PPO both came from parent C.
+
+| Method | A, out of 256 each | B | C | Median steps to 90% | Held at 20 s across evaluated trials |
+|---|---:|---:|---:|---:|---:|
+| Plain PPO | 0 / 0 | 0 / 0 | 256 / 256 | 4 of 6 missed | 234/1,536 |
+| Actor replay | 255 / 249 | 254 / 252 | 254 / 255 | 6.35M | 522/1,536 |
+| Frozen novelty | 256 / 256 | 256 / 255 | missing / 256 | 4.31M | 495/1,280 |
+| Frozen + replay | 254 / 248 | 249 / 255 | 255 / 256 | 6.52M | 795/1,536 |
+
+Scores use deterministic actions on the same 256 fixed-layout starts
+(seed 7849, DR off), in training seed order 48163 / 60289. The threshold
+uses a rolling ten-batch training average. Frozen novelty reached 90%
+earlier than the combination in all six pairs, including the partial run.
+Median training time to that threshold was 8.2 versus 14.1 minutes.
+On C, even plain PPO reached 90% sooner than replay alone on both seeds.
+
+On A, EMA scored 255 / 256 and retained 236 / 255, versus 229 / 234
+retained with frozen novelty. Each won one seed on time to 90%.
+EMA with replay scored 254 / 254 and retained 165 / 179. Changing mask
+weight alone rescued one of eight runs (0.01 on seed 60289). Weight
+0.03, no masks and a linear ramp all scored zero on both seeds.
+
+Retrieval only requires a 0.4 s hold. The last column measures the
+hold condition at the end of the full episode. Some learned policies
+triggered solver limits frequently, up to 179/256 trials. Treat these
+as standard evaluation scores pending independent high-limit checks.
+
+Both timeouts used frozen novelty on C. Job 30770510 completed training
+and evaluation, including a readable final metrics file. Job 30770504
+stopped at 8,816,728 steps with 2,547/2,560 recent training wins and no
+final evaluation. Blank fields denote unavailable measurements or missed
+thresholds. The CSV extends the training report with Slurm state and
+elapsed seconds, parent lift scores, the first winning batch and its end
+time (`firstBatch`, `firstSec`), and time at `step90` (`sec90`).
+The `first` field counts wins in batch one.

@@ -79,11 +79,11 @@
 
 ## Drawer retrieval
 
-- Cross frozen lift novelty with success-only actor replay on the same
-  lift parents and paired seeds. Include slow PPO, match total active
-  samples including reward-free training and test held-out retrieval
-  and retention at 20 s. Separate actor replay from extra optimizer steps
-  with a matched random-trajectory control.
+- Recheck replay and novelty policies on fresh drawer starts with higher
+  solver limits. Measure retrieval and retention at 20 s separately.
+  Audit step409 of 30770504 as a partial checkpoint.
+- Compare success replay with an extra update on random trajectories and
+  slow PPO at equal active steps across lift parents.
 - Compare scratch and transferred drawer GRUs across independent lift
   parents at equal active steps. Pair PPO seeds and compare fixed progress,
   visit decay, Dirichlet and no bonus. Measure retention and time to
