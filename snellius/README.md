@@ -104,9 +104,10 @@ tail -40 slurm-JOBID.log
 sacct -j JOBID --format=JobID,State,Elapsed,ExitCode
 ```
 
-The default request is one A100 for up to 20 minutes. To override resources
-use Slurm environment variables, for example
-`SBATCH_PARTITION=gpu_h100 SBATCH_TIMELIMIT=01:00:00 bash snellius/submit.sh lift.seconds=1800`.
+The default request is one full A100 on `gpu_a100` for up to 20 minutes.
+Keep this partition unless the user explicitly requests an H100. To
+allow an hour on the A100, use
+`SBATCH_TIMELIMIT=01:00:00 bash snellius/submit.sh lift.seconds=1800`.
 Set SBATCH_ACCOUNT if required by the allocation. Each job runs training and
 then evaluates final.pt using policy actions only. Two PPO updates check the pipeline only.
 For a [staged lift run](../training.md#gradual-lift-curriculum),

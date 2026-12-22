@@ -127,6 +127,8 @@ the chart legend. Name the difference being tested, e.g. `low-lr` and
 
 Run experiments on Snellius **only with the user's authorization**, within
 the agreed compute budget. An open session alone does not grant permission.
+Follow the [Snellius skill](snellius/skills/snellius/SKILL.md). Request a
+full A100 on `gpu_a100` unless the user explicitly requests an H100.
 
 Use the [Doornode shell and budget ledger](snellius/controller.md) from the main desktop
 checkout, even for experiments on other branches. For shell access use
