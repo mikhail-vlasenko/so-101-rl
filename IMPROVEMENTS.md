@@ -4,6 +4,16 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-23 · Multitask transfer on A100
+
+- **[Object selection helped unseen brick right](research/multitask.md#a100-holdouts-checked-on-23-december).**
+  At seed 241 with 48 minutes of training, the object readout raised
+  held-out brick-right success from 153/480 to 372/480. Transfer still
+  varied sharply by instruction. The sponge-left holdout lifted the target
+  469 times but completed only 50 deliveries, compared with 467 when
+  trained on all commands. The [run counts](research/multitask_snellius.csv)
+  cover one training seed with different active step counts.
+
 ## 2026-12-21 · Direct multitask control
 
 - **[Select object features after shared vision](research/multitask.md).**

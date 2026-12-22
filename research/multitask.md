@@ -122,3 +122,20 @@ were timeouts. This repeats the local result on another GPU at the same
 training seed. The shared one-tray control scored 955/1,920. A separate
 shared model trained without brick right scored 153/480 on that pairing,
 with only 63/480 under sampled actions.
+
+### A100 holdouts checked on 23 December
+
+With the same 48-minute budget, the object readout improved unseen brick
+right from 153 to 372 wins. It still struggled on unseen sponge left.
+Each row uses a separate seed-241 policy trained on five commands.
+The lift and delivery counts refer to the omitted instruction only.
+
+| Omitted placement | Seen placements / 1,440 | Lift / 480 | Delivery / 480 | Sampled delivery / 480 |
+|---|---:|---:|---:|---:|
+| [Brick right](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30770328) | 1,390 | 477 | 372 | 350 |
+| [Sponge left](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30770329) | 1,413 | 469 | 50 | 46 |
+
+The all-command A100 policy scored 479 and 467 on those same placements.
+Both holdouts scored below their local seed-241 counterparts (464 and 268).
+The A100 runs used a time limit and the local runs used a step limit, so
+these comparisons cannot isolate the effect of GPU type.
