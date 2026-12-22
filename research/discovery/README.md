@@ -421,7 +421,7 @@ The `first` field counts wins in batch one.
 
 ## Brick transfer and self-supervised visual novelty
 
-Use `--drawer-visual-from 30749996` with `lift.drawer.object=brick`,
+The [ten jobs](brick.csv) use `--drawer-visual-from 30749996` with `lift.drawer.object=brick`,
 9M active steps and paired seeds 48163 and 60289 on A100. Only the
 object changes relative to the corresponding sponge baselines. The
 workbench brick is a red 52 × 32 × 28 mm box weighing 18 g. Its shade
