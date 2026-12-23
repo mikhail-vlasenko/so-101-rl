@@ -47,13 +47,20 @@ def read(folder, progress):
     subjects = ["sponge"] if c["study"] == "direction" else ["sponge", "brick"]
     verbs = ["hold", "left"] if c["study"] == "selection" else ["hold", "left", "right"]
     labels = [s+"_"+v for s in subjects for v in verbs]
+    placements = len(labels) - len(subjects)
+    if c["study"] == "interactions":
+        labels.extend(("drawer_open", "drawer_close", "switch_high", "switch_low"))
+    if total != n*len(labels):
+        raise ValueError(f"{folder}: unexpected number of trials")
     for name in labels:
         key = name.removeprefix("sponge_") if c["study"] == "direction" else name
         result[name] = round(score[key+"_success"]*n)
+        if key+"_touch" in score:
+            result[name+"_touch"] = round(score[key+"_touch"]*n)
     if sum(result[k] for k in labels) != success:
         raise ValueError(f"{folder}: incorrect goal total")
     result["all_placements"] = round(score["all_placements" if "all_placements" in score else "both_trays"]*n)
-    wrong = round(score["wrong_tray"]*n*(len(labels)-len(subjects)))
+    wrong = round(score["wrong_tray"]*n*placements)
     other = round(score["wrong_object"]*total) if len(subjects)>1 else 0
     if wrong+other != failed:
         raise ValueError(f"{folder}: incomplete failure attribution")
