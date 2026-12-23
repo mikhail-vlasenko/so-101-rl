@@ -1,0 +1,18 @@
+# @package _global_
+defaults:
+  - recurrent
+  - _self_
+lift:
+  sort:
+    study: interactions
+    object_x: 0.218  # leave shoulder clearance while trays sit forward of the fixtures
+    # With curriculum.enabled, start with only relevant loose objects.
+    mix_start: 0.20
+    mix_end: 0.50
+  machine:
+    center_x: 0.172
+  drawer:
+    travel_m: 0.05
+    open_m: 0.041
+  workspace:
+    ee_low: [0.10, -0.10, 0.12]

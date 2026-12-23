@@ -60,7 +60,7 @@ def _arm_bank(env, rng):
             poses.append(q)
             transforms.append(np.vstack([rotation, -data.cam_xpos[cam] @ rotation]))
             if len(poses) == w.bank_size:
-                return np.array(poses), torch.tensor(np.hstack(transforms), device="cuda",
+                return np.array(poses), torch.tensor(np.hstack(transforms), device=env.q.device,
                                                       dtype=torch.float32)
     raise RuntimeError(f"Only {len(poses)}/{w.bank_size} workspace poses found. Check start bounds")
 
@@ -208,7 +208,11 @@ class Workspace:
                 pixels = self.visible_pixels(env)
             if pair:
                 # The requested subject must never change pose rejection.
-                pixels = torch.minimum(pixels, (self.seg[..., 0] == pair.geom).sum(1))
+                brick = (self.seg[..., 0] == pair.geom).sum(1)
+                if env.sort.controls:
+                    pixels.masked_fill_(~env.sort.show_sponge, self.cfg.min_pixels)
+                    brick.masked_fill_(~env.sort.show_brick, self.cfg.min_pixels)
+                pixels = torch.minimum(pixels, brick)
             if env.machine and env.machine.c.single_tray:
                 # The delivery starts should expose the available drawer in wrist RGB.
                 _, end, near, far = env.machine.tray_ids
@@ -221,7 +225,7 @@ class Workspace:
                 retry |= (eye[:, 2] < self.cfg.camera_clearance)
                 retry |= (eye-env.xyz).norm(dim=1) < self.radius+self.cfg.camera_clearance
             if not retry.any():
-                if not env.desk:
+                if not env.desk and not (env.sort and env.sort.masks is not None):
                     env.rc.render_seg.fill_(False)
                 self.attempts = attempt
                 return q, raw

@@ -16,6 +16,8 @@ from src.policy.instruction import SIDES, SUBJECTS, encode, uses_pair
 from src.sim.geometry import FOREIGN_CONTACT, TRAY_CONTACT
 from src.tasks.lift import hold_progress
 from src.tasks.placement import footprint, placement, settled
+from src.workbench.interactions import COMMANDS, Controls, add_controls
+from src.workbench.masks import Masks
 from src.workbench.objects import Pair
 from src.workbench.world import Goal, TRAYS, TRAY_COLORS, add_fixture, add_object
 
@@ -34,9 +36,11 @@ def vocabulary(c):
     if c.study == "direction":
         goals = direct_goals(("sponge",), SIDES)
         return goals, [g.destination or g.relation for g in goals], list(range(len(goals)))
-    if c.study not in ("selection", "combined", "composition"):
+    if c.study not in ("selection", "combined", "composition", "interactions"):
         raise ValueError(f"Unknown Workbench study {c.study}")
     goals = direct_goals(SUBJECTS, SIDES[:1] if c.study == "selection" else SIDES)
+    if c.study == "interactions":
+        goals += COMMANDS
     names = [g.subject+"_"+(g.destination or g.relation) for g in goals]
     if c.study == "composition":
         if c.holdout not in [name for name, g in zip(names, goals, strict=True) if g.destination]:
@@ -49,7 +53,7 @@ def vocabulary(c):
 def goal_history(w):
     """Reject contaminated transfers, including indirect exposure in earlier stages."""
     goals, _, allowed = vocabulary(w.sort)
-    current = {goals[i].subject+"_"+(goals[i].destination or "hold") for i in allowed}
+    current = {goals[i].subject+"_"+(goals[i].destination or goals[i].relation) for i in allowed}
     if w.init_checkpoint is not None:
         parent = OmegaConf.load(Path(w.init_checkpoint).parent/"config.yaml")
         if "goal_history" in parent:
@@ -75,6 +79,8 @@ def add_trays(spec, w):
     if uses_pair(w):
         # Until the first reset, keep the brick clear of the pose-bank check.
         add_object(spec, "brick").pos = [1., -1., 1.]
+        if w.sort.study == "interactions":
+            add_controls(spec, w)
 
 
 class Sort:
@@ -99,7 +105,8 @@ class Sort:
         self.r = w.sort.reward
         self.jitter = env.q.new_tensor(list(w.sort.xy_jitter))
         self.yaw = w.sort.yaw_jitter
-        self.origin = env.q.new_tensor([c.center_x, 0.])
+        x = w.sort.object_x if "object_x" in w.sort else c.center_x
+        self.origin = env.q.new_tensor([x, 0.])
         self.colors = env.q.new_tensor([list(w.sort.tray_rgb) if self.direct else TRAY_COLORS[name]
                                         for name in TRAYS])
         self.rgba = wp.to_torch(env.m.geom_rgba)
@@ -113,8 +120,21 @@ class Sort:
         self.bounds = env.q.new_tensor(env.model.geom_size[base, :2]-c.wall)
         if c.pitch < self.bounds[1].item()+c.wall+self.jitter[1].item()+env.half[0].norm().item():
             raise ValueError("Sponge spawn can overlap a tray")
+        self.controls = None
+        if self.direct and w.sort.study == "interactions":
+            if not 0 <= w.sort.mix_start < w.sort.mix_end <= 1:
+                raise ValueError("Expected 0 <= mix_start < mix_end <= 1")
+            self.controls = Controls(env, jaw)
+            self.drawer_goals = torch.tensor([g.subject == "drawer" for g in self.goals], device=env.q.device)
+            self.switch_goals = torch.tensor([g.subject == "switch" for g in self.goals], device=env.q.device)
+            self.positive = torch.tensor([g.relation in ("open", "high") for g in self.goals], device=env.q.device)
+        self.masks = None
+        if w.hiwonder.segmentation_weight and not env.audit:
+            if "single_cnn" not in w.network or not w.network.single_cnn:
+                raise ValueError("Workbench segmentation requires recipe=recurrent or interactions")
+            self.masks = Masks(env.model, w.sort.study, env.q.device)
         self.instructions = env.q.new_tensor([
-            encode(g) if self.direct else
+            encode(g, interactions=self.controls is not None) if self.direct else
             [g.relation == "hold", g.relation == "inside", *(g.destination == t for t in TRAYS)]
             for g in self.goals])
         self.destinations = torch.tensor([(-1 if not g.destination else
@@ -138,7 +158,8 @@ class Sort:
         # pairs, equally often for every instruction, including HOLD.
         case = torch.randperm(env.n, device=env.q.device)
         pairs = env.n // (2*len(self.allowed))
-        self.flips = round(self.layout_level*pairs)
+        # Interactions always balance both slot orders, even in isolated starts.
+        self.flips = pairs if self.controls else round(self.layout_level*pairs)
         layout = (case % 2) * (case // (2*len(self.allowed)) < self.flips)
         self.swap = torch.zeros_like(layout) if self.direct else layout
         for side, ids in enumerate(self.trays):
@@ -147,7 +168,17 @@ class Sort:
             self.pair.place(self, layout)
         else:
             self.place_object(env.sponge, env.half)
-        self.instruct(env, self.training_ids[case // 2 % len(self.allowed)])
+        goal = self.training_ids[case // 2 % len(self.allowed)]
+        if self.controls:
+            self.controls.reset()
+            mixed = case // (2*len(self.allowed)) < round(self.layout_level*pairs)
+            self.show_sponge = mixed | (~self.brick_goals[goal] & ~self.drawer_goals[goal] & ~self.switch_goals[goal])
+            self.show_brick = mixed | self.brick_goals[goal]
+            # Preserve the original camera proposal center. Park unused bodies
+            # separately on the floor, outside the reachable workspace.
+            self.pair.sponge[:, 0].masked_fill_(~self.show_sponge, 2.)
+            self.pair.brick[:, 0].masked_fill_(~self.show_brick, 3.)
+        self.instruct(env, goal)
         self.best = torch.zeros_like(env.xyz[:, 2])
         self.carried = torch.zeros_like(self.swap, dtype=torch.bool)
         self.picked = torch.zeros_like(self.carried)
@@ -161,20 +192,29 @@ class Sort:
             self.pair.select(env, self.brick_goals[goal])
         self.goal = goal
         destination = self.destinations[goal]
-        self.hold = destination < 0
+        self.placement = destination >= 0
+        self.hold = ~self.placement
+        if self.controls:
+            self.controls.instruct(self.drawer_goals[goal], self.switch_goals[goal], self.positive[goal])
+            self.hold = self.hold & ~self.controls.active
         self.command = self.instructions[goal]
         self.side = (destination % 2) ^ self.swap
-        self.target_y = torch.where(self.hold, 0., (1-2*self.side.float())*self.c.pitch)
+        self.target_y = torch.where(~self.placement, 0., (1-2*self.side.float())*self.c.pitch)
 
     def privileged(self):
-        return torch.stack([self.target_y/self.c.pitch, self.carried, self.best,
+        state = torch.stack([self.target_y/self.c.pitch, self.carried, self.best,
                             self.rest/self.c.settle_ticks], 1)
+        if self.controls:
+            state = torch.cat((state, self.controls.privileged()), 1)
+        return state
 
     def step(self, env, flags):
         c, r = self.c, self.r
         live = ~self.done
         if self.pair:
             self.wrong_object |= live & (self.pair.other_z >= self.pair.wrong_height)
+            if self.controls:
+                self.wrong_object |= live & self.controls.active & (env.xyz[:, 2] >= self.pair.wrong_height)
             live = live & ~self.wrong_object
         grip = live & env.grasp & env.free
         high = env.substeps()[2]
@@ -196,11 +236,15 @@ class Sort:
         distance = (env.xyz-env.ee).norm(dim=1)
         speed, spin = (self.pair.velocity if self.pair else self.velocity).split(3, 1)
         at_rest = settled(self.released, distance, speed.norm(dim=1), spin.norm(dim=1), c)
-        self.rest = (self.rest+1)*at_rest
-        placed = live & ~self.hold & (self.rest >= c.settle_ticks)
+        if self.controls:
+            fixture_gain, fixture_won = self.controls.step(env, flags, self)
+        self.rest = torch.where(self.placement, (self.rest+1)*at_rest, self.rest)
+        placed = live & self.placement & (self.rest >= c.settle_ticks)
         correct = (y < 0) == self.side
         self.wrong |= placed & ~correct
         won = live & ((self.hold & held) | (placed & correct))
+        if self.controls:
+            won |= live & fixture_won
         env.success = env.success | won
         self.done = env.success | self.wrong | self.wrong_object
 
@@ -208,11 +252,13 @@ class Sort:
         height = ((z-env.base_z)/(env.height-env.base_z)).clamp(0, 1)
         carry = (1-torch.hypot(x-c.center_x, y-self.target_y)/c.pitch).clamp(0, 1)
         progress = reach + r.touch*env.touch + r.grasp*env.grasp + r.lift*grip*height
-        progress += c.reward.carry*grip*~self.hold*carry
-        landed = self.released & correct & ~self.hold
+        progress += c.reward.carry*grip*self.placement*carry
+        landed = self.released & correct & self.placement
         set_down = (c.reward.reach+r.touch+r.grasp+r.lift+c.reward.carry+r.release
                     + (distance/c.withdraw).clamp_max(1))
         progress = torch.where(landed, set_down, progress)
+        if self.controls:
+            progress = torch.where(self.controls.active, fixture_gain, progress)
         gain = (progress-self.best).clamp_min(0)*live
         self.best += gain
         return gain + r.complete*won - c.reward.effort*env.actions.square().sum(1)*live
@@ -226,19 +272,22 @@ class Sort:
             metrics["wrong_object"] = self.wrong_object.float().mean()
             metrics["hold_success"] = (env.success & self.hold).sum()/self.hold.sum()
         for i, name in enumerate(SIDES[:len(self.trays)]):
-            placement = (self.side == i) & ~self.hold
+            placement = (self.side == i) & self.placement
             metrics[name+"_success"] = (env.success & placement).sum()/placement.sum()
         if self.pair or not self.direct:
-            original = (layout == 0) & ~self.hold
+            original = (layout == 0) & self.placement
             metrics["original_success"] = (env.success & original).sum()/original.sum()
             if self.flips:
-                swapped = (layout == 1) & ~self.hold
+                swapped = (layout == 1) & self.placement
                 metrics["swapped_success"] = (env.success & swapped).sum()/swapped.sum()
         for i in self.allowed:
             name = self.names[i]
             mask = self.goal == i
             metrics[name+"_success"] = (env.success & mask).sum()/mask.sum()
-            metrics[name+"_lift"] = (self.picked & mask).sum()/mask.sum()
-        metrics["wrong_tray"] = self.wrong.sum()/(~self.hold).sum()
+            if self.goals[i].subject in SUBJECTS:
+                metrics[name+"_lift"] = (self.picked & mask).sum()/mask.sum()
+            else:
+                metrics[name+"_touch"] = (self.controls.touched & mask).sum()/mask.sum()
+        metrics["wrong_tray"] = self.wrong.sum()/self.placement.sum()
         metrics["solver_limit"] = (env.overflow != 0).float().mean()
         return metrics

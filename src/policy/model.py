@@ -5,12 +5,13 @@ import math
 import torch
 from torch import nn
 
-from src.policy.instruction import SUBJECTS, subject_bits, uses_pair
+from src.policy.instruction import SUBJECTS, mask_channels, subject_bits, uses_pair
 from src.policy.settings import rgb_size
 from src.policy.temporal import TemporalTransformer
 from src.tasks import drawer, sponge_machine
 
 VISUAL_FEATURES = 64
+MOTOR_INPUTS = 24
 
 
 def policy_rgb(rgb, mode):
@@ -84,7 +85,84 @@ class Correction(nn.Module):
         return self.geometry(features)
 
 
-class Policy(nn.Module):
+class WristPolicy(nn.Module):
+    def episode(self):
+        return Episode(self)
+
+    def prepare(self, rgb):
+        """Convert raw frames to the HWC signal stored in the rollout."""
+        return policy_rgb(rgb, self.mode)
+
+    def pixels(self, prepared):
+        x = prepared.permute(0, 3, 1, 2)
+        x = (x-.5)*2
+        if self.mode == "detail2":
+            # Replicated kernels then compute the original 2x2 average at init.
+            x = nn.functional.pixel_unshuffle(x, 2)*.25
+        return x
+
+    def forward(self, rgb, state, hidden=None, steps=1, *, positions=None):
+        return self.forward_prepared(self.prepare(rgb), state, hidden, steps, positions=positions)[:5]
+
+
+class RecurrentPolicy(WristPolicy):
+    """Initialize every GRU layer from the instruction once per episode."""
+    correction = None
+    sensors_only = False
+
+    def __init__(self, w, state_dim, critic_dim):
+        super().__init__()
+        n, p = w.network, w.ppo
+        self.mode = w.input_mode
+        self.rgb_size = rgb_size(w.size, self.mode)
+        if (not uses_pair(w) or w.memory != "gru" or w.alignment or w.sort.object_readout
+                or w.init_checkpoint or p.geometry_weight or n.extra_convs or not p.adaptive_spread
+                or self.mode != "area2" or self.rgb_size != 32 or w.hiwonder.segmentation_weight < 0):
+            raise ValueError("Use the recurrent Workbench recipe with 32 px RGB and scratch initialization")
+        self.mask_channels = mask_channels(w.sort.study)
+        self.sequence = w.episode_ticks
+        self.rho = p.noise_rho
+        self.bounds = math.log(p.spread_min), math.log(p.spread_max)
+        c, h = n.channels, n.hidden
+        self.image = Encoder(
+            [nn.Conv2d(3, c, 3, 2, 1), nn.SiLU(), nn.Conv2d(c, c, 3, 1, 1), nn.SiLU()],
+            nn.Conv2d(c, c, 3, 2, 1), nn.SiLU(), nn.Flatten(),
+            nn.Linear(c*8*8, 128), nn.LayerNorm(128), nn.SiLU())
+        self.goal = nn.Linear(state_dim-MOTOR_INPUTS, n.layers*h)
+        self.gru = nn.GRU(128+MOTOR_INPUTS, h, n.layers)
+        # Give the initial command a long-lived path through the update gates.
+        for _, _, bias, _ in self.gru.all_weights:
+            nn.init.constant_(bias[h:2*h], 3.)
+        self.actor = nn.Sequential(*dense_layers(h, n.actor, nn.SiLU, 6), nn.Tanh())
+        nn.init.orthogonal_(self.actor[-2].weight, gain=.01)
+        nn.init.zeros_(self.actor[-2].bias)
+        self.logstd = nn.Parameter(torch.full((6,), p.std).log())
+        self.spread = nn.Linear(h, 6)
+        nn.init.zeros_(self.spread.weight)
+        nn.init.zeros_(self.spread.bias)
+        self.critic = nn.Sequential(*dense_layers(critic_dim, n.critic, nn.ELU, 1))
+
+    def forward_prepared(self, rgb, state, hidden=None, steps=1, *, positions=None, decoder=None):
+        visual, spatial = self.image(self.pixels(rgb))
+        logits = decoder.decode(spatial) if decoder is not None else None
+        inputs = torch.cat((visual, state[:, :MOTOR_INPUTS]), 1)
+        if positions is not None:
+            index, total = positions
+            inputs = inputs.new_zeros(total, inputs.size(1)).index_copy(0, index, inputs)
+        sequence = inputs.view(steps, -1, inputs.size(1))
+        if hidden is None:
+            # PPO keeps complete time-major episodes. Every first tick is live.
+            goal = self.goal(state[:sequence.size(1), MOTOR_INPUTS:]).tanh()
+            hidden = goal.view(len(goal), self.gru.num_layers, -1).transpose(0, 1).contiguous()
+        outputs, hidden = self.gru(sequence, hidden)
+        outputs = outputs.flatten(0, 1)
+        if positions is not None:
+            outputs = outputs[index]
+        logstd = (self.logstd+self.spread(outputs)).clamp(*self.bounds)
+        return self.actor(outputs), None, visual, hidden, logstd, outputs, logits
+
+
+class Policy(WristPolicy):
     def __init__(self, w, state_dim, critic_dim):
         super().__init__()
         p = w.ppo
@@ -160,24 +238,6 @@ class Policy(nn.Module):
     @property
     def memory(self):
         return self.transformer if self.transformer is not None else self.gru
-
-    def episode(self):
-        return Episode(self)
-
-    def prepare(self, rgb):
-        """Convert raw frames to the HWC signal stored in the rollout."""
-        return policy_rgb(rgb, self.mode)
-
-    def pixels(self, prepared):
-        x = prepared.permute(0, 3, 1, 2)
-        x = (x-.5)*2
-        if self.mode == "detail2":
-            # Replicated kernels then compute the original 2x2 average at init.
-            x = nn.functional.pixel_unshuffle(x, 2)*.25
-        return x
-
-    def forward(self, rgb, state, hidden=None, steps=1, *, positions=None):
-        return self.forward_prepared(self.prepare(rgb), state, hidden, steps, positions=positions)[:5]
 
     def forward_prepared(self, rgb, state, hidden=None, steps=1, *, positions=None, decoder=None):
         """Score stored frames once, optionally decoding masks from both shared maps."""
@@ -256,10 +316,16 @@ class Policy(nn.Module):
         return "scratch" if fresh_critic else "transfer"
 
 
+def build_policy(w, state_dim, critic_dim):
+    if "single_cnn" in w.network and w.network.single_cnn:
+        return RecurrentPolicy(w, state_dim, critic_dim)
+    return Policy(w, state_dim, critic_dim)
+
+
 def policy(env, *, settings=None):
     state, critic = env.observe()
     w = env.w if settings is None else settings
-    return Policy(w, state.size(1), critic.size(1)).to(
+    return build_policy(w, state.size(1), critic.size(1)).to(
         device=state.device, memory_format=torch.channels_last)
 
 

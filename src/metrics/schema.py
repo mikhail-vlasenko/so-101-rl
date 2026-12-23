@@ -35,7 +35,7 @@ def run_config(cfg):
         label = cfg["sort"].get("study", "shuffled")
         if cfg["curriculum"]["enabled"]:
             if "study" in cfg["sort"]:
-                curriculum = "object_order"
+                curriculum = "scene_mix" if label == "interactions" else "object_order"
             else:
                 label, curriculum = "layout_curriculum", "tray_layout"
     elif machine["enabled"]:
@@ -53,6 +53,8 @@ def run_config(cfg):
     origin = f"from{cfg['parent_job']}" if "parent_job" in cfg else cfg["actor_init"]
     sensor = task == "drawer" and drawer["sensors_only"]
     masks = drawer["masks"] if task == "drawer" else "lift"
+    if task == "sort":
+        masks = "interactions" if label == "interactions" else "tabletop"
     cfg.update(training_stack="torchrl", task=task, experiment=label, origin=origin,
                curriculum_type=curriculum, critic_inputs="sensors" if sensor else "privileged",
                action_spread="adaptive" if ppo["adaptive_spread"] else "global",
@@ -60,7 +62,7 @@ def run_config(cfg):
                exploration=drawer["curiosity"]["method"] if task == "drawer" else "none",
                memory_supervision=task == "sponge_machine" and machine["memory_weight"] > 0,
                geometry_supervision=bool(cfg["alignment"] and ppo["geometry_weight"]),
-               segmentation=masks if desk["enabled"] and desk["segmentation_weight"] else "none",
+               segmentation=masks if (desk["enabled"] or task == "sort") and desk["segmentation_weight"] else "none",
                latency_enabled=cfg["latency"]["enabled"], sensor_randomization=bool(cfg["dr"]["scale"]),
                motor_randomization=bool(cfg["dynamics"]["scale"]), domain_randomization=randomized(cfg),
                short_ticks=cfg["horizon"], deadline_ticks=cfg["episode_ticks"] or cfg["horizon"],

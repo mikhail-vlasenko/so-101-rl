@@ -8,6 +8,7 @@ import math
 
 import torch
 
+from src.sim.geometry import HANDLE_CONTACT
 from src.tasks.placement import Support
 
 EXTRA = 3
@@ -103,5 +104,5 @@ class Drawer:
         self.unlocked = self.opened
         self.peak = torch.maximum(self.peak, self.position)
         self.opened = self.peak >= self.threshold
-        self.contact = ((flags & 32) != 0).any(0)
+        self.contact = ((flags & HANDLE_CONTACT) != 0).any(0)
         self.touched |= self.contact

@@ -10,7 +10,9 @@ GRASP_MAX_DISTANCE_M = 0.05
 # only the tray floor can support a placement. Rim contact is neutral.
 SUPPORT_CONTACT = 4
 FOREIGN_CONTACT = 8
+HANDLE_CONTACT = 32
 TRAY_CONTACT = 64
+SWITCH_CONTACT = 128
 
 
 # Resting orientations of the box: which body axis is vertical (with sign) and

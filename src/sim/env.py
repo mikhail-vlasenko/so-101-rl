@@ -185,6 +185,7 @@ class LiftEnv:
         if sorting:
             from src.workbench.sort import Sort
             self.sort = Sort(self, jaw, TRAY, TRAY_WALL)
+        self.controls = self.sort.controls if sorting else None
         self.jaw = wp.array(jaw, dtype=int)
         rng = np.random.default_rng(w.eval_seed if evaluation else w.seed)
         self.workspace = Workspace(self, rng) if randomized else None
@@ -240,6 +241,10 @@ class LiftEnv:
         self._render_geometry(data)
 
     def _render_geometry(self, data):
+        if self.controls:
+            from src.workbench.interactions import indicator
+            wp.launch(indicator, self.n, inputs=[data.qpos, self.m.geom_rgba,
+                                                self.controls.pos, self.controls.light])
         mjw.refit_bvh(self.m, data, self.rc)
         mjw.render(self.m, data, self.rc)
         if self.desk:
@@ -257,6 +262,10 @@ class LiftEnv:
         self.table_buffer.zero_()
         for k in range(self.steps):
             wp.copy(d.ctrl, self.applied[k])
+            if self.controls:
+                from src.workbench.interactions import detent
+                c = self.controls
+                wp.launch(detent, self.n, inputs=[d.qpos, d.qfrc_applied, c.pos, c.dof, c.weight])
             mjw.step(self.m, d)
             if self.latency:
                 self.latency.record(self, k)

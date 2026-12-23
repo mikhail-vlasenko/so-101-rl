@@ -36,6 +36,12 @@ def trial(env, net, *, sample=False):
             if task.pair:
                 torch.testing.assert_close(task.pair.order, order)
         task.instruct(env, torch.full_like(task.goal, i))
+        if task.controls:
+            # Only the requested device changes to its opposite endpoint.
+            # Refresh RGB before the actor receives its one instruction.
+            env.render()
+            env.capture_image()
+            condition.initial += (env.q.clone(),)
         actor = net.episode()
         noise = ActionNoise(env, net, env.limit) if sample else None
         won, done = [], []
@@ -52,7 +58,10 @@ def trial(env, net, *, sample=False):
         env.check()
         name = task.names[i]
         scores[name+"_success"] = env.success.float().mean().item()
-        scores[name+"_lift"] = task.picked.float().mean().item()
+        if goal.relation in ("hold", "inside"):
+            scores[name+"_lift"] = task.picked.float().mean().item()
+        else:
+            scores[name+"_touch"] = task.controls.touched.float().mean().item()
         if task.pair:
             wrong_objects.append(task.wrong_object)
             scores[name+"_wrong_object"] = task.wrong_object.float().mean().item()
@@ -62,7 +71,7 @@ def trial(env, net, *, sample=False):
         limits.append(env.overflow != 0)
         if goal.destination:
             mistakes.append(task.wrong)
-    # All instructions see identical starts. Keep the shared scorer's
+    # All instructions share the arm and loose object starts. Keep the scorer's
     # per-tick weighting across all trials, including wrong-tray terminals.
     count = len(task.goals)
     condition.episodes.pool_repeats(env.limit, count)

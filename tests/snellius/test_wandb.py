@@ -223,3 +223,15 @@ def test_local_sort_curriculum_publishes_matched_results(tmp_path, monkeypatch):
     assert run.summary["eval/terminal_failure"] == .25
     assert run.summary["eval_sort/both_trays"] == .25
     assert "eval/success_full_mean_dr_on" not in run.summary
+
+
+def test_interactions_filters_and_goal_metrics():
+    cfg = run_config(run_settings("interactions", "lift.curriculum.enabled=true"))
+    assert cfg["curriculum_type"] == "scene_mix"
+    assert cfg["segmentation"] == "interactions"
+    assert not cfg["domain_randomization"] and not cfg["geometry_supervision"]
+    ablation = run_config(run_settings("interactions", "lift.hiwonder.segmentation_weight=0."))
+    assert ablation["segmentation"] == "none" and ablation["curriculum_type"] == "fixed"
+    assert run_config(run_settings("recurrent"))["segmentation"] == "tabletop"
+    metrics = training_metrics(dict(switch_high_success=.5, drawer_close_success=.25), cfg["task"])
+    assert metrics == {"sort/switch_high_success": .5, "sort/drawer_close_success": .25}

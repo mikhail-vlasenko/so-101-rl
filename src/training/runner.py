@@ -46,9 +46,10 @@ def train(out, cfg):
                                      reset_spread=w.ppo.reset_spread)
     elif w.ppo.init_spread_multiplier != 1. or w.ppo.reset_spread:
         raise ValueError("init_spread_multiplier requires a checkpoint, as does reset_spread")
-    weight = w.hiwonder.segmentation_weight if env.desk else 0.
-    # Initialize even for zero weight to match the ablation RNG stream.
-    decoder = Segmentation(net).cuda().to(memory_format=torch.channels_last) if env.desk else None
+    mask_training = env.desk or (env.sort and env.sort.masks is not None)
+    weight = w.hiwonder.segmentation_weight if mask_training else 0.
+    # Workbench reseeds the scene and action streams below.
+    decoder = Segmentation(net).cuda().to(memory_format=torch.channels_last) if mask_training else None
     if w.init_decoder is not None:
         if not weight:
             raise ValueError("Loading a mask decoder requires segmentation supervision")
@@ -97,6 +98,9 @@ def train(out, cfg):
                 env.easy_count = curriculum.easy_count(next_iteration)
                 next_level = curriculum.level(next_iteration)
                 if env.sort:
+                    if env.sort.controls:
+                        start_mix, end_mix = w.sort.mix_start, w.sort.mix_end
+                        next_level = min(1., max(0., (fraction-start_mix)/(end_mix-start_mix)))
                     env.sort.layout_level = next_level
                 elif next_level != env.randomization:
                     apply_level(env, w, next_level)
@@ -139,7 +143,10 @@ def train(out, cfg):
                 promoted = task.schedule.observe(gate)
                 if promoted:
                     print(f"Machine advancing to {task.schedule.stage}, delay {task.schedule.ticks}", flush=True)
-            if curriculum and env.sort:
+            if curriculum and env.sort and env.sort.controls:
+                level = next_level
+                metrics_row.update(curriculum_level=level, curriculum_progress=level)
+            elif curriculum and env.sort:
                 level = next_level
                 metrics_row.update(curriculum.sort_position(level))
                 rates = tuple(metrics_row[key] for key in env.sort.gate_keys)

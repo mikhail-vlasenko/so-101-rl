@@ -179,6 +179,8 @@ class PPO:
             frame.copy_(net.prepare(env.rgb))
             if env.desk and w.hiwonder.segmentation_weight:
                 labels.append(env.desk.labels)
+            elif "sort" in w and env.sort.masks is not None:
+                labels.append(env.sort.masks.labels(env.workspace.seg))
             state, critic = env.observe()
             mean, logstd = actor.distribution_prepared(frame, state)
             if self.memory_weight:

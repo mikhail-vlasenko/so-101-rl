@@ -1,0 +1,101 @@
+"""Passive drawer and two-position vertical switch for the shared tabletop."""
+import mujoco
+import torch
+import warp as wp
+
+from src.sim.contacts import PULL_BAR, PADDLE
+from src.sim.geometry import HANDLE_CONTACT, SWITCH_CONTACT
+from src.tasks.drawer import add_cabinet, Drawer
+from src.workbench.world import Goal
+
+COMMANDS = (Goal("open", "drawer"), Goal("close", "drawer"),
+            Goal("high", "switch"), Goal("low", "switch"))
+TRAVEL = .05
+HIGH = .85*TRAVEL
+
+
+def add_controls(spec, w):
+    pitch = w.machine.pitch
+    add_cabinet(spec, w.drawer, y=pitch)
+    for name in ("cabinet", "drawer"):
+        spec.body(name).pos[0] = .348
+    post = spec.worldbody.add_body(name="switch", pos=[.32, -pitch, 0])
+    box = mujoco.mjtGeom.mjGEOM_BOX
+    post.add_geom(name="switch_post", type=box, size=[.015, .044, .064],
+                  pos=[0, 0, .064], rgba=[.17, .22, .32, 1])
+    post.add_geom(name="indicator", type=box, size=[.013, .026, .003],
+                  pos=[0, 0, .131], rgba=[.04, .07, .04, 1])
+    lever = spec.worldbody.add_body(name="toggle", pos=[.28, -pitch, .046])
+    lever.add_joint(name="toggle_slide", type=mujoco.mjtJoint.mjJNT_SLIDE,
+                    limited=True, range=[0, TRAVEL], axis=[0, 0, 1], damping=1.5)
+    lever.add_geom(name="paddle", type=box, size=[.024, .031, .007],
+                   mass=.025, rgba=[.98, .59, .06, 1])
+
+
+@wp.kernel
+def detent(q: wp.array2d[float], force: wp.array2d[float], pos: int, dof: int, weight: float):
+    # Counterbalance gravity. A spring snaps to the nearer stop after crossing center.
+    i = wp.tid()
+    z = q[i, pos]
+    stop = wp.where(z > TRAVEL*.5, TRAVEL, 0.)
+    force[i, dof] = weight + 18.*(stop-z)
+
+
+@wp.kernel
+def indicator(q: wp.array2d[float], colors: wp.array2d[wp.vec4], pos: int, light: int):
+    i = wp.tid()
+    colors[i, light] = wp.where(q[i, pos] >= HIGH, wp.vec4(.1, 1., .12, 1.), wp.vec4(.04, .07, .04, 1.))
+
+
+class Controls:
+    def __init__(self, env, jaw):
+        model = env.model
+        self.drawer = Drawer(env)
+        joint = model.joint("toggle_slide")
+        self.pos, self.dof = int(joint.qposadr[0]), int(joint.dofadr[0])
+        self.z = env.q[:, self.pos]
+        self.speed = env.v[:, self.dof]
+        self.light = model.geom("indicator").id
+        toggle = model.body("toggle")
+        self.weight = float(-toggle.mass[0]*model.opt.gravity[2])
+        self.paddle = env.q.new_tensor(toggle.pos)
+        jaw[self.drawer.handle] = PULL_BAR
+        jaw[model.geom("paddle").id] = PADDLE
+
+    def reset(self):
+        self.drawer.position.copy_(torch.bernoulli(torch.full_like(self.z, .5))*self.drawer.travel)
+        self.z.copy_(torch.bernoulli(torch.full_like(self.z, .5))*TRAVEL)
+
+    def instruct(self, drawer, switch, positive):
+        self.active = drawer | switch
+        self.switch = switch
+        self.positive = positive
+        # Each commanded device must traverse its range. Other starts stay paired.
+        start = (~positive).float()
+        self.drawer.position.copy_(torch.where(drawer, start*self.drawer.travel, self.drawer.position))
+        self.z.copy_(torch.where(switch, start*TRAVEL, self.z))
+        self.touched = torch.zeros_like(drawer)
+
+    def privileged(self):
+        return torch.stack([self.drawer.position/self.drawer.travel, self.drawer.velocity,
+                            self.z/TRAVEL, self.speed, self.touched], 1)
+
+    def step(self, env, flags, task):
+        d = self.drawer
+        contact = torch.where(self.switch, ((flags & SWITCH_CONTACT) != 0).any(0),
+                              ((flags & HANDLE_CONTACT) != 0).any(0))
+        self.touched |= contact & ~task.done
+        target = torch.where(self.switch[:, None], self.paddle, d.target)
+        target[:, 0] -= torch.where(self.switch, 0., d.position)
+        target[:, 2] += torch.where(self.switch, self.z, 0.)
+        distance = (env.ee-target).norm(dim=1)
+        fraction = torch.where(self.switch, self.z/TRAVEL, d.position/d.travel)
+        progress = torch.where(self.positive, fraction, 1-fraction).clamp(0, 1)
+        threshold = torch.where(self.switch, HIGH/TRAVEL, d.threshold/d.travel)
+        still = torch.where(self.switch, self.speed, d.velocity).abs() < task.c.speed
+        ready = self.touched & (progress >= threshold) & still & ~contact
+        task.rest = torch.where(self.active, (task.rest+1)*ready, task.rest)
+        reward = task.c.reward
+        reach = reward.reach*torch.exp(-(distance/reward.reach_width).square())
+        gain = reach + self.touched*(task.r.handle + reward.carry*progress)
+        return gain, self.active & (task.rest >= task.c.settle_ticks)

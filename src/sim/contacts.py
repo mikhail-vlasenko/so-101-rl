@@ -2,13 +2,15 @@
 from mujoco_warp._src.math import quat_to_mat
 import warp as wp
 
-from src.sim.geometry import FOREIGN_CONTACT, GRASP_MAX_DISTANCE_M, SUPPORT_CONTACT, TRAY_CONTACT
+from src.sim.geometry import (FOREIGN_CONTACT, GRASP_MAX_DISTANCE_M, HANDLE_CONTACT,
+                              SUPPORT_CONTACT, SWITCH_CONTACT, TRAY_CONTACT)
 
 # Negative codes in the jaw lookup distinguish non-jaw fixture contacts.
 PULL_BAR = -2
 TRAY = -3
 TRAY_WALL = -4
 LOOSE_OBJECT = -5
+PADDLE = -6
 
 
 @wp.kernel
@@ -30,7 +32,9 @@ def contacts(count: wp.array[int], ids: wp.array[int], pair: wp.array[wp.vec2i],
             return
         # A closed gripper can hook the bar with its outer collision mesh.
         if distance[i] <= 0.0 and (jaw[a] == PULL_BAR or jaw[b] == PULL_BAR):
-            wp.atomic_or(flags, w, 32)
+            wp.atomic_or(flags, w, HANDLE_CONTACT)
+        if distance[i] <= 0.0 and (jaw[a] == PADDLE or jaw[b] == PADDLE):
+            wp.atomic_or(flags, w, SWITCH_CONTACT)
         if (a == floor or b == floor) and distance[i] <= 0.0:
             wp.atomic_or(flags, w, 16)
             # Elliptic contacts without adhesion have the normal force in

@@ -1,0 +1,37 @@
+"""Visible semantic coverage from the same wrist raster used for RGB."""
+import mujoco
+import torch
+
+from src.policy.instruction import mask_channels
+from src.sim.scene import JAW_MATERIALS, LAYERS
+from src.workbench.world import TRAYS
+
+
+class Masks:
+    def __init__(self, model, study, device):
+        jaws = {model.material(name).id for name in JAW_MATERIALS}
+        payload = model.body("wrist_payload").id
+        trays = {model.geom(name+"_base").bodyid[0] for name in TRAYS}
+        classes = torch.zeros(model.ngeom+1, mask_channels(study))
+        for i in range(model.ngeom):
+            geom = model.geom(i)
+            body = model.body(int(geom.bodyid[0]))
+            if geom.name in LAYERS:
+                classes[i, 0] = 1
+            elif geom.name == "brick":
+                classes[i, 1] = 1
+            elif model.geom_matid[i] in jaws and body.id != payload:
+                classes[i, 2] = 1
+            elif body.id in trays:
+                classes[i, 3] = 1
+            elif body.name == "drawer":
+                classes[i, 4] = 1
+            elif body.name in ("switch", "toggle"):
+                classes[i, 5] = 1
+        self.classes = classes.to(device)
+
+    def labels(self, seg):
+        ids, kinds = seg.unbind(-1)
+        ids = ids.masked_fill(kinds != int(mujoco.mjtObj.mjOBJ_GEOM), -1)
+        pixels = self.classes[ids.long()].view(len(seg), 64, 64, -1)
+        return torch.nn.functional.avg_pool2d(pixels.permute(0, 3, 1, 2), 4)

@@ -1,0 +1,17 @@
+# @package _global_
+# Shared RGB encoder, one initial instruction, recurrent motor control.
+defaults:
+  - combined
+  - _self_
+lift:
+  network:
+    single_cnn: true
+    hidden: 256
+    actor: [128]
+  alignment: false
+  reward:
+    narrow: 0.
+  ppo:
+    geometry_weight: 0.
+  hiwonder:
+    segmentation_weight: 0.12  # training-only visible masks, desk randomization stays off
