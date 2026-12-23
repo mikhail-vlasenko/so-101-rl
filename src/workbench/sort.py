@@ -13,7 +13,6 @@ import torch
 import warp as wp
 
 from src.policy.instruction import SIDES, SUBJECTS, encode, uses_pair
-from src.policy.settings import single_cnn
 from src.sim.geometry import FOREIGN_CONTACT, TRAY_CONTACT
 from src.tasks.lift import hold_progress
 from src.tasks.placement import footprint, placement, settled
@@ -57,13 +56,9 @@ def goal_history(w):
     current = {goals[i].subject+"_"+(goals[i].destination or goals[i].relation) for i in allowed}
     if w.init_checkpoint is not None:
         parent = OmegaConf.load(Path(w.init_checkpoint).parent/"config.yaml")
-        if "goal_history" in parent:
-            current.update(parent.goal_history)
-        elif parent.init_checkpoint is None and "sort" in parent and "study" in parent.sort:
-            # First direction runs predate saved ancestry and started from scratch.
-            current.update(goal_history(parent))
-        else:
+        if "goal_history" not in parent:
             raise ValueError("Cannot verify the training goals of this parent")
+        current.update(parent.goal_history)
     if w.sort.study == "composition" and w.sort.holdout in current:
         raise ValueError(f"Parent already trained on {w.sort.holdout}")
     return sorted(current)
@@ -131,9 +126,7 @@ class Sort:
             self.positive = torch.tensor([g.relation in ("open", "high") for g in self.goals], device=env.q.device)
         self.masks = None
         if w.hiwonder.segmentation_weight and not env.audit:
-            if not single_cnn(w):
-                raise ValueError("Workbench segmentation requires recipe=recurrent or interactions")
-            self.masks = Masks(env.model, w.sort.study, env.q.device)
+            self.masks = Masks(env.model, w.sort, env.q.device)
         self.instructions = env.q.new_tensor([
             encode(g, interactions=self.controls is not None) if self.direct else
             [g.relation == "hold", g.relation == "inside", *(g.destination == t for t in TRAYS)]

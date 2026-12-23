@@ -28,11 +28,10 @@ and six settled ticks. Raising the other object to 50 mm ends the trial.
 | [Shared features and explicit subject bits](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-local-objects-shared-241) | 1,397 | 1 | 0 | 1,438 |
 | [Select object features after vision](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-local-objects-readout-241) | 1,434 | 1,428 | 464 | 0 |
 
-Both use the same goal-independent visual encoders. With
-`lift.sort.object_readout=true`, a linear layer produces a vector for each
-known object. The subject selects one vector. The shared GRU, controller
-and geometry predictor use that vector, with no other subject input.
-Direction and verb stay explicit. This changes parameter count and routing
+Both used the same goal-independent visual encoders. The historical
+object readout produced a vector for each known object. The subject
+selected one vector for the shared GRU, controller and geometry predictor.
+Direction and verb stayed explicit. This changed parameter count and routing
 together. One seed cannot isolate the effect of either change.
 
 ## Can familiar objects and destinations be recombined?
@@ -87,8 +86,10 @@ events within a row. These diagnostics never change the official scores.
 
 [The local counts](multitask.csv) include W&B links, trainer wall seconds,
 actual active steps and solver-limit counts. No flagged trials were removed.
-Use [the recipe guide](../training.md#workbench-direct-instructions) and
-`python -m research.instructions RUN_DIR ...` to validate the saved metrics.
+Use the historical revisions listed below to reproduce these two-encoder
+runs. The [current recipes](../training.md#workbench-direct-instructions)
+use one CNN. Run `python -m research.instructions RUN_DIR ...` to validate
+the saved metrics.
 For the comparison above use `recipe=combined` or `recipe=composition`,
 `lift.total_steps=21100000`, the indicated `lift.seed` and
 `lift.sort.holdout` for composition. The readout is enabled for every

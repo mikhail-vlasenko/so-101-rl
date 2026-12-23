@@ -11,7 +11,10 @@ from src.policy.settings import config
 from src.training.ppo import PPO, action_params
 
 
-@pytest.mark.parametrize("recipe,layers,goals", [("recurrent", 1, 6), ("interactions", 2, 10)])
+@pytest.mark.parametrize("recipe,layers,goals", [
+    ("sort", 1, 4), ("sort_curriculum", 1, 4), ("direction", 1, 6),
+    ("selection", 1, 6), ("combined", 1, 6), ("composition", 1, 6), ("interactions", 2, 10),
+])
 def test_goal_every_tick_and_one_visual_path(tmp_path, recipe, layers, goals):
     w = config(["recipe="+recipe, f"lift.network.layers={layers}", "lift.episode_ticks=3",
                 "lift.horizon=2", "lift.ppo.batch=6", "lift.ppo.epochs=1"]).lift
@@ -64,3 +67,24 @@ def test_goal_every_tick_and_one_visual_path(tmp_path, recipe, layers, goals):
     assert (net.gru.weight_ih_l0.grad[:, -goals:].norm(dim=0) > 0).all()
     for param in (net.image[0].weight, decoder.decoder[0].weight):
         assert param.grad.norm() > 0
+
+
+def test_direction_transfers_to_combined_with_fresh_exploration():
+    parent = build_policy(config(["recipe=direction"]).lift, 30, 50)
+    child = build_policy(config(["recipe=combined"]).lift, 30, 50)
+    with torch.no_grad():
+        parent.spread.bias.fill_(.2)
+    assert child.initialize(parent.state_dict(), reset_spread=True) == "transfer"
+    rgb = torch.rand(3, 64, 64, 3)
+    state = torch.rand(3, 30)
+    before, after = parent(rgb, state), child(rgb, state)
+    torch.testing.assert_close(before[0], after[0])
+    torch.testing.assert_close(before[3], after[3])
+    assert not torch.equal(before[4], after[4])
+
+
+@pytest.mark.parametrize("override", ["lift.alignment=true", "lift.memory=feedforward", "lift.network.extra_convs=1"])
+def test_workbench_rejects_incompatible_architecture(override):
+    w = config(["recipe=combined", override]).lift
+    with pytest.raises(ValueError, match="Workbench"):
+        build_policy(w, 30, 50)

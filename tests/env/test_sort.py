@@ -168,3 +168,19 @@ def test_direction_uses_identical_trays_and_side_commands():
     assert (task.target_y[task.goal == 2] < 0).all()
     assert env.observe()[0].shape == (env.n, 30)
     assert env.required == 15*env.steps
+
+
+@pytest.mark.parametrize("recipe", ["sort", "selection"])
+def test_mask_labels_match_the_trays_present(recipe):
+    from src.workbench.masks import Masks
+    w = config(["recipe="+recipe]).lift
+    model = lift_scene(w).compile()
+    masks = Masks(model, w.sort, "cpu")
+    seg = torch.zeros((1, 64*64, 2), dtype=torch.int32)
+    seg[..., 1] = int(mujoco.mjtObj.mjOBJ_GEOM)
+    seg[:, :64*32, 0] = model.geom("teal_tray_base").id
+    seg[:, 64*32:, 0] = model.geom("orange_tray_base" if recipe == "sort" else "brick").id
+    labels = masks.labels(seg)
+    assert labels[:, 3, :8].all()
+    assert labels[:, 3 if recipe == "sort" else 1, 8:].all()
+    assert labels.sum() == 16*16

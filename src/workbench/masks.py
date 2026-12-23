@@ -8,11 +8,10 @@ from src.workbench.world import TRAYS
 
 
 class Masks:
-    def __init__(self, model, study, device):
+    def __init__(self, model, sort, device):
         jaws = {model.material(name).id for name in JAW_MATERIALS}
         payload = model.body("wrist_payload").id
-        trays = {model.geom(name+"_base").bodyid[0] for name in TRAYS}
-        classes = torch.zeros(model.ngeom+1, mask_channels(study))
+        classes = torch.zeros(model.ngeom+1, mask_channels(sort))
         for i in range(model.ngeom):
             geom = model.geom(i)
             body = model.body(int(geom.bodyid[0]))
@@ -22,7 +21,7 @@ class Masks:
                 classes[i, 1] = 1
             elif model.geom_matid[i] in jaws and body.id != payload:
                 classes[i, 2] = 1
-            elif body.id in trays:
+            elif body.name in TRAYS:
                 classes[i, 3] = 1
             elif body.name == "drawer":
                 classes[i, 4] = 1

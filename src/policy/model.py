@@ -5,8 +5,8 @@ import math
 import torch
 from torch import nn
 
-from src.policy.instruction import SUBJECTS, mask_channels, subject_bits, uses_pair
-from src.policy.settings import rgb_size, single_cnn
+from src.policy.instruction import mask_channels
+from src.policy.settings import rgb_size
 from src.policy.temporal import TemporalTransformer
 from src.tasks import drawer, sponge_machine
 
@@ -61,7 +61,7 @@ class Correction(nn.Module):
     The auxiliary branch predicts geometry from the shared features. Its
     labels never enter either actor and inference skips the prediction.
     """
-    def __init__(self, size, state_dim, channels, network, paired):
+    def __init__(self, size, state_dim, channels, network):
         super().__init__()
         c = network.channels
         self.encoder = Encoder(
@@ -71,18 +71,9 @@ class Correction(nn.Module):
             *extra_convs(c, network.extra_convs),
             nn.Flatten(), nn.Linear(c*(size//4)**2, 128), nn.LayerNorm(128), nn.SiLU())
         self.control = nn.Sequential(*dense_layers(128+state_dim+6, network.control, nn.SiLU, 6))
-        self.paired = paired
-        inputs = 128 + (len(SUBJECTS) if paired else 0)
-        self.geometry = nn.Sequential(nn.Linear(inputs, 128), nn.SiLU(), nn.Linear(128, 8))
+        self.geometry = nn.Sequential(nn.Linear(128, 128), nn.SiLU(), nn.Linear(128, 8))
         nn.init.zeros_(self.control[-1].weight)
         nn.init.zeros_(self.control[-1].bias)
-
-    def predict_geometry(self, features, state):
-        # A single scene has two possible alignment labels. Select which
-        # one to predict only after the shared image-only encoder.
-        if self.paired:
-            features = torch.cat((features, subject_bits(state)), 1)
-        return self.geometry(features)
 
 
 class WristPolicy(nn.Module):
@@ -104,8 +95,29 @@ class WristPolicy(nn.Module):
     def forward(self, rgb, state, hidden=None, steps=1, *, positions=None):
         return self.forward_prepared(self.prepare(rgb), state, hidden, steps, positions=positions)[:5]
 
+    def mean(self, rgb, state):
+        return self(rgb, state)[0]
 
-class RecurrentPolicy(WristPolicy):
+    def initialize(self, weights, *, spread_multiplier=1., reset_spread=False):
+        if not math.isfinite(spread_multiplier) or spread_multiplier <= 0:
+            raise ValueError("Expected a finite, positive initial spread multiplier")
+        if reset_spread:
+            if spread_multiplier != 1.:
+                raise ValueError("Choose either imported spread scaling or a fresh spread")
+            weights = {k: v for k, v in weights.items() if not k.startswith("spread.")}
+            weights["logstd"] = self.logstd.detach().clone()
+            if self.spread is not None:
+                weights.update({"spread."+k: v for k, v in self.spread.state_dict().items()})
+        self.load_state_dict(weights)
+        if spread_multiplier != 1.:
+            # Scale only imported exploration parameters. Loading trained weights
+            # for evaluation uses load_state_dict directly and never scales again.
+            with torch.no_grad():
+                self.logstd.add_(math.log(spread_multiplier))
+        return "transfer"
+
+
+class WorkbenchPolicy(WristPolicy):
     """Feed visual features, motor state and the complete goal to the GRU every tick."""
     correction = None
     sensors_only = False
@@ -115,11 +127,13 @@ class RecurrentPolicy(WristPolicy):
         n, p = w.network, w.ppo
         self.mode = w.input_mode
         self.rgb_size = rgb_size(w.size, self.mode)
-        if (not uses_pair(w) or w.memory != "gru" or w.alignment or w.sort.object_readout
-                or w.init_checkpoint or p.geometry_weight or n.extra_convs or not p.adaptive_spread
-                or self.mode != "area2" or self.rgb_size != 32 or w.hiwonder.segmentation_weight < 0):
-            raise ValueError("Use the recurrent Workbench recipe with 32 px RGB and scratch initialization")
-        self.mask_channels = mask_channels(w.sort.study)
+        if (w.memory != "gru" or w.alignment or p.geometry_weight or n.extra_convs
+                or not p.adaptive_spread or self.mode != "area2" or self.rgb_size != 32
+                or w.hiwonder.segmentation_weight < 0):
+            raise ValueError("Workbench requires the single 32 px CNN and GRU with adaptive spread")
+        if not 0 <= p.noise_rho < 1 or not 0 < p.spread_min < p.spread_max:
+            raise ValueError("Invalid Workbench exploration settings")
+        self.mask_channels = mask_channels(w.sort)
         self.sequence = w.episode_ticks
         self.rho = p.noise_rho
         self.bounds = math.log(p.spread_min), math.log(p.spread_max)
@@ -157,6 +171,8 @@ class RecurrentPolicy(WristPolicy):
 class Policy(WristPolicy):
     def __init__(self, w, state_dim, critic_dim):
         super().__init__()
+        if "sort" in w:
+            raise ValueError("Use build_policy for Workbench tasks")
         p = w.ppo
         self.mode = w.input_mode
         self.rgb_size = rgb_size(w.size, self.mode)
@@ -197,10 +213,7 @@ class Policy(WristPolicy):
         self.logstd = nn.Parameter(torch.full((6,), p.std).log())
         nn.init.orthogonal_(self.actor[-2].weight, gain=0.01)
         nn.init.zeros_(self.actor[-2].bias)
-        separate = uses_pair(w) and "object_readout" in w.sort and w.sort.object_readout
-        if separate and not w.alignment:
-            raise ValueError("Object readout needs the alignment encoder")
-        self.correction = Correction(size, state_dim, channels, network, uses_pair(w) and not separate) if w.alignment else None
+        self.correction = Correction(size, state_dim, channels, network) if w.alignment else None
         self.scale = p.correction_scale if w.alignment else 0.
         self.rho = p.noise_rho
         if not 0 <= self.rho < 1 or ((self.rho or p.adaptive_spread) and not temporal):
@@ -223,9 +236,6 @@ class Policy(WristPolicy):
                                             nn.SiLU(), nn.Linear(64, 6))
             nn.init.zeros_(self.spread[-1].weight)
             nn.init.zeros_(self.spread[-1].bias)
-        # All object descriptions are computed from the same image. Only
-        # the policy selects one, then shares motor control across subjects.
-        self.objects = nn.Linear(128, len(SUBJECTS)*128) if separate else None
 
     @property
     def memory(self):
@@ -235,18 +245,11 @@ class Policy(WristPolicy):
         """Score stored frames once, optionally decoding masks from both shared maps."""
         pixels = self.pixels(rgb)
         visual, first = self.image(pixels)
-        if self.objects is not None:
-            selection = subject_bits(state)
-            state = state.clone()
-            subject_bits(state).zero_()
         base = self.actor(torch.cat([visual, state], 1))
         logstd = self.logstd.expand_as(base)
         if self.correction is None:
             return base, None, visual, None, logstd, None, None
         features, second = self.correction.encoder(pixels)
-        if self.objects is not None:
-            descriptions = self.objects(features).view(len(features), len(SUBJECTS), -1)
-            features = (descriptions * selection.unsqueeze(-1)).sum(1)
         logits = decoder.decode(first, second) if decoder is not None else None
         delta = self.correction.control(torch.cat([features, state, base], 1))
         outputs = None
@@ -268,17 +271,7 @@ class Policy(WristPolicy):
                 logstd = (logstd+offset).clamp(*self.bounds)
         return (base+self.scale*delta).clamp(-1, 1), features, visual, hidden, logstd, outputs, logits
 
-    def mean(self, rgb, state):
-        return self(rgb, state)[0]
-
     def initialize(self, weights, *, spread_multiplier=1., reset_spread=False):
-        if not math.isfinite(spread_multiplier) or spread_multiplier <= 0:
-            raise ValueError("Expected a finite, positive initial spread multiplier")
-        if reset_spread:
-            if spread_multiplier != 1.:
-                raise ValueError("Choose either imported spread scaling or a fresh spread")
-            weights = {k: v for k, v in weights.items() if not k.startswith("spread.")}
-            weights["logstd"] = self.logstd.detach().clone()
         if self.spread is not None and "spread.0.weight" not in weights:
             for name, value in self.spread.state_dict().items():
                 weights["spread."+name] = value
@@ -294,23 +287,13 @@ class Policy(WristPolicy):
             if first.size(1)+extra == self.critic[0].in_features:
                 weights["critic.0.weight"] = torch.cat(
                     [first[:, :-8], first.new_zeros(first.size(0), extra), first[:, -8:]], 1)
-        if self.correction is not None and self.correction.paired:
-            key = "correction.geometry.0.weight"
-            weight = weights[key]
-            if weight.size(1)+len(SUBJECTS) == self.correction.geometry[0].in_features:
-                weights[key] = torch.nn.functional.pad(weight, (0, len(SUBJECTS)))
-        self.load_state_dict(weights)
-        if spread_multiplier != 1.:
-            # Scale only imported exploration parameters. Loading trained weights
-            # for evaluation uses load_state_dict directly and never scales again.
-            with torch.no_grad():
-                self.logstd.add_(math.log(spread_multiplier))
+        super().initialize(weights, spread_multiplier=spread_multiplier, reset_spread=reset_spread)
         return "scratch" if fresh_critic else "transfer"
 
 
 def build_policy(w, state_dim, critic_dim):
-    if single_cnn(w):
-        return RecurrentPolicy(w, state_dim, critic_dim)
+    if "sort" in w:
+        return WorkbenchPolicy(w, state_dim, critic_dim)
     return Policy(w, state_dim, critic_dim)
 
 

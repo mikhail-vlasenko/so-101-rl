@@ -121,12 +121,12 @@ def test_partial_line(tmp_path, monkeypatch):
     ("curious", "drawer", "sensors", "none", "fixed"),
     ("drawer_visual", "drawer", "privileged", "handle", "fixed"),
     ("single_tray", "sponge_machine", "privileged", "lift", "machine"),
-    ("sort", "sort", "privileged", "none", "fixed"),
-    ("direction", "sort", "privileged", "none", "fixed"),
-    ("selection", "sort", "privileged", "none", "fixed"),
-    ("combined", "sort", "privileged", "none", "fixed"),
-    ("composition", "sort", "privileged", "none", "fixed"),
-    ("sort_curriculum", "sort", "privileged", "none", "tray_layout"),
+    ("sort", "sort", "privileged", "tabletop", "fixed"),
+    ("direction", "sort", "privileged", "tabletop", "fixed"),
+    ("selection", "sort", "privileged", "tabletop", "fixed"),
+    ("combined", "sort", "privileged", "tabletop", "fixed"),
+    ("composition", "sort", "privileged", "tabletop", "fixed"),
+    ("sort_curriculum", "sort", "privileged", "tabletop", "tray_layout"),
 ])
 def test_run_filters_come_from_effective_settings(recipe, task, critic, masks, curriculum):
     raw = run_settings(recipe, "lift.init_checkpoint=/private/parent.pt",
@@ -232,6 +232,5 @@ def test_interactions_filters_and_goal_metrics():
     assert not cfg["domain_randomization"] and not cfg["geometry_supervision"]
     ablation = run_config(run_settings("interactions", "lift.hiwonder.segmentation_weight=0."))
     assert ablation["segmentation"] == "none" and ablation["curriculum_type"] == "fixed"
-    assert run_config(run_settings("recurrent"))["segmentation"] == "tabletop"
     metrics = training_metrics(dict(switch_high_success=.5, drawer_close_success=.25), cfg["task"])
     assert metrics == {"sort/switch_high_success": .5, "sort/drawer_close_success": .25}

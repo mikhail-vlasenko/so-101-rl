@@ -30,7 +30,6 @@ RECIPES = {
     "transformer": "Staged lift · Transformer",
     "direction": "Workbench · hold, left or right",
     "selection": "Workbench · choose the object",
-    "recurrent": "Workbench · single CNN",
     "interactions": "Workbench · drawer, switch and sorting",
     "combined": "Workbench · object and side",
     "composition": "Workbench · unseen brick right",

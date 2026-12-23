@@ -8,11 +8,11 @@ Use `recipe=sort`, `recipe=drawer`, `recipe=sponge_machine` or `recipe=transform
 Use Hydra overrides such as `lift.dr.scale=0.5`, `lift.latency.enabled=false`
 and `lift.init_checkpoint=path/to/final.pt`. Quote the path inside the override
 when it contains punctuation, for example `'lift.init_checkpoint="run 1, a/final.pt"'`.
-`lift.memory` selects `gru`, `transformer` or `feedforward`. For a feedforward
+For lift, `lift.memory` selects `gru`, `transformer` or `feedforward`. For a feedforward
 ablation, also set `lift.ppo.noise_rho=0 lift.ppo.adaptive_spread=false`.
 The transformer recipe includes its attention depth.
 
-Existing run configs and PyTorch weights load directly from their original directories. The panel reads
+Load compatible configs and weights from their original run directories. The panel reads
 `outputs/wrist` alongside `outputs/policies`, with current runs taking precedence.
 Panel training starts a fresh policy. Use the CLI for intentional transfers
 and continuations. Wrist policies run in simulation only.
@@ -80,35 +80,46 @@ each raw action conditional on the previous standardized residual.
 
 For `area2`, the rollout stores the 32 × 32 float RGB frame after sensor
 effects and pooling. The actor, PPO update and visual curiosity use those
-same pixels. The segmentation decoder reuses both encoders’ spatial features.
+same pixels. The segmentation decoder reuses the policy’s spatial features.
 One Adam optimizer applies the learning-rate schedule to every trainable
 policy and decoder parameter. The curiosity model keeps its own optimizer.
 
-Existing `.pt` weights load unchanged. Evaluation needs only the original
-environment. The logged loss now includes the Gaussian entropy constants
+The logged loss includes the Gaussian entropy constants
 (including the fixed correlation factor when enabled), so its absolute
 value shifts relative to older runs. The policy gradients are unchanged by
 these constants. The `kl` metric retains the previous nonnegative estimator.
 
 ## Workbench direct instructions
 
+All Workbench recipes, including color sorting, use the [same policy](conf/recipe/sort.yaml).
+One three-layer CNN takes 32 × 32 wrist RGB. At every tick the GRU receives
+128 visual features, 24 motor values and the complete goal vector. The
+GRU starts at zero and drives a single action head. It defaults to one
+layer of 256 units. Use `lift.network.layers=2` for two layers.
+Earlier two-encoder Workbench weights are incompatible.
+
+During training, a decoder attached to the second convolution predicts
+visible sponge, brick, jaw and tray masks. Set `lift.hiwonder.segmentation_weight=0`
+to disable it. The actor uses only the wrist image, motor feedback and goal
+at evaluation. All Workbench recipes vary task setup with fixed sensors,
+lighting and dynamics.
+
 `recipe=direction` uses identical left and right trays and a sponge.
 One third of episodes request a one-second hold above the lift threshold
 near the center line. The other instructions require a carried, released
 and settled placement on the requested side. The actor sees six fixed
-bits for relation, subject and destination alongside motor state. Geometry
-labels and target coordinates remain private. Compare `eval_sort/all_goals`
+bits for relation, subject and destination alongside motor state.
+Target coordinates remain private. Compare `eval_sort/all_goals`
 on identical starts as well as left, right and hold success.
 
 ### Object selection and composition
 
-The three two-object recipes keep the direct instruction vocabulary.
+These three recipes share a six-bit goal vector.
 The wrist must see both the sponge and the red Workbench brick at reset.
 Their near and far slots swap equally often within every instruction.
 Each pose has its own XY and yaw jitter. Raising the other object to
 50 mm terminates the trial as a failure. The actor never receives the
-slot, segmentation, world pose or target geom. Only the auxiliary
-geometry predictor receives subject bits after the image encoder.
+slot, segmentation, world pose or target geom.
 
 | Recipe | Physical trays | Training instructions |
 |---|---|---|
@@ -116,20 +127,14 @@ geometry predictor receives subject bits after the image encoder.
 | `combined` | both | hold or deliver each object to either side |
 | `composition` | both | the same set excluding `lift.sort.holdout=brick_right` |
 
-Set `lift.curriculum.enabled=true` on any two-object recipe to fix the
+Set `lift.curriculum.enabled=true` on these three recipes to fix the
 sponge in the near slot until the weakest training instruction averages
 70% over ten updates. The swap rate then increases to 50% over 100
 updates. This changes neither lighting nor sensors. Evaluation always
 balances both orders, even if training stalls at the first gate.
 
-For a separate comparison, `lift.sort.object_readout=true` computes two
-learned descriptions from the same visual features. The subject selects
-one description after encoding. The geometry predictor, GRU and action
-heads share that selected vector. Remove the raw subject bits from the
-motor input in this experiment, keeping relation and destination explicit.
-Train the modified architecture from scratch.
-
-For transfers set `lift.init_checkpoint` to an absolute path. Saved
+For transfers between compatible direct instruction runs, set
+`lift.init_checkpoint` to an absolute path. Saved
 `goal_history` is the union of allowed commands over the parent chain.
 Composition rejects a parent exposed to the held-out instruction.
 The six evaluation commands are identical between combined and composition.
@@ -159,6 +164,16 @@ counts wins where the other object's center moved at least 30 mm in XY
 during the trial. `far_wins` and `far_wins_moved_other` restrict this
 comparison to reaching for the farther object.
 
+### Drawer and switch
+
+`recipe=interactions` adds open and close for the drawer and high and low
+for the vertical switch. The indicator lights in the high position.
+The ten-bit vector adds four device commands to the six existing bits.
+The mask decoder also predicts the drawer and switch. The optional
+`lift.curriculum.enabled=true` keeps only the requested loose object for
+the first 20% of the budget, then ramps up full scenes through 50%.
+Object order stays balanced and evaluation always uses full scenes.
+
 ## Workbench sort
 
 The [sort recipe](conf/recipe/sort.yaml) trains one policy from scratch on
@@ -187,9 +202,7 @@ in training.
 
 Use `recipe=sort_curriculum lift.run_name=fixed-then-shuffled` in a new run
 folder with the same budget, seed and 128-unit GRU to isolate the effect of
-tray order. The goal joins motor state after image
-encoding and feeds the GRU and action heads. The two visual encoders still
-receive only wrist RGB. All three goals, poses and reward rules stay active.
+tray order. All three goals, poses and reward rules stay active.
 
 Teal starts on the left and orange on the right. Once **each** color has
 at least 80% training success over ten updates, increase the fraction of

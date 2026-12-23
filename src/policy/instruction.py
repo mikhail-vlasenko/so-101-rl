@@ -4,9 +4,9 @@ SIDES = ("left", "right")
 SUBJECTS = ("sponge", "brick")
 
 
-def mask_channels(study):
+def mask_channels(sort):
     # Sponge, brick, jaws and trays, plus moving drawer and switch when present.
-    return 6 if study == "interactions" else 4
+    return 6 if sort.get("study") == "interactions" else 4
 
 
 def uses_pair(w):
@@ -20,7 +20,3 @@ def encode(goal, *, interactions=False):
     if interactions:
         bits.extend(goal.relation == command for command in ("open", "close", "high", "low"))
     return bits
-
-
-def subject_bits(state):
-    return state[:, -len(SIDES)-len(SUBJECTS):-len(SIDES)]

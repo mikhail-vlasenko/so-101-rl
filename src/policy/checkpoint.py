@@ -6,7 +6,7 @@ import torch
 
 from real.twin.constants import DRIVE_SESSION
 from src.policy.model import build_policy, RECURRENT_FEATURES, VISUAL_FEATURES
-from src.policy.settings import config, policy_settings, single_cnn
+from src.policy.settings import config, policy_settings
 
 
 def save_config(out, w, critic_init):
@@ -86,7 +86,7 @@ def load_policy(folder, checkpoint="final.pt", *, device="cpu"):
     w = saved_config(folder).lift
     weights = load_weights(folder / checkpoint)
     # Recover the state width at the layer where vision and state meet.
-    if single_cnn(w):
+    if "sort" in w:
         state_dim = weights["gru.weight_ih_l0"].shape[1] - RECURRENT_FEATURES
     else:
         state_dim = weights["actor.0.weight"].shape[1] - VISUAL_FEATURES

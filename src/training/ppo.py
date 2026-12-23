@@ -272,7 +272,7 @@ class PPO:
                 loss = loss + losses["loss_critic"]
                 row["value_loss"] = losses["loss_critic"].detach()
             if net.correction is not None and p.geometry_weight:
-                estimate = net.correction.predict_geometry(features, sample["state"])
+                estimate = net.correction.geometry(features)
                 geometry_loss = (estimate-sample["critic"][:, -8:]).square().mean()
                 loss = loss + p.geometry_weight*geometry_loss
                 row["geometry_loss"] = geometry_loss.detach()

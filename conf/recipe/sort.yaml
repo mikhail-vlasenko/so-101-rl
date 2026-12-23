@@ -6,6 +6,13 @@ defaults:
   - /workbench: default
   - _self_
 lift:
+  # All Workbench tasks share one wrist encoder. Only the GRU sees the goal.
+  network:
+    hidden: 256
+    actor: [128]
+  alignment: false
+  reward:
+    narrow: 0.
   sort:
     xy_jitter: [0.03, 0.018]  # metres either side of the table center
     yaw_jitter: 0.45          # radians about the narrow-side grasp
@@ -19,11 +26,11 @@ lift:
     enabled: false
   hiwonder:
     enabled: false
-    segmentation_weight: 0.0
     clutter_probability: 0.0
     raised_probability: 0.0
   workspace:
     size_jitter: 0.0
   ppo:
+    geometry_weight: 0.
     gamma: 0.997
     gae_lambda: 0.97

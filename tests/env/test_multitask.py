@@ -61,24 +61,13 @@ def test_holdout_rejects_exposure_in_the_parent_chain(tmp_path):
     w = config(["recipe=composition", f"lift.init_checkpoint={tmp_path}/final.pt"]).lift
     direction = config(["recipe=direction"]).lift
     OmegaConf.save(direction, tmp_path/"config.yaml", resolve=True)
+    with pytest.raises(ValueError, match="Cannot verify"):
+        goal_history(w)
+    OmegaConf.save(OmegaConf.create(dict(goal_history=goal_history(direction))), tmp_path/"config.yaml")
     assert "brick_right" not in goal_history(w)
     OmegaConf.save(OmegaConf.create(dict(goal_history=["brick_right"])), tmp_path/"config.yaml")
     with pytest.raises(ValueError, match="brick_right"):
         goal_history(w)
-
-
-def test_geometry_transfer_preserves_image_features():
-    from src.policy.model import Policy
-    before = Policy(config(["recipe=direction"]).lift, 30, 58)
-    after = Policy(config(["recipe=combined"]).lift, 30, 58)
-    after.initialize(before.state_dict())
-    pixels = torch.rand(3, 64, 64, 3)
-    state = torch.rand(3, 30)
-    a, b = before(pixels, state), after(pixels, state)
-    torch.testing.assert_close(a[0], b[0])
-    torch.testing.assert_close(a[1], b[1])
-    torch.testing.assert_close(before.correction.predict_geometry(a[1], state),
-                               after.correction.predict_geometry(b[1], state))
 
 
 @GPU
@@ -112,33 +101,6 @@ def test_position_curriculum_only_swaps_objects_and_ignores_holdout():
         assert ("swapped_success" in row) == bool(level)
     audit = LiftEnv(cfg, evaluation=True)
     assert audit.sort.pair.order.float().mean() == .5
-
-
-def test_object_readout_selects_after_shared_vision():
-    from src.policy.model import Policy
-    from src.policy.instruction import subject_bits
-
-    cfg = config(["recipe=combined", "lift.sort.object_readout=true"])
-    net = Policy(cfg.lift, 30, 58)
-    rgb = torch.rand(1, 64, 64, 3).expand(2, -1, -1, -1)
-    state = torch.zeros(2, 30)
-    subject_bits(state).copy_(torch.eye(2))
-    before = state.clone()
-    _, selected, visual, _, _ = net(rgb, state)
-    torch.testing.assert_close(state, before)
-    torch.testing.assert_close(visual[0], visual[1])
-    assert not torch.equal(selected[0], selected[1])
-    selected[0].sum().backward()
-    first, second = net.objects.weight.grad.chunk(2)
-    assert first.abs().sum() > 0 and not second.any()
-    # With identical readouts there is no other path for object identity.
-    with torch.no_grad():
-        for param in net.objects.parameters():
-            a, b = param.chunk(2)
-            b.copy_(a)
-        mean, _, _, hidden, _ = net(rgb, state)
-    torch.testing.assert_close(hidden[:, 0], hidden[:, 1])
-    torch.testing.assert_close(mean[0], mean[1])
 
 
 @GPU
