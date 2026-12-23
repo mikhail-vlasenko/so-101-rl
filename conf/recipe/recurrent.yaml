@@ -1,5 +1,5 @@
 # @package _global_
-# Shared RGB encoder, one initial instruction, recurrent motor control.
+# Shared RGB encoder. Concatenate motor state and the full goal at every GRU tick.
 defaults:
   - combined
   - _self_

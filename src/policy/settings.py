@@ -34,6 +34,10 @@ def randomized(w):
                 w.get("mount", {}).get("enabled")))
 
 
+def single_cnn(w):
+    return "single_cnn" in w.network and w.network.single_cnn
+
+
 def rgb_size(size, mode):
     """Side length of a policy RGB frame before channel packing."""
     return size//2 if mode == "area2" else size

@@ -5,8 +5,8 @@ from omegaconf import OmegaConf
 import torch
 
 from real.twin.constants import DRIVE_SESSION
-from src.policy.model import build_policy, MOTOR_INPUTS, VISUAL_FEATURES
-from src.policy.settings import config, policy_settings
+from src.policy.model import build_policy, RECURRENT_FEATURES, VISUAL_FEATURES
+from src.policy.settings import config, policy_settings, single_cnn
 
 
 def save_config(out, w, critic_init):
@@ -85,10 +85,9 @@ def load_policy(folder, checkpoint="final.pt", *, device="cpu"):
     folder = Path(folder)
     w = saved_config(folder).lift
     weights = load_weights(folder / checkpoint)
-    # The actor concatenates the visual embedding and motor state. The critic
-    # input width varies by task and by the use of privileged observations.
-    if "goal.weight" in weights:
-        state_dim = MOTOR_INPUTS + weights["goal.weight"].shape[1]
+    # Recover the state width at the layer where vision and state meet.
+    if single_cnn(w):
+        state_dim = weights["gru.weight_ih_l0"].shape[1] - RECURRENT_FEATURES
     else:
         state_dim = weights["actor.0.weight"].shape[1] - VISUAL_FEATURES
     critic_dim = weights["critic.0.weight"].shape[1]

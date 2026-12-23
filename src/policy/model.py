@@ -6,12 +6,12 @@ import torch
 from torch import nn
 
 from src.policy.instruction import SUBJECTS, mask_channels, subject_bits, uses_pair
-from src.policy.settings import rgb_size
+from src.policy.settings import rgb_size, single_cnn
 from src.policy.temporal import TemporalTransformer
 from src.tasks import drawer, sponge_machine
 
 VISUAL_FEATURES = 64
-MOTOR_INPUTS = 24
+RECURRENT_FEATURES = 128
 
 
 def policy_rgb(rgb, mode):
@@ -106,7 +106,7 @@ class WristPolicy(nn.Module):
 
 
 class RecurrentPolicy(WristPolicy):
-    """Initialize every GRU layer from the instruction once per episode."""
+    """Feed visual features, motor state and the complete goal to the GRU every tick."""
     correction = None
     sensors_only = False
 
@@ -127,12 +127,8 @@ class RecurrentPolicy(WristPolicy):
         self.image = Encoder(
             [nn.Conv2d(3, c, 3, 2, 1), nn.SiLU(), nn.Conv2d(c, c, 3, 1, 1), nn.SiLU()],
             nn.Conv2d(c, c, 3, 2, 1), nn.SiLU(), nn.Flatten(),
-            nn.Linear(c*8*8, 128), nn.LayerNorm(128), nn.SiLU())
-        self.goal = nn.Linear(state_dim-MOTOR_INPUTS, n.layers*h)
-        self.gru = nn.GRU(128+MOTOR_INPUTS, h, n.layers)
-        # Give the initial command a long-lived path through the update gates.
-        for _, _, bias, _ in self.gru.all_weights:
-            nn.init.constant_(bias[h:2*h], 3.)
+            nn.Linear(c*8*8, RECURRENT_FEATURES), nn.LayerNorm(RECURRENT_FEATURES), nn.SiLU())
+        self.gru = nn.GRU(RECURRENT_FEATURES+state_dim, h, n.layers)
         self.actor = nn.Sequential(*dense_layers(h, n.actor, nn.SiLU, 6), nn.Tanh())
         nn.init.orthogonal_(self.actor[-2].weight, gain=.01)
         nn.init.zeros_(self.actor[-2].bias)
@@ -145,15 +141,11 @@ class RecurrentPolicy(WristPolicy):
     def forward_prepared(self, rgb, state, hidden=None, steps=1, *, positions=None, decoder=None):
         visual, spatial = self.image(self.pixels(rgb))
         logits = decoder.decode(spatial) if decoder is not None else None
-        inputs = torch.cat((visual, state[:, :MOTOR_INPUTS]), 1)
+        inputs = torch.cat((visual, state), 1)
         if positions is not None:
             index, total = positions
             inputs = inputs.new_zeros(total, inputs.size(1)).index_copy(0, index, inputs)
         sequence = inputs.view(steps, -1, inputs.size(1))
-        if hidden is None:
-            # PPO keeps complete time-major episodes. Every first tick is live.
-            goal = self.goal(state[:sequence.size(1), MOTOR_INPUTS:]).tanh()
-            hidden = goal.view(len(goal), self.gru.num_layers, -1).transpose(0, 1).contiguous()
         outputs, hidden = self.gru(sequence, hidden)
         outputs = outputs.flatten(0, 1)
         if positions is not None:
@@ -317,7 +309,7 @@ class Policy(WristPolicy):
 
 
 def build_policy(w, state_dim, critic_dim):
-    if "single_cnn" in w.network and w.network.single_cnn:
+    if single_cnn(w):
         return RecurrentPolicy(w, state_dim, critic_dim)
     return Policy(w, state_dim, critic_dim)
 

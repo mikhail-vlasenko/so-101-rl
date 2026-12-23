@@ -1,4 +1,4 @@
-"""The actor sees the instruction once, including during compact PPO replay."""
+"""The GRU sees the full instruction every tick, including during compact PPO replay."""
 import pytest
 import torch
 from omegaconf import OmegaConf
@@ -12,7 +12,7 @@ from src.training.ppo import PPO, action_params
 
 
 @pytest.mark.parametrize("recipe,layers,goals", [("recurrent", 1, 6), ("interactions", 2, 10)])
-def test_one_command_and_one_visual_path(tmp_path, recipe, layers, goals):
+def test_goal_every_tick_and_one_visual_path(tmp_path, recipe, layers, goals):
     w = config(["recipe="+recipe, f"lift.network.layers={layers}", "lift.episode_ticks=3",
                 "lift.horizon=2", "lift.ppo.batch=6", "lift.ppo.epochs=1"]).lift
     net = build_policy(w, 24+goals, 56)
@@ -29,14 +29,19 @@ def test_one_command_and_one_visual_path(tmp_path, recipe, layers, goals):
         for t in range(0, 6, 2):
             actions.append(episode.mean(rgb[t:t+2], state[t:t+2]))
         expected = torch.cat(actions)
-        altered = state.clone()
-        altered[2:, 24:] = 0
-        mean, _, _, _, logstd = net(rgb, altered, steps=3)
+        mean, _, features, _, logstd = net(rgb, state, steps=3)
         torch.testing.assert_close(mean, expected)
-        altered[:2, 24:] = 0
-        other, _, features, _, _ = net(rgb, altered, steps=3)
-        assert not torch.allclose(mean, other)
-        torch.testing.assert_close(features, net(rgb, state, steps=3)[2])
+        # Compare with a GRU given complete observations and zero initial memory.
+        inputs = torch.cat((features, state), dim=1).view(3, 2, -1)
+        output, _ = net.gru(inputs)
+        torch.testing.assert_close(net.actor(output.flatten(0, 1)), expected)
+        # Change only the final instruction for a still-active world.
+        altered = state.clone()
+        altered[-1, 24:] = 0
+        other, _, same_features, _, _ = net(rgb, altered, steps=3)
+        torch.testing.assert_close(same_features, features)
+        torch.testing.assert_close(other[:-1], mean[:-1])
+        assert not torch.allclose(other[-1], mean[-1])
         replay = net(rgb[live], state[live], steps=3, positions=(live, 6))
         torch.testing.assert_close(replay[0], expected[live])
         torch.save(net.state_dict(), tmp_path/"final.pt")
@@ -56,5 +61,6 @@ def test_one_command_and_one_visual_path(tmp_path, recipe, layers, goals):
     opt = torch.optim.Adam([*net.parameters(), *decoder.parameters()])
     stats = learner.update(opt, batch, decoder, w.hiwonder.segmentation_weight)
     assert stats["kl"] < 1e-5 and stats["segmentation_loss"].isfinite()
-    for param in (net.goal.weight, net.image[0].weight, decoder.decoder[0].weight):
+    assert (net.gru.weight_ih_l0.grad[:, -goals:].norm(dim=0) > 0).all()
+    for param in (net.image[0].weight, decoder.decoder[0].weight):
         assert param.grad.norm() > 0

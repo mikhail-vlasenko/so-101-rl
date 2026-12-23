@@ -13,6 +13,7 @@ import torch
 import warp as wp
 
 from src.policy.instruction import SIDES, SUBJECTS, encode, uses_pair
+from src.policy.settings import single_cnn
 from src.sim.geometry import FOREIGN_CONTACT, TRAY_CONTACT
 from src.tasks.lift import hold_progress
 from src.tasks.placement import footprint, placement, settled
@@ -130,7 +131,7 @@ class Sort:
             self.positive = torch.tensor([g.relation in ("open", "high") for g in self.goals], device=env.q.device)
         self.masks = None
         if w.hiwonder.segmentation_weight and not env.audit:
-            if "single_cnn" not in w.network or not w.network.single_cnn:
+            if not single_cnn(w):
                 raise ValueError("Workbench segmentation requires recipe=recurrent or interactions")
             self.masks = Masks(env.model, w.sort.study, env.q.device)
         self.instructions = env.q.new_tensor([

@@ -38,7 +38,7 @@ def trial(env, net, *, sample=False):
         task.instruct(env, torch.full_like(task.goal, i))
         if task.controls:
             # Only the requested device changes to its opposite endpoint.
-            # Refresh RGB before the actor receives its one instruction.
+            # Refresh RGB before the first control tick.
             env.render()
             env.capture_image()
             condition.initial += (env.q.clone(),)
