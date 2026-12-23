@@ -141,8 +141,7 @@ class Machine:
             raise ValueError("Check memory supervision weight and GRU width")
         if (w.memory != "gru" or w.worlds % 8 or w.episode_ticks is None or w.episode_ticks <= self.schedule.ticks
                 or w.curriculum.enabled or w.drawer.enabled or w.latency.enabled or w.dr.scale
-                or w.dynamics.scale or not w.hiwonder.enabled or w.hiwonder.raised_probability
-                or not w.alignment):
+                or w.dynamics.scale or not w.hiwonder.enabled or w.hiwonder.raised_probability):
             raise ValueError("Use recipe=sponge_machine with fixed sensors and a multiple of eight worlds")
         if (c.reward.set_down < 0 or type(c.settle_ticks) is not int or min(c.settle_ticks, c.speed, c.spin,
                 c.withdraw, c.reward.reach_width) <= 0 or c.lift_height <= c.rim+env.half[0, 2]):

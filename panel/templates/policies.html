@@ -44,7 +44,7 @@
         </div>
         <span class="aliases">{{ current.aliases|join(' · ') }}</span>
         {% set pixels = rgb_size(config.size, config.input_mode) %}
-        <span class="muted">{{ "Workbench sort" if config.sort is defined else "Sponge machine" if config.machine and config.machine.enabled else "Drawer retrieval" if config.drawer and config.drawer.enabled else "Sponge lift" }} · {{ "GRU" if config.memory == "gru" else config.memory|capitalize }} · {{ pixels }} × {{ pixels }} RGB &nbsp;·&nbsp; {{ config.start }} starts{% if config.alignment %} &nbsp;·&nbsp; correction network{% endif %}</span>
+        <span class="muted">{{ "Workbench sort" if config.sort is defined else "Sponge machine" if config.machine and config.machine.enabled else "Drawer retrieval" if config.drawer and config.drawer.enabled else "Sponge lift" }} · {{ config.memory|default("unspecified")|upper }} · {{ pixels }} × {{ pixels }} RGB</span>
       </div>
       <div class="inline">
         <select id="checkpoint" aria-label="Checkpoint">

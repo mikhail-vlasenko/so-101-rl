@@ -36,7 +36,7 @@ def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False,
     if condition is not None:
         condition.start(env)
     horizon = w.horizon if lift is None else env.lift_steps
-    actor = net.episode() if w.memory != "feedforward" and not reset_memory else net
+    actor = net if reset_memory else net.episode()
     if lift == "recovery":
         actor = Recovery(actor, env)
     initial = env.q.clone()

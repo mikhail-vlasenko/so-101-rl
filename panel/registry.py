@@ -27,7 +27,6 @@ REPO_ROOT = Path(os.environ["SO101_PANEL_PROJECT"]) if "SO101_PANEL_PROJECT" in 
 RECIPES = {
     "staged": "Staged lift · GRU",
     "staged_drive": "Staged GRU · Closer starts and motor DR",
-    "transformer": "Staged lift · Transformer",
     "direction": "Workbench · hold, left or right",
     "selection": "Workbench · choose the object",
     "interactions": "Workbench · drawer, switch and sorting",

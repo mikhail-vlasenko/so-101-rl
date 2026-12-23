@@ -11,4 +11,3 @@ hiwonder:
   segmentation_weight: 0.0
 ppo:
   adaptive_spread: false
-  geometry_weight: 0.0

@@ -31,7 +31,7 @@ def policy(project):
     folder = project / "aligned"
     folder.mkdir()
     (folder / "config.yaml").write_text(
-        "size: 32\nalignment: true\nstart: workspace\neval_seed: 23\nworlds: 512\nhorizon: 48\n")
+        "size: 32\nmemory: gru\neval_seed: 23\nworlds: 512\nhorizon: 48\n")
     for name in ("step11.pt", "step2.pt", "final.pt", "initial.pt", "stepjunk.pt"):
         (folder / name).touch()
     (folder / "train.jsonl").write_text(
@@ -309,24 +309,10 @@ def test_paired_audit(policy, client):
     assert trial["metrics"]["audit"]["reference_mean"]["ten"] == 188
 
 
-@pytest.mark.parametrize("settings,memory,start", [
-    ("memory: gru", "gru", "workspace"),
-    ("memory: transformer", "transformer", "workspace"),
-    ("memory: feedforward", "feedforward", "workspace"),
-    ("gru: true\nstart: workspace", "gru", "workspace"),
-    ("transformer: true\nstart: workspace", "transformer", "workspace"),
-    ("", "feedforward", "close"),
-])
-def test_saved_policy_identity(policy, client, settings, memory, start):
-    (policy/"config.yaml").write_text(f"size: 32\n{settings}\n")
-    config = client.get("/").context["config"]
-    assert (config["memory"], config["start"]) == (memory, start)
-
-
-def test_transformer_recipe_and_nominal_deadline(policy, client):
+def test_gru_recipe_and_nominal_deadline(policy, client):
     (policy/"config.yaml").write_text(
-        "memory: transformer\nsize: 64\ninput_mode: area2\nepisode_ticks: 150\n"
-        "start: workspace\nalignment: true\ncurriculum:\n  enabled: true\n")
+        "memory: gru\nsize: 64\ninput_mode: area2\nepisode_ticks: 150\n"
+        "curriculum:\n  enabled: true\n")
     path = policy/"eval3/metrics.json"
     metrics = json.loads(path.read_text())
     metrics["nominal"] = True
@@ -342,8 +328,8 @@ def test_transformer_recipe_and_nominal_deadline(policy, client):
 
 def test_drawer_recipe_and_live_only_replay(policy, client):
     (policy/"config.yaml").write_text(
-        "drawer:\n  enabled: true\ngru: true\nsize: 64\ninput_mode: area2\nepisode_ticks: 300\n"
-        "start: workspace\nalignment: true\ncurriculum:\n  enabled: false\n")
+        "drawer:\n  enabled: true\nmemory: gru\nsize: 64\ninput_mode: area2\nepisode_ticks: 300\n"
+        "curriculum:\n  enabled: false\n")
     dest = policy/"eval_drawer_final_7_dr0_lift_policy"
     dest.mkdir()
     score = dict(success=.1, final=.05, drawer_open=.4, handle_touch=.5, drawer_peak_mm=65)

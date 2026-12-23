@@ -37,8 +37,8 @@ def train(out, cfg):
     env.reset()
     net = policy(env)
     print("policy_parameters", sum(p.numel() for p in net.parameters()))
-    if env.desk and (not w.alignment or w.hiwonder.segmentation_weight < 0):
-        raise ValueError("Desk training needs alignment and nonnegative mask weight")
+    if w.hiwonder.segmentation_weight < 0:
+        raise ValueError("Segmentation weight must be nonnegative")
     critic_init = "scratch"
     if w.init_checkpoint is not None:
         critic_init = net.initialize(load_weights(w.init_checkpoint),

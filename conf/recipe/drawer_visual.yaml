@@ -13,4 +13,3 @@ drawer:
 ppo:
   adaptive_spread: false
   init_spread_multiplier: 1.7
-  geometry_weight: 0.0

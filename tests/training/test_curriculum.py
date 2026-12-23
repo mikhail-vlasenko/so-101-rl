@@ -50,7 +50,7 @@ def test_training_overrides_keep_the_checkpoint_path(monkeypatch, tmp_path):
     assert w.drawer.enabled and w.dr.scale == .25 and w.latency.enabled
 
 
-@pytest.mark.parametrize("recipe", ["staged", "transformer", "drawer", "curious", "drawer_visual",
+@pytest.mark.parametrize("recipe", ["staged", "drawer", "curious", "drawer_visual",
                                     "sponge_machine", "sort", "sort_curriculum", "staged_drive", "continue_drive"])
 def test_fixed_motor_model(recipe):
     overrides = [f"recipe={recipe}"]
@@ -64,7 +64,8 @@ def test_fixed_motor_model(recipe):
 
 
 @pytest.mark.parametrize("override", ["lift.drive_fit=null", "lift.start=close", "lift.gru=true",
-                                      "lift.transformer=true", "lift.ppo.base_lr_ratio=0.1"])
+                                      "lift.transformer=true", "lift.ppo.base_lr_ratio=0.1",
+                                      "lift.network.extra_convs=1", "lift.alignment=true"])
 def test_removed_training_overrides_are_rejected(override):
     with pytest.raises(ConfigCompositionException):
         config([override])
@@ -95,16 +96,6 @@ def test_fresh_window_after_easy_starts():
     assert rates == [None, 1., None, None, .75, 1.]
     assert schedule.easy_passed_at == 2 and schedule.passed_at == 6
     assert schedule.level(6) == 0 and schedule.level(7) == .5
-
-
-def test_prior_curriculum_keeps_close_distribution(tmp_path):
-    w = staged().lift
-    old = OmegaConf.to_container(w, resolve=True)
-    del old["curriculum"]["approach_range"], old["curriculum"]["approach_noise"]
-    OmegaConf.save(old, tmp_path/"config.yaml")
-    restored = saved_config(tmp_path).lift
-    assert restored.curriculum.approach_range == [0., 1.]
-    assert restored.curriculum.approach_noise == w.cube_noise
 
 
 def test_dynamics_recipe_and_continuation_paths(monkeypatch, tmp_path):

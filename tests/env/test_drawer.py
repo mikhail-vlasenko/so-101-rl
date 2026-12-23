@@ -131,8 +131,8 @@ def test_sensor_transfer_reuses_actor_only():
     torch.testing.assert_close(old(pixels, motors), new(pixels, motors))
     torch.testing.assert_close(original, new.critic.state_dict())
     assert new.critic[0].in_features == 24 + w.network.hidden
-    w.ppo.geometry_weight = .1
-    with pytest.raises(ValueError, match="zero auxiliary"):
+    w.hiwonder.segmentation_weight = .1
+    with pytest.raises(ValueError, match="zero segmentation"):
         Policy(w, 24, 51)
 
 

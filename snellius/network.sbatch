@@ -103,18 +103,15 @@ bench baseline
 case "$suite" in
   dense)
     for shape in 64 128,128 256,256 512,512 256,256,256,256; do
-      bench "dense-$shape" "lift.network.actor=[$shape]" "lift.network.control=[$shape]" "lift.network.critic=[$shape]"
+      bench "dense-$shape" "lift.network.actor=[$shape]" "lift.network.critic=[$shape]"
     done
     ;;
   recurrent)
-    for h in 64 256 512; do bench "gru-$h" lift.network.hidden="$h"; done
+    for h in 64 128 512; do bench "gru-$h" lift.network.hidden="$h"; done
     for layers in 2 3; do bench "layers-$layers" lift.network.layers="$layers"; done
-    bench gru-256x2 lift.network.hidden=256 lift.network.layers=2
     ;;
   vision)
     for c in 16 48 64; do bench "channels-$c" lift.network.channels="$c"; done
-    for extra in 1 3; do bench "extra-$extra" lift.network.extra_convs="$extra"; done
-    bench wide-deep lift.network.channels=64 lift.network.extra_convs=2
     ;;
   *) echo "Unknown suite $suite" >&2; exit 2 ;;
 esac

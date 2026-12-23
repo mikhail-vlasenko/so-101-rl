@@ -3,15 +3,22 @@
 The default training run uses the staged GRU with wrist RGB and motor feedback.
 Train with `python -m src.train --run outputs/policies/my-run` and evaluate
 with `python -m src.eval --run outputs/policies/my-run --checkpoint final.pt --lift policy`.
-Use `recipe=sort`, `recipe=drawer`, `recipe=sponge_machine` or `recipe=transformer` to change the experiment.
+Use `recipe=sort`, `recipe=interactions`, `recipe=drawer` or `recipe=sponge_machine` to change tasks.
+
+Every wrist policy uses [one three-layer CNN and one GRU](src/policy/model.py).
+By default, the CNN encodes 32 × 32 RGB into 128 features. At every tick
+the GRU receives those features, 24 motor values and the complete goal
+vector when the task supplies one. It starts at zero and drives one action
+head. The default GRU has 256 units and one layer. Use `lift.network.layers=2`
+for two layers. The actor never receives the critic's simulator inputs.
+
+Older dual-encoder, feedforward and transformer weights are incompatible.
+Train a fresh parent before transferring to another task. Historical runs
+and commands can be inspected at their original revisions.
 
 Use Hydra overrides such as `lift.dr.scale=0.5`, `lift.latency.enabled=false`
 and `lift.init_checkpoint=path/to/final.pt`. Quote the path inside the override
 when it contains punctuation, for example `'lift.init_checkpoint="run 1, a/final.pt"'`.
-For lift, `lift.memory` selects `gru`, `transformer` or `feedforward`. For a feedforward
-ablation, also set `lift.ppo.noise_rho=0 lift.ppo.adaptive_spread=false`.
-The transformer recipe includes its attention depth.
-
 Load compatible configs and weights from their original run directories. The panel reads
 `outputs/wrist` alongside `outputs/policies`, with current runs taking precedence.
 Panel training starts a fresh policy. Use the CLI for intentional transfers
@@ -72,7 +79,7 @@ python -m src.train --run outputs/policies/torchrl-example lift.updates=2
 ```
 
 `src/training/ppo.py` uses TorchRL for GAE, Gaussian log probabilities,
-clipped policy loss, entropy and squared critic error. It keeps whole GRU and transformer
+clipped policy loss, entropy and squared critic error. It keeps whole GRU
 episodes together and removes padding before evaluating the losses.
 The actor sees RGB, motor feedback and any explicit goal. Simulator state enters the value
 operator and training labels only. The optional correlated policy scores
@@ -90,13 +97,6 @@ value shifts relative to older runs. The policy gradients are unchanged by
 these constants. The `kl` metric retains the previous nonnegative estimator.
 
 ## Workbench direct instructions
-
-All Workbench recipes, including color sorting, use the [same policy](conf/recipe/sort.yaml).
-One three-layer CNN takes 32 × 32 wrist RGB. At every tick the GRU receives
-128 visual features, 24 motor values and the complete goal vector. The
-GRU starts at zero and drives a single action head. It defaults to one
-layer of 256 units. Use `lift.network.layers=2` for two layers.
-Earlier two-encoder Workbench weights are incompatible.
 
 During training, a decoder attached to the second convolution predicts
 visible sponge, brick, jaw and tray masks. Set `lift.hiwonder.segmentation_weight=0`
@@ -231,11 +231,11 @@ its open tray. The replacement always starts centered and stationary.
 The actor receives no task flags, goal or reward. A separate critic gets
 task state, with the destination hidden until the output appears. Loading
 an ordinary lift checkpoint zero-initializes the extra critic columns and
-keeps the final eight geometry labels aligned. For a local smoke check,
+keeps the final eight critic geometry inputs aligned. For a local smoke check,
 use a new run directory and an existing lift GRU with its decoder.
 
 ```bash
-parent=outputs/policies/lift-global32-drive-s31951
+parent=outputs/policies/my-run
 run=outputs/policies/machine-example
 python -m src.train --run "$run" recipe=sponge_machine lift.init_checkpoint="$parent/final.pt" \
   lift.init_decoder="$parent/segmentation.pt" lift.worlds=8 lift.updates=2
@@ -335,6 +335,8 @@ A transferred actor may have a fresh critic. Compare `exploration`,
 `memory_supervision`, `curriculum_type`, `latency_enabled`,
 `domain_randomization`, `sensor_randomization` and `motor_randomization`.
 The original nested configuration retains the actual strengths and ranges.
+Current policies log `geometry_supervision=false`. This filter distinguishes
+historical runs that trained a separate grasp geometry predictor.
 
 | Question | Shared charts |
 |---|---|
@@ -417,8 +419,8 @@ effort and table costs apply until the slide first reaches 100 mm at a
 control tick boundary. From the next tick the lift shaping and success
 condition remain active even if the drawer slides back. The sponge must
 be held between opposing jaws, unsupported, with its center at least 100 mm
-above the table continuously for 0.4 seconds. The usual geometry and mask
-auxiliary losses stay active throughout.
+above the table continuously for 0.4 seconds. The segmentation loss stays active
+throughout. The critic retains its grasp geometry inputs.
 
 Read `handle_touch`, `drawer_peak_mm`, `drawer_open`, `grasp` and `success`
 in `train.jsonl`. Evaluation records live wrist footage and uses `pinch`
@@ -449,36 +451,14 @@ The new decoder predicts visible sponge, jaws, moving tray and handle.
 default `lift.drawer.masks=lift` on other recipes keeps the original two
 channels. Only the wrist frames determine the episodic novelty bonus.
 
-## Causal transformer for ten-second lift
+## Checking lift memory
 
-The [transformer recipe](conf/recipe/transformer.yaml) inherits the GRU
-curriculum, CNNs, reward, critic, PPO and exploration settings. Only the
-actor's temporal module changes. Each tick projects 192 visual features and
-24 motor features to one 128-wide token. Two pre-normalized blocks each
-use four heads and a 256-wide feedforward layer. The output supplies the
-action residual and state-dependent exploration spread. Both output heads
-start at zero. The critic and auxiliary labels remain separate.
-
-[TemporalTransformer](src/policy/temporal.py) uses a causal mask and head-specific
-linear biases on tick distance (ALiBi). The key/value cache belongs to one
-episode and is discarded at reset. Each layer attends to at most 150 ticks,
-including the current observation, during longer audits. PPO recomputes
-whole prefixes in parallel from observations with current weights. A
-world's terminal padding cannot affect earlier ticks. Training and rollout
-use the same attention biases and no dropout.
-
-Use a new run directory and the TorchRL environment above. For the panel,
-launch `python -m panel` in that same environment. The default is `recipe=staged`. Keep the resolved settings with each
-checkpoint because the two memory modules have different weights.
+For a trained staged policy, compare the same scenes with the GRU active
+and with its hidden state cleared on every tick.
 
 ```bash
-run=outputs/policies/transformer-lift
-python -m src.train --run "$run" recipe=transformer lift.seed=31951 \
-  lift.dynamics.scale=1 lift.updates=360
-python -m src.eval --run "$run" --checkpoint final.pt --lift policy --nominal
-python -m src.eval --run "$run" --checkpoint final.pt --lift policy
-WRIST_MEMORY="$run" WRIST_CHECKPOINT=final.pt \
-  python -m pytest -sv tests/env/review_lift_memory.py
+run=outputs/policies/my-run
+WRIST_MEMORY="$run" WRIST_CHECKPOINT=final.pt python -m pytest -sv tests/env/review_lift_memory.py
 ```
 
 For staged runs, `--nominal` applies curriculum level zero to held-out
@@ -493,22 +473,11 @@ without scripted retries.
 
 ### Transformer memory check on the local RTX 4090
 
-The first run above stopped after 190 updates (9,626,193 active steps).
-It received SIGTERM after saving `step190.pt`. The learning rate schedule
-had a 360-update budget. To reproduce the continuation, use that periodic
-checkpoint with a new optimizer and segmentation decoder. Keep the workspace
-pose distribution and skip the completed easy stage.
-
-```bash
-next=outputs/policies/transformer-lift-workspace
-python -m src.train --run "$next" recipe=transformer lift.init_checkpoint="$run/step190.pt" \
-  lift.seed=31951 \
-  lift.dynamics.scale=1 lift.updates=140 lift.curriculum.easy_start_updates=0 \
-  lift.ppo.lr=0.00015
-WRIST_MEMORY="$next" WRIST_CHECKPOINT=step38.pt WRIST_EVAL_SEED=918731 \
-  python -m pytest -sv tests/env/review_lift_memory.py
-python -m src.eval --run "$next" --checkpoint step38.pt --lift policy --nominal lift.eval_seed=918731
-```
+This historical comparison used a two-encoder policy with causal attention
+and a 150-tick cache. The implementation and reproduction commands are in
+revision `315cd37`. The original run stopped after 190 of 360 updates
+(9,626,193 active steps). Training resumed from `step190.pt` with a new
+optimizer and decoder, skipping the completed easy stage.
 
 The first gate passed at update 33. At the continuation's update 38
 (11,040,589 total active steps), validation seed 519869 reached 473/512
@@ -548,7 +517,7 @@ nominal lifts. Full randomization remained well beyond the training level.
 Run one of these commands with the TorchRL environment above. Both train
 the 32 × 32 HiWonder GRU from scratch. The [base settings](conf/config.yaml)
 define the camera, reward and randomization. The [staged recipe](conf/recipe/staged.yaml)
-selects the memory and PPO settings.
+sets the PPO and exploration parameters.
 Override individual values on the same command line.
 
 ```bash

@@ -5,7 +5,7 @@ from omegaconf import OmegaConf
 from tensordict import TensorDict
 
 from src.policy.checkpoint import load_policy
-from src.policy.model import build_policy
+from src.policy.model import Policy
 from src.policy.segmentation import Segmentation
 from src.policy.settings import config
 from src.training.ppo import PPO, action_params
@@ -18,7 +18,7 @@ from src.training.ppo import PPO, action_params
 def test_goal_every_tick_and_one_visual_path(tmp_path, recipe, layers, goals):
     w = config(["recipe="+recipe, f"lift.network.layers={layers}", "lift.episode_ticks=3",
                 "lift.horizon=2", "lift.ppo.batch=6", "lift.ppo.epochs=1"]).lift
-    net = build_policy(w, 24+goals, 56)
+    net = Policy(w, 24+goals, 56)
     assert sum(isinstance(m, torch.nn.Conv2d) for m in net.modules()) == 3
     assert net.gru.num_layers == layers
     decoder = Segmentation(net)
@@ -55,7 +55,7 @@ def test_goal_every_tick_and_one_visual_path(tmp_path, recipe, layers, goals):
     learner = PPO(net, w.ppo)
     action = mean + torch.randn_like(mean)*logstd.exp()
     loc, scale = action_params(mean, logstd, action, net.rho, 2)
-    labels = torch.rand_like(decoder(net, rgb))
+    labels = torch.rand_like(decoder.predict(net, rgb))
     batch = TensorDict(dict(rgb=net.prepare(rgb), state=state, critic=torch.rand(6, 56),
                             action=action, valid=valid, advantage=torch.randn(6, 1),
                             value_target=torch.randn(6, 1), labels=labels,
@@ -70,8 +70,8 @@ def test_goal_every_tick_and_one_visual_path(tmp_path, recipe, layers, goals):
 
 
 def test_direction_transfers_to_combined_with_fresh_exploration():
-    parent = build_policy(config(["recipe=direction"]).lift, 30, 50)
-    child = build_policy(config(["recipe=combined"]).lift, 30, 50)
+    parent = Policy(config(["recipe=direction"]).lift, 30, 50)
+    child = Policy(config(["recipe=combined"]).lift, 30, 50)
     with torch.no_grad():
         parent.spread.bias.fill_(.2)
     assert child.initialize(parent.state_dict(), reset_spread=True) == "transfer"
@@ -83,8 +83,32 @@ def test_direction_transfers_to_combined_with_fresh_exploration():
     assert not torch.equal(before[4], after[4])
 
 
-@pytest.mark.parametrize("override", ["lift.alignment=true", "lift.memory=feedforward", "lift.network.extra_convs=1"])
-def test_workbench_rejects_incompatible_architecture(override):
-    w = config(["recipe=combined", override]).lift
-    with pytest.raises(ValueError, match="Workbench"):
-        build_policy(w, 30, 50)
+@pytest.mark.parametrize("memory", ["feedforward", "transformer"])
+def test_policy_requires_gru(memory):
+    w = config([f"lift.memory={memory}"]).lift
+    with pytest.raises(ValueError, match="GRU"):
+        Policy(w, 30, 50)
+
+
+def test_padded_replay_matches_online_distributions_and_trains_gru():
+    torch.manual_seed(7)
+    w = config(["lift.network.layers=2"]).lift
+    net = Policy(w, 24, 48)
+    torch.nn.init.normal_(net.spread.weight, std=.02)
+    steps = 9
+    rgb = torch.rand(steps, 3, w.size, w.size, 3)
+    state = torch.randn(steps, 3, 24)
+    valid = torch.arange(steps)[:, None] < torch.tensor([2, steps, 6])
+    positions = valid.flatten().nonzero().flatten(), valid.numel()
+    mean, _, _, _, logstd = net(rgb[valid], state[valid], steps=steps, positions=positions)
+    with torch.no_grad():
+        actor = net.episode()
+        online = [actor.distribution(x, s) for x, s in zip(rgb, state, strict=True)]
+        for actual, expected in zip((mean, logstd), zip(*online, strict=True), strict=True):
+            torch.testing.assert_close(actual, torch.stack(expected)[valid])
+        fresh = net.episode().mean(rgb[-1], state[-1])
+        assert not torch.allclose(online[-1][0], fresh)
+        torch.testing.assert_close(fresh, net.mean(rgb[-1], state[-1]))
+    (mean.square().mean() + logstd.mean()).backward()
+    assert net.gru.weight_hh_l1.grad.norm() > 0
+    assert net.spread.weight.grad.norm() > 0

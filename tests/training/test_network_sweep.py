@@ -1,20 +1,17 @@
-"""Recurrent inference, sequence updates and segmentation share the resized encoders."""
+"""Recurrent inference, sequence updates and segmentation share the resized encoder."""
 import pytest
 import torch
 from omegaconf import OmegaConf
 
-from src.policy.checkpoint import load_policy, saved_config
+from src.policy.checkpoint import load_policy
 from src.policy.model import Policy
 from src.policy.segmentation import Segmentation
 from src.policy.settings import config
 
 
-@pytest.mark.parametrize("channels,extra,hidden,layers", [
-    (32, 0, 128, 1), (16, 1, 64, 2), (64, 3, 512, 3),
-])
-def test_network(channels, extra, hidden, layers):
-    w = config([f"lift.network.channels={channels}",
-                f"lift.network.extra_convs={extra}", f"lift.network.hidden={hidden}",
+@pytest.mark.parametrize("channels,hidden,layers", [(32, 128, 1), (16, 64, 2), (64, 512, 3)])
+def test_network(channels, hidden, layers):
+    w = config([f"lift.network.channels={channels}", f"lift.network.hidden={hidden}",
                 f"lift.network.layers={layers}"]).lift
     net = Policy(w, 12, 24)
     decoder = Segmentation(net)
@@ -25,51 +22,52 @@ def test_network(channels, extra, hidden, layers):
         _, _, _, carry = net(frame, proprio, carry)[:4]
     assert final.shape == (layers, 2, hidden)
     torch.testing.assert_close(final, carry)
-    masks = decoder(net, rgb)
+    masks = decoder.predict(net, rgb)
     assert masks.shape == (6, 2, net.rgb_size//2, net.rgb_size//2)
     (actions.sum() + masks.sum()).backward()
     assert net.gru.weight_ih_l0.grad is not None
 
 
-def test_saved_architecture(tmp_path):
-    w = config(["lift.network.actor=[64]", "lift.network.control=[32,32,32]",
-                "lift.network.critic=[512,512]"]).lift
+@pytest.mark.parametrize("recipe", [
+    "staged", "staged_drive", "continue_drive", "drawer", "drawer_visual", "curious",
+    "sponge_machine", "single_tray",
+])
+def test_saved_architecture(tmp_path, recipe):
+    overrides = [f"recipe={recipe}", "lift.network.actor=[64]", "lift.network.critic=[512,512]"]
+    if recipe == "continue_drive":
+        overrides.append("lift.parent_job=42")
+    w = config(overrides).lift
     path = tmp_path / "config.yaml"
     OmegaConf.save(w, path, resolve=True)
-    expected = Policy(w, 12, 24)
+    expected = Policy(w, 24, 48)
     torch.save(expected.state_dict(), tmp_path / "final.pt")
     net = load_policy(tmp_path)
     assert not net.training
-    rgb, state = torch.rand(2, w.size, w.size, 3), torch.rand(2, 12)
-    torch.testing.assert_close(net.mean(rgb, state), expected.mean(rgb, state))
-    old = OmegaConf.load(path)
-    del old.network
-    OmegaConf.save(old, path)
-    original = Policy(config().lift, 12, 24)
-    torch.save(original.state_dict(), tmp_path / "initial.pt")
-    legacy = load_policy(tmp_path, "initial.pt")
-    torch.testing.assert_close(legacy.mean(rgb, state), original.mean(rgb, state))
+    assert sum(isinstance(m, torch.nn.Conv2d) for m in net.modules()) == 3
+    rgb, state = torch.rand(2, w.size, w.size, 3), torch.rand(2, 24)
+    mean, _, visual, _, _ = net(rgb, state)
+    inputs = torch.cat((visual, state), dim=1).unsqueeze(0)
+    hidden, _ = net.gru(inputs)
+    torch.testing.assert_close(mean, net.actor(hidden[0]))
+    torch.testing.assert_close(mean, expected.mean(rgb, state))
 
 
-def test_first_close_checkpoint_retains_fixed_feedforward_behavior(tmp_path):
-    w = config(["lift.memory=feedforward", "lift.ppo.noise_rho=0",
-                "lift.ppo.adaptive_spread=false", "lift.input_mode=native"]).lift
-    old = OmegaConf.to_container(w, resolve=True)
-    for key in ("memory", "input_mode", "curriculum", "episode_ticks"):
-        del old[key]
-    del old["ppo"]["adaptive_spread"], old["ppo"]["noise_rho"]
-    old["ppo"]["base_lr_ratio"] = .1
-    OmegaConf.save(old, tmp_path/"config.yaml")
-    loaded = saved_config(tmp_path).lift
-    assert loaded.start == "close" and not loaded.curriculum.enabled
-    assert loaded.memory == "feedforward" and loaded.episode_ticks is None
-    original, restored = Policy(w, 12, 24), Policy(loaded, 12, 24)
-    restored.load_state_dict(original.state_dict())
-    rgb, state = torch.rand(2, w.size, w.size, 3), torch.rand(2, 12)
-    torch.testing.assert_close(original.mean(rgb, state), restored.mean(rgb, state))
+def test_spread_choice_preserves_initial_policy_critic_and_decoder():
+    w = config().lift
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(43)
+        adaptive = Policy(w, 24, 48)
+        decoder = Segmentation(adaptive)
+        w.ppo.adaptive_spread = False
+        torch.manual_seed(43)
+        fixed = Policy(w, 24, 48)
+        other = Segmentation(fixed)
+    shared = {k: v for k, v in adaptive.state_dict().items() if not k.startswith("spread.")}
+    torch.testing.assert_close(fixed.state_dict(), shared, rtol=0, atol=0)
+    torch.testing.assert_close(other.state_dict(), decoder.state_dict(), rtol=0, atol=0)
 
 
-@pytest.mark.parametrize("mode", ["native", "area2", "detail2"])
+@pytest.mark.parametrize("mode", ["native", "area2"])
 def test_prepared_replay_shares_mask_features_and_gradients(mode):
     """The joint pass must match separately scoring the raw policy and decoder."""
     torch.manual_seed(3)
@@ -78,17 +76,13 @@ def test_prepared_replay_shares_mask_features_and_gradients(mode):
     decoder = Segmentation(net)
     raw = torch.rand(6, w.size, w.size, 3, requires_grad=True)
     state = torch.randn(6, 12)
-    # Exercise the recurrent path beyond its zero-initialized action head.
-    torch.nn.init.normal_(net.readout.weight, std=.1)
     reference = net(raw, state, steps=3)
-    masks = decoder(net, raw)
+    masks = decoder.predict(net, raw)
     labels = torch.rand_like(masks)
 
     def gradients(outputs, logits):
         objective = outputs[0].mean() + decoder.loss(logits, labels)
-        return torch.autograd.grad(objective, [raw, *net.image.parameters(),
-                                               *net.correction.encoder.parameters(),
-                                               *decoder.parameters()])
+        return torch.autograd.grad(objective, [raw, *net.image.parameters(), *decoder.parameters()])
 
     expected = gradients(reference, masks)
     prepared = net.prepare(raw)

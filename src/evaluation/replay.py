@@ -93,8 +93,7 @@ def audit(root, reference=None):
         raise FileExistsError(f"Audit already exists at {out}")
     cfg = saved_config(root)
     w = cfg.lift
-    if (drawer.enabled(w) or w.memory == "feedforward"
-            or not w.episode_ticks or not w.latency.enabled or not w.dr.scale):
+    if drawer.enabled(w) or not w.episode_ticks or not w.latency.enabled or not w.dr.scale:
         raise ValueError("Replay needs recurrent workspace lift with a deadline, latency and sensor DR")
     if w.eval_seed == w.seed:
         raise ValueError("Evaluation needs a separate seed")

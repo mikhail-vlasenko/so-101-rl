@@ -45,7 +45,7 @@ def test_memory(stage):
         apply_level(env, w, 0.)
     env.easy_count = env.n if stage == "easy" else 0
     net = policy(env).eval()
-    assert net.memory is not None
+    assert net.gru is not None
     net.load_state_dict(torch.load(checkpoint, weights_only=True))
     live = rollout(env, net, "live", False, lift="policy")
     reset = rollout(env, net, "live", False, lift="policy", reset_memory=True)

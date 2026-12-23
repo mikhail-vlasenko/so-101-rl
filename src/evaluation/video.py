@@ -7,7 +7,6 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from omegaconf import OmegaConf
 
-from src.policy.settings import policy_settings
 from src.sim.scene import LAYERS, mounted, resize_sponge, lift_scene
 from src.tasks import drawer, sponge_machine
 
@@ -21,7 +20,7 @@ def drawer_framing(z):
 
 def render(folder):
     metrics = json.loads((folder/"metrics.json").read_text())
-    w = policy_settings(OmegaConf.load(folder.parent/"config.yaml"))
+    w = OmegaConf.load(folder.parent/"config.yaml")
     records = []
     machine = sponge_machine.enabled(w)
     single = drawer.enabled(w) or machine
@@ -40,9 +39,7 @@ def render(folder):
     z_index = m.joint("cube_joint").qposadr[0]+2
     cam = mujoco.MjvCamera()
     cam.lookat[:] = [0.21, 0, 0.102]
-    cam.distance, cam.elevation, cam.azimuth = 0.356, -17, 107
-    if w.start == "workspace":
-        cam.distance = 0.55
+    cam.distance, cam.elevation, cam.azimuth = 0.55, -17, 107
     if drawer.enabled(w):
         slide = m.joint("drawer_slide").qposadr[0]
     opt = mujoco.MjvOption()

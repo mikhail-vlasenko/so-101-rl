@@ -37,7 +37,7 @@ def test_raised_objects_are_visual_only():
 def test_masks_and_gradients():
     cfg = config(["lift.worlds=64", "lift.bank_size=256", "lift.hiwonder.enabled=true",
                   "lift.latency.enabled=true", "lift.latency.drop_probability=1",
-                  "lift.dr.scale=1", "lift.alignment=true", "lift.hiwonder.wood_probability=1",
+                  "lift.dr.scale=1", "lift.hiwonder.wood_probability=1",
                   "lift.hiwonder.decoy_probability=1"])
     setup(cfg.lift.seed)
     env = LiftEnv(cfg)
@@ -68,8 +68,8 @@ def test_masks_and_gradients():
     assert not torch.equal(desk.labels, labels)
     net = policy(env)
     aux = Segmentation(net).cuda()
-    aux.loss(aux(net, rgb), labels).backward()
-    for conv in [net.image[0], net.correction.encoder[0], aux.decoder[0]]:
+    aux.loss(aux.predict(net, rgb), labels).backward()
+    for conv in [net.image[0], net.image[2], aux.decoder[0]]:
         assert conv.weight.grad.norm() > 0
     assert net.actor[0].weight.grad is None
     assert net.critic[0].weight.grad is None
@@ -112,7 +112,7 @@ def test_decoder():
     aux.load_state_dict(torch.load(run/"segmentation.pt", weights_only=True))
     axes = (0, 2, 3)
     y = env.desk.labels >= 0.5
-    logits = aux(net, env.rgb)
+    logits = aux.predict(net, env.rgb)
     pred = logits > 0
     iou = (pred & y).sum(axes)/(pred | y).sum(axes)
     print("reset IoU, sponge and jaws", iou.tolist())

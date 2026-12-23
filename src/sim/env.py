@@ -93,20 +93,13 @@ class LiftEnv:
         # Warp 4.2 uses primitive box-box contacts with this flag.
         model.opt.disableflags |= int(mujoco.mjtDisableBit.mjDSBL_NATIVECCD)
         assert model.opt.cone == mujoco.mjtCone.mjCONE_ELLIPTIC
-        # Only the earliest saved policies used a fixed close-only scene.
-        randomized = not (evaluation and "start" in w and w.start == "close")
         is_drawer = drawer.enabled(w)
-        if is_drawer and (not randomized or w.curriculum.enabled or w.episode_ticks is None
-                          or not w.alignment):
+        if is_drawer and (w.curriculum.enabled or w.episode_ticks is None):
             raise ValueError("Use recipe=drawer with unassisted workspace lift settings")
         use_desk = enabled(w)
-        if use_desk and not (randomized and mounted(w) and w.checker.enabled and w.hiwonder.samples >= 1):
+        if use_desk and not (mounted(w) and w.checker.enabled and w.hiwonder.samples >= 1):
             raise ValueError("HiWonder needs the mounted workspace, checker and positive sampling rate")
-        if w.alignment and not randomized:
-            raise ValueError("Grasp alignment training needs workspace geometry")
-        if w.reward.narrow and not w.alignment:
-            raise ValueError("Narrow-side shaping requires lift.alignment")
-        sizes = {"geom_size": n, "geom_aabb": n, "geom_rbound": n, "site_pos": n} if randomized else {}
+        sizes = {"geom_size": n, "geom_aabb": n, "geom_rbound": n, "site_pos": n}
         if mounted(w):
             sizes.update(geom_pos=n, mat_rgba=n, light_dir=n, light_diffuse=n)
         if use_desk or sorting:
@@ -128,7 +121,7 @@ class LiftEnv:
         side = w.size*w.hiwonder.samples if use_desk else w.size
         self.rc = mjw.create_render_context(model, n, cam_active=["wrist"],
             cam_res=(side, side), render_rgb=True, render_depth=render_depth,
-            render_seg=randomized, enabled_geom_groups=[0, 2])
+            render_seg=True, enabled_geom_groups=[0, 2])
         self.image = wp.empty((n, w.size, w.size), dtype=wp.vec3)
         self.rendered = wp.to_torch(self.image)
         self.noise_model = SensorNoise(self) if w.dr.scale else None
@@ -188,14 +181,13 @@ class LiftEnv:
         self.controls = self.sort.controls if sorting else None
         self.jaw = wp.array(jaw, dtype=int)
         rng = np.random.default_rng(w.eval_seed if evaluation else w.seed)
-        self.workspace = Workspace(self, rng) if randomized else None
+        self.workspace = Workspace(self, rng)
         self.desk = Desk(self) if use_desk else None
         self.easy_count = 0
-        if self.workspace:
-            self.bank = self._pose_bank(self.workspace.poses)
-        if not self.workspace or (not evaluation and w.curriculum.enabled and w.curriculum.easy_start_updates):
-            low, high = w.curriculum.approach_range if self.workspace else (0., 1.)
-            noise = w.curriculum.approach_noise if self.workspace else w.cube_noise
+        self.bank = self._pose_bank(self.workspace.poses)
+        if not evaluation and w.curriculum.enabled and w.curriculum.easy_start_updates:
+            low, high = w.curriculum.approach_range
+            noise = w.curriculum.approach_noise
             if not 0 <= low < high or len(noise) != 3 or min(noise) < 0:
                 raise ValueError("Invalid approach range or sponge jitter")
             t = rng.uniform(low, high, size=(w.bank_size, 1))
@@ -300,16 +292,7 @@ class LiftEnv:
             self.machine.reset(self)
         if self.sort:
             self.sort.reset(self)
-        if self.workspace:
-            q, raw = self.workspace.place(self)
-        else:
-            starts, xy, quaternion = self.close_starts(self.n)
-            q, raw = starts.chunk(2, dim=1)
-            self.q[:, self.joints] = q
-            self.xyz[:, :2] = xy
-            self.xyz[:, 2] = self.base_z
-            self.sponge[:, 3:] = quaternion
-            self.render()
+        q, raw = self.workspace.place(self)
         wp.to_torch(self.d.act).copy_(q)
         wp.to_torch(self.d.ctrl).copy_(q)
         self.drive.reset(q, raw)
@@ -369,7 +352,7 @@ class LiftEnv:
             privileged = torch.cat([privileged, self.drawer.privileged()], 1)
         if self.machine:
             privileged = torch.cat([privileged, self.machine.privileged()], 1)
-        if self.w.alignment:
+        if not self.sort:
             labels = self.alignment()
             if self.machine:
                 labels.masked_fill_(self.machine.wait[:, None] > 0, 0.)

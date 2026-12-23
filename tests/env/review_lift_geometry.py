@@ -170,7 +170,7 @@ def test_alignment_labels_and_update():
     batch, metrics = learner.collect(sim)
     stats = learner.update(opt, batch)
     assert all(x.isfinite() for x in (*metrics.values(), *stats.values()))
-    assert net.correction.control[-1].weight.abs().max() > 0
+    assert net.gru.weight_ih_l0.grad.norm() > 0
 
 
 def test_approach_width_shaping():

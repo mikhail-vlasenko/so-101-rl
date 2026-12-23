@@ -1,8 +1,0 @@
-# @package lift
-# Same lift curriculum and PPO settings as staged, with causal attention.
-defaults:
-  - staged
-  - _self_
-memory: transformer
-network:
-  layers: 2

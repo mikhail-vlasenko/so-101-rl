@@ -50,7 +50,6 @@ def test_padding_and_recurrent_update(long_cfg):
     env = AlternatingHolds(long_cfg)
     env.reset()
     net = policy(env)
-    torch.nn.init.normal_(net.readout.weight, std=.1)
     decoder = Segmentation(net).cuda()
     p = env.w.ppo
     learner = PPO(net, p)

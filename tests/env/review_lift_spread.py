@@ -58,6 +58,7 @@ def test_action_density(rho):
                                torch.autograd.grad(expected, (mean, logstd)))
 
 
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA wrist simulation")
 @pytest.mark.parametrize("rho", [0., .9])
 def test_spread_update(rho):
     cfg = config(["lift.worlds=32", "lift.bank_size=256", "lift.horizon=8",
@@ -89,6 +90,6 @@ def test_spread_update(rho):
     opt = torch.optim.Adam(net.parameters(), lr=.0001)
     stats = learner.update(opt, batch)
     assert all(x.isfinite() for x in stats.values())
-    assert net.spread[-1].weight.abs().max() > 0
-    assert net.spread[0].weight.grad.norm() > 0
+    assert net.spread.weight.abs().max() > 0
+    assert net.spread.weight.grad.norm() > 0
     assert net(env.rgb, state)[-1].std(0).mean() > 0

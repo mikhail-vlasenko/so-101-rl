@@ -110,8 +110,7 @@ def test_sensor_only_ppo(tmp_path):
     evaluate(out, [], "final.pt", "policy")
 
 
-def test_drawer_visual_preserves_critic_and_legacy_mask_compatibility(tmp_path):
-    from src.policy.checkpoint import saved_config
+def test_drawer_visual_preserves_critic_with_new_mask_decoder():
     from src.policy.model import Policy
     from src.policy.segmentation import Segmentation
     from src.policy.settings import config
@@ -119,7 +118,7 @@ def test_drawer_visual_preserves_critic_and_legacy_mask_compatibility(tmp_path):
     w = config(["recipe=drawer_visual"]).lift
     assert w.drawer.enabled and not w.drawer.sensors_only
     assert w.drawer.curiosity.method == "episodic" and w.drawer.masks == "handle"
-    assert w.hiwonder.segmentation_weight == .12 and w.ppo.geometry_weight == 0
+    assert w.hiwonder.segmentation_weight == .12
     assert not w.ppo.adaptive_spread and w.ppo.noise_rho == .9
     assert w.ppo.init_spread_multiplier == 1.7 and w.init_decoder is None
     parent = Policy(config(["recipe=staged", "lift.ppo.adaptive_spread=false"]).lift, 24, 48)
@@ -130,11 +129,7 @@ def test_drawer_visual_preserves_critic_and_legacy_mask_compatibility(tmp_path):
     extended = torch.cat((inputs[:, :-8], torch.randn(4, 3), inputs[:, -8:]), 1)
     torch.testing.assert_close(child.critic(extended), parent.critic(inputs))
     assert child.mask_channels == 4
-    del w.drawer.masks
-    OmegaConf.save(w, tmp_path/"config.yaml")
-    legacy = Policy(saved_config(tmp_path).lift, 24, 51)
-    legacy.load_state_dict(child.state_dict())
-    Segmentation(legacy).load_state_dict(Segmentation(parent).state_dict())
+    assert Segmentation(child).decoder[-1].out_channels == 4
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
@@ -167,7 +162,7 @@ def test_drawer_masks_are_visible_only_and_never_actor_inputs(tmp_path, request)
         assert labels[-1].shape == (16, channels, 16, 16)
         assert labels[-1].sum(1).max() <= 1
         assert not labels[-1][:, 0].any()
-        assert Segmentation(net).cuda()(net, env.rgb).shape == labels[-1].shape
+        assert Segmentation(net).cuda().predict(net, env.rgb).shape == labels[-1].shape
     for i in (1, 2):
         torch.testing.assert_close(frames[0], frames[i])
         torch.testing.assert_close(actions[0], actions[i])

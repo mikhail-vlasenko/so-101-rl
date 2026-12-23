@@ -276,19 +276,12 @@ lift:
   episode_ticks: 150
   hold_ticks: 6
   size: 64
-  # For matched experiments, both modes use the same 64² sensor. Area2 averages
-  # each 2×2 block. Detail2 packs all four RGB samples into independent channels.
-  input_mode: area2  # native, area2 or detail2
+  input_mode: area2  # average 2x2 sensor pixels, or native for full resolution
   network:
-    channels: 32  # half this many in the first base convolution
-    extra_convs: 0  # 3x3 layers per encoder after the last stride
-    hidden: 128
+    channels: 32  # all three convolutions
+    hidden: 256   # GRU width
     layers: 1
-    heads: 4  # transformer attention heads
-    ff_width: 256  # transformer feedforward layer
-    # Hidden dimensions of the base policy, residual policy and value function.
-    actor: [128, 128]
-    control: [256, 128]
+    actor: [128]
     critic: [256, 256]
   init_decoder: null
   # Virtual camera for unmounted runs.
@@ -335,7 +328,6 @@ lift:
     light: 0.78
   bank_size: 2048
   init_checkpoint: null  # optional wrist .pt weights, new optimizer and rollout seed
-  alignment: true  # add an RGB correction network with training-only grasp geometry labels
   latency:
     enabled: true
     camera_ms: [30, 80]   # age of the latest available frame, resampled per tick
@@ -400,8 +392,6 @@ lift:
     reset_spread: false  # import mean and critic but restart exploration from std
     spread_min: 0.01
     spread_max: 0.6
-    correction_scale: 0.35
-    geometry_weight: 0.35
     gae_lambda: 0.95
     clip: 0.2
     center_by_tick: false  # center advantages over live worlds at the same time

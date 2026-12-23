@@ -7,14 +7,12 @@ import mujoco
 import numpy as np
 import pytest
 import torch
-from omegaconf import OmegaConf
 from scipy.optimize import least_squares
 
 pytest.importorskip("mujoco_warp")
 import warp as wp
 
 from src.evaluation.runner import evaluate
-from src.policy.checkpoint import saved_config
 from src.policy.model import Policy
 from src.policy.settings import config
 from src.sim.env import LiftEnv
@@ -47,15 +45,6 @@ def test_rule_and_schedule():
         assert not s.observe(1.) and s.observe(1.)
         assert s.stage == "delay" and s.ticks == ticks
     assert not s.observe(1.) and not s.observe(1.)
-
-
-def test_pre_shaping_checkpoint(tmp_path):
-    settings = OmegaConf.to_container(machine().lift, resolve=True)
-    del settings["machine"]["reward"]["set_down"]
-    del settings["machine"]["single_tray"]
-    OmegaConf.save(settings, tmp_path/"config.yaml")
-    saved = saved_config(tmp_path).lift.machine
-    assert saved.reward.set_down == 0. and not saved.single_tray
 
 
 def test_lift_transfer():
