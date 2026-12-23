@@ -4,6 +4,18 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-24 · Ten Workbench commands on A100
+
+- **[A two-layer GRU with curriculum and segmentation solved the most commands](research/multitask.md#single-cnn-on-a100).**
+  At seed 241 and 60 minutes, adding mask supervision to the two-layer
+  curriculum raised final success from 3,139 to 4,035 of 4,800 trials.
+  It reduced active steps from 34.7M to 27.8M. Only this setting solved
+  all ten commands on any paired starts (209/480). The policy still
+  succeeded just once in 720 requests for the farther sponge.
+  [Run counts and W&B links](research/one_cnn.csv) include the separate
+  six-command comparisons, where the older object readout retained an
+  advantage on unseen brick right.
+
 ## 2026-12-23 · Multitask transfer on A100
 
 - **[Object selection helped unseen brick right](research/multitask.md#a100-holdouts-checked-on-23-december).**

@@ -139,3 +139,62 @@ The all-command A100 policy scored 479 and 467 on those same placements.
 Both holdouts scored below their local seed-241 counterparts (464 and 268).
 The A100 runs used a time limit and the local runs used a step limit, so
 these comparisons cannot isolate the effect of GPU type.
+
+## Single CNN on A100
+
+The [twelve runs](one_cnn.csv) used revision `f75e9e7`, seed 241, evaluation
+seed 7849 and one A100 each. The GRU received one complete goal vector every
+tick along with 128 visual features and 24 motor values. Segmentation used
+visible masks only during training. Counts below use final mean actions.
+All trials are included, even those with solver warnings.
+
+### Ten commands, 60 minutes
+
+Each command had 480 starts. The curriculum removed unrelated loose objects
+for the first 20% of training, then increased the share of full scenes to
+100% by halfway. All evaluations used full scenes. The arm and object starts
+were paired across commands. Each requested device started at its opposite
+endpoint. The final column counts starts where the policy succeeded on every command
+in separate episodes.
+
+| Training | GRU layers | Masks | Object wins / 2,880 | Device wins / 1,920 | Overall | All ten / 480 |
+|---|---:|---|---:|---:|---:|---:|
+| Direct | 1 | No | 365 | 1,907 | 47.3% | 0 |
+| Direct | 1 | Yes | 1,248 | 1,919 | 66.0% | 0 |
+| Direct | 2 | No | 343 | 1,914 | 47.0% | 0 |
+| Direct | 2 | Yes | 794 | 1,920 | 56.5% | 0 |
+| Curriculum | 1 | No | 862 | 1,920 | 58.0% | 0 |
+| Curriculum | 1 | Yes | 1,218 | 1,920 | 65.4% | 0 |
+| Curriculum | 2 | No | 1,219 | 1,920 | 65.4% | 0 |
+| Curriculum | 2 | Yes | 2,116 | 1,919 | 84.1% | 209 |
+
+The [best run](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30822466)
+solved 699/720 sponge trials with the sponge nearer the base and 1/720
+with it farther away. Brick results were 707/720 near and 709/720 far.
+Of 765 failures, 734 were wrong-object lifts, including 723 on sponge
+commands. In the last two five-minute training windows, mean wrong-object
+rates were 15.02% and 14.92% while overall success rose from 81.52% to
+82.59%. The eight runs have one seed each. Depth helped most in the
+curriculum with masks and hurt under direct training with masks.
+
+### Six commands, 48 minutes
+
+The [previous object readout](multitask_snellius.csv) and the new models
+used the same training time and evaluation protocol. The actor, goal routing
+and auxiliary supervision changed together. The ten-command scene also
+changed tray positions and arm starts, so the two suites cannot isolate
+the effect of task diversity.
+
+| Policy | All trained / 2,880 | All six / 480 | Unseen brick right / 480 | Unseen sponge left / 480 |
+|---|---:|---:|---:|---:|
+| Previous readout | 2,842 | 446 | 372 | 50 |
+| Single CNN, 1 layer | 2,802 | 419 | 121 | 54 |
+| Single CNN, 2 layers | 2,666 | 321 | Unmeasured | Unmeasured |
+
+Each holdout column uses a separate policy trained on five commands. The
+new one-layer policy lifted the wrong object on 250 brick-right trials
+and 241 sponge-left trials, compared with 1 and 2 respectively for the
+previous readout. The new failures extended to familiar commands for the
+same object. With brick right withheld, the policy solved zero of the
+720 near-brick trials across hold, left and right. With sponge left
+withheld, it solved zero of the 720 far-sponge trials.
