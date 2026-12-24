@@ -234,7 +234,7 @@ def check_launch(spec: ScriptSpec, values: dict[str, str]) -> None:
         raise ValueError("Run directory already exists. Choose a new name.")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", run.name):
         raise ValueError("Use letters, numbers, dots, dashes or underscores in the run name")
-    for field in ("lift.seconds", "lift.ppo.lr", "lift.bank_size"):
+    for field in ("lift.seconds", "lift.ppo.lr", "lift.ppo.desired_kl", "lift.bank_size"):
         if values.get(field) and float(values[field]) <= 0:
             raise ValueError(f"{field} must be positive")
 

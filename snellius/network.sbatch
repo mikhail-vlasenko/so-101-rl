@@ -34,7 +34,7 @@ cp "$0" "$run/sweep.sh"
 # The sweep uses the short, fixed horizon so each batch holds whole episodes.
 common=(lift.seed=21249 lift.curriculum.enabled=false lift.episode_ticks=null
   lift.ppo.adaptive_spread=false lift.ppo.noise_rho=0
-  lift.ppo.lr=0.00014 lift.ppo.final_lr=0.00005 lift.reward.success=10)
+  lift.ppo.lr=0.00014 lift.reward.success=10)
 
 bench() {
   local id=$1

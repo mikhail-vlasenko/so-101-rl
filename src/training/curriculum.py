@@ -29,7 +29,7 @@ def validate(w):
 
 
 def progress(w, iteration, steps, elapsed, longest):
-    """Fraction for the global LR schedule, or None to stop before the next rollout."""
+    """Fraction of the configured budget, or None to stop before the next rollout."""
     if w.total_steps is not None:
         return steps/w.total_steps if steps < w.total_steps else None
     if w.updates is not None:

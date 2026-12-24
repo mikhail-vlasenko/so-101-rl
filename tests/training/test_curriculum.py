@@ -65,6 +65,7 @@ def test_fixed_motor_model(recipe):
 
 @pytest.mark.parametrize("override", ["lift.drive_fit=null", "lift.start=close", "lift.gru=true",
                                       "lift.transformer=true", "lift.ppo.base_lr_ratio=0.1",
+                                      "lift.ppo.final_lr=0.00008",
                                       "lift.network.extra_convs=1", "lift.alignment=true"])
 def test_removed_training_overrides_are_rejected(override):
     with pytest.raises(ConfigCompositionException):
@@ -348,7 +349,7 @@ def test_full_drive_continuation(tmp_path, monkeypatch):
     train(parent, initial)
     cfg = config(["recipe=continue_drive", "lift.parent_job=12", *small])
     w = cfg.lift
-    assert w.ppo.lr == initial.lift.ppo.final_lr
+    assert w.ppo.lr < initial.lift.ppo.lr
     assert w.ppo.adaptive_spread == initial.lift.ppo.adaptive_spread
     assert w.ppo.noise_rho == initial.lift.ppo.noise_rho
     assert not w.curriculum.enabled and w.dr.scale == w.dynamics.scale == 1.

@@ -100,7 +100,7 @@ SCRIPTS: tuple[ScriptSpec, ...] = (
             ArgSpec("lift.curriculum.ramp_updates", "int", "Updates to reach full shaping and DR"),
             ArgSpec("lift.seed", "int", "Training seed"),
             ArgSpec("lift.ppo.lr", "float", "Learning rate"),
-            ArgSpec("lift.ppo.final_lr", "float", "Final learning rate"),
+            ArgSpec("lift.ppo.desired_kl", "float", "Target KL divergence"),
             *_RANDOMIZATION,
             MACHINE_STAGE,
             ArgSpec("lift.bank_size", "int", "Arm pose bank size"),

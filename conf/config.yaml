@@ -390,8 +390,13 @@ lift:
     std: 0.32
     init_spread_multiplier: 1.0  # one-time scale on imported wrist checkpoint spreads
     reset_spread: false  # import mean and critic but restart exploration from std
-    spread_min: 0.01
+    spread_min: 0.05
     spread_max: 0.6
+    desired_kl: 0.015  # adapt Adam LR per update to hold post-step KL near this target
+    kl_stop: 0.045     # halt remaining minibatches when KL crosses this ceiling
+    min_lr: 0.00001
+    max_lr: 0.001
+    kl_factor: 1.5
     gae_lambda: 0.95
     clip: 0.2
     center_by_tick: false  # center advantages over live worlds at the same time
@@ -400,4 +405,4 @@ lift:
       episodes: 32  # best trajectories retained by external episode return
     grad_clip: 1.0
     value_weight: 0.5
-    entropy: 0.0005
+    entropy: 0.002
