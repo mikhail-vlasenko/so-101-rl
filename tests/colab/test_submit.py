@@ -1,0 +1,88 @@
+"""Tests for colab.submit revision and remote checks."""
+
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+from colab.submit import parse_args, public_https_url, resolve_published_revision
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.check_output(
+        ["git", "-C", str(repo), *args],
+        text=True,
+        stderr=subprocess.STDOUT,
+    ).strip()
+
+
+class TestColabSubmit(unittest.TestCase):
+    def test_public_https_url_normalizes_ssh_and_https(self) -> None:
+        self.assertEqual(
+            public_https_url("git@github.com:mikhail-vlasenko/so-101-rl.git"),
+            "https://github.com/mikhail-vlasenko/so-101-rl.git",
+        )
+        self.assertEqual(
+            public_https_url("ssh://git@github.com/mikhail-vlasenko/so-101-rl"),
+            "https://github.com/mikhail-vlasenko/so-101-rl.git",
+        )
+        self.assertEqual(
+            public_https_url("https://github.com/mikhail-vlasenko/so-101-rl"),
+            "https://github.com/mikhail-vlasenko/so-101-rl.git",
+        )
+        with self.assertRaises(ValueError):
+            public_https_url("/local/path/repo.git")
+
+    def test_parse_args_forwards_hydra_overrides(self) -> None:
+        args, train_args = parse_args(
+            ["--gpu", "A100", "--keep", "--", "recipe=sort", "lift.updates=2"]
+        )
+        self.assertEqual(args.gpu, "A100")
+        self.assertTrue(args.keep)
+        self.assertEqual(args.exec_timeout, 0.0)
+        self.assertEqual(train_args, ["recipe=sort", "lift.updates=2"])
+
+    def test_resolve_published_revision_enforces_pushed_and_clean(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bare = root / "origin.git"
+            work = root / "work"
+            bare.mkdir()
+            work.mkdir()
+            _git(bare, "init", "--bare")
+            _git(work, "init", "-b", "main")
+            _git(work, "config", "user.email", "test@example.com")
+            _git(work, "config", "user.name", "Test")
+            _git(work, "remote", "add", "origin", str(bare))
+
+            (work / "file.txt").write_text("v1\n", encoding="utf-8")
+            _git(work, "add", "file.txt")
+            _git(work, "commit", "-m", "initial")
+            _git(work, "push", "-u", "origin", "main")
+            pushed_sha = _git(work, "rev-parse", "HEAD")
+
+            # Point origin URL at a GitHub SSH remote for HTTPS normalization check.
+            _git(work, "remote", "set-url", "origin", "git@github.com:owner/repo.git")
+
+            repo_url, sha = resolve_published_revision(work, "HEAD")
+            self.assertEqual(repo_url, "https://github.com/owner/repo.git")
+            self.assertEqual(sha, pushed_sha)
+
+            # Dirty tracked file must fail for HEAD.
+            (work / "file.txt").write_text("v2-dirty\n", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "uncommitted changes"):
+                resolve_published_revision(work, "HEAD")
+
+            # Committed but unpushed commit must fail.
+            _git(work, "add", "file.txt")
+            _git(work, "commit", "-m", "unpushed")
+            with self.assertRaisesRegex(RuntimeError, "not present on any origin"):
+                resolve_published_revision(work, "HEAD")
+
+            # Explicit --revision for an already-pushed commit still works.
+            repo_url, sha = resolve_published_revision(work, pushed_sha)
+            self.assertEqual(sha, pushed_sha)
+
+
+if __name__ == "__main__":
+    unittest.main()
