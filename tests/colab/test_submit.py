@@ -1,11 +1,13 @@
 """Tests for colab.submit revision and remote checks."""
 
 from pathlib import Path
+import os
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from colab.submit import parse_args, public_https_url, resolve_published_revision
+from colab.submit import local_wandb_api_key, parse_args, public_https_url, resolve_published_revision
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -82,6 +84,22 @@ class TestColabSubmit(unittest.TestCase):
             # Explicit --revision for an already-pushed commit still works.
             repo_url, sha = resolve_published_revision(work, pushed_sha)
             self.assertEqual(sha, pushed_sha)
+
+    def test_local_wandb_api_key_reads_env_and_netrc(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            with patch.dict(os.environ, {"WANDB_API_KEY": "env-secret", "WANDB_MODE": "online"}, clear=False):
+                self.assertEqual(local_wandb_api_key(), "env-secret")
+            with patch.dict(os.environ, {"WANDB_API_KEY": "env-secret", "WANDB_MODE": "disabled"}, clear=False):
+                self.assertIsNone(local_wandb_api_key())
+            netrc_file = home / ".netrc"
+            netrc_file.write_text("machine api.wandb.ai\n  login user\n  password netrc-secret\n", encoding="utf-8")
+            os.chmod(netrc_file, 0o600)
+            with (
+                patch.dict(os.environ, {"WANDB_API_KEY": "", "WANDB_MODE": "online"}, clear=False),
+                patch("colab.submit.Path.home", return_value=home),
+            ):
+                self.assertEqual(local_wandb_api_key(), "netrc-secret")
 
 
 if __name__ == "__main__":

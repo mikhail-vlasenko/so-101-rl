@@ -72,5 +72,8 @@ does not trip it). Always verify `colab sessions` shows no stray VMs when using
 - Standard Pro-tier sessions do not support Pro+ unattended background
   execution, so keep the local launcher running until completion and download
   results at the end.
-- Publish a completed local run folder to W&B afterward with:
-  `python -m snellius.log_wandb --local --revision <SHA> outputs/policies/<run-name>`
+- Runs stream directly to W&B online when a local `WANDB_API_KEY` or
+  `~/.netrc` (`api.wandb.ai`) entry is present (`colab/submit.py` stages a
+  temporary `0600` netrc on the VM and removes it on exit). Pass
+  `WANDB_MODE=disabled` or `wandb.enabled=false` to skip logging, or backfill
+  a downloaded folder later with `python -m src.metrics.wandb outputs/policies/<run-name>`.

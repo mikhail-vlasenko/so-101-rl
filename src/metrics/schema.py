@@ -67,7 +67,7 @@ def run_config(cfg):
                motor_randomization=bool(cfg["dynamics"]["scale"]), domain_randomization=randomized(cfg),
                short_ticks=cfg["horizon"], deadline_ticks=cfg["episode_ticks"] or cfg["horizon"],
                gpu_model=cfg["hardware"])
-    for model in ("A100", "H100", "4090"):
+    for model in ("A100", "H100", "4090", "L4", "G4", "T4"):
         if model in cfg["gpu_model"]:
             cfg["hardware"] = model
             break

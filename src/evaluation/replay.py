@@ -9,6 +9,7 @@ import torch
 from src.evaluation.conditions import ActionNoise, Condition
 from src.evaluation.metrics import hold_events, jaw_events
 from src.evaluation.rollout import reset_trial
+from src.metrics.wandb import log_evaluation
 from src.policy.checkpoint import load_weights, saved_config
 from src.policy.model import policy
 from src.policy.settings import randomized
@@ -120,6 +121,7 @@ def audit(root, reference=None):
     (out/"metrics.json").write_text(json.dumps(result, indent=2, allow_nan=False)+"\n")
     for mode in ("mean", "sample", "nominal"):
         print(mode, "lifts", result[mode]["ten"], "recoveries", result[mode]["recovered"], flush=True)
+    log_evaluation(root)
 
 
 @torch.no_grad()

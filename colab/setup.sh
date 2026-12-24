@@ -30,7 +30,7 @@ uv pip install --python "$venv/bin/python" --no-cache \
 uv pip install --python "$venv/bin/python" --no-cache \
   hydra-core==1.3.2 gymnasium==1.2.3 numpy==2.4.2 \
   opencv-python-headless==4.13.0.92 PyYAML==6.0.3 pillow==12.1.1 \
-  absl-py==2.4.0 'etils[epath]==1.13.0'
+  absl-py==2.4.0 'etils[epath]==1.13.0' wandb
 
 "$venv/bin/python" -m pip install --no-cache-dir --require-hashes --only-binary=:all: --no-deps \
   -r "$repo_root/requirements/warp.txt"

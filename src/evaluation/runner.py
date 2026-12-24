@@ -11,6 +11,7 @@ from src.evaluation.machine import evaluate_machine
 from src.evaluation.metrics import by_start, compare, report
 from src.evaluation.replay import paired_scores
 from src.evaluation.rollout import rollout
+from src.metrics.wandb import log_evaluation
 from src.policy.checkpoint import load_weights, saved_config
 from src.policy.model import policy
 from src.sim.env import LiftEnv, setup
@@ -72,9 +73,13 @@ def evaluate(out, overrides, checkpoint=None, lift=None, *, nominal=False):
     progress = [json.loads(row) for row in (out/"train.jsonl").read_text().splitlines()]
     if sorting:
         from src.evaluation.sort import evaluate_sort
-        return evaluate_sort(out, env, net, checkpoints, progress)
+        evaluate_sort(out, env, net, checkpoints, progress)
+        log_evaluation(out)
+        return
     if machine:
-        return evaluate_machine(out, env, net, checkpoints, progress, stage)
+        evaluate_machine(out, env, net, checkpoints, progress, stage)
+        log_evaluation(out)
+        return
     history = []
     for path in checkpoints:
         net.load_state_dict(load_weights(path))
@@ -146,3 +151,4 @@ def evaluate(out, overrides, checkpoint=None, lift=None, *, nominal=False):
     np.savez(replay_dir/"replay.npz", q=live["initial"], half=live["half"],
              ctrl=live["ctrl"], final=live["final_q"],
              sampled=live["sampled"], success=live["success"], held=live["final"])
+    log_evaluation(out)

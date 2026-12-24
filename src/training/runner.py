@@ -9,6 +9,7 @@ import json
 import torch
 
 from src.metrics.episodes import scalars
+from src.metrics.wandb import WandbLogger
 from src.policy.checkpoint import load_weights, save_config
 from src.policy.model import policy
 from src.policy.segmentation import Segmentation
@@ -88,7 +89,7 @@ def train(out, cfg):
     skipped = 0
     level = 0.
     easy_fraction = None
-    with (out / 'train.jsonl').open('w') as log:
+    with WandbLogger(out, cfg.wandb) as wb, (out / 'train.jsonl').open('w') as log:
         while True:
             fraction = progress(w, iteration, steps, elapsed, longest)
             if fraction is None:
@@ -183,6 +184,7 @@ def train(out, cfg):
             row.update(metrics_row)
             record = json.dumps(row, allow_nan=False)
             print(record, file=log, flush=True)
+            wb.log(row)
             if iteration <= 3 or iteration % 10 == 0:
                 print(record, flush=True)
             if now >= checkpoint or promoted:

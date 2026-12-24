@@ -28,6 +28,7 @@ REPO_DIR = Path("/content/so-101-rl")
 VENV_DIR = Path(os.environ.get("SO101_COLAB_VENV", "/content/.venvs/so101-wrist-42"))
 CACHE_ROOT = Path("/content/.cache")
 OUTPUT_ARCHIVE = Path("/content/run_output.tar.gz")
+STAGED_NETRC = Path("/content/.wandb.netrc")
 
 
 def run_streaming(cmd: list[str], *, cwd: Path, env: dict[str, str]) -> None:
@@ -111,50 +112,68 @@ def main() -> None:
     train_env["OPENBLAS_NUM_THREADS"] = "1"
     train_env["WARP_CACHE_PATH"] = str(warp_cache)
     train_env["CUDA_CACHE_PATH"] = str(cuda_cache)
+    train_env["SO101_COLAB"] = "1"
+    train_env["SO101_REVISION"] = revision
     train_env["PATH"] = f"{VENV_DIR / 'bin'}:{train_env.get('PATH', '')}"
+
+    wandb_mode = os.environ.get("SO101_WANDB_MODE", "online")
+    home_netrc = Path.home() / ".netrc"
+    installed_netrc = False
+    if wandb_mode == "disabled":
+        train_env["WANDB_MODE"] = "disabled"
+    elif STAGED_NETRC.is_file():
+        shutil.move(str(STAGED_NETRC), str(home_netrc))
+        os.chmod(home_netrc, 0o600)
+        installed_netrc = True
 
     run_dir = Path("/content/runs") / run_name
     if run_dir.exists():
         shutil.rmtree(run_dir)
     run_dir.parent.mkdir(parents=True, exist_ok=True)
 
-    train_cmd = [venv_python, "-u", "-m", "src.train", "--run", str(run_dir), *train_args]
-    train_start = time.monotonic()
-    run_streaming(train_cmd, cwd=REPO_DIR, env=train_env)
-    train_seconds = time.monotonic() - train_start
-    print(f"[so101-colab] Training finished in {train_seconds:.1f}s", flush=True)
+    try:
+        train_cmd = [venv_python, "-u", "-m", "src.train", "--run", str(run_dir), *train_args]
+        train_start = time.monotonic()
+        run_streaming(train_cmd, cwd=REPO_DIR, env=train_env)
+        train_seconds = time.monotonic() - train_start
+        print(f"[so101-colab] Training finished in {train_seconds:.1f}s", flush=True)
 
-    (run_dir / "commit.txt").write_text(f"{revision}\n", encoding="utf-8")
-    (run_dir / "command.sh").write_text(
-        shlex.join(["python", "-m", "src.train", "--run", str(run_dir), *train_args])
-        + "\n",
-        encoding="utf-8",
-    )
-    packages = subprocess.check_output(
-        [venv_python, "-m", "pip", "freeze"],
-        cwd=str(REPO_DIR),
-        env=train_env,
-        text=True,
-    )
-    (run_dir / "packages.txt").write_text(packages, encoding="utf-8")
+        (run_dir / "commit.txt").write_text(f"{revision}\n", encoding="utf-8")
+        (run_dir / "command.sh").write_text(
+            shlex.join(["python", "-m", "src.train", "--run", str(run_dir), *train_args])
+            + "\n",
+            encoding="utf-8",
+        )
+        packages = subprocess.check_output(
+            [venv_python, "-m", "pip", "freeze"],
+            cwd=str(REPO_DIR),
+            env=train_env,
+            text=True,
+        )
+        (run_dir / "packages.txt").write_text(packages, encoding="utf-8")
 
-    if not skip_eval:
-        eval_cmd = [
-            venv_python,
-            "-u",
-            "-m",
-            "src.eval",
-            "--run",
-            str(run_dir),
-            "--checkpoint",
-            "final.pt",
-            "--lift",
-            "policy",
-        ]
-        eval_start = time.monotonic()
-        run_streaming(eval_cmd, cwd=REPO_DIR, env=train_env)
-        eval_seconds = time.monotonic() - eval_start
-        print(f"[so101-colab] Evaluation finished in {eval_seconds:.1f}s", flush=True)
+        if not skip_eval:
+            eval_cmd = [
+                venv_python,
+                "-u",
+                "-m",
+                "src.eval",
+                "--run",
+                str(run_dir),
+                "--checkpoint",
+                "final.pt",
+                "--lift",
+                "policy",
+            ]
+            eval_start = time.monotonic()
+            run_streaming(eval_cmd, cwd=REPO_DIR, env=train_env)
+            eval_seconds = time.monotonic() - eval_start
+            print(f"[so101-colab] Evaluation finished in {eval_seconds:.1f}s", flush=True)
+    finally:
+        if installed_netrc and home_netrc.exists():
+            home_netrc.unlink()
+        if STAGED_NETRC.exists():
+            STAGED_NETRC.unlink()
 
     if OUTPUT_ARCHIVE.exists():
         OUTPUT_ARCHIVE.unlink()

@@ -41,7 +41,7 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
   `control/` shares servo commands with hardware and `observations/` contains
   the CPU reference scene and camera pipeline.
 - [`src/metrics/`](src/metrics/AGENTS.md) — read before changing tasks,
-  training metrics, evaluation or the W&B publisher (`snellius/log_wandb.py`).
+  training metrics, evaluation or W&B logging (`src/metrics/wandb.py`).
 - `conf/` — Hydra config. `config.yaml` owns the defaults. `recipe` selects
   wrist experiments, `env/lift.yaml` defines the scene and control settings,
   and `dr` supplies CPU sensor and sponge variation.

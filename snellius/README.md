@@ -161,26 +161,20 @@ comparison, including the initial policy. Use runs of at least five minutes.
 Pass `lift.run_name=low-lr` or another short variant label with the training
 overrides. Keep the Slurm reservation token as the job name.
 See [comparing tasks](../training.md#comparing-tasks-in-wb) for metric definitions.
-Non-test jobs stream flushed PPO updates to the configured W&B project
-under `wrist-snellius-JOBID`. The output folder contains `wandb-url.txt`.
-The logger uses the interpreter from `~/.local/bin/wandb` or the explicit path
-in `WRIST_WANDB_PYTHON`. Sign in with that environment on the login node.
-Runs with at most two requested updates skip logging. Set `WANDB_MODE=disabled`
-to skip it for longer jobs. The trainer and evaluator keep writing local files
-even if W&B is unreachable.
+Non-test jobs stream PPO updates and final evaluation summaries directly from
+`src.train` / `src.eval` (via `src/metrics/wandb.py`) under
+`wrist-snellius-JOBID`. The output folder contains `wandb-id.txt` and
+`wandb-url.txt`. Sign in once with `wandb login` on the login node so
+`~/.netrc` is available on compute nodes. Runs with at most two requested
+updates skip logging. Set `WANDB_MODE=disabled` or `wandb.enabled=false` to
+skip it for longer jobs.
 
-To backfill a finished job in the current format from the login checkout,
-run the following with the W&B interpreter. It resumes the same run ID and
-skips uploaded updates.
+To backfill a finished run later, run the following (it resumes the same run
+ID and skips already-uploaded updates):
 
 ```bash
-env -u PYTHONNOUSERSITE /usr/bin/python3 -m snellius.log_wandb outputs/policies/snellius-JOBID
+python -m src.metrics.wandb outputs/policies/snellius-JOBID
 ```
-
-The older Anaconda path in the W&B shebang may be missing on H100
-nodes. The batch script also checks system Python for the user package.
-For a completed desktop run use `python -m snellius.log_wandb --local
---revision REVISION outputs/policies/UNIQUE-NAME` in the desktop environment.
 
 ### Paired lift experiments
 

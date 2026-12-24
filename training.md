@@ -320,10 +320,12 @@ and W&B logging. Short smoke runs stay local.
 
 ## Comparing tasks in W&B
 
-The [publisher](snellius/README.md#submit-an-experiment) reads local
-`config.yaml`, `train.jsonl` and evaluation files. Snellius streams updates.
-For a desktop run, publish the completed folder with
-`python -m snellius.log_wandb --local --revision REVISION RUN_DIR`.
+`src.train` streams updates directly to W&B via `src/metrics/wandb.py` on
+desktop, Snellius and Colab, and `src.eval` / `src.lift_replay` attach final
+policy evaluation summaries to the same run. Runs with `lift.updates<=2`,
+`wandb.enabled=false` or `WANDB_MODE=disabled` skip logging. To backfill a
+completed folder later, run
+`python -m src.metrics.wandb RUN_DIR --revision REVISION`.
 Set `lift.run_name` at training time to label the variant in W&B. For example,
 use `lift.run_name=low-lr` and `lift.run_name=high-lr` for a learning rate
 comparison. Reuse labels across seeds. Run IDs stay distinct and stable.

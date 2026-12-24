@@ -16,6 +16,8 @@ Usage:
 import argparse
 from datetime import datetime
 import json
+import netrc
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -145,6 +147,22 @@ def resolve_published_revision(root: Path, revision: str) -> tuple[str, str]:
     return public_https_url(origin_url), rev_sha
 
 
+def local_wandb_api_key() -> str | None:
+    """Return a local W&B API key from WANDB_API_KEY or ~/.netrc, if present."""
+    if os.environ.get("WANDB_MODE") == "disabled":
+        return None
+    env_key = os.environ.get("WANDB_API_KEY", "").strip()
+    if env_key:
+        return env_key
+    netrc_path = Path.home() / ".netrc"
+    if not netrc_path.is_file():
+        return None
+    auth = netrc.netrc(str(netrc_path)).authenticators("api.wandb.ai")
+    if auth and auth[2]:
+        return auth[2]
+    return None
+
+
 def main(argv: list[str] | None = None) -> None:
     args, train_args = parse_args(sys.argv[1:] if argv is None else argv)
 
@@ -172,14 +190,35 @@ def main(argv: list[str] | None = None) -> None:
 
     print(f"[colab-submit] Target {revision[:12]} from {repo_url}", flush=True)
 
+    wandb_key = local_wandb_api_key()
+    wandb_mode = "online" if wandb_key else "disabled"
+    if not wandb_key and os.environ.get("WANDB_MODE") != "disabled":
+        print(
+            "[colab-submit] No local W&B key found (set WANDB_API_KEY or run `wandb login`); "
+            "running with WANDB_MODE=disabled.",
+            flush=True,
+        )
+
     created_session = False
     with tempfile.TemporaryDirectory(prefix="so101-colab-") as tmp:
-        out_tar = Path(tmp) / "run_output.tar.gz"
+        tmp_dir = Path(tmp)
+        out_tar = tmp_dir / "run_output.tar.gz"
 
         try:
             if not args.reuse_session:
                 run_checked(["colab", "new", "-s", session, "--gpu", args.gpu])
                 created_session = True
+
+            if wandb_key:
+                netrc_file = tmp_dir / "wandb.netrc"
+                netrc_file.write_text(
+                    f"machine api.wandb.ai\n  login user\n  password {wandb_key}\n",
+                    encoding="utf-8",
+                )
+                os.chmod(netrc_file, 0o600)
+                run_checked(
+                    ["colab", "upload", "-s", session, str(netrc_file), "/content/.wandb.netrc"]
+                )
 
             run_checked(
                 [
@@ -199,6 +238,8 @@ def main(argv: list[str] | None = None) -> None:
                     f"SO101_TRAIN_ARGS_JSON={json.dumps(train_args)}",
                     "--env",
                     f"SO101_SKIP_EVAL={'1' if args.no_eval else '0'}",
+                    "--env",
+                    f"SO101_WANDB_MODE={wandb_mode}",
                     "-f",
                     str(remote_script),
                 ]

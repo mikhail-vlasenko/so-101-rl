@@ -6,67 +6,110 @@ from omegaconf import OmegaConf
 import pytest
 import yaml
 
-from snellius.log_wandb import evaluation, history, publish
 from src.metrics.schema import run_config, training_metrics
+from src.metrics.wandb import WandbLogger, evaluation, log_evaluation, publish
 from src.policy.settings import config
 
 
-def run_settings(recipe, *overrides, critic_init="scratch"):
+def run_settings(recipe, *overrides, critic_init="scratch", hardware="NVIDIA H100 80GB HBM3"):
     w = config([f"recipe={recipe}", *overrides]).lift
     raw = OmegaConf.to_container(w, resolve=True)
-    raw.update(critic_init=critic_init, hardware="NVIDIA H100 80GB HBM3")
+    raw.update(critic_init=critic_init, hardware=hardware)
     return raw
 
 
-@pytest.mark.parametrize("local,overrides,expected_name", [
-    (True, (), "fixed"),
-    (False, ("lift.run_name=low-lr",), "low-lr"),
+@pytest.mark.parametrize("folder_name,expected_id,expected_tag,overrides,expected_name", [
+    ("desktop", "wrist-local-desktop", "local", (), "fixed"),
+    ("snellius-123", "wrist-snellius-123", "snellius", ("lift.run_name=low-lr",), "low-lr"),
+    ("colab-l4-1", "wrist-colab-l4-1", "colab", ("lift.run_name=l4-test",), "l4-test"),
 ])
-def test_publish(tmp_path, monkeypatch, local, overrides, expected_name):
-    folder = tmp_path/("desktop" if local else "snellius-123")
+def test_live_logger_and_evaluation_resume(
+    tmp_path, monkeypatch, folder_name, expected_id, expected_tag, overrides, expected_name
+):
+    monkeypatch.delenv("WANDB_MODE", raising=False)
+    folder = tmp_path / folder_name
     folder.mkdir()
-    cfg = run_settings("continue_drive", "lift.parent_job=121", "lift.updates=2",
-                       "lift.curriculum.window_updates=2", *overrides, critic_init="transfer")
-    (folder/"config.yaml").write_text(yaml.safe_dump(cfg))
-    rows = [dict(iteration=1, seconds=2, steps=250, success=.75),
-            dict(iteration=2, seconds=3.5, steps=500, success=.25)]
-    (folder/"train.jsonl").write_text("".join(json.dumps(row)+"\n" for row in rows))
-    (folder/"commit.txt").write_text("abc\n")
+    cfg = run_settings(
+        "continue_drive", "lift.parent_job=121", "lift.updates=2",
+        "lift.curriculum.window_updates=2", *overrides, critic_init="transfer",
+        hardware="NVIDIA L4" if expected_tag == "colab" else "NVIDIA H100 80GB HBM3",
+    )
+    (folder / "config.yaml").write_text(yaml.safe_dump(cfg))
+    (folder / "commit.txt").write_text("abc\n")
     wandb = MagicMock()
     monkeypatch.setitem(sys.modules, "wandb", wandb)
-    publish(folder, None, None, local=local)
+
+    # Smoke runs (updates <= 2) skip W&B completely.
+    with WandbLogger(folder) as wb:
+        wb.log(dict(iteration=1, seconds=2.0, steps=250, success=0.75))
     wandb.init.assert_not_called()
+    log_evaluation(folder)
+    wandb.init.assert_not_called()
+
+    # Full run logs training updates live and records milestones on exit.
     cfg["updates"] = None
-    (folder/"config.yaml").write_text(yaml.safe_dump(cfg))
+    (folder / "config.yaml").write_text(yaml.safe_dump(cfg))
     run = wandb.init.return_value
-    run.step, run.url, run.summary = 2, "https://wandb.fake/run", {}
-    done = tmp_path/"done"
-    done.write_text("0")
-    publish(folder, done, None, local=local)
+    run.step, run.url, run.summary = 0, "https://wandb.fake/run", {}
+    with WandbLogger(folder) as wb:
+        wb.log(dict(iteration=1, seconds=2.0, steps=250, success=0.75))
+        wb.log(dict(iteration=2, seconds=3.5, steps=500, success=0.25))
+
     args = wandb.init.call_args.kwargs
     assert args["name"] == expected_name
-    assert args["config"]["experiment"] == "fixed"
+    assert args["id"] == expected_id
     assert args["mode"] == "online"
-    if local:
-        assert args["id"] == "wrist-local-desktop"
-        assert "local" in args["tags"] and "slurm_job" not in args["config"]
-    else:
-        assert args["id"] == "wrist-snellius-123"
+    assert expected_tag in args["tags"]
+    assert args["config"]["experiment"] == "fixed"
+    assert args["config"]["revision"] == "abc"
     assert args["config"]["init_checkpoint"] is True
     assert "parent_run" not in args["config"]
     assert args["config"]["task"] == "lift" and args["config"]["memory"] == "gru"
     assert args["config"]["init_decoder"] is True
     assert args["config"]["origin"] == "from121"
+    if expected_tag == "snellius":
+        assert args["config"]["slurm_job"] == "123"
+    else:
+        assert "slurm_job" not in args["config"]
+    if expected_tag == "colab":
+        assert args["config"]["hardware"] == "L4"
     run.define_metric.assert_any_call("progress/seconds")
     for group in ("train", "ppo", "lift"):
-        run.define_metric.assert_any_call(group+"/*", step_metric="progress/seconds")
-    run.log.assert_called_once_with({"progress/iteration": 2, "progress/seconds": 3.5,
-                                     "progress/steps": 500, "train/success": .25}, step=2)
+        run.define_metric.assert_any_call(group + "/*", step_metric="progress/seconds")
+    assert run.log.call_count == 2
     assert run.summary["progress/seconds_to_50"] == 3.5
+    assert (folder / "wandb-id.txt").read_text().strip() == expected_id
+    assert (folder / "wandb-url.txt").read_text().strip() == "https://wandb.fake/run"
     run.finish.assert_called_once_with(exit_code=0)
 
-    publish(folder, done, None, local=local)
+    # Subsequent final policy evaluation resumes the same run without renaming it.
+    eval_dir = folder / "eval3_final_7849_dr1_lift_policy"
+    eval_dir.mkdir()
+    pair = dict(
+        mean=dict(success=0.75, short=0.5, time_to_success_fraction=0.625),
+        sample=dict(success=0.5, short=0.25, time_to_success_fraction=0.7),
+    )
+    eval_data = dict(
+        seed=7849, worlds=8, horizon=48, episode_ticks=150, short_ticks=48,
+        checkpoint="final.pt", conditions=dict(dr_on=pair),
+        history=[dict(success=0.75, by_deadline=0.75)],
+    )
+    (eval_dir / "metrics.json").write_text(json.dumps(eval_data))
+    log_evaluation(folder)
+    assert wandb.init.call_args.kwargs["id"] == expected_id
     assert wandb.init.call_args.kwargs["name"] is None
+    assert run.summary["eval/success"] == 0.75
+    assert run.summary["eval/success_short_mean_dr_on"] == 0.5
+
+
+def test_wandb_logger_respects_disabled_flag(tmp_path, monkeypatch):
+    monkeypatch.delenv("WANDB_MODE", raising=False)
+    (tmp_path / "config.yaml").write_text(yaml.safe_dump(run_settings("staged")))
+    wandb = MagicMock()
+    monkeypatch.setitem(sys.modules, "wandb", wandb)
+    with WandbLogger(tmp_path, {"entity": "e", "project": "p", "enabled": False}) as wb:
+        wb.log(dict(iteration=1, seconds=1.0, steps=100, success=0.5))
+    wandb.init.assert_not_called()
 
 
 def test_task_metrics_are_comparable():
@@ -86,10 +129,10 @@ def test_task_metrics_are_comparable():
 
 def test_only_final_policy_evaluations_get_published(tmp_path):
     for name in ("eval3_step12_lift_policy", "eval3_final_lift_recovery"):
-        folder = tmp_path/name
+        folder = tmp_path / name
         folder.mkdir()
         checkpoint = "step12.pt" if "step12" in name else "final.pt"
-        (folder/"metrics.json").write_text(json.dumps(dict(checkpoint=checkpoint)))
+        (folder / "metrics.json").write_text(json.dumps(dict(checkpoint=checkpoint)))
     assert evaluation(tmp_path, "lift") == {}
 
 
@@ -100,20 +143,17 @@ def test_missing_critic_initialization_is_not_inferred_from_actor():
         run_config(cfg)
 
 
-def test_partial_line(tmp_path, monkeypatch):
-    log = tmp_path/"history"
-    done = tmp_path/"done"
-    log.write_text('{"iteration": ')
+def test_publish_rejects_incomplete_final_line(tmp_path, monkeypatch):
+    monkeypatch.delenv("WANDB_MODE", raising=False)
+    (tmp_path / "config.yaml").write_text(yaml.safe_dump(run_settings("staged")))
+    (tmp_path / "train.jsonl").write_text('{"iteration": ')
+    wandb = MagicMock()
+    monkeypatch.setitem(sys.modules, "wandb", wandb)
+    run = wandb.init.return_value
+    run.step, run.url, run.summary = 0, "https://wandb.fake/run", {}
     with pytest.raises(ValueError, match="Incomplete"):
-        list(history(log, None))
-
-    def complete(seconds):
-        with log.open("a") as out:
-            out.write("1}\n")
-        done.touch()
-
-    monkeypatch.setattr("snellius.log_wandb.time.sleep", complete)
-    assert list(history(log, done)) == [{"iteration": 1}]
+        publish(tmp_path, "abc")
+    run.finish.assert_called_once_with(exit_code=1)
 
 
 @pytest.mark.parametrize("recipe,task,critic,masks,curriculum", [
@@ -144,15 +184,15 @@ def test_run_filters_come_from_effective_settings(recipe, task, critic, masks, c
 
 def test_paired_conditions_use_one_seed_and_keep_short_deadlines(tmp_path):
     def score(wins, early):
-        return dict(success=wins/8, short=early/8, time_to_success_fraction=.625)
+        return dict(success=wins / 8, short=early / 8, time_to_success_fraction=.625)
 
     pair = dict(mean=score(6, 2), sample=score(4, 1))
     matrix = dict(dr_on=pair, dr_off=dict(mean=score(7, 4), sample=score(5, 3)))
-    folder = tmp_path/"eval_drawer_final_7_dr0_lift_policy"
+    folder = tmp_path / "eval_drawer_final_7_dr0_lift_policy"
     folder.mkdir()
     data = dict(seed=7, worlds=8, horizon=300, episode_ticks=150, short_ticks=48, conditions=matrix,
                 checkpoint="final.pt", history=[dict(success=1., by_deadline=.75, table_peak_n=99.)])
-    (folder/"metrics.json").write_text(json.dumps(data))
+    (folder / "metrics.json").write_text(json.dumps(data))
     scores = evaluation(tmp_path, "drawer")
     assert scores["eval/success"] == .75
     assert scores["eval/success_short_sample_dr_on"] == .125
@@ -163,10 +203,10 @@ def test_paired_conditions_use_one_seed_and_keep_short_deadlines(tmp_path):
     assert scores["eval/time_to_success_fraction"] == .625
     assert scores["eval/horizon_ticks"] == 150
     assert "eval/table_peak_n" not in scores
-    machine = tmp_path/"eval_machine_final_7_rule_8"
+    machine = tmp_path / "eval_machine_final_7_rule_8"
     machine.mkdir()
     data.update(conditions={"dr_off": pair}, history=[dict(stage="rule", success=.75, destination_accuracy=.875)])
-    (machine/"metrics.json").write_text(json.dumps(data))
+    (machine / "metrics.json").write_text(json.dumps(data))
     scores = evaluation(tmp_path, "sponge_machine")
     assert scores["eval/stage"] == "rule"
     assert scores["eval_sponge_machine/destination_accuracy"] == .875
@@ -177,13 +217,13 @@ def test_paired_conditions_use_one_seed_and_keep_short_deadlines(tmp_path):
 def test_replay_uses_the_same_primary_keys_as_video(tmp_path):
     trial = dict(success=.5, short=.25, time_to_success_fraction=.625)
     pair = dict(mean=trial, sample=trial)
-    folder = tmp_path/"eval_unassisted"
+    folder = tmp_path / "eval_unassisted"
     folder.mkdir()
     counts = dict(ten=2, short=1, empty=1, retry=1, recovered=1, table=0, solver_limit=0)
     data = dict(seed=23, eval_seed=724, worlds=4, episode_ticks=150, short_ticks=48,
                 conditions=dict(dr_on=pair, dr_off=pair), mean=counts,
                 reference_mean=dict(counts, ten=1), reference_nominal=dict(counts, ten=3))
-    (folder/"metrics.json").write_text(json.dumps(data))
+    (folder / "metrics.json").write_text(json.dumps(data))
     scores = evaluation(tmp_path, "lift")
     assert scores["eval/seed"] == 724 and scores["eval/success"] == .5
     assert scores["eval/success_short_sample_dr_off"] == .25
@@ -193,24 +233,25 @@ def test_replay_uses_the_same_primary_keys_as_video(tmp_path):
     assert scores["eval_lift/recovered"] == .25
 
 
-def test_local_sort_curriculum_publishes_matched_results(tmp_path, monkeypatch):
+def test_backfill_sort_curriculum_publishes_matched_results(tmp_path, monkeypatch):
+    monkeypatch.delenv("WANDB_MODE", raising=False)
     settings = run_settings("sort_curriculum", "lift.run_name=fixed-then-shuffled")
-    (tmp_path/"config.yaml").write_text(yaml.safe_dump(settings))
+    (tmp_path / "config.yaml").write_text(yaml.safe_dump(settings))
     row = dict(iteration=1, steps=500, seconds=2, success=.5, swapped_success=.25,
                stage="mix_layouts", curriculum_progress=.5, swap_fraction=.25)
-    (tmp_path/"train.jsonl").write_text(json.dumps(row)+"\n")
-    folder = tmp_path/"eval_sort_final_7"
+    (tmp_path / "train.jsonl").write_text(json.dumps(row) + "\n")
+    folder = tmp_path / "eval_sort_final_7"
     folder.mkdir()
     mean = dict(short=.25, success=.5, timeout=.25, terminal_failure=.25)
     pair = dict(mean=mean, sample=dict(mean, success=.375, timeout=.375))
     data = dict(seed=7, worlds=12, short_ticks=2, episode_ticks=4, checkpoint="final.pt",
                 history=[dict(success=.5, both_trays=.25)], conditions=dict(dr_off=pair))
-    (folder/"metrics.json").write_text(json.dumps(data))
+    (folder / "metrics.json").write_text(json.dumps(data))
     wandb = MagicMock()
     monkeypatch.setitem(sys.modules, "wandb", wandb)
     run = wandb.init.return_value
     run.step, run.url, run.summary = 0, "https://wandb.fake/run", {}
-    publish(tmp_path, None, "revision", local=True)
+    publish(tmp_path, "revision")
     assert wandb.init.call_args.kwargs["name"] == "fixed-then-shuffled"
     run.define_metric.assert_any_call("sort/*", step_metric="progress/seconds")
     cfg = wandb.init.call_args.kwargs["config"]
