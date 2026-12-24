@@ -14,6 +14,7 @@
   --sea:#006e68;
   --sea-soft:#e6f3f1;
   --gold:#ffd649;
+  --gold-soft:#fbf4d7;
   --warn:#b83b28;
   --warn-soft:#fbece9;
   --night:#101922;
@@ -21,19 +22,22 @@
   --serif:"Times New Roman","Liberation Serif",serif;
 }
 * {box-sizing:border-box}
-body {margin:0;background:var(--paper);color:var(--ink);font:16.5px/1.58 Arial,sans-serif}
+body {margin:0;background:var(--paper);color:var(--ink);font:16.5px/1.6 Arial,sans-serif}
 .wrap {width:min(92%,1140px);margin:auto}
 a {color:var(--sea);text-underline-offset:.2em;text-decoration-thickness:1px}
 a:hover {text-decoration-thickness:2px}
-h1,h2,h3,p,figure {margin:0}
-h1,h2 {font:normal clamp(34px,3.8vw,54px)/1.03 var(--serif);letter-spacing:-.035em;text-wrap:balance}
-h1 {font-size:clamp(44px,5vw,68px);line-height:.98}
+h1,h2,h3,h4,p,figure {margin:0}
+h1,h2 {font:normal clamp(32px,3.6vw,50px)/1.05 var(--serif);letter-spacing:-.03em;text-wrap:balance}
+h1 {font-size:clamp(42px,4.8vw,66px);line-height:.99}
 h1 em {font-style:normal;background:linear-gradient(transparent 74%,var(--gold) 74% 91%,transparent 91%)}
 h2 {margin-bottom:14px}
 h3 {font-size:18px;line-height:1.3;letter-spacing:-.015em;margin-bottom:8px}
+h4 {font:bold 13px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--sea);margin-bottom:8px}
 p+p {margin-top:.85em}
+ul {margin:10px 0 0;padding-left:20px}
+li {margin:6px 0}
 code {font:13.5px/1.4 var(--mono);background:#ecebe3;padding:2px 5px;border-radius:3px}
-pre {margin:14px 0 0;padding:15px 17px;background:var(--night);color:#edf2f4;border-radius:6px;overflow-x:auto;font:13px/1.5 var(--mono)}
+pre {margin:14px 0 0;padding:15px 17px;background:var(--night);color:#edf2f4;border-radius:6px;overflow-x:auto;font:13px/1.52 var(--mono)}
 pre .c {color:#8fa6b2}
 pre .k {color:#ffd649}
 pre .s {color:#7ce0d6}
@@ -41,28 +45,29 @@ pre .s {color:#7ce0d6}
 .kicker {display:flex;align-items:center;gap:12px;color:var(--sea);text-transform:uppercase;letter-spacing:.09em;font-weight:bold;margin-bottom:12px}
 .kicker:before {content:"";width:28px;height:2px;background:currentColor}
 .muted {color:var(--muted)}
-header {border-bottom:1px solid var(--ink);padding:18px 0}
-header .wrap,nav {display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+header {border-bottom:1px solid var(--ink);padding:18px 0;position:sticky;top:0;background:rgba(248,247,241,.96);backdrop-filter:blur(6px);z-index:10}
+header .wrap,nav {display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .brand {font-size:17px;font-weight:bold;letter-spacing:-.03em}
 .brand span {font-weight:normal;border-left:1px solid var(--rule);padding-left:12px;margin-left:10px;color:var(--muted)}
-nav a {color:var(--ink);text-decoration:none;font-size:14px}
+nav a {color:var(--ink);text-decoration:none;font-size:13.5px}
 nav a:hover {color:var(--sea);text-decoration:underline}
-.hero {padding:clamp(34px,5vw,64px) 0 36px;border-bottom:1px solid var(--rule)}
-.hero-grid {display:grid;grid-template-columns:1.25fr 1fr;gap:36px;align-items:end}
-.lead {font-size:19px;line-height:1.5;color:#273842;margin-top:18px}
+.hero {padding:clamp(34px,5vw,60px) 0 36px;border-bottom:1px solid var(--rule)}
+.hero-grid {display:grid;grid-template-columns:1.25fr 1fr;gap:34px;align-items:end}
+.lead {font-size:18.5px;line-height:1.52;color:#273842;margin-top:16px}
 .summary-box {background:var(--card);border:1px solid var(--rule);border-left:4px solid var(--sea);padding:18px 20px;border-radius:4px}
-.summary-box ul {margin:8px 0 0;padding-left:18px}
-.summary-box li {margin:6px 0;font-size:14.5px}
-section {padding:46px 0;border-bottom:1px solid var(--rule)}
-.grid-2 {display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:22px}
+.summary-box li {font-size:14.5px}
+section {padding:48px 0;border-bottom:1px solid var(--rule)}
+.grid-2 {display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:22px}
+.grid-3 {display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:22px}
 .card {background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:20px 22px}
 .card.bad {border-top:3px solid var(--warn)}
 .card.good {border-top:3px solid var(--sea)}
+.card.info {border-top:3px solid #7f95a0}
 .badge {display:inline-block;font:11px/1.2 var(--mono);text-transform:uppercase;letter-spacing:.08em;padding:3px 7px;border-radius:3px;margin-bottom:10px;font-weight:bold}
 .badge.bad {background:var(--warn-soft);color:var(--warn)}
 .badge.good {background:var(--sea-soft);color:var(--sea)}
-.badge.note {background:#f2eed8;color:#6e5700}
-.metrics {display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:22px}
+.badge.note {background:var(--gold-soft);color:#6e5700}
+.metrics {display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:24px}
 .metric {background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:15px 16px}
 .metric strong {display:block;font:normal 30px/1.05 var(--serif);letter-spacing:-.02em;margin:4px 0}
 .metric strong.bad {color:var(--warn)}
@@ -73,11 +78,14 @@ svg {width:100%;height:auto;display:block}
 table {width:100%;border-collapse:collapse;margin-top:18px;font-size:14.5px;background:var(--card);border:1px solid var(--rule)}
 th,td {text-align:left;padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:top}
 th {background:#f0efe7;font:bold 12px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.04em}
-td.num,th.num {text-align:right;font-family:var(--mono)}
-.callout {margin-top:20px;padding:15px 18px;border-radius:6px;background:#f3f1e4;border:1px solid #d9d2b0;font-size:15px}
-footer {padding:28px 0 46px;font-size:13.5px;color:var(--muted)}
+.callout {margin-top:20px;padding:16px 19px;border-radius:6px;background:var(--gold-soft);border:1px solid #dfd3a4;font-size:15px}
+.callout.sea {background:var(--sea-soft);border-color:#a8d5cf}
+.qa {margin-top:20px;background:var(--card);border:1px solid var(--rule);border-left:4px solid var(--gold);border-radius:4px;padding:18px 20px}
+.qa h3 {margin-bottom:8px}
+.math {display:inline-block;font:14px/1.4 var(--mono);background:#f1f0e8;padding:3px 7px;border-radius:4px;border:1px solid #dedcd0}
+footer {padding:28px 0 48px;font-size:13.5px;color:var(--muted)}
 @media (max-width:860px) {
-  .hero-grid,.grid-2,.metrics {grid-template-columns:1fr}
+  .hero-grid,.grid-2,.grid-3,.metrics {grid-template-columns:1fr}
 }
 </style>
 </head>
@@ -85,13 +93,14 @@ footer {padding:28px 0 46px;font-size:13.5px;color:var(--muted)}
 
 <header>
   <div class="wrap">
-    <div class="brand">SO-101 RL <span>PPO Trainer Fixes · 24 Dec 2026</span></div>
+    <div class="brand">SO-101 RL <span>PPO Trainer Explainer · 24 Dec 2026</span></div>
     <nav>
-      <a href="#kl">1. KL &amp; LR Control</a>
+      <a href="#primer">0. PPO Refresher</a>
+      <a href="#kl">1. KL &amp; LR Thermostat</a>
       <a href="#spread">2. Std Collapse</a>
-      <a href="#multitask">3. Per-Task Advantages</a>
+      <a href="#multitask">3. Multi-Task Norm</a>
       <a href="#rehearsal">4. Self-Imitation</a>
-      <a href="#summary">Diff Summary</a>
+      <a href="#watch">W&amp;B Cheat Sheet</a>
     </nav>
   </div>
 </header>
@@ -103,18 +112,18 @@ footer {padding:28px 0 46px;font-size:13.5px;color:var(--muted)}
       <div>
         <h1>Why PPO kept <em>collapsing</em>—and how we fixed it</h1>
         <p class="lead">
-          Auditing W&amp;B histories across Lift, Workbench, Sponge Machine, and Drawer exposed four
-          trainer-level issues that distorted policy updates independent of network architecture:
-          runaway KL spikes under correlated noise, wall-clock LR starvation during curricula,
-          premature exploration collapse, and pooled multi-task advantages.
+          Auditing W&amp;B training logs across Lift, Workbench, Sponge Machine, and Drawer exposed
+          four trainer-level bugs that hurt policy learning regardless of the CNN or GRU architecture.
+          This page explains the underlying PPO intuition first, then walks through each bug, the
+          W&amp;B evidence, and the exact fix.
         </p>
       </div>
       <div class="summary-box">
-        <div class="badge note">Scope of this change</div>
+        <div class="badge note">Scope of commit 023b79c</div>
         <ul>
           <li><strong>Fixed:</strong> KL-adaptive LR + early stopping, unconditional spread clamping &amp; higher exploration floor, per-task advantage normalization, and un-gated self-imitation rehearsal.</li>
           <li><strong>Deferred:</strong> Timeout truncation bootstrapping (<code>done[-1] = True</code> in <code>targets()</code>) was intentionally left unchanged for now.</li>
-          <li><strong>Verified:</strong> 200 unit &amp; integration tests passing (including new tests pinning each failure mode).</li>
+          <li><strong>Verified:</strong> 200 unit &amp; integration tests passing (including dedicated tests for each bug below).</li>
         </ul>
       </div>
     </div>
@@ -131,40 +140,171 @@ footer {padding:28px 0 46px;font-size:13.5px;color:var(--muted)}
         <small class="muted">Workbench runs 30822466 / 30822470</small>
       </div>
       <div class="metric">
-        <small>AR(1) Gradient Amplification</small>
+        <small>AR(1) KL Amplification</small>
         <strong class="bad">5.26×</strong>
         <small class="muted">1 / (1 − ρ²) at default ρ = 0.9</small>
       </div>
       <div class="metric">
-        <small>New KL Ceiling &amp; Target</small>
+        <small>New KL Target / Ceiling</small>
         <strong class="good">0.015 / 0.045</strong>
-        <small class="muted">desired_kl / kl_stop with adaptive Adam LR</small>
+        <small class="muted">desired_kl / kl_stop with adaptive LR</small>
       </div>
     </div>
   </div>
+
+  <!-- SECTION 0: PLAIN-ENGLISH PPO REFRESHER -->
+  <section id="primer">
+    <div class="kicker">Section 0 · Plain-English Intuition</div>
+    <h2>Three PPO concepts behind almost every failure we saw</h2>
+    <p>
+      Before looking at the code changes, it helps to have a clear mental picture of three things:
+      <strong>KL divergence</strong>, <strong>AR(1) correlated noise</strong>, and <strong>why a fixed
+      learning rate breaks when exploration width shrinks</strong>.
+    </p>
+
+    <div class="grid-3">
+      <div class="card info">
+        <h4>1. What is KL in PPO?</h4>
+        <p>
+          PPO collects a batch of trajectories using the current policy <code>π_old</code>, then
+          runs several gradient steps (here <code>3 epochs × 16 minibatches = 48 steps</code>) to
+          produce <code>π_new</code>.
+        </p>
+        <p>
+          <strong>KL divergence</strong> measures how far the action probability distribution moved
+          between <code>π_old</code> and <code>π_new</code>. PPO's clipped loss (<code>clip = 0.2</code>)
+          is only accurate when <code>π_new</code> stays close to <code>π_old</code>—roughly
+          <strong><code>KL ≈ 0.005–0.02</code></strong>. If KL jumps to <code>0.10–0.15</code>,
+          the optimizer is making huge, noisy updates on stale data and often collapses the policy
+          into the first easy shortcut it finds.
+        </p>
+      </div>
+      <div class="card info">
+        <h4>2. What is AR(1) noise?</h4>
+        <p>
+          <strong>AR(1)</strong> ("autoregressive of order 1") is simply the math name for
+          <strong>temporally correlated exploration noise</strong> (<code>noise_rho = 0.9</code>).
+        </p>
+        <p>
+          With independent noise (<code>ρ = 0</code>), every 15 Hz tick draws a fresh random number
+          (<code>+0.3, −0.2, +0.4...</code>), so the arm just jitters in place. With AR(1), each
+          tick keeps <strong>90%</strong> of the previous tick's noise and adds a smaller fresh nudge:
+        </p>
+        <p><span class="math">noise_t = 0.9 · noise_{t-1} + 0.436 · ε_t</span></p>
+        <p>
+          That creates smooth, sweeping motions—great for pulling a drawer open or retrying a grasp!
+        </p>
+      </div>
+      <div class="card info">
+        <h4>3. The 1/σ² &amp; AR(1) multiplier</h4>
+        <p>
+          For a Gaussian policy with mean <code>μ</code> and std <code>σ</code>, changing the mean
+          by <code>Δμ</code> shifts KL by:
+        </p>
+        <p><span class="math">KL ≈ (Δμ)² / (2 · σ_cond²)</span></p>
+        <p>
+          Notice <code>σ_cond²</code> in the denominator! Two things shrink <code>σ_cond</code>:
+        </p>
+        <ul>
+          <li><strong>AR(1) at <code>ρ = 0.9</code>:</strong> Given the previous action, only the
+          <code>0.436σ</code> fresh nudge is random—shrinking variance by <code>1 − 0.9² = 0.19</code>
+          (making KL <strong>5.26× larger</strong>).</li>
+          <li><strong>Training progress:</strong> As <code>σ</code> halves from <code>0.32 → 0.16</code>,
+          the <em>exact same</em> LR produces <strong>4× larger KL</strong>.</li>
+        </ul>
+      </div>
+    </div>
+
+    <figure>
+      <svg viewBox="0 0 940 270" role="img" aria-label="Visual comparison of independent noise versus AR(1) correlated noise, and why AR(1) narrows the conditional Gaussian and amplifies KL">
+        <rect x="0" y="0" width="940" height="270" fill="#ffffff"/>
+
+        <!-- Left half: Time-series trajectory rho=0 vs rho=0.9 -->
+        <rect x="16" y="16" width="444" height="238" rx="6" fill="#faf9f4" stroke="#d9dcd7"/>
+        <text x="34" y="40" font-family="JetBrains Mono,monospace" font-size="11.5" fill="#006e68" font-weight="bold">A · EXPLORATION NOISE OVER TIME (15 Hz TICKS)</text>
+
+        <!-- Zero baseline -->
+        <line x1="40" y1="145" x2="438" y2="145" stroke="#ccd1cc" stroke-width="1.2" stroke-dasharray="4 3"/>
+        <text x="440" y="149" font-family="JetBrains Mono,monospace" font-size="10" fill="#4e6067">0</text>
+
+        <!-- White noise rho=0 (jittering) -->
+        <polyline fill="none" stroke="#9aa8b0" stroke-width="1.8"
+          points="40,145 58,112 76,174 94,126 112,168 130,118 148,162 166,130 184,179 202,108 220,165 238,124 256,170 274,116 292,160 310,121 328,176 346,115 364,167 382,128 400,172 418,119 436,158"/>
+        <!-- AR(1) rho=0.9 (smooth sweeping curve) -->
+        <polyline fill="none" stroke="#006e68" stroke-width="3"
+          points="40,145 58,131 76,116 94,104 112,96 130,93 148,98 166,108 184,122 202,138 220,156 238,172 256,184 274,191 292,188 310,178 328,164 346,149 364,132 382,118 400,109 418,107 436,112"/>
+
+        <!-- Legend -->
+        <line x1="36" y1="215" x2="62" y2="215" stroke="#9aa8b0" stroke-width="2"/>
+        <text x="70" y="219" font-family="Arial,sans-serif" font-size="12.5" fill="#4e6067">ρ = 0 (independent): jitters in place</text>
+        <line x1="36" y1="236" x2="62" y2="236" stroke="#006e68" stroke-width="3"/>
+        <text x="70" y="240" font-family="Arial,sans-serif" font-size="12.5" fill="#101d26"><strong>ρ = 0.9 (AR(1)):</strong> smooth, persistent pushes</text>
+
+        <!-- Right half: Bell curves showing conditional std 1.0*sigma vs 0.436*sigma -->
+        <rect x="480" y="16" width="444" height="238" rx="6" fill="#faf9f4" stroke="#d9dcd7"/>
+        <text x="498" y="40" font-family="JetBrains Mono,monospace" font-size="11.5" fill="#b83b28" font-weight="bold">B · WHY AR(1) AMPLIFIES KL BY 5.26×</text>
+
+        <!-- Axis -->
+        <line x1="504" y1="196" x2="900" y2="196" stroke="#101d26" stroke-width="1.2"/>
+        <!-- Wide Gaussian (rho=0, std = sigma) centered at x=680 -->
+        <path d="M 520,196 C 565,196 600,122 680,122 C 760,122 795,196 840,196"
+              fill="rgba(0,110,104,0.12)" stroke="#006e68" stroke-width="2"/>
+        <!-- Narrow Gaussian (rho=0.9 conditional, std = 0.436*sigma) centered at x=680 -->
+        <path d="M 610,196 C 635,196 650,62 680,62 C 710,62 725,196 750,196"
+              fill="rgba(184,59,40,0.16)" stroke="#b83b28" stroke-width="2.4"/>
+        <!-- Shifted narrow Gaussian (after same small delta_mu = +26px) -->
+        <path d="M 636,196 C 661,196 676,62 706,62 C 736,62 751,196 776,196"
+              fill="none" stroke="#b83b28" stroke-width="2" stroke-dasharray="4 3"/>
+
+        <!-- Delta mu arrow -->
+        <line x1="680" y1="54" x2="706" y2="54" stroke="#101d26" stroke-width="1.8"/>
+        <text x="693" y="49" text-anchor="middle" font-family="JetBrains Mono,monospace" font-size="11" fill="#101d26" font-weight="bold">Δμ</text>
+
+        <!-- Labels -->
+        <text x="530" y="114" font-family="Arial,sans-serif" font-size="12" fill="#006e68"><strong>ρ = 0:</strong> width = σ</text>
+        <text x="530" y="130" font-family="Arial,sans-serif" font-size="11.5" fill="#4e6067">Same Δμ is a small shift</text>
+        <text x="765" y="92" font-family="Arial,sans-serif" font-size="12" fill="#b83b28"><strong>ρ = 0.9 conditional:</strong></text>
+        <text x="765" y="108" font-family="Arial,sans-serif" font-size="11.5" fill="#b83b28">width = 0.436σ (2.3× narrower)</text>
+        <text x="765" y="124" font-family="Arial,sans-serif" font-size="11.5" fill="#4e6067">Same Δμ → <strong>5.26× larger KL!</strong></text>
+
+        <text x="498" y="224" font-family="Arial,sans-serif" font-size="12.5" fill="#101d26">
+          Because <code>action_params()</code> scores <code>a_t | a_{t-1}</code> under the narrower curve,
+        </text>
+        <text x="498" y="242" font-family="Arial,sans-serif" font-size="12.5" fill="#101d26">
+          ordinary Adam LRs move the conditional distribution way too far in one update.
+        </text>
+      </svg>
+      <figcaption><strong>Left:</strong> Why we want AR(1) exploration—smooth motions instead of white-noise jitter. <strong>Right:</strong> Why AR(1) needs KL control—conditioning on <code>a_{t-1}</code> narrows the Gaussian by 2.3×, multiplying KL and policy-gradient sensitivity by <code>1 / (1 − 0.9²) = 5.26×</code>.</figcaption>
+    </figure>
+  </section>
 
   <!-- SECTION 1: KL & LR -->
   <section id="kl">
     <div class="kicker">Issue 1 · Step Size &amp; Schedule</div>
     <h2>Runaway KL spikes and wall-clock LR starvation</h2>
     <p>
-      In PPO with <code>clip = 0.2</code>, a healthy update moves the policy by roughly
-      <code>KL ≈ 0.005–0.02</code> with <code>clip_fraction ≈ 0.05–0.15</code>. W&amp;B histories
-      from the recent Snellius runs showed PPO routinely blowing past that by 5–10× while simultaneously
-      running out of learning rate whenever a curriculum took longer than expected.
+      Pulling the actual W&amp;B histories from <code>mvlasenko/robot-arm</code> revealed two opposite
+      failures caused by the same root problem—running a blind wall-clock linear LR schedule with
+      no feedback from KL:
     </p>
+    <ul>
+      <li><strong>Over-updating when gradients were sensitive:</strong> On Workbench, Sponge Machine,
+      and Lift continuation, <code>ppo/kl</code> climbed to <code>0.087–0.155</code> and
+      <code>clip_fraction</code> hit <code>35–41%</code> (meaning over a third of all samples were
+      already outside PPO's trust region).</li>
+      <li><strong>Starving when curricula ran long:</strong> On staged Lift (<code>30749996</code>),
+      wall-clock decay burned LR from <code>3.5e-4</code> down to <code>8.8e-5</code> <em>before</em>
+      full domain randomization (<code>curriculum_level = 1.0</code>) even turned on.</li>
+    </ul>
 
     <figure>
       <svg viewBox="0 0 920 275" role="img" aria-label="Observed W&B KL spikes compared against the new desired_kl and kl_stop bounds">
         <rect x="0" y="0" width="920" height="275" fill="#ffffff"/>
-        <!-- Axes -->
         <line x1="210" y1="25" x2="210" y2="230" stroke="#101d26" stroke-width="1.2"/>
         <line x1="210" y1="230" x2="880" y2="230" stroke="#101d26" stroke-width="1.2"/>
-        <!-- Healthy target band 0..0.015 and kl_stop 0.045 (scale: 0.16 -> 640px => 4000px per unit) -->
         <rect x="210" y="25" width="60" height="205" fill="#e6f3f1"/>
         <line x1="270" y1="25" x2="270" y2="230" stroke="#006e68" stroke-width="1.8" stroke-dasharray="4 3"/>
         <line x1="390" y1="25" x2="390" y2="230" stroke="#b83b28" stroke-width="1.8" stroke-dasharray="5 4"/>
-        <!-- X grid & labels -->
         <g font-family="JetBrains Mono,monospace" font-size="11" fill="#4e6067" text-anchor="middle">
           <text x="210" y="248">0.00</text>
           <text x="270" y="18" fill="#006e68" font-weight="bold">desired_kl = 0.015</text>
@@ -174,81 +314,125 @@ footer {padding:28px 0 46px;font-size:13.5px;color:var(--muted)}
           <text x="810" y="248">0.15</text>
           <text x="545" y="267" fill="#101d26">Observed Peak / Late-Training ppo/kl in W&amp;B</text>
         </g>
-        <!-- Bars -->
         <g font-family="Arial,sans-serif" font-size="13" fill="#101d26">
-          <!-- Lift B cont 30749995: 0.0873 -->
           <text x="200" y="64" text-anchor="end">Lift +1h DR (30749995)</text>
           <rect x="210" y="48" width="349" height="24" rx="3" fill="#d97254"/>
           <text x="568" y="65" font-family="JetBrains Mono,monospace" font-size="12" fill="#b83b28" font-weight="bold">0.087 (std → 0.112)</text>
 
-          <!-- Workbench 10-cmd 30822466: 0.099 -->
           <text x="200" y="109" text-anchor="end">Workbench 10-cmd (30822466)</text>
           <rect x="210" y="93" width="396" height="24" rx="3" fill="#c9543d"/>
           <text x="615" y="110" font-family="JetBrains Mono,monospace" font-size="12" fill="#b83b28" font-weight="bold">0.099 (clip = 35%)</text>
 
-          <!-- Workbench 6-cmd holdout 30822470: 0.104 -->
           <text x="200" y="154" text-anchor="end">Workbench holdout (30822470)</text>
           <rect x="210" y="138" width="416" height="24" rx="3" fill="#c9543d"/>
           <text x="635" y="155" font-family="JetBrains Mono,monospace" font-size="12" fill="#b83b28" font-weight="bold">0.104 (clip = 41%)</text>
 
-          <!-- Sponge machine 30763251: 0.155 -->
           <text x="200" y="199" text-anchor="end">Sponge machine (30763251)</text>
           <rect x="210" y="183" width="620" height="24" rx="3" fill="#b83b28"/>
           <text x="838" y="200" font-family="JetBrains Mono,monospace" font-size="12" fill="#b83b28" font-weight="bold">0.155</text>
         </g>
       </svg>
-      <figcaption>Peak / late-stage <code>ppo/kl</code> recorded on W&amp;B (<code>mvlasenko/robot-arm</code>) before KL control, compared against the new <code>desired_kl = 0.015</code> target and <code>kl_stop = 0.045</code> hard cutoff.</figcaption>
+      <figcaption>Peak / late-stage <code>ppo/kl</code> recorded on W&amp;B before KL control, compared against the new <code>desired_kl = 0.015</code> target and <code>kl_stop = 0.045</code> hard cutoff.</figcaption>
+    </figure>
+
+    <div class="qa">
+      <h3>FAQ: Is dynamic KL-adaptive LR a standard thing? Why not just raise (or lower) the starting LR?</h3>
+      <p>
+        <strong>Yes—KL-adaptive LR is the de facto standard in GPU-batched robotics RL.</strong>
+        It was popularized by NVIDIA's <strong>IsaacGym (<code>rl_games</code>)</strong> and ETH
+        Zurich's <strong><code>rsl_rl</code></strong> (the standard PPO trainers behind most
+        quadruped, humanoid, and dexterous-hand sim-to-real papers), and hard KL early stopping
+        (<code>target_kl</code>) has been standard in Spinning Up, CleanRL, and Stable-Baselines3
+        for years.
+      </p>
+      <p>
+        <strong>Why a fixed or linear-decay schedule cannot replace it:</strong>
+      </p>
+      <ul>
+        <li><strong>Raising starting LR</strong> so enough LR survives into full DR makes minutes 0–15
+        (easy starts / Workbench) explode even worse (<code>KL = 0.20+</code>), collapsing <code>std</code>
+        before harder skills appear.</li>
+        <li><strong>Lowering starting LR</strong> so Workbench stays near <code>KL = 0.015</code>
+        makes early training 3–4× slower and causes staged Lift runs to miss curriculum gates.</li>
+        <li><strong>The right LR shifts by 5–10× mid-run</strong> even on one task: when
+        <code>std</code> shrinks from <code>0.32 → 0.15</code>, the <em>same</em> LR causes
+        <strong>4.5× larger KL</strong>. That is why your W&amp;B runs started at healthy
+        <code>KL = 0.01</code> and still spiked to <code>0.09–0.15</code> late in training <em>while
+        linear LR was already decaying</em>.</li>
+        <li><strong>Wall-clock schedules break across GPUs and seeds:</strong> A seed that takes 5
+        minutes longer to pass the workspace gate—or runs on an A100 instead of an H100—hits full
+        DR with a totally different learning rate.</li>
+      </ul>
+      <p>
+        Think of KL-adaptive LR as a <strong>thermostat</strong> for PPO's trust region: instead of
+        guessing an LR curve ahead of time, you set the target temperature (<code>desired_kl = 0.015</code>)
+        and let the trainer turn LR up when updates are tiny and down when updates get too aggressive.
+      </p>
+    </div>
+
+    <figure>
+      <svg viewBox="0 0 920 215" role="img" aria-label="Comparison of wall-clock linear LR decay versus KL-adaptive LR across curriculum stages">
+        <rect x="0" y="0" width="920" height="215" fill="#ffffff"/>
+        <!-- Stage background bands -->
+        <rect x="70" y="24" width="210" height="146" fill="#f7f7f2"/>
+        <rect x="280" y="24" width="280" height="146" fill="#f2f5f3"/>
+        <rect x="560" y="24" width="320" height="146" fill="#e6f3f1"/>
+        <g font-family="JetBrains Mono,monospace" font-size="11" fill="#4e6067" text-anchor="middle">
+          <text x="175" y="42">STAGE 1 · EASY STARTS</text>
+          <text x="420" y="42">STAGE 2 · WORKSPACE / RAMP</text>
+          <text x="720" y="42" fill="#006e68" font-weight="bold">STAGE 3 · FULL DR TARGET</text>
+        </g>
+        <!-- Axes -->
+        <line x1="70" y1="24" x2="70" y2="170" stroke="#101d26" stroke-width="1.2"/>
+        <line x1="70" y1="170" x2="880" y2="170" stroke="#101d26" stroke-width="1.2"/>
+        <text x="60" y="64" text-anchor="end" font-family="JetBrains Mono,monospace" font-size="10.5" fill="#4e6067">3.5e-4</text>
+        <text x="60" y="152" text-anchor="end" font-family="JetBrains Mono,monospace" font-size="10.5" fill="#4e6067">8e-5</text>
+
+        <!-- Old wall-clock linear decay -->
+        <line x1="70" y1="60" x2="880" y2="152" stroke="#b83b28" stroke-width="2.5" stroke-dasharray="6 4"/>
+        <text x="725" y="156" font-family="Arial,sans-serif" font-size="12" fill="#b83b28" font-weight="bold">Old linear decay: already dying in Full DR</text>
+
+        <!-- New KL-adaptive thermostat -->
+        <polyline fill="none" stroke="#006e68" stroke-width="3"
+          points="70,60 140,66 210,82 280,98 350,86 420,96 490,112 560,124 620,104 700,88 780,96 880,108"/>
+        <text x="625" y="79" font-family="Arial,sans-serif" font-size="12" fill="#006e68" font-weight="bold">New KL thermostat: backs off on spikes, stays alive in Full DR</text>
+
+        <text x="475" y="198" text-anchor="middle" font-family="JetBrains Mono,monospace" font-size="11" fill="#4e6067">Training progression (independent of wall-clock GPU speed)</text>
+      </svg>
+      <figcaption>Conceptual contrast: linear wall-clock decay spends the high-LR budget on easy stages and arrives starved at Full DR; the KL thermostat keeps each update near <code>KL ≈ 0.015</code> across every stage.</figcaption>
     </figure>
 
     <div class="grid-2">
       <div class="card bad">
-        <span class="badge bad">Nature of the issue</span>
-        <h3>Two compounding mechanisms</h3>
+        <span class="badge bad">Before</span>
+        <h3>Blind epochs + wall-clock decay</h3>
         <p>
-          <strong>1. Correlated AR(1) noise amplifies KL by 5.26×.</strong>
-          With <code>noise_rho = 0.9</code>, <code>action_params()</code> evaluates the conditional
-          Gaussian with innovation variance <code>(1 − ρ²)σ² = 0.19σ²</code>. Because KL and
-          <code>∇ log π</code> scale inversely with conditional variance, a parameter step that moves
-          an independent Gaussian by <code>KL = 0.015</code> moves an AR(1) policy by
-          <code>~0.08</code>. Running 3 epochs × 16 minibatches blindly at fixed Adam LR compounds
-          this into <code>KL = 0.09–0.15</code> and <code>gradient_norm = 5–13</code> slammed into
-          <code>grad_clip = 1.0</code>.
-        </p>
-        <p>
-          <strong>2. Wall-clock linear LR decay starved later curriculum stages.</strong>
-          <code>runner.py</code> interpolated <code>lr → final_lr</code> against
-          <code>elapsed / seconds</code>. In staged Lift (<code>30749996</code>), LR had already
-          decayed from <code>3.5e-4</code> down to <code>8.8e-5</code> by the time
-          <code>curriculum_level</code> finally reached <code>1.0</code> (full DR). It also made
-          learning-rate schedules depend on GPU speed (A100 vs H100 vs 4090).
+          <code>runner.py</code> set <code>lr = lr + (final_lr − lr) * (elapsed / seconds)</code>.
+          Inside <code>PPO.update()</code>, all <code>epochs × minibatches</code> always executed—even
+          when minibatch 10 had already pushed KL to <code>0.10</code>.
         </p>
       </div>
       <div class="card good">
-        <span class="badge good">How it was fixed</span>
-        <h3>KL-adaptive LR + pre-step early stopping</h3>
+        <span class="badge good">After</span>
+        <h3>Pre-step KL brake + post-update LR thermostat</h3>
         <p>
-          Replaced <code>final_lr</code> linear decay with closed-loop KL control in
-          <code>src/training/ppo.py</code> and <code>src/training/runner.py</code>:
+          <strong>1. Hard brake (<code>kl_stop = 0.045</code>):</strong> Before every minibatch
+          <code>step &gt; 0</code>, we compute the exact nonnegative KL
+          <code>(exp(log_ratio) − 1 − log_ratio).mean()</code>. If it exceeds <code>0.045</code>,
+          we skip that destructive step, stop the remaining epochs immediately, and log
+          <code>ppo/kl_stopped = 1</code>.
         </p>
         <p>
-          <strong>• Hard KL brake inside <code>PPO.update()</code>:</strong> Before each
-          minibatch step <code>step &gt; 0</code>, we check the exact nonnegative KL against
-          <code>kl_stop = 0.045</code>. If exceeded, we skip that destructive step, halt the
-          remaining minibatches/epochs, and log <code>ppo/kl_stopped = 1</code>.
-        </p>
-        <p>
-          <strong>• Post-step LR controller (<code>adapt_lr</code>):</strong> Using the mean KL
-          over <code>step &gt; 0</code> minibatches (excluding minibatch 0's guaranteed-zero KL so
-          it never falsely inflates LR), we shrink LR by <code>kl_factor = 1.5</code> when
-          <code>stopped</code> or <code>KL &gt; 2 × desired_kl</code>, and grow LR by
-          <code>1.5×</code> when <code>KL &lt; 0.5 × desired_kl</code>, clamped to
-          <code>[1e-5, 1e-3]</code>. When full DR turns on and KL stays small, LR stays alive
-          instead of decaying to zero.
+          <strong>2. Thermostat (<code>adapt_lr</code>):</strong> Once per update, using mean KL
+          over <code>step &gt; 0</code> (excluding minibatch 0's guaranteed-zero KL so it never
+          falsely inflates LR!), we divide LR by <code>1.5</code> if <code>stopped</code> or
+          <code>KL &gt; 0.030</code>, and multiply LR by <code>1.5</code> if
+          <code>KL &lt; 0.0075</code>, clamped to <code>[1e-5, 1e-3]</code>.
         </p>
       </div>
     </div>
 
-<pre><span class="c"># src/training/ppo.py — pre-step KL guard and once-per-update LR controller</span>
+<pre><span class="c"># src/training/ppo.py — once-per-update KL thermostat</span>
 <span class="k">def</span> adapt_lr(lr, kl, p, *, stopped=<span class="k">False</span>):
     <span class="k">if</span> stopped <span class="k">or</span> (kl <span class="k">is not None and</span> kl &gt; 2 * p.desired_kl):
         <span class="k">return</span> max(p.min_lr, lr / p.kl_factor)
@@ -262,11 +446,13 @@ footer {padding:28px 0 46px;font-size:13.5px;color:var(--muted)}
     <div class="kicker">Issue 2 · Exploration Collapse</div>
     <h2>Premature <code>std</code> collapse and unclamped global spread</h2>
     <p>
-      In multiple W&amp;B runs, action standard deviation collapsed down to <code>~0.11</code>
-      (conditional std <code>~0.048</code> under <code>ρ = 0.9</code>, driving entropy to
-      <code>−10.9</code>) before harder task modes were ever solved—locking Workbench holdout
-      <code>30822470</code> at <code>50%</code> brick success and locking Sponge Machine
-      <code>30763251</code> / <code>30763253</code> into placing 100% left.
+      In multiple W&amp;B runs, action standard deviation shrank to <code>~0.11</code> (which under
+      <code>ρ = 0.9</code> means conditional innovation std of just <code>0.048</code>, driving
+      <code>ppo/entropy</code> down to <code>−10.9</code>) while major task modes were still
+      unsolved. Once <code>std</code> collapses, PPO stops sampling alternative actions—locking
+      Workbench holdout <code>30822470</code> at <code>50%</code> brick success and locking Sponge
+      Machine <code>30763251</code>/<code>30763253</code> into placing 100% left even when the GRU
+      knew the destination was right.
     </p>
 
     <div class="grid-2">
@@ -275,18 +461,16 @@ footer {padding:28px 0 46px;font-size:13.5px;color:var(--muted)}
         <h3>Missing clamp + weak exploration floor</h3>
         <p>
           <strong>1. Global spread bypassed clamping completely.</strong>
-          In <code>src/policy/model.py</code>, <code>.clamp(*self.bounds)</code> lived <em>inside</em>
+          In <code>src/policy/model.py</code>, <code>.clamp(*self.bounds)</code> sat <em>inside</em>
           <code>if self.spread is not None:</code>. Whenever <code>adaptive_spread=false</code>,
-          <code>logstd</code> had no lower or upper bound at all.
+          <code>logstd</code> had no lower or upper clamp at all.
         </p>
         <p>
-          <strong>2. Floor and entropy bonus were overwhelmed by AR(1) gradients.</strong>
-          <code>spread_min = 0.01</code> corresponds to <code>0.0007 rad</code>
-          (<code>0.04°</code> per tick)—effectively zero exploration. Meanwhile,
-          <code>entropy = 0.0005</code> exerted 1× pressure to keep spread open while the
-          AR(1) policy gradient exerted up to <code>5.26×</code> pressure to shrink spread on
-          whichever easy mode converged first, creating a runaway loop (smaller <code>σ</code> →
-          even higher KL → faster collapse).
+          <strong>2. Floor and entropy bonus were too weak against AR(1).</strong>
+          <code>spread_min = 0.01</code> is <code>0.0007 rad</code> (<code>0.04°/tick</code>)—dead
+          exploration. Meanwhile <code>entropy = 0.0005</code> pushed spread open at 1× strength
+          while the AR(1) policy gradient pushed spread closed at up to 5.26× strength, creating a
+          feedback loop: smaller <code>σ</code> → higher KL → faster collapse.
         </p>
       </div>
       <div class="card good">
@@ -295,15 +479,14 @@ footer {padding:28px 0 46px;font-size:13.5px;color:var(--muted)}
         <p>
           <strong>• Unconditional clamp in <code>Policy.forward_prepared()</code>:</strong>
           Moved <code>logstd = logstd.clamp(*self.bounds)</code> outside the
-          <code>if self.spread is not None:</code> branch so both global and adaptive spread respect
+          <code>adaptive_spread</code> branch so both global and adaptive spread stay within
           <code>[spread_min, spread_max]</code>.
         </p>
         <p>
           <strong>• Raised floor &amp; entropy weight in <code>conf/config.yaml</code>:</strong>
-          Raised <code>spread_min</code> from <code>0.01</code> → <code>0.05</code>
-          (<code>0.2°/tick</code>—still fine enough for millimeter grasps while preventing dead
-          exploration) and raised <code>entropy</code> from <code>0.0005</code> → <code>0.002</code>
-          to balance AR(1) gradient amplification alongside KL control.
+          Raised <code>spread_min</code> from <code>0.01 → 0.05</code> (<code>0.2°/tick</code>—still
+          accurate enough for millimeter grasps without going deterministic) and raised
+          <code>entropy</code> from <code>0.0005 → 0.002</code>.
         </p>
       </div>
     </div>
@@ -316,14 +499,13 @@ footer {padding:28px 0 46px;font-size:13.5px;color:var(--muted)}
     <p>
       In 10-command Workbench (<code>30822466</code>), the 4 fixture commands (drawer open/close,
       switch high/low) hit <code>100%</code> almost immediately while <code>far_sponge</code>
-      ended at <code>1/720</code>. In 6-command holdout (<code>30822470</code>), sponge commands
-      hit <code>97–99%</code> while <code>brick_hold</code> froze at exactly <code>50%</code>.
+      finished at <code>1/720</code>. In 6-command holdout (<code>30822470</code>), sponge commands
+      hit <code>97–99%</code> while <code>brick_hold</code> froze at <code>50%</code>.
     </p>
 
     <figure>
       <svg viewBox="0 0 920 215" role="img" aria-label="Before vs after advantage normalization across multi-task commands">
         <rect x="0" y="0" width="920" height="215" fill="#ffffff"/>
-        <!-- Left panel: Pooled -->
         <rect x="20" y="18" width="420" height="178" rx="6" fill="#fbece9" stroke="#e4b4aa"/>
         <text x="38" y="42" font-family="JetBrains Mono,monospace" font-size="12" fill="#b83b28" font-weight="bold">BEFORE · POOLED ACROSS ALL 480 WORLDS</text>
         <text x="38" y="65" font-family="Arial,sans-serif" font-size="13" fill="#101d26">One global mean &amp; std mixes short easy tasks with long hard tasks:</text>
@@ -335,7 +517,6 @@ footer {padding:28px 0 46px;font-size:13.5px;color:var(--muted)}
         <text x="104" y="138" font-family="JetBrains Mono,monospace" font-size="11.5" fill="#4e6067">Hard / low-variance task (crushed &amp; shifted)</text>
         <text x="38" y="176" font-family="Arial,sans-serif" font-size="12.5" fill="#7d2c1e">Result: easy commands collapse std before hard commands learn.</text>
 
-        <!-- Right panel: Per-task -->
         <rect x="480" y="18" width="420" height="178" rx="6" fill="#e6f3f1" stroke="#9acbc5"/>
         <text x="498" y="42" font-family="JetBrains Mono,monospace" font-size="12" fill="#006e68" font-weight="bold">AFTER · PER-TASK NORMALIZATION (groups = sort.goal)</text>
         <text x="498" y="65" font-family="Arial,sans-serif" font-size="13" fill="#101d26">Each command normalizes its own live ticks to μ = 0, σ = 1:</text>
@@ -347,7 +528,7 @@ footer {padding:28px 0 46px;font-size:13.5px;color:var(--muted)}
         <text x="508" y="138" font-family="JetBrains Mono,monospace" font-size="11.5" fill="#ffffff" font-weight="bold">Goal gₖ: mean = 0.0, std = 1.0</text>
         <text x="498" y="176" font-family="Arial,sans-serif" font-size="12.5" fill="#00524d">Result: balanced policy-gradient scale across every instruction.</text>
       </svg>
-      <figcaption>Per-task advantage normalization in <code>targets(..., groups=env.sort.goal)</code> leaves critic value targets (<code>returns</code>) unchanged while preventing high-variance or already-solved commands from drowning out harder commands.</figcaption>
+      <figcaption>Per-task advantage normalization in <code>targets(..., groups=env.sort.goal)</code> leaves critic value targets (<code>returns</code>) untouched while preventing easy or high-scale commands from drowning out hard ones.</figcaption>
     </figure>
 
     <div class="grid-2">
@@ -355,22 +536,23 @@ footer {padding:28px 0 46px;font-size:13.5px;color:var(--muted)}
         <span class="badge bad">Nature of the issue</span>
         <h3>Cross-task scale and mean skew</h3>
         <p>
-          <code>targets()</code> computed one global <code>mean</code> and <code>std</code> over
-          all live ticks in the rollout. In multi-task Workbench rollouts, commands differ in both
-          reward magnitude and episode length (solved commands terminate early; unsolved commands
-          contribute 150 ticks). Global normalization shifted entire commands' mean advantages
-          away from zero and scaled hard low-variance commands down relative to easy ones.
+          In PPO, normalizing advantages to zero mean and unit variance keeps policy gradients well
+          scaled. Previously, <code>targets()</code> pooled all 480 worlds together—even when they
+          were solving 10 different commands with different reward scales and episode lengths.
+          Commands that had already converged or had larger reward variance dominated the shared
+          standard deviation, shrinking gradients on harder low-variance commands and shifting
+          entire tasks' mean advantages away from zero.
         </p>
       </div>
       <div class="card good">
         <span class="badge good">How it was fixed</span>
         <h3>Independent normalization per command ID</h3>
         <p>
-          Added an explicit <code>groups=None</code> argument to <code>targets()</code> and passed
+          Added <code>groups=None</code> to <code>targets()</code> and passed
           <code>groups=env.sort.goal</code> from <code>PPO.collect()</code> whenever Workbench
-          multi-task training is active. Each command normalizes its own live ticks to zero mean
-          and unit variance (and centers per-tick within each group if <code>center_by_tick</code>
-          is enabled), while single-task rollouts keep the exact global path.
+          multi-task training is active. Each command normalizes its own live ticks independently
+          to <code>μ = 0, σ = 1</code>, giving every command equal gradient voice. Single-task runs
+          (<code>groups=None</code>) keep the exact original global path.
         </p>
       </div>
     </div>
@@ -379,92 +561,110 @@ footer {padding:28px 0 46px;font-size:13.5px;color:var(--muted)}
   <!-- SECTION 4: REHEARSAL -->
   <section id="rehearsal">
     <div class="kicker">Issue 4 · Sparse-Reward Retention</div>
-    <h2>Self-imitation (<code>Rehearsal</code>) was gated behind <code>sensors_only</code></h2>
+    <h2>Self-imitation (<code>Rehearsal</code>) was locked behind <code>sensors_only</code></h2>
+    <p>
+      On-policy PPO throws away rare successful trajectories after 3 epochs. The trainer already
+      had a clean actor-only self-imitation buffer (<code>Rehearsal</code>) that retains the
+      highest-return episodes and regresses the actor mean toward those actions—but it was
+      unnecessarily blocked on all privileged-critic recipes.
+    </p>
     <div class="grid-2">
       <div class="card bad">
         <span class="badge bad">Nature of the issue</span>
         <h3>Arbitrary guard + fixed-horizon crash</h3>
         <p>
-          <code>Rehearsal</code> retains the highest-return episodes and runs actor-only MSE
-          imitation on <code>(rgb, state, action)</code>—it never touches critic inputs. Yet
-          <code>PPO.__init__</code> explicitly blocked it with
-          <code>if not net.sensors_only: raise ValueError(...)</code>, preventing any
-          privileged-critic task (Lift, Drawer, Sponge Machine, Workbench) from using self-imitation
-          to preserve rare sparse-reward successes. It also assumed a <code>valid</code> padding
-          mask always existed, which fails on fixed-horizon rollouts.
+          <code>Rehearsal</code> only reads <code>(rgb, state, action)</code> and never touches
+          critic inputs. Yet <code>PPO.__init__</code> raised
+          <code>ValueError("Use the sensor-only recipe for rehearsal")</code> whenever a privileged
+          critic was used—blocking Lift, Drawer, Sponge Machine, and Workbench from opting in. It
+          also crashed on fixed-horizon rollouts where no <code>valid</code> padding tensor exists.
         </p>
       </div>
       <div class="card good">
         <span class="badge good">How it was fixed</span>
-        <h3>Available on every PPO recipe</h3>
+        <h3>Opt-in on any PPO recipe</h3>
         <p>
-          Removed the <code>sensors_only</code> check in <code>PPO.__init__</code> and updated
-          <code>Rehearsal.remember()</code> / <code>Rehearsal.update()</code> to handle both
-          variable-length (<code>valid</code> present) and fixed-horizon (<code>valid</code> absent)
-          rollouts cleanly. Any recipe can now opt into self-imitation via
+          Removed the <code>sensors_only</code> restriction in <code>PPO.__init__</code> and made
+          <code>valid</code> optional in <code>Rehearsal.remember()</code> / <code>update()</code>.
+          Any task can now enable self-imitation directly via
           <code>lift.ppo.rehearsal.updates=&lt;N&gt;</code>.
         </p>
       </div>
     </div>
   </section>
 
-  <!-- SECTION 5: SUMMARY TABLE -->
-  <section id="summary">
-    <div class="kicker">Summary of Changes</div>
-    <h2>Files updated and what stayed untouched</h2>
+  <!-- SECTION 5: W&B CHEAT SHEET & DIFF SUMMARY -->
+  <section id="watch">
+    <div class="kicker">Verification &amp; Monitoring</div>
+    <h2>What healthy W&amp;B charts should look like next run</h2>
+
     <table>
       <thead>
         <tr>
-          <th>File</th>
-          <th>Change</th>
-          <th>Why</th>
+          <th>W&amp;B Metric</th>
+          <th>Before (Broken)</th>
+          <th>Healthy Target Now</th>
+          <th>What it tells you</th>
         </tr>
       </thead>
       <tbody>
         <tr>
-          <td><code>src/training/ppo.py</code></td>
-          <td>Added <code>adapt_lr()</code>, pre-step <code>kl_stop</code> early stop, <code>ppo/kl_stopped</code> metric, per-group <code>targets(..., groups)</code>, and un-gated <code>Rehearsal</code> (with optional <code>valid</code>).</td>
-          <td>Eliminate KL blowups &amp; wall-clock LR starvation, balance multi-task gradients, enable self-imitation on privileged-critic runs.</td>
+          <td><code>ppo/kl</code></td>
+          <td><code>0.087 – 0.155</code></td>
+          <td><code>0.008 – 0.025</code></td>
+          <td>Policy stays inside PPO's trust region instead of taking giant off-policy leaps.</td>
         </tr>
         <tr>
-          <td><code>src/training/runner.py</code></td>
-          <td>Removed linear <code>final_lr</code> interpolation; logs the live Adam LR actually used on each update.</td>
-          <td>Decouple learning rate from wall-clock GPU speed and curriculum gate latency.</td>
+          <td><code>ppo/kl_stopped</code></td>
+          <td><em>(not tracked)</em></td>
+          <td>Mostly <code>0</code>, occasional <code>1</code> on stage shifts</td>
+          <td>Shows when the <code>0.045</code> safety brake caught a spike and backed off LR.</td>
         </tr>
         <tr>
-          <td><code>src/policy/model.py</code></td>
-          <td>Clamped <code>logstd</code> to <code>[spread_min, spread_max]</code> unconditionally (global and adaptive).</td>
-          <td>Fix missing clamp when <code>adaptive_spread=false</code>.</td>
+          <td><code>ppo/clip_fraction</code></td>
+          <td><code>0.35 – 0.41</code></td>
+          <td><code>0.05 – 0.20</code></td>
+          <td>Most samples still carry useful unclipped policy gradients.</td>
         </tr>
         <tr>
-          <td><code>conf/config.yaml</code> &amp; recipes</td>
-          <td>Replaced <code>final_lr</code> with <code>desired_kl=0.015</code>, <code>kl_stop=0.045</code>, <code>min_lr=1e-5</code>, <code>max_lr=1e-3</code>, <code>kl_factor=1.5</code>; raised <code>spread_min=0.05</code>, <code>entropy=0.002</code>.</td>
-          <td>Single source of truth for stable defaults across all 15 recipes.</td>
+          <td><code>ppo/lr</code></td>
+          <td>Linear drop to <code>8e-5</code> before Full DR</td>
+          <td>Rises/falls smoothly in <code>[1e-5, 1e-3]</code></td>
+          <td>Drops automatically if KL heats up; stays alive when Full DR turns on.</td>
         </tr>
         <tr>
-          <td><code>src/metrics/schema.py</code>, <code>panel/*</code>, <code>snellius/network.sbatch</code>, <code>training.md</code></td>
-          <td>Registered <code>ppo/kl_stopped</code> for W&amp;B; replaced <code>lift.ppo.final_lr</code> with <code>lift.ppo.desired_kl</code> in panel forms and sweep scripts.</td>
-          <td>Keep W&amp;B schema, panel validation, launchers, and docs consistent with no dead keys.</td>
-        </tr>
-        <tr>
-          <td><code>tests/training/test_ppo.py</code>, <code>test_curriculum.py</code>, <code>test_wandb.py</code></td>
-          <td>Added unit tests for per-task advantage normalization, <code>adapt_lr</code> + KL early stop, global spread clamping, privileged-critic rehearsal, and rejecting obsolete <code>final_lr</code>.</td>
-          <td>Pin every fixed failure mode (200 passed, 0 failed).</td>
+          <td><code>ppo/std</code></td>
+          <td>Crashed to <code>0.11</code> mid-run</td>
+          <td>Gradual taper, floored at <code>≥ 0.05</code></td>
+          <td>Keeps enough exploration to learn harder modes (e.g. <code>far_sponge</code>, right tray).</td>
         </tr>
       </tbody>
     </table>
 
+    <div class="callout sea">
+      <strong>Files updated:</strong>
+      <code>src/training/ppo.py</code>, <code>src/training/runner.py</code>,
+      <code>src/policy/model.py</code>, <code>src/training/curriculum.py</code>,
+      <code>src/metrics/schema.py</code>, <code>conf/config.yaml</code>,
+      <code>conf/recipe/{staged,continue_drive}.yaml</code>,
+      <code>panel/{policies,registry}.py</code>, <code>panel/templates/_policy_forms.html</code>,
+      <code>snellius/network.sbatch</code>, <code>training.md</code>, and unit tests in
+      <code>tests/training/{test_ppo,test_curriculum}.py</code> &amp;
+      <code>tests/snellius/test_wandb.py</code> (200 passed, 0 failed).
+    </div>
+
     <div class="callout">
-      <strong>Intentionally unchanged:</strong> Timeout truncation in <code>targets()</code> still sets
-      <code>done[-1] = True</code> (zeroing the bootstrap value at the episode deadline). That fix was
-      explicitly deferred so we can evaluate KL control, spread bounds, and per-task normalization cleanly first.
+      <strong>Intentionally unchanged:</strong> Timeout truncation in <code>targets()</code> still
+      sets <code>done[-1] = True</code> (zeroing the bootstrap value at the episode deadline). That
+      change was explicitly deferred so we can isolate the impact of KL control, spread bounds, and
+      per-task normalization first.
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    Generated from W&amp;B diagnostics (<code>mvlasenko/robot-arm</code>) and verified against the local test suite on 24 December 2026.
+    SO-101 RL · Built from W&amp;B diagnostics (<code>mvlasenko/robot-arm</code>) and verified on 24 December 2026.
   </div>
 </footer>
 
