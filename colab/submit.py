@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Run an SO-101 Warp/TorchRL training job on a Google Colab GPU via ``colab`` CLI.
 
-Packages a local Git revision (including unpushed branch commits), uploads it to
-a Colab GPU runtime, provisions the pinned Python 3.12 environment, executes
-``src.train`` (and ``src.eval`` unless ``--no-eval`` is passed), downloads the
-run directory into ``outputs/policies/<run_name>``, and stops the VM unless
-``--keep`` is requested.
+Mirrors the Snellius workflow: commit and push to ``origin``, then run that exact
+published revision on a Colab GPU runtime. The remote VM clones/fetches from the
+public GitHub remote, checks out the pinned commit SHA, provisions the Python
+3.12 environment, executes ``src.train`` (and ``src.eval`` unless ``--no-eval``
+is passed), downloads the run directory into ``outputs/policies/<run_name>``,
+and stops the VM unless ``--keep`` is requested.
 
 Usage:
     python3 colab/submit.py --gpu L4 -- lift.updates=10
@@ -64,12 +65,7 @@ def parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
     parser.add_argument(
         "--revision",
         default="HEAD",
-        help="Git revision to archive and run (default: HEAD).",
-    )
-    parser.add_argument(
-        "--allow-dirty",
-        action="store_true",
-        help="Package the current working tree (tracked files + colab/) instead of a clean git archive.",
+        help="Published Git revision on origin to check out on Colab (default: HEAD).",
     )
     parser.add_argument(
         "--no-eval",
@@ -95,39 +91,58 @@ def repo_root() -> Path:
     return Path(out)
 
 
-def build_archive(root: Path, revision: str, allow_dirty: bool, dest: Path) -> str:
+def public_https_url(remote_url: str) -> str:
+    """Convert an SSH or HTTPS GitHub remote URL into a public HTTPS clone URL."""
+    url = remote_url.strip()
+    if url.startswith("git@github.com:"):
+        url = "https://github.com/" + url.removeprefix("git@github.com:")
+    elif url.startswith("ssh://git@github.com/"):
+        url = "https://github.com/" + url.removeprefix("ssh://git@github.com/")
+    if not url.startswith("https://"):
+        raise ValueError(f"Unsupported origin URL for unauthenticated Colab clone: {remote_url!r}")
+    if not url.endswith(".git"):
+        url += ".git"
+    return url
+
+
+def resolve_published_revision(root: Path, revision: str) -> tuple[str, str]:
+    """Return ``(https_repo_url, full_sha)`` after verifying ``revision`` is on ``origin``."""
     rev_sha = subprocess.check_output(
-        ["git", "-C", str(root), "rev-parse", revision], text=True
-    ).strip()
-
-    dirty = subprocess.check_output(
-        ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"],
+        ["git", "-C", str(root), "rev-parse", "--verify", f"{revision}^{{commit}}"],
         text=True,
     ).strip()
-    if dirty and not allow_dirty:
+    head_sha = subprocess.check_output(
+        ["git", "-C", str(root), "rev-parse", "HEAD"], text=True
+    ).strip()
+
+    if rev_sha == head_sha:
+        dirty = subprocess.check_output(
+            ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"],
+            text=True,
+        ).strip()
+        if dirty:
+            raise RuntimeError(
+                "Working tree has uncommitted changes to tracked files. "
+                "Commit and push them first, or pass --revision for a published commit."
+            )
+
+    origin_refs = subprocess.check_output(
+        ["git", "-C", str(root), "branch", "-r", "--contains", rev_sha, "--list", "origin/*"],
+        text=True,
+    ).strip()
+    if not origin_refs:
+        branch = subprocess.check_output(
+            ["git", "-C", str(root), "rev-parse", "--abbrev-ref", "HEAD"], text=True
+        ).strip()
         raise RuntimeError(
-            "Working tree has uncommitted changes to tracked files. "
-            "Commit them first or pass --allow-dirty."
+            f"Commit {rev_sha[:12]} is not present on any origin/* branch. "
+            f"Push it first (e.g. `git push -u origin {branch}`) before submitting to Colab."
         )
 
-    if not allow_dirty:
-        run_checked(
-            ["git", "-C", str(root), "archive", "--format=tar.gz", "-o", str(dest), rev_sha]
-        )
-        return rev_sha
-
-    files = subprocess.check_output(
-        ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-        text=True,
-    ).split("\0")
-    with tarfile.open(dest, "w:gz") as tf:
-        for rel in files:
-            if not rel:
-                continue
-            full = root / rel
-            if full.is_file() or full.is_symlink():
-                tf.add(full, arcname=rel)
-    return f"{rev_sha}-dirty"
+    origin_url = subprocess.check_output(
+        ["git", "-C", str(root), "remote", "get-url", "origin"], text=True
+    ).strip()
+    return public_https_url(origin_url), rev_sha
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -139,6 +154,8 @@ def main(argv: list[str] | None = None) -> None:
         )
 
     root = repo_root()
+    repo_url, revision = resolve_published_revision(root, args.revision)
+
     gpu_slug = args.gpu.lower()
     session = args.session or f"so101-{gpu_slug}"
     timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -153,24 +170,17 @@ def main(argv: list[str] | None = None) -> None:
     if not remote_script.is_file():
         raise FileNotFoundError(f"Missing remote runner: {remote_script}")
 
+    print(f"[colab-submit] Target {revision[:12]} from {repo_url}", flush=True)
+
     created_session = False
     with tempfile.TemporaryDirectory(prefix="so101-colab-") as tmp:
-        tmp_dir = Path(tmp)
-        repo_tar = tmp_dir / "so-101-rl.tar.gz"
-        out_tar = tmp_dir / "run_output.tar.gz"
-
-        revision_label = build_archive(root, args.revision, args.allow_dirty, repo_tar)
-        size_mb = repo_tar.stat().st_size / (1024 * 1024)
-        print(f"[colab-submit] Packaged {revision_label} ({size_mb:.2f} MiB)", flush=True)
+        out_tar = Path(tmp) / "run_output.tar.gz"
 
         try:
             if not args.reuse_session:
                 run_checked(["colab", "new", "-s", session, "--gpu", args.gpu])
                 created_session = True
 
-            run_checked(
-                ["colab", "upload", "-s", session, str(repo_tar), "/content/so-101-rl.tar.gz"]
-            )
             run_checked(
                 [
                     "colab",
@@ -180,9 +190,11 @@ def main(argv: list[str] | None = None) -> None:
                     "--timeout",
                     str(args.exec_timeout),
                     "--env",
-                    f"SO101_RUN_NAME={run_name}",
+                    f"SO101_REPO_URL={repo_url}",
                     "--env",
-                    f"SO101_REVISION={revision_label}",
+                    f"SO101_REVISION={revision}",
+                    "--env",
+                    f"SO101_RUN_NAME={run_name}",
                     "--env",
                     f"SO101_TRAIN_ARGS_JSON={json.dumps(train_args)}",
                     "--env",

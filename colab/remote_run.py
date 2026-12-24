@@ -1,12 +1,14 @@
 """Remote entrypoint executed on the Colab VM via ``colab exec``.
 
-Extracts the uploaded repository tarball, provisions the pinned Python 3.12
-environment, runs ``src.train`` (and optionally ``src.eval``), and packages
-the resulting run directory into ``/content/run_output.tar.gz`` for download.
+Clones or fetches the public repository into ``/content/so-101-rl``, checks out
+the exact Git commit SHA, provisions the pinned Python 3.12 environment, runs
+``src.train`` (and optionally ``src.eval``), and packages the resulting run
+directory into ``/content/run_output.tar.gz`` for download.
 
 Configuration is passed through environment variables set via ``colab exec --env``:
+  SO101_REPO_URL: Public HTTPS clone URL for the repository.
+  SO101_REVISION: Full 40-character Git commit SHA to check out.
   SO101_RUN_NAME: Name of the run folder under ``/content/runs``.
-  SO101_REVISION: Git commit SHA being executed.
   SO101_TRAIN_ARGS_JSON: JSON list of Hydra overrides for ``src.train``.
   SO101_SKIP_EVAL: ``"1"`` to skip ``src.eval`` after training, ``"0"`` otherwise.
 """
@@ -22,7 +24,6 @@ import tarfile
 import time
 
 
-REPO_ARCHIVE = Path("/content/so-101-rl.tar.gz")
 REPO_DIR = Path("/content/so-101-rl")
 VENV_DIR = Path(os.environ.get("SO101_COLAB_VENV", "/content/.venvs/so101-wrist-42"))
 CACHE_ROOT = Path("/content/.cache")
@@ -50,9 +51,30 @@ def run_streaming(cmd: list[str], *, cwd: Path, env: dict[str, str]) -> None:
         raise RuntimeError(f"Command exited with code {code}: {shlex.join(cmd)}")
 
 
+def sync_repo(repo_url: str, revision: str, env: dict[str, str]) -> None:
+    """Clone or fetch the repository and detach cleanly at ``revision``."""
+    if not (REPO_DIR / ".git").is_dir():
+        if REPO_DIR.exists():
+            shutil.rmtree(REPO_DIR)
+        run_streaming(["git", "clone", repo_url, str(REPO_DIR)], cwd=Path("/content"), env=env)
+    else:
+        run_streaming(["git", "remote", "set-url", "origin", repo_url], cwd=REPO_DIR, env=env)
+        run_streaming(["git", "fetch", "--prune", "origin"], cwd=REPO_DIR, env=env)
+
+    run_streaming(["git", "checkout", "--force", "--detach", revision], cwd=REPO_DIR, env=env)
+    run_streaming(["git", "clean", "-fdx"], cwd=REPO_DIR, env=env)
+
+    actual = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=str(REPO_DIR), env=env, text=True
+    ).strip()
+    if actual != revision:
+        raise RuntimeError(f"Checked out {actual}, expected {revision}")
+
+
 def main() -> None:
-    run_name = os.environ["SO101_RUN_NAME"]
+    repo_url = os.environ["SO101_REPO_URL"]
     revision = os.environ["SO101_REVISION"]
+    run_name = os.environ["SO101_RUN_NAME"]
     train_args: list[str] = json.loads(os.environ["SO101_TRAIN_ARGS_JSON"])
     skip_eval = os.environ["SO101_SKIP_EVAL"] == "1"
 
@@ -69,14 +91,7 @@ def main() -> None:
         env=base_env,
     )
 
-    if not REPO_ARCHIVE.is_file():
-        raise FileNotFoundError(f"Missing uploaded repo archive: {REPO_ARCHIVE}")
-
-    if REPO_DIR.exists():
-        shutil.rmtree(REPO_DIR)
-    REPO_DIR.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(REPO_ARCHIVE, "r:gz") as tf:
-        tf.extractall(REPO_DIR, filter="data")
+    sync_repo(repo_url, revision, base_env)
 
     setup_start = time.monotonic()
     run_streaming(["bash", "colab/setup.sh"], cwd=REPO_DIR, env=base_env)

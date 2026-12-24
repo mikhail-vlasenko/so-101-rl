@@ -27,27 +27,32 @@ assignments return HTTP 503).
 
 ## Submitting a run
 
-`colab/submit.py` packages the local Git revision with `git archive` (no push
-needed), uploads it to `/content/so-101-rl`, creates a pinned Python 3.12 venv
-matching `snellius/setup.sh` and `requirements/{warp,torchrl}.txt`, runs
-training + evaluation, downloads the run directory into `outputs/policies/`,
-and stops the VM automatically so no idle units are burned.
+Like Snellius, commit and push your branch to `origin` first. `colab/submit.py`
+verifies the target revision is published on `origin`, provisions a Colab GPU
+runtime, clones/fetches from the public GitHub remote and detaches at the exact
+commit SHA, creates a pinned Python 3.12 venv matching `snellius/setup.sh` and
+`requirements/{warp,torchrl}.txt`, runs training + evaluation, downloads the
+run directory into `outputs/policies/`, and stops the VM automatically so no
+idle units are burned.
 
 ```bash
+# Push your branch first
+git push -u origin "$(git rev-parse --abbrev-ref HEAD)"
+
 # Short smoke test on an L4 GPU
 python3 colab/submit.py --gpu L4 -- lift.updates=10
 
-# Keep the VM alive across multiple runs (reuses the venv and Warp kernel cache)
+# Keep the VM alive across multiple runs (reuses the git clone, venv, and Warp cache)
 python3 colab/submit.py --gpu L4 --session so101-l4 --keep -- lift.updates=10
 python3 colab/submit.py --gpu L4 --session so101-l4 --reuse-session --keep -- lift.seconds=300
 colab stop -s so101-l4
 ```
 
-Pass `--no-eval` to skip `src.eval`, `--exec-timeout` to cap silent periods
-(default `0` disables the 30 s `colab exec` silence timeout so cold Warp JIT
-compilation does not trip it), or `--allow-dirty` to archive uncommitted local
-edits during development. Always verify `colab sessions` shows no stray VMs
-when using `--keep`.
+Pass `--no-eval` to skip `src.eval`, `--revision <ref>` to run a specific
+published commit, or `--exec-timeout` to cap silent periods (default `0`
+disables the 30 s `colab exec` silence timeout so cold Warp JIT compilation
+does not trip it). Always verify `colab sessions` shows no stray VMs when using
+`--keep`.
 
 ## Measured L4 baseline (`recipe=staged`, 512 worlds × 150 ticks)
 
@@ -61,9 +66,9 @@ when using `--keep`.
 
 ## Caveats
 
-- Colab VMs are ephemeral: everything under `/content` (venv, Warp/CUDA kernel
-  cache, runs) is lost when the session stops. Use `--keep` + `--reuse-session`
-  when running several short jobs back-to-back.
+- Colab VMs are ephemeral: everything under `/content` (clone, venv, Warp/CUDA
+  kernel cache, runs) is lost when the session stops. Use `--keep` +
+  `--reuse-session` when running several short jobs back-to-back.
 - Standard Pro-tier sessions do not support Pro+ unattended background
   execution, so keep the local launcher running until completion and download
   results at the end.
