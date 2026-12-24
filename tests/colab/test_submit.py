@@ -93,13 +93,14 @@ class TestColabSubmit(unittest.TestCase):
             with patch.dict(os.environ, {"WANDB_API_KEY": "env-secret", "WANDB_MODE": "disabled"}, clear=False):
                 self.assertIsNone(local_wandb_api_key())
             netrc_file = home / ".netrc"
-            netrc_file.write_text("machine api.wandb.ai\n  login user\n  password netrc-secret\n", encoding="utf-8")
-            os.chmod(netrc_file, 0o600)
-            with (
-                patch.dict(os.environ, {"WANDB_API_KEY": "", "WANDB_MODE": "online"}, clear=False),
-                patch("colab.submit.Path.home", return_value=home),
-            ):
-                self.assertEqual(local_wandb_api_key(), "netrc-secret")
+            for host in ("api.wandb.ai", "api.forge.coreweave.com"):
+                netrc_file.write_text(f"machine {host}\n  login user\n  password {host}-secret\n", encoding="utf-8")
+                os.chmod(netrc_file, 0o600)
+                with (
+                    patch.dict(os.environ, {"WANDB_API_KEY": "", "WANDB_MODE": "online"}, clear=False),
+                    patch("colab.submit.Path.home", return_value=home),
+                ):
+                    self.assertEqual(local_wandb_api_key(), f"{host}-secret")
 
 
 if __name__ == "__main__":

@@ -27,6 +27,7 @@ import tempfile
 
 
 SUPPORTED_GPUS = ("T4", "L4", "G4", "A100", "H100")
+WANDB_NETRC_HOSTS = ("api.forge.coreweave.com", "api.wandb.ai")
 
 
 def run_checked(cmd: list[str], *, cwd: Path | None = None) -> None:
@@ -157,9 +158,11 @@ def local_wandb_api_key() -> str | None:
     netrc_path = Path.home() / ".netrc"
     if not netrc_path.is_file():
         return None
-    auth = netrc.netrc(str(netrc_path)).authenticators("api.wandb.ai")
-    if auth and auth[2]:
-        return auth[2]
+    parsed = netrc.netrc(str(netrc_path))
+    for host in WANDB_NETRC_HOSTS:
+        auth = parsed.authenticators(host)
+        if auth and auth[2]:
+            return auth[2]
     return None
 
 
@@ -212,7 +215,10 @@ def main(argv: list[str] | None = None) -> None:
             if wandb_key:
                 netrc_file = tmp_dir / "wandb.netrc"
                 netrc_file.write_text(
-                    f"machine api.wandb.ai\n  login user\n  password {wandb_key}\n",
+                    "".join(
+                        f"machine {host}\n  login user\n  password {wandb_key}\n"
+                        for host in WANDB_NETRC_HOSTS
+                    ),
                     encoding="utf-8",
                 )
                 os.chmod(netrc_file, 0o600)
