@@ -19,26 +19,8 @@ from src.metrics.episodes import Episodes, first_event
 from src.training.visual_curiosity import VisualCuriosity
 
 
-def adapt_lr(lr, kl, p, *, stopped=False):
-    """Adjust Adam LR from post-step KL without coupling to wall-clock time."""
-    if stopped or (kl is not None and kl > 2*p.desired_kl):
-        return max(p.min_lr, lr/p.kl_factor)
-    if kl is not None and kl < .5*p.desired_kl:
-        return min(p.max_lr, lr*p.kl_factor)
-    return lr
-
-
-def _center_by_tick(advantage, valid):
-    if valid is None:
-        baseline = advantage.mean(1, keepdim=True)
-    else:
-        live = advantage.masked_fill(~valid, 0)
-        baseline = live.sum(1, keepdim=True)/valid.sum(1, keepdim=True).clamp_min(1)
-    return advantage-baseline
-
-
-def targets(rew, val, valid, p, *, center_by_tick=False, groups=None):
-    """Time-major GAE with terminal deadlines and rollout- or task-wide normalization."""
+def targets(rew, val, valid, p, *, center_by_tick=False):
+    """Time-major GAE with terminal deadlines and rollout-wide normalization."""
     done = torch.zeros_like(rew, dtype=torch.bool)
     done[-1] = True
     if valid is not None:
@@ -47,30 +29,15 @@ def targets(rew, val, valid, p, *, center_by_tick=False, groups=None):
         val = val.masked_fill(~valid, 0)
     advantage, returns = generalized_advantage_estimate(
         p.gamma, p.gae_lambda, val, val.roll(-1, 0), rew, done, time_dim=0)
-    if groups is not None:
-        if groups.ndim != 1 or groups.size(0) != rew.size(1):
-            raise ValueError("Advantage groups must match the rollout world count")
-        normalized = torch.zeros_like(advantage)
-        for group in groups.unique():
-            worlds = groups == group
-            group_adv = advantage[:, worlds]
-            group_valid = None if valid is None else valid[:, worlds]
-            if center_by_tick:
-                # A newly initialized, clock-blind value function misses the strong
-                # common effect of remaining time in a synchronized finite horizon.
-                group_adv = _center_by_tick(group_adv, group_valid)
-            samples = group_adv if group_valid is None else group_adv[group_valid]
-            if samples.numel() < 2:
-                raise ValueError("Advantage normalization requires at least two live ticks")
-            scaled = (group_adv-samples.mean())/(samples.std()+1e-8)
-            if group_valid is not None:
-                scaled = scaled.masked_fill(~group_valid, 0)
-            normalized[:, worlds] = scaled
-        return returns, normalized
     if center_by_tick:
         # A newly initialized, clock-blind value function misses the strong
         # common effect of remaining time in a synchronized finite horizon.
-        advantage = _center_by_tick(advantage, valid)
+        if valid is None:
+            baseline = advantage.mean(1, keepdim=True)
+        else:
+            live = advantage.masked_fill(~valid, 0)
+            baseline = live.sum(1, keepdim=True)/valid.sum(1, keepdim=True).clamp_min(1)
+        advantage = advantage-baseline
     samples = advantage if valid is None else advantage[valid]
     if samples.numel() < 2:
         raise ValueError("Advantage normalization requires at least two live ticks")
@@ -151,8 +118,7 @@ class Rehearsal:
         # Select before copying images. A full rollout can span several GB.
         keep = min(self.cfg.episodes, len(scores))
         top = scores.topk(keep).indices
-        keys = ("rgb", "state", "action", "valid") if "valid" in batch else ("rgb", "state", "action")
-        current = batch.select(*keys).view(self.steps, -1).transpose(0, 1)[top]
+        current = batch.select("rgb", "state", "action", "valid").view(self.steps, -1).transpose(0, 1)[top]
         current = current.contiguous()
         scores = scores[top]
         if self.archive is not None:
@@ -168,14 +134,10 @@ class Rehearsal:
         for _ in range(self.cfg.updates):
             order = torch.randperm(len(self.archive), device=self.archive.device, generator=self.generator)
             seq = self.archive[order[:self.worlds]].transpose(0, 1).flatten(0, 1)
-            positions = None
-            sample = seq
-            if "valid" in seq:
-                live = seq["valid"].nonzero().flatten()
-                positions = live, len(seq)
-                sample = seq[live]
+            live = seq["valid"].nonzero().flatten()
+            sample = seq[live]
             mean = net.forward_prepared(
-                sample["rgb"], sample["state"], steps=self.steps, positions=positions)[0]
+                sample["rgb"], sample["state"], steps=self.steps, positions=(live, len(seq)))[0]
             loss = nn.functional.mse_loss(mean, sample["action"].clamp(-1, 1))
             opt.zero_grad(set_to_none=True)
             loss.backward()
@@ -187,9 +149,6 @@ class Rehearsal:
 
 class PPO:
     def __init__(self, net, p, curiosity=None, *, memory_weight=0.):
-        if (not 0 < p.min_lr <= p.lr <= p.max_lr
-                or not 0 < p.desired_kl < p.kl_stop or p.kl_factor <= 1):
-            raise ValueError("Invalid KL-adaptive PPO learning-rate settings")
         self.net = net
         self.memory_weight = memory_weight
         self.curiosity = curiosity
@@ -197,6 +156,8 @@ class PPO:
         self.loss_fn = objective(net.critic, p)
         self.rehearsal = None
         if p.rehearsal.updates:
+            if not net.sensors_only:
+                raise ValueError("Use the sensor-only recipe for rehearsal")
             self.rehearsal = Rehearsal(p.rehearsal, net.sequence, p.batch, net.logstd.device)
 
     @torch.no_grad()
@@ -255,9 +216,8 @@ class PPO:
                 bonus, prediction_loss = self.curiosity.score(
                     state, act, torch.stack(trace), valid, env.drawer.threshold/env.drawer.travel)
             training_reward = rew + bonus
-        groups = env.sort.goal if env.sort else None
         returns, advantage = targets(training_reward, val, valid, self.p,
-                                     center_by_tick=self.p.center_by_tick, groups=groups)
+                                     center_by_tick=self.p.center_by_tick)
         batch = TensorDict(dict(
             rgb=images, state=state, critic=critic, action=act,
             value_target=returns.unsqueeze(-1), advantage=advantage.unsqueeze(-1)),
@@ -298,17 +258,8 @@ class PPO:
 
     def update(self, opt, batch, decoder=None, weight=0.):
         net, p = self.net, self.p
-        critic_params = list(net.critic.parameters())
-        critic_ids = {id(param) for param in critic_params}
-        policy_params = [param for param in net.parameters() if id(param) not in critic_ids]
-        if decoder is not None and weight:
-            policy_params.extend(decoder.parameters())
-        batches_per_epoch = len(batch) // p.batch
         stats = []
-        kls = []
-        epoch_kls = []
-        stopped = False
-        for step, (sample, positions) in enumerate(minibatches(batch, net.sequence, p)):
+        for sample, positions in minibatches(batch, net.sequence, p):
             mean, recurrent, _, _, logstd, logits = net.forward_prepared(
                 sample["rgb"], sample["state"], steps=net.sequence, positions=positions,
                 decoder=decoder if weight else None)
@@ -334,35 +285,14 @@ class PPO:
                 dist = self.loss_fn.actor_network.get_dist(sample)
                 log_ratio = dist.log_prob(sample["action"])-sample["action_log_prob"]
                 kl = (log_ratio.expm1()-log_ratio).mean()
-            row.update(loss=loss.detach(), std=logstd.detach().exp().mean(), kl=kl,
-                       entropy=losses["entropy"].detach().mean(),
-                       clip_fraction=losses["clip_fraction"].detach())
+                row.update(loss=loss.detach(), std=logstd.exp().mean(), kl=kl,
+                           entropy=losses["entropy"].mean(), clip_fraction=losses["clip_fraction"])
             opt.zero_grad(set_to_none=True)
             loss.backward()
-            # Clip actor/encoder and critic separately so large return-scale
-            # value gradients do not scale down policy updates.
-            row["gradient_norm"] = nn.utils.clip_grad_norm_(policy_params, p.grad_clip)
-            if p.value_weight:
-                nn.utils.clip_grad_norm_(critic_params, p.grad_clip)
+            row["gradient_norm"] = nn.utils.clip_grad_norm_(net.parameters(), p.grad_clip)
             stats.append(torch.stack(tuple(row.values())))
             opt.step()
-            if step > 0:
-                kls.append(kl)
-                epoch_kls.append(kl)
-            if (step + 1) % batches_per_epoch == 0:
-                if epoch_kls and torch.stack(epoch_kls).mean().item() > p.kl_stop:
-                    stopped = True
-                    break
-                epoch_kls = []
         result = dict(zip(row, torch.stack(stats).mean(0), strict=True))
-        effective_kl = None
-        if kls:
-            mean_kl = torch.stack(kls).mean()
-            result["kl"] = mean_kl
-            effective_kl = mean_kl.item()
-        result["kl_stopped"] = torch.tensor(float(stopped), device=net.logstd.device)
         if self.rehearsal:
             result["imitation_mse"], result["archive_return"] = self.rehearsal.update(net, opt, p.grad_clip)
-        opt.param_groups[0]["lr"] = adapt_lr(
-            opt.param_groups[0]["lr"], effective_kl, p, stopped=stopped)
         return result

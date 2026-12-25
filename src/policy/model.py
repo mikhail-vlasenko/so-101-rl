@@ -116,8 +116,7 @@ class Policy(nn.Module):
         mean = self.actor(outputs)
         logstd = self.logstd.expand_as(mean)
         if self.spread is not None:
-            logstd = logstd+self.spread(outputs)
-        logstd = logstd.clamp(*self.bounds)
+            logstd = (logstd+self.spread(outputs)).clamp(*self.bounds)
         return mean, outputs, visual, hidden, logstd, logits
 
     def initialize(self, weights, *, spread_multiplier=1., reset_spread=False):

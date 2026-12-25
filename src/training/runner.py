@@ -124,7 +124,8 @@ def train(out, cfg):
                 elapsed = now
                 continue
             iteration = next_iteration
-            lr = opt.param_groups[0]["lr"]
+            lr = w.ppo.lr + (w.ppo.final_lr-w.ppo.lr)*fraction
+            opt.param_groups[0]["lr"] = lr
             stats = learner.update(opt, batch, decoder, weight)
             del batch
             if env.sort:

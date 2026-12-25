@@ -6,5 +6,6 @@ ppo:
   noise_rho: 0.9
   gamma: 0.99
   lr: 0.00035
+  final_lr: 0.00008
   epochs: 3
   batch: 4800

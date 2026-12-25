@@ -10,7 +10,7 @@ from tensordict import TensorDict
 
 from src.policy.model import Policy
 from src.policy.settings import config
-from src.training.ppo import PPO, Rehearsal, adapt_lr, minibatches, objective, targets
+from src.training.ppo import PPO, Rehearsal, minibatches, objective, targets
 
 
 def test_rehearsal_tracks_top_returns_and_keeps_temporal_order():
@@ -128,7 +128,7 @@ def test_named_metrics_mask_finished_worlds():
 
     class Rollout:
         n, limit, height, terminate, desk = 2, 2, .1, True, None
-        machine = sort = None
+        machine = None
         q = target = torch.zeros(2, 6)
         joints = list(range(6))
         joint_limited = torch.zeros_like(q, dtype=torch.bool)
@@ -174,134 +174,3 @@ def test_named_metrics_mask_finished_worlds():
     assert metrics["handle_touch"] == 1. and metrics["drawer_open"] == .5
     stats = learner.update(torch.optim.Adam(net.parameters()), batch)
     assert stats["std"] > 0 and stats["kl"] >= 0 and stats["loss"].isfinite()
-    assert stats["kl_stopped"].item() == 0.
-
-
-def test_per_task_advantage_normalization_balances_unequal_reward_scales():
-    p = SimpleNamespace(gamma=.99, gae_lambda=.95)
-    # Task 0 finishes quickly with large rewards; task 1 runs longer with small rewards.
-    rew = torch.tensor([[100., 80., 1., 2.],
-                        [50., 0., 1., 3.],
-                        [0., 0., 2., 4.]])
-    val = torch.zeros_like(rew)
-    valid = torch.tensor([[True, True, True, True],
-                          [True, False, True, True],
-                          [False, False, True, True]])
-    groups = torch.tensor([0, 0, 1, 1])
-    ret_global, _ = targets(rew, val, valid, p)
-    ret_grouped, adv = targets(rew, val, valid, p, groups=groups)
-    torch.testing.assert_close(ret_grouped, ret_global)
-    for g in (0, 1):
-        mask = valid & (groups == g)[None, :]
-        torch.testing.assert_close(adv[mask].mean(), torch.tensor(0.), atol=1e-6, rtol=0)
-        torch.testing.assert_close(adv[mask].std(), torch.tensor(1.), atol=1e-6, rtol=0)
-    assert not adv[~valid].any()
-    with pytest.raises(ValueError, match="world count"):
-        targets(rew, val, valid, p, groups=torch.tensor([0, 1]))
-    with pytest.raises(ValueError, match="two live ticks"):
-        one_tick = torch.tensor([[True, False], [False, False]])
-        targets(torch.ones(2, 2), torch.zeros(2, 2), one_tick, p, groups=torch.tensor([0, 1]))
-
-
-def test_adapt_lr_and_kl_early_stop():
-    p = SimpleNamespace(desired_kl=.025, kl_stop=.075, min_lr=1e-5, max_lr=1e-3, kl_factor=1.25)
-    assert adapt_lr(3e-4, .06, p) == pytest.approx(3e-4 / 1.25)
-    assert adapt_lr(3e-4, .01, p) == pytest.approx(3e-4 * 1.25)
-    assert adapt_lr(3e-4, .025, p) == pytest.approx(3e-4)
-    assert adapt_lr(3e-4, None, p) == pytest.approx(3e-4)
-    assert adapt_lr(1.1e-5, .08, p, stopped=True) == pytest.approx(1e-5)
-    assert adapt_lr(9e-4, .001, p) == pytest.approx(1e-3)
-
-    # Trigger an epoch-level KL early stop after epoch 0 and verify LR shrinks.
-    torch.manual_seed(11)
-    w = config(["lift.horizon=2", "lift.episode_ticks=2", "lift.worlds=4",
-                "lift.ppo.batch=4", "lift.ppo.epochs=3", "lift.ppo.lr=0.001",
-                "lift.ppo.desired_kl=0.0001", "lift.ppo.kl_stop=0.0002",
-                "lift.ppo.max_lr=0.01"]).lift
-    net = Policy(w, 24, 48)
-    learner = PPO(net, w.ppo)
-    batch = TensorDict(dict(
-        rgb=torch.rand(8, net.rgb_size, net.rgb_size, 3),
-        state=torch.randn(8, 24),
-        critic=torch.randn(8, 48),
-        action=torch.randn(8, 6),
-        value_target=torch.randn(8, 1),
-        advantage=torch.randn(8, 1),
-        action_log_prob=torch.full((8,), -10.),
-    ), batch_size=[8])
-    opt = torch.optim.Adam(net.parameters(), lr=w.ppo.lr)
-    stats = learner.update(opt, batch)
-    assert stats["kl_stopped"].item() == 1.
-    assert stats["kl"].item() > w.ppo.kl_stop
-    assert opt.param_groups[0]["lr"] == pytest.approx(w.ppo.lr / w.ppo.kl_factor)
-
-
-def test_critic_gradient_does_not_crush_policy_gradient():
-    torch.manual_seed(17)
-    w = config(["lift.horizon=2", "lift.episode_ticks=2", "lift.worlds=2",
-                "lift.ppo.batch=4", "lift.ppo.epochs=1", "lift.ppo.lr=0.001"]).lift
-    net_small = Policy(w, 24, 48)
-    net_huge = Policy(w, 24, 48)
-    net_huge.load_state_dict(net_small.state_dict())
-    base = TensorDict(dict(
-        rgb=torch.rand(4, net_small.rgb_size, net_small.rgb_size, 3),
-        state=torch.randn(4, 24),
-        critic=torch.randn(4, 48),
-        action=torch.randn(4, 6),
-        value_target=torch.zeros(4, 1),
-        advantage=torch.tensor([[1.], [-1.], [1.], [-1.]]),
-        action_log_prob=torch.zeros(4),
-    ), batch_size=[4])
-    huge = base.clone()
-    huge["value_target"] = torch.full((4, 1), 1000.)
-    PPO(net_small, w.ppo).update(torch.optim.Adam(net_small.parameters(), lr=w.ppo.lr), base)
-    PPO(net_huge, w.ppo).update(torch.optim.Adam(net_huge.parameters(), lr=w.ppo.lr), huge)
-    for (name, p1), (_, p2) in zip(net_small.named_parameters(), net_huge.named_parameters(), strict=True):
-        if not name.startswith("critic."):
-            torch.testing.assert_close(p1, p2)
-
-
-def test_global_spread_clamps_logstd_to_bounds():
-    w = config(["lift.ppo.adaptive_spread=false", "lift.ppo.spread_min=0.05",
-                "lift.ppo.spread_max=0.6"]).lift
-    net = Policy(w, 24, 48)
-    rgb = torch.rand(2, w.size, w.size, 3)
-    state = torch.zeros(2, 24)
-    with torch.no_grad():
-        net.logstd.fill_(math.log(0.001))
-    _, _, _, _, low = net(rgb, state)
-    torch.testing.assert_close(low.exp(), torch.full_like(low, 0.05))
-    with torch.no_grad():
-        net.logstd.fill_(math.log(2.0))
-    _, _, _, _, high = net(rgb, state)
-    torch.testing.assert_close(high.exp(), torch.full_like(high, 0.6))
-
-
-def test_rehearsal_works_with_privileged_critic_and_fixed_horizon():
-    torch.manual_seed(5)
-    w = config(["lift.horizon=2", "lift.episode_ticks=2", "lift.worlds=4",
-                "lift.ppo.batch=4", "lift.ppo.epochs=1",
-                "lift.ppo.rehearsal.updates=1", "lift.ppo.rehearsal.episodes=2"]).lift
-    net = Policy(w, 24, 48)
-    assert not net.sensors_only
-    learner = PPO(net, w.ppo)
-    batch = TensorDict(dict(
-        rgb=torch.rand(8, net.rgb_size, net.rgb_size, 3),
-        state=torch.randn(8, 24),
-        critic=torch.randn(8, 48),
-        action=torch.randn(8, 6),
-        value_target=torch.randn(8, 1),
-        advantage=torch.randn(8, 1),
-        action_log_prob=torch.zeros(8),
-    ), batch_size=[8])
-    learner.rehearsal.remember(batch, torch.tensor([1., 4., 2., 3.]))
-    stats = learner.update(torch.optim.Adam(net.parameters(), lr=w.ppo.lr), batch)
-    assert stats["imitation_mse"].isfinite() and stats["archive_return"].item() == pytest.approx(3.5)
-
-
-def test_invalid_kl_adaptive_settings_rejected():
-    w = config().lift
-    net = Policy(w, 24, 48)
-    bad = config(["lift.ppo.desired_kl=0.05", "lift.ppo.kl_stop=0.02"]).lift.ppo
-    with pytest.raises(ValueError, match="KL-adaptive"):
-        PPO(net, bad)

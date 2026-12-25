@@ -37,7 +37,7 @@
       <label>Training seconds<input name="lift.seconds" type="number" min="1" placeholder="{{ defaults.seconds }}"></label>
       <label>Active steps instead of time<input name="lift.total_steps" type="number" min="1" placeholder="Use seconds"></label>
       <label>Learning rate<input name="lift.ppo.lr" type="number" min="0" step="any" placeholder="Use recipe"></label>
-      <label>Target KL<input name="lift.ppo.desired_kl" type="number" min="0" step="any" placeholder="Use recipe"></label>
+      <label>Final learning rate<input name="lift.ppo.final_lr" type="number" min="0" step="any" placeholder="Use recipe"></label>
       <label>Training seed<input name="lift.seed" type="number" min="0" placeholder="{{ defaults.seed }}"></label>
       {{ randomization("recipe") }}
     </div>

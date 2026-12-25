@@ -11,3 +11,4 @@ curriculum:
   enabled: false
 ppo:
   lr: 0.00008
+  final_lr: 0.00003
