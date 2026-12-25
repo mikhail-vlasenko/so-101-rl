@@ -132,13 +132,27 @@ class TestColabSubmit(unittest.TestCase):
             subprocess.CompletedProcess(["colab"], 1, stdout="[colab] Allocation refused (precondition failed).\n"),
             subprocess.CompletedProcess(["colab"], 0, stdout="[colab] Session READY.\n"),
         ]
+        clock = iter([0.0, 10.0, 30.0])
         with (
             patch("colab.submit.subprocess.run", side_effect=responses) as mock_run,
             patch("colab.submit.time.sleep") as mock_sleep,
+            patch("colab.submit.time.monotonic", side_effect=clock),
         ):
-            allocate_session("s1", "L4", retry_wait=15.0, max_attempts=5)
+            allocate_session("s1", "L4", retry_wait=15.0, alloc_timeout=100.0)
             self.assertEqual(mock_run.call_count, 3)
             self.assertEqual(mock_sleep.call_count, 2)
+
+        # Stops once the wall-clock allocation budget expires.
+        expired = iter([0.0, 3001.0])
+        with (
+            patch("colab.submit.subprocess.run", return_value=responses[0]) as mock_run,
+            patch("colab.submit.time.sleep") as mock_sleep,
+            patch("colab.submit.time.monotonic", side_effect=expired),
+        ):
+            with self.assertRaises(subprocess.CalledProcessError):
+                allocate_session("s1", "L4", retry_wait=60.0, alloc_timeout=3000.0)
+            self.assertEqual(mock_run.call_count, 1)
+            self.assertEqual(mock_sleep.call_count, 0)
 
         non_retryable = subprocess.CompletedProcess(["colab"], 1, stdout="[colab] Auth failed\n")
         with (
@@ -146,7 +160,7 @@ class TestColabSubmit(unittest.TestCase):
             patch("colab.submit.time.sleep") as mock_sleep,
         ):
             with self.assertRaises(subprocess.CalledProcessError):
-                allocate_session("s1", "L4", retry_wait=15.0, max_attempts=5)
+                allocate_session("s1", "L4", retry_wait=15.0, alloc_timeout=3000.0)
             self.assertEqual(mock_run.call_count, 1)
             self.assertEqual(mock_sleep.call_count, 0)
 

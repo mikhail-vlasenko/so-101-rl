@@ -51,8 +51,10 @@ colab stop -s so101-l4
 Pass `--no-eval` to skip `src.eval`, `--revision <ref>` to run a specific
 published commit, or `--exec-timeout` to cap silent periods (default `0`
 disables the 30 s `colab exec` silence timeout so cold Warp JIT compilation
-does not trip it). Always verify `colab sessions` shows no stray VMs when using
-`--keep`.
+does not trip it). By default, transient GPU capacity errors (`HTTP 503` /
+`Allocation refused`) retry every `--retry-wait 60` seconds for up to
+`--alloc-timeout 3000` seconds (50 minutes); pass `--alloc-timeout 0` to fail
+fast. Always verify `colab sessions` shows no stray VMs when using `--keep`.
 
 ## Measured L4 baseline (`recipe=staged`, 512 worlds × 150 ticks)
 
