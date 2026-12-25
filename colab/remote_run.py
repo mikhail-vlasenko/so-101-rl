@@ -177,8 +177,14 @@ def main() -> None:
 
     if OUTPUT_ARCHIVE.exists():
         OUTPUT_ARCHIVE.unlink()
+
+    def _pack_filter(info: tarfile.TarInfo) -> tarfile.TarInfo | None:
+        if "wandb" in Path(info.name).parts[1:] or info.issym() or info.islnk():
+            return None
+        return info
+
     with tarfile.open(OUTPUT_ARCHIVE, "w:gz") as tf:
-        tf.add(run_dir, arcname=run_name)
+        tf.add(run_dir, arcname=run_name, filter=_pack_filter)
 
     total_seconds = time.monotonic() - t0
     size_mb = OUTPUT_ARCHIVE.stat().st_size / (1024 * 1024)

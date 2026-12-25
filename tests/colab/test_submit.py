@@ -3,11 +3,18 @@
 from pathlib import Path
 import os
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from colab.submit import local_wandb_api_key, parse_args, public_https_url, resolve_published_revision
+from colab.submit import (
+    extract_run_archive,
+    local_wandb_api_key,
+    parse_args,
+    public_https_url,
+    resolve_published_revision,
+)
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -101,6 +108,22 @@ class TestColabSubmit(unittest.TestCase):
                     patch("colab.submit.Path.home", return_value=home),
                 ):
                     self.assertEqual(local_wandb_api_key(), f"{host}-secret")
+
+    def test_extract_run_archive_skips_wandb_absolute_symlinks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "run_output.tar.gz"
+            src = root / "run1"
+            (src / "wandb" / "run-1" / "logs").mkdir(parents=True)
+            (src / "train.jsonl").write_text('{"iteration": 1}\n', encoding="utf-8")
+            (src / "wandb" / "run-1" / "logs" / "debug.log").symlink_to("/content/abs.log")
+            with tarfile.open(archive, "w:gz") as tf:
+                tf.add(src, arcname="run1")
+            dest = root / "out"
+            dest.mkdir()
+            extract_run_archive(archive, dest)
+            self.assertTrue((dest / "run1" / "train.jsonl").is_file())
+            self.assertFalse((dest / "run1" / "wandb").exists())
 
 
 if __name__ == "__main__":

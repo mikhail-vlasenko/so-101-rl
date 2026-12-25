@@ -166,6 +166,19 @@ def local_wandb_api_key() -> str | None:
     return None
 
 
+def extract_run_archive(archive: Path, dest: Path) -> None:
+    """Extract a Colab run tarball, skipping W&B internal dirs and symlinks."""
+    with tarfile.open(archive, "r:gz") as tf:
+        members = [
+            member
+            for member in tf.getmembers()
+            if "wandb" not in Path(member.name).parts[1:]
+            and not member.issym()
+            and not member.islnk()
+        ]
+        tf.extractall(dest, members=members, filter="data")
+
+
 def main(argv: list[str] | None = None) -> None:
     args, train_args = parse_args(sys.argv[1:] if argv is None else argv)
 
@@ -259,8 +272,7 @@ def main(argv: list[str] | None = None) -> None:
                 subprocess.run(["colab", "stop", "-s", session], check=False)
 
         local_policies_dir.mkdir(parents=True, exist_ok=True)
-        with tarfile.open(out_tar, "r:gz") as tf:
-            tf.extractall(local_policies_dir, filter="data")
+        extract_run_archive(out_tar, local_policies_dir)
 
     print(f"[colab-submit] Results downloaded to {local_run_dir}", flush=True)
     run_checked(["colab", "usage"])
