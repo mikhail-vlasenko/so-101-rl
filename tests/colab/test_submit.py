@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from colab.submit import (
+    allocate_session,
     extract_run_archive,
     local_wandb_api_key,
     parse_args,
@@ -124,6 +125,30 @@ class TestColabSubmit(unittest.TestCase):
             extract_run_archive(archive, dest)
             self.assertTrue((dest / "run1" / "train.jsonl").is_file())
             self.assertFalse((dest / "run1" / "wandb").exists())
+
+    def test_allocate_session_retries_only_capacity_errors(self) -> None:
+        responses = [
+            subprocess.CompletedProcess(["colab"], 1, stdout="[colab] Backend returned HTTP 503 while allocating L4\n"),
+            subprocess.CompletedProcess(["colab"], 1, stdout="[colab] Allocation refused (precondition failed).\n"),
+            subprocess.CompletedProcess(["colab"], 0, stdout="[colab] Session READY.\n"),
+        ]
+        with (
+            patch("colab.submit.subprocess.run", side_effect=responses) as mock_run,
+            patch("colab.submit.time.sleep") as mock_sleep,
+        ):
+            allocate_session("s1", "L4", retry_wait=15.0, max_attempts=5)
+            self.assertEqual(mock_run.call_count, 3)
+            self.assertEqual(mock_sleep.call_count, 2)
+
+        non_retryable = subprocess.CompletedProcess(["colab"], 1, stdout="[colab] Auth failed\n")
+        with (
+            patch("colab.submit.subprocess.run", return_value=non_retryable) as mock_run,
+            patch("colab.submit.time.sleep") as mock_sleep,
+        ):
+            with self.assertRaises(subprocess.CalledProcessError):
+                allocate_session("s1", "L4", retry_wait=15.0, max_attempts=5)
+            self.assertEqual(mock_run.call_count, 1)
+            self.assertEqual(mock_sleep.call_count, 0)
 
 
 if __name__ == "__main__":

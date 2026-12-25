@@ -24,15 +24,52 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 
 
 SUPPORTED_GPUS = ("T4", "L4", "G4", "A100", "H100")
 WANDB_NETRC_HOSTS = ("api.forge.coreweave.com", "api.wandb.ai")
+CAPACITY_ERRORS = ("HTTP 503", "Allocation refused")
 
 
 def run_checked(cmd: list[str], *, cwd: Path | None = None) -> None:
     print(f"+ {' '.join(cmd)}", flush=True)
     subprocess.run(cmd, cwd=str(cwd) if cwd else None, check=True)
+
+
+def allocate_session(
+    session: str, gpu: str, *, retry_wait: float = 0.0, max_attempts: int = 0
+) -> None:
+    """Provision a Colab GPU runtime, optionally retrying on capacity errors."""
+    if retry_wait < 0 or max_attempts < 0:
+        raise ValueError("retry_wait and max_attempts must be nonnegative")
+    cmd = ["colab", "new", "-s", session, "--gpu", gpu]
+    if retry_wait == 0 and max_attempts <= 1:
+        run_checked(cmd)
+        return
+    attempt = 0
+    while True:
+        attempt += 1
+        print(f"+ {' '.join(cmd)} (attempt {attempt})", flush=True)
+        result = subprocess.run(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        )
+        if result.stdout:
+            sys.stdout.write(result.stdout)
+            sys.stdout.flush()
+        if result.returncode == 0:
+            return
+        retryable = any(marker in (result.stdout or "") for marker in CAPACITY_ERRORS)
+        exhausted = max_attempts > 0 and attempt >= max_attempts
+        if not retryable or exhausted:
+            raise subprocess.CalledProcessError(result.returncode, cmd, output=result.stdout)
+        stamp = datetime.now().strftime("%H:%M:%S")
+        print(
+            f"[colab-submit] {stamp} {gpu} unavailable (attempt {attempt}); "
+            f"retrying in {retry_wait:g}s...",
+            flush=True,
+        )
+        time.sleep(retry_wait)
 
 
 def parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
@@ -80,6 +117,18 @@ def parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
         type=float,
         default=0.0,
         help="Seconds to wait without output from colab exec (0 = no limit, default: 0).",
+    )
+    parser.add_argument(
+        "--retry-wait",
+        type=float,
+        default=0.0,
+        help="Seconds to wait between retries when Colab returns HTTP 503 or Allocation refused (0 = fail fast).",
+    )
+    parser.add_argument(
+        "--max-alloc-attempts",
+        type=int,
+        default=0,
+        help="Maximum allocation attempts when --retry-wait > 0 (0 = unlimited, default: 0).",
     )
     args, train_args = parser.parse_known_args(argv)
     if train_args and train_args[0] == "--":
@@ -222,7 +271,12 @@ def main(argv: list[str] | None = None) -> None:
 
         try:
             if not args.reuse_session:
-                run_checked(["colab", "new", "-s", session, "--gpu", args.gpu])
+                allocate_session(
+                    session,
+                    args.gpu,
+                    retry_wait=args.retry_wait,
+                    max_attempts=args.max_alloc_attempts,
+                )
                 created_session = True
 
             if wandb_key:
