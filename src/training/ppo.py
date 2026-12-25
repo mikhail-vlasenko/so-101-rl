@@ -298,8 +298,15 @@ class PPO:
 
     def update(self, opt, batch, decoder=None, weight=0.):
         net, p = self.net, self.p
+        critic_params = list(net.critic.parameters())
+        critic_ids = {id(param) for param in critic_params}
+        policy_params = [param for param in net.parameters() if id(param) not in critic_ids]
+        if decoder is not None and weight:
+            policy_params.extend(decoder.parameters())
+        batches_per_epoch = len(batch) // p.batch
         stats = []
         kls = []
+        epoch_kls = []
         stopped = False
         for step, (sample, positions) in enumerate(minibatches(batch, net.sequence, p)):
             mean, recurrent, _, _, logstd, logits = net.forward_prepared(
@@ -307,15 +314,6 @@ class PPO:
                 decoder=decoder if weight else None)
             sample["loc"], sample["scale"] = action_params(
                 mean, logstd, sample["action"], net.rho, p.batch//net.sequence, positions)
-            with torch.no_grad():
-                # Keep the nonnegative KL estimator used by historical audits.
-                dist = self.loss_fn.actor_network.get_dist(sample)
-                log_ratio = dist.log_prob(sample["action"])-sample["action_log_prob"]
-                kl = (log_ratio.expm1()-log_ratio).mean()
-            if step > 0 and kl.item() > p.kl_stop:
-                stopped = True
-                kls.append(kl)
-                break
             losses = self.loss_fn(sample)
             loss = losses["loss_objective"] + losses["loss_entropy"]
             row = {"policy_loss": losses["loss_objective"].detach()}
@@ -331,16 +329,31 @@ class PPO:
                 memory_loss = nn.functional.mse_loss(recurrent[:, :target.size(1)], target)
                 loss = loss + self.memory_weight*memory_loss
                 row["memory_loss"] = memory_loss.detach()
+            with torch.no_grad():
+                # Keep the nonnegative KL estimator used by historical audits.
+                dist = self.loss_fn.actor_network.get_dist(sample)
+                log_ratio = dist.log_prob(sample["action"])-sample["action_log_prob"]
+                kl = (log_ratio.expm1()-log_ratio).mean()
             row.update(loss=loss.detach(), std=logstd.detach().exp().mean(), kl=kl,
                        entropy=losses["entropy"].detach().mean(),
                        clip_fraction=losses["clip_fraction"].detach())
             opt.zero_grad(set_to_none=True)
             loss.backward()
-            row["gradient_norm"] = nn.utils.clip_grad_norm_(net.parameters(), p.grad_clip)
+            # Clip actor/encoder and critic separately so large return-scale
+            # value gradients do not scale down policy updates.
+            row["gradient_norm"] = nn.utils.clip_grad_norm_(policy_params, p.grad_clip)
+            if p.value_weight:
+                nn.utils.clip_grad_norm_(critic_params, p.grad_clip)
             stats.append(torch.stack(tuple(row.values())))
             opt.step()
             if step > 0:
                 kls.append(kl)
+                epoch_kls.append(kl)
+            if (step + 1) % batches_per_epoch == 0:
+                if epoch_kls and torch.stack(epoch_kls).mean().item() > p.kl_stop:
+                    stopped = True
+                    break
+                epoch_kls = []
         result = dict(zip(row, torch.stack(stats).mean(0), strict=True))
         effective_kl = None
         if kls:

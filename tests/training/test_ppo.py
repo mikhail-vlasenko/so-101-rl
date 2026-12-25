@@ -204,15 +204,15 @@ def test_per_task_advantage_normalization_balances_unequal_reward_scales():
 
 
 def test_adapt_lr_and_kl_early_stop():
-    p = SimpleNamespace(desired_kl=.015, kl_stop=.045, min_lr=1e-5, max_lr=1e-3, kl_factor=1.5)
-    assert adapt_lr(3e-4, .04, p) == pytest.approx(2e-4)
-    assert adapt_lr(3e-4, .005, p) == pytest.approx(4.5e-4)
-    assert adapt_lr(3e-4, .015, p) == pytest.approx(3e-4)
+    p = SimpleNamespace(desired_kl=.025, kl_stop=.075, min_lr=1e-5, max_lr=1e-3, kl_factor=1.25)
+    assert adapt_lr(3e-4, .06, p) == pytest.approx(3e-4 / 1.25)
+    assert adapt_lr(3e-4, .01, p) == pytest.approx(3e-4 * 1.25)
+    assert adapt_lr(3e-4, .025, p) == pytest.approx(3e-4)
     assert adapt_lr(3e-4, None, p) == pytest.approx(3e-4)
-    assert adapt_lr(1.2e-5, .05, p, stopped=True) == pytest.approx(1e-5)
-    assert adapt_lr(8e-4, .001, p) == pytest.approx(1e-3)
+    assert adapt_lr(1.1e-5, .08, p, stopped=True) == pytest.approx(1e-5)
+    assert adapt_lr(9e-4, .001, p) == pytest.approx(1e-3)
 
-    # Trigger an immediate KL early stop on minibatch 1 and verify LR shrinks.
+    # Trigger an epoch-level KL early stop after epoch 0 and verify LR shrinks.
     torch.manual_seed(11)
     w = config(["lift.horizon=2", "lift.episode_ticks=2", "lift.worlds=4",
                 "lift.ppo.batch=4", "lift.ppo.epochs=3", "lift.ppo.lr=0.001",
@@ -234,6 +234,31 @@ def test_adapt_lr_and_kl_early_stop():
     assert stats["kl_stopped"].item() == 1.
     assert stats["kl"].item() > w.ppo.kl_stop
     assert opt.param_groups[0]["lr"] == pytest.approx(w.ppo.lr / w.ppo.kl_factor)
+
+
+def test_critic_gradient_does_not_crush_policy_gradient():
+    torch.manual_seed(17)
+    w = config(["lift.horizon=2", "lift.episode_ticks=2", "lift.worlds=2",
+                "lift.ppo.batch=4", "lift.ppo.epochs=1", "lift.ppo.lr=0.001"]).lift
+    net_small = Policy(w, 24, 48)
+    net_huge = Policy(w, 24, 48)
+    net_huge.load_state_dict(net_small.state_dict())
+    base = TensorDict(dict(
+        rgb=torch.rand(4, net_small.rgb_size, net_small.rgb_size, 3),
+        state=torch.randn(4, 24),
+        critic=torch.randn(4, 48),
+        action=torch.randn(4, 6),
+        value_target=torch.zeros(4, 1),
+        advantage=torch.tensor([[1.], [-1.], [1.], [-1.]]),
+        action_log_prob=torch.zeros(4),
+    ), batch_size=[4])
+    huge = base.clone()
+    huge["value_target"] = torch.full((4, 1), 1000.)
+    PPO(net_small, w.ppo).update(torch.optim.Adam(net_small.parameters(), lr=w.ppo.lr), base)
+    PPO(net_huge, w.ppo).update(torch.optim.Adam(net_huge.parameters(), lr=w.ppo.lr), huge)
+    for (name, p1), (_, p2) in zip(net_small.named_parameters(), net_huge.named_parameters(), strict=True):
+        if not name.startswith("critic."):
+            torch.testing.assert_close(p1, p2)
 
 
 def test_global_spread_clamps_logstd_to_bounds():
