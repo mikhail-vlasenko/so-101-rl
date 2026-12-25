@@ -141,12 +141,14 @@
 
 ## Mini-workbench exploration
 
-- Test decaying/success-gated episodic novelty (RE3) against decaying RND on
-  `double_lock_pick_place` to check whether gating eliminates late distractor
-  detours and retention collapses while keeping RE3's faster discovery.
+- Add a fast 32×32 agent-centered ("wrist") RGB crop with background clutter
+  and lighting jitter to test raw-pixel vs. inverse-dynamics vs. segmentation
+  curiosity features.
 - Add end-to-end low-level continuous fine-tuning (or residual continuous
-  actions) in Stage 2 under shifted fixture poses so compositional transfer
-  must adapt both skill sequencing and continuous manipulation.
+  actions) in Stage 2 under shifted fixture poses or new object geometry so
+  compositional transfer must adapt both skill sequencing and continuous
+  manipulation.
 - Test decoupled intrinsic/extrinsic Q-heads (or higher-entropy exploration
   policy) for off-policy Discrete SAC on 5-step `double_lock_pick_place` to
-  isolate why single-Q `SAC + RND` discovered only 1/5 seeds.
+  isolate why single-Q `SAC + RND` discovered only 1/5 fixed and 2/5 randomized
+  seeds.

@@ -18,6 +18,8 @@ METHOD_META: dict[str, tuple[str, str, str]] = {
     "ppo_rnd_batchnorm": ("PPO + RND (batch-norm)", "#e53e3e", "-."),
     "ppo_rnd": ("PPO + RND (decaying)", "#3182ce", "-"),
     "ppo_episodic": ("PPO + Episodic (RE3)", "#805ad5", ":"),
+    "ppo_episodic_gated": ("PPO + Gated RE3", "#b83280", "-."),
+    "ppo_noveld": ("PPO + Decaying NovelD", "#0f766e", "--"),
     "ppo_sil": ("PPO + SIL (success replay)", "#d69e2e", "-"),
     "ppo_rnd_sil": ("PPO + RND + SIL", "#2f855a", "-"),
     "sac": ("Off-policy SAC (uniform)", "#dd6b20", "--"),
@@ -109,7 +111,7 @@ def plot_benchmark(results_path: str | Path, out_dir: str | Path) -> list[Path]:
             ax_sr.plot(grid_x / 1000.0, mean_sr, label=label, color=color, linestyle=ls, linewidth=2.0)
             ax_sr.fill_between(grid_x / 1000.0, np.clip(mean_sr - sem_sr, 0, 1), np.clip(mean_sr + sem_sr, 0, 1), color=color, alpha=0.14)
 
-            if m in ("ppo_rnd", "ppo_rnd_batchnorm", "ppo_episodic", "ppo_rnd_sil", "sac_rnd", "sac_rnd_suc"):
+            if m in ("ppo_rnd", "ppo_rnd_batchnorm", "ppo_episodic", "ppo_episodic_gated", "ppo_noveld", "ppo_rnd_sil", "sac_rnd", "sac_rnd_suc"):
                 in_arr = _interp_curves(m_runs, "intrinsic_mean", grid_x)
                 ax_in.plot(grid_x / 1000.0, in_arr.mean(axis=0), label=label, color=color, linestyle=ls, linewidth=1.8)
 

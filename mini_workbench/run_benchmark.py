@@ -35,9 +35,11 @@ def run_benchmark(
     total_env_steps: int = 500_000,
     eval_every_steps: int = 20_000,
     workers: int = 8,
+    randomize_layout: bool = False,
     rnd_coef: float = 0.15,
     rnd_bn_coef: float = 0.15,
     episodic_coef: float = 0.10,
+    noveld_coef: float = 0.25,
 ) -> dict[str, object]:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -50,11 +52,13 @@ def run_benchmark(
                     task_name=task,
                     method=method,
                     seed=seed,
+                    randomize_layout=randomize_layout,
                     total_env_steps=total_env_steps,
                     eval_every_steps=eval_every_steps,
                     rnd_coef=rnd_coef,
                     rnd_bn_coef=rnd_bn_coef,
                     episodic_coef=episodic_coef,
+                    noveld_coef=noveld_coef,
                 )
                 jobs.append((cfg, atomic_ckpt))
 
@@ -86,6 +90,7 @@ def run_benchmark(
         "methods": methods,
         "seeds": seeds,
         "atomic_ckpt": atomic_ckpt,
+        "randomize_layout": randomize_layout,
         "total_env_steps": total_env_steps,
         "eval_every_steps": eval_every_steps,
         "elapsed_sec": time.perf_counter() - t0,
@@ -107,6 +112,7 @@ def main() -> None:
     parser.add_argument("--steps", type=int, default=500_000)
     parser.add_argument("--eval-every", type=int, default=20_000)
     parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--randomize-layout", action="store_true")
     args = parser.parse_args()
     run_benchmark(
         tasks=args.tasks,
@@ -117,6 +123,7 @@ def main() -> None:
         total_env_steps=args.steps,
         eval_every_steps=args.eval_every,
         workers=args.workers,
+        randomize_layout=args.randomize_layout,
     )
 
 

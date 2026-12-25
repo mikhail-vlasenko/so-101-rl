@@ -165,3 +165,23 @@ def test_all_tasks_step_and_autoreset(task_name: str) -> None:
         assert done.shape == (16,)
         assert np.all(np.isfinite(obs))
         assert np.all(np.isfinite(rew))
+
+
+def test_randomized_layout_varies_poses_without_overlap() -> None:
+    env = MiniWorkbenchEnv(num_envs=256, task_name="double_lock_pick_place", seed=7, randomize_layout=True)
+    obs = env.get_obs()
+    # Fixture coordinates must vary across envs and match observation slots
+    assert np.std(env.sw_a_pos[:, 0]) > 0.05
+    assert np.std(env.drawer_x) > 0.05
+    assert np.std(env.tray_center[:, 0]) > 0.05
+    np.testing.assert_allclose(obs[:, 25:27], env.sw_a_pos)
+    np.testing.assert_allclose(obs[:, 27:29], env.btn_c_pos)
+    np.testing.assert_allclose(obs[:, 29:31], env.tray_center)
+    # Station clearance: Switch A, Button C, and Tray never collide
+    d_ab = np.linalg.norm(env.sw_a_pos - env.btn_c_pos, axis=-1)
+    d_bt = np.linalg.norm(env.btn_c_pos - env.tray_center, axis=-1)
+    assert float(d_ab.min()) > 0.20
+    assert float(d_bt.min()) > 0.25
+    # Drawer handle (even fully open) stays cleanly above slider track
+    open_handle_y = env.drawer_handle_y0 - 0.40
+    assert float((open_handle_y - env.slider_y).min()) > 0.30

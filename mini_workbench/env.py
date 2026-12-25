@@ -50,10 +50,10 @@ COMPOSITIONAL_TASKS: tuple[str, ...] = (
     "double_lock_pick_place",  # 5-step: flip_switch_a -> slide_bar -> open_drawer -> pick_block -> place_in_tray
 )
 
-OBS_DIM = 25
+OBS_DIM = 31
 ACT_DIM = 3
 
-# Fixed workbench geometry (tabletop coordinates in [-1, 1]^2)
+# Nominal (fixed-layout) workbench geometry (tabletop coordinates in [-1, 1]^2)
 SW_A_POS = np.array([-0.68, 0.58], dtype=np.float32)
 BUTTON_C_POS = np.array([-0.68, -0.02], dtype=np.float32)
 TRAY_CENTER = np.array([-0.58, -0.60], dtype=np.float32)
@@ -68,7 +68,20 @@ BLOCK_DRAWER_DX = 0.10
 
 SLIDER_X_MIN = 0.22
 SLIDER_X_MAX = 0.68
+SLIDER_HALF_SPAN = 0.22
 SLIDER_Y = -0.60
+
+# Collision-free per-zone sampling ranges when randomize_layout=True
+SW_A_RANGE_X = (-0.82, -0.35)
+SW_A_RANGE_Y = (0.35, 0.80)
+BTN_C_RANGE_X = (-0.82, -0.35)
+BTN_C_RANGE_Y = (-0.18, 0.14)
+TRAY_RANGE_X = (-0.76, -0.28)
+TRAY_RANGE_Y = (-0.78, -0.44)
+DRAWER_RANGE_X = (0.16, 0.68)
+DRAWER_RANGE_Y = (0.38, 0.68)
+SLIDER_RANGE_CX = (0.22, 0.64)
+SLIDER_RANGE_Y = (-0.80, -0.38)
 
 MAX_SPEED = 0.14
 GRIP_RATE = 0.60
@@ -205,16 +218,27 @@ class MiniWorkbenchEnv:
         task_name: str,
         seed: int = 0,
         max_steps: int | None = None,
+        randomize_layout: bool = False,
     ) -> None:
         if task_name not in TASK_SPECS:
             raise ValueError(f"Unknown task {task_name!r}; expected one of {sorted(TASK_SPECS)}")
         self.num_envs = int(num_envs)
         self.spec = TASK_SPECS[task_name]
         self.max_steps = int(max_steps) if max_steps is not None else self.spec.max_steps
+        self.randomize_layout = bool(randomize_layout)
         self.rng = np.random.default_rng(seed)
 
         # Allocate vectorized state buffers
         n = self.num_envs
+        # Per-env fixture coordinates (fixed to nominal constants unless randomize_layout=True)
+        self.sw_a_pos = np.broadcast_to(SW_A_POS, (n, 2)).copy()
+        self.btn_c_pos = np.broadcast_to(BUTTON_C_POS, (n, 2)).copy()
+        self.tray_center = np.broadcast_to(TRAY_CENTER, (n, 2)).copy()
+        self.drawer_x = np.full(n, DRAWER_X, dtype=np.float32)
+        self.drawer_handle_y0 = np.full(n, DRAWER_HANDLE_Y_CLOSED, dtype=np.float32)
+        self.slider_x_min = np.full(n, SLIDER_X_MIN, dtype=np.float32)
+        self.slider_x_max = np.full(n, SLIDER_X_MAX, dtype=np.float32)
+        self.slider_y = np.full(n, SLIDER_Y, dtype=np.float32)
         self.ee_pos = np.zeros((n, 2), dtype=np.float32)
         self.grip = np.zeros(n, dtype=np.float32)
         self.holding = np.zeros(n, dtype=np.int32)
@@ -250,15 +274,15 @@ class MiniWorkbenchEnv:
 
     def _handle_pos(self) -> np.ndarray:
         out = np.empty((self.num_envs, 2), dtype=np.float32)
-        out[:, 0] = DRAWER_X
-        out[:, 1] = DRAWER_HANDLE_Y_CLOSED - DRAWER_SLIDE_LEN * self.drawer_pos
+        out[:, 0] = self.drawer_x
+        out[:, 1] = self.drawer_handle_y0 - DRAWER_SLIDE_LEN * self.drawer_pos
         return out
 
     def _sw_b_pos(self) -> np.ndarray:
         out = np.empty((self.num_envs, 2), dtype=np.float32)
-        out[:, 0] = DRAWER_X + SW_B_DX
+        out[:, 0] = self.drawer_x + SW_B_DX
         out[:, 1] = (
-            DRAWER_HANDLE_Y_CLOSED
+            self.drawer_handle_y0
             + DRAWER_INTERIOR_Y_OFFSET
             - DRAWER_SLIDE_LEN * self.drawer_pos
         )
@@ -266,9 +290,9 @@ class MiniWorkbenchEnv:
 
     def _drawer_block_home(self) -> np.ndarray:
         out = np.empty((self.num_envs, 2), dtype=np.float32)
-        out[:, 0] = DRAWER_X + BLOCK_DRAWER_DX
+        out[:, 0] = self.drawer_x + BLOCK_DRAWER_DX
         out[:, 1] = (
-            DRAWER_HANDLE_Y_CLOSED
+            self.drawer_handle_y0
             + DRAWER_INTERIOR_Y_OFFSET
             - DRAWER_SLIDE_LEN * self.drawer_pos
         )
@@ -276,8 +300,8 @@ class MiniWorkbenchEnv:
 
     def _slider_pos_xy(self) -> np.ndarray:
         out = np.empty((self.num_envs, 2), dtype=np.float32)
-        out[:, 0] = SLIDER_X_MIN + (SLIDER_X_MAX - SLIDER_X_MIN) * self.slider_pos
-        out[:, 1] = SLIDER_Y
+        out[:, 0] = self.slider_x_min + (self.slider_x_max - self.slider_x_min) * self.slider_pos
+        out[:, 1] = self.slider_y
         return out
 
     def _drawer_unlocked(self) -> np.ndarray:
@@ -294,8 +318,8 @@ class MiniWorkbenchEnv:
         return (~self.block_in_drawer) | (self.drawer_pos >= DRAWER_VISIBLE_THRESH)
 
     def _block_in_tray(self) -> np.ndarray:
-        dx = np.abs(self.block_pos[:, 0] - TRAY_CENTER[0])
-        dy = np.abs(self.block_pos[:, 1] - TRAY_CENTER[1])
+        dx = np.abs(self.block_pos[:, 0] - self.tray_center[:, 0])
+        dy = np.abs(self.block_pos[:, 1] - self.tray_center[:, 1])
         return (
             (dx <= TRAY_HALF_SIZE[0])
             & (dy <= TRAY_HALF_SIZE[1])
@@ -311,6 +335,30 @@ class MiniWorkbenchEnv:
             if idx.size == 0:
                 return self.get_obs()
         k = idx.size
+
+        # Sample per-episode fixture mounts if randomize_layout=True
+        if self.randomize_layout:
+            self.sw_a_pos[idx, 0] = self.rng.uniform(*SW_A_RANGE_X, size=k).astype(np.float32)
+            self.sw_a_pos[idx, 1] = self.rng.uniform(*SW_A_RANGE_Y, size=k).astype(np.float32)
+            self.btn_c_pos[idx, 0] = self.rng.uniform(*BTN_C_RANGE_X, size=k).astype(np.float32)
+            self.btn_c_pos[idx, 1] = self.rng.uniform(*BTN_C_RANGE_Y, size=k).astype(np.float32)
+            self.tray_center[idx, 0] = self.rng.uniform(*TRAY_RANGE_X, size=k).astype(np.float32)
+            self.tray_center[idx, 1] = self.rng.uniform(*TRAY_RANGE_Y, size=k).astype(np.float32)
+            self.drawer_x[idx] = self.rng.uniform(*DRAWER_RANGE_X, size=k).astype(np.float32)
+            self.drawer_handle_y0[idx] = self.rng.uniform(*DRAWER_RANGE_Y, size=k).astype(np.float32)
+            sl_cx = self.rng.uniform(*SLIDER_RANGE_CX, size=k).astype(np.float32)
+            self.slider_x_min[idx] = sl_cx - SLIDER_HALF_SPAN
+            self.slider_x_max[idx] = sl_cx + SLIDER_HALF_SPAN
+            self.slider_y[idx] = self.rng.uniform(*SLIDER_RANGE_Y, size=k).astype(np.float32)
+        else:
+            self.sw_a_pos[idx] = SW_A_POS
+            self.btn_c_pos[idx] = BUTTON_C_POS
+            self.tray_center[idx] = TRAY_CENTER
+            self.drawer_x[idx] = DRAWER_X
+            self.drawer_handle_y0[idx] = DRAWER_HANDLE_Y_CLOSED
+            self.slider_x_min[idx] = SLIDER_X_MIN
+            self.slider_x_max[idx] = SLIDER_X_MAX
+            self.slider_y[idx] = SLIDER_Y
 
         # Randomize end-effector start: central in Stage 2, full workspace in Stage 1
         # so atomic skills handle arbitrary inter-skill handoff poses seamlessly.
@@ -349,9 +397,9 @@ class MiniWorkbenchEnv:
             self.block_in_drawer[idx] = True
             self.block_pos[idx] = self._drawer_block_home()[idx]
         elif self.spec.name == "pick_block":
-            # Practice picking from BOTH tabletop (70%) and open drawer interior (30%)
-            # so the policy tracks block_pos rather than memorizing the drawer corner.
-            in_drw = self.rng.random(k) < 0.30
+            # Practice picking from BOTH tabletop (50%) and open drawer interior (50%)
+            # so pick_block handles both randomized tabletop and randomized open-drawer starts.
+            in_drw = self.rng.random(k) < 0.50
             self.block_in_drawer[idx] = in_drw
             table_xy = np.stack(
                 [
@@ -402,15 +450,15 @@ class MiniWorkbenchEnv:
 
             if self.spec.name != "place_in_tray":
                 u = self.rng.random(k)
-                # 15%: start holding handle (e.g., right after open_drawer)
-                h_handle = u < 0.15
+                # 25%: start holding handle (e.g., right after open_drawer)
+                h_handle = u < 0.25
                 if np.any(h_handle):
                     hi = idx[h_handle]
                     self.holding[hi] = HOLD_HANDLE
                     self.grip[hi] = 1.0
                     self.ee_pos[hi] = self._handle_pos()[hi]
-                # 10%: start holding slider (e.g., right after slide_bar)
-                h_slider = (u >= 0.15) & (u < 0.25)
+                # 15%: start holding slider (e.g., right after slide_bar)
+                h_slider = (u >= 0.25) & (u < 0.40)
                 if np.any(h_slider):
                     si = idx[h_slider]
                     self.holding[si] = HOLD_SLIDER
@@ -418,7 +466,7 @@ class MiniWorkbenchEnv:
                     self.ee_pos[si] = self._slider_pos_xy()[si]
                 # 15%: start holding block (for non-pick skills)
                 if self.spec.name != "pick_block":
-                    h_blk = (u >= 0.25) & (u < 0.40)
+                    h_blk = (u >= 0.40) & (u < 0.55)
                     if np.any(h_blk):
                         bi = idx[h_blk]
                         self.holding[bi] = HOLD_BLOCK
@@ -470,15 +518,18 @@ class MiniWorkbenchEnv:
         slider_xy = self._slider_pos_xy()
         obs[:, 21:23] = handle_xy
         obs[:, 23:25] = slider_xy
+        obs[:, 25:27] = self.sw_a_pos
+        obs[:, 27:29] = self.btn_c_pos
+        obs[:, 29:31] = self.tray_center
         return obs
 
     def _shaping_metric(self) -> np.ndarray:
         """Dense potential used ONLY for Stage 1 atomic skill pretraining."""
         name = self.spec.name
         if name == "flip_switch_a":
-            return -np.linalg.norm(self.ee_pos - SW_A_POS[None, :], axis=-1)
+            return -np.linalg.norm(self.ee_pos - self.sw_a_pos, axis=-1)
         if name == "toggle_button_c":
-            return -np.linalg.norm(self.ee_pos - BUTTON_C_POS[None, :], axis=-1)
+            return -np.linalg.norm(self.ee_pos - self.btn_c_pos, axis=-1)
         if name == "flip_switch_b":
             return -np.linalg.norm(self.ee_pos - self._sw_b_pos(), axis=-1)
         if name == "open_drawer":
@@ -494,8 +545,8 @@ class MiniWorkbenchEnv:
             d_blk = np.linalg.norm(self.ee_pos - self.block_pos, axis=-1)
             return -d_blk + 0.8 * (self.holding == HOLD_BLOCK).astype(np.float32)
         if name == "place_in_tray":
-            d_tray = np.linalg.norm(self.block_pos - TRAY_CENTER[None, :], axis=-1)
-            return -d_tray
+            d_tray = np.linalg.norm(self.block_pos - self.tray_center, axis=-1)
+            return -1.5 * d_tray
         return np.zeros(self.num_envs, dtype=np.float32)
 
     def _check_success(self) -> np.ndarray:
@@ -515,7 +566,7 @@ class MiniWorkbenchEnv:
         if name == "toggle_button_c":
             return np.abs(self.button_c - self.button_c_init) > 0.5
         if name == "slide_bar":
-            return self.slider_pos >= SLIDER_TARGET_THRESH
+            return (self.slider_pos >= SLIDER_TARGET_THRESH) & (self.holding != HOLD_SLIDER)
         # Stage 2 unseen compositional tasks
         if name == "open_and_flip":
             return (self.drawer_pos >= DRAWER_OPEN_THRESH) & (self.sw_b > 0.5)
@@ -575,7 +626,7 @@ class MiniWorkbenchEnv:
         if np.any(held_handle):
             unlocked = self._drawer_unlocked()
             max_d = np.where(unlocked, 1.0, DRAWER_LOCKED_MAX).astype(np.float32)
-            target_d = (DRAWER_HANDLE_Y_CLOSED - self.ee_pos[:, 1]) / DRAWER_SLIDE_LEN
+            target_d = (self.drawer_handle_y0 - self.ee_pos[:, 1]) / DRAWER_SLIDE_LEN
             new_d = np.clip(target_d, 0.0, max_d)
             self.drawer_pos[held_handle] = new_d[held_handle]
             # Keep end-effector coupled to handle along constraint
@@ -592,14 +643,14 @@ class MiniWorkbenchEnv:
 
         held_slider = self.holding == HOLD_SLIDER
         if np.any(held_slider):
-            target_u = (self.ee_pos[:, 0] - SLIDER_X_MIN) / (SLIDER_X_MAX - SLIDER_X_MIN)
+            target_u = (self.ee_pos[:, 0] - self.slider_x_min) / (self.slider_x_max - self.slider_x_min)
             self.slider_pos[held_slider] = np.clip(target_u[held_slider], 0.0, 1.0)
             s_xy = self._slider_pos_xy()
             self.ee_pos[held_slider] = s_xy[held_slider]
 
         # 4. Edge-triggered switches & button (require empty closed gripper in zone)
         empty_closed = (self.holding == HOLD_NONE) & (self.grip >= GRIP_CLOSE_THRESH)
-        sw_a_eng = empty_closed & (np.linalg.norm(self.ee_pos - SW_A_POS[None, :], axis=-1) <= INTERACT_RADIUS)
+        sw_a_eng = empty_closed & (np.linalg.norm(self.ee_pos - self.sw_a_pos, axis=-1) <= INTERACT_RADIUS)
         sw_a_flip = sw_a_eng & (~self.prev_sw_a_eng)
         self.sw_a[sw_a_flip] = 1.0 - self.sw_a[sw_a_flip]
         self.prev_sw_a_eng = sw_a_eng
@@ -615,7 +666,7 @@ class MiniWorkbenchEnv:
         self.prev_sw_b_eng = sw_b_eng
 
         btn_c_eng = empty_closed & (
-            np.linalg.norm(self.ee_pos - BUTTON_C_POS[None, :], axis=-1) <= INTERACT_RADIUS
+            np.linalg.norm(self.ee_pos - self.btn_c_pos, axis=-1) <= INTERACT_RADIUS
         )
         btn_c_flip = btn_c_eng & (~self.prev_btn_c_eng)
         self.button_c[btn_c_flip] = 1.0 - self.button_c[btn_c_flip]

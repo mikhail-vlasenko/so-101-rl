@@ -22,6 +22,8 @@ METHOD_STYLE: dict[str, dict[str, str]] = {
     "ppo_rnd_batchnorm": {"label": "PPO + RND (batch-norm)", "short": "PPO + RND (BN)", "color": "#b83b28", "dash": "7 3 2 3", "group": "curiosity"},
     "ppo_rnd": {"label": "PPO + RND (decaying)", "short": "PPO + RND (decay)", "color": "#006e68", "dash": "", "group": "curiosity"},
     "ppo_episodic": {"label": "PPO + Episodic (RE3)", "short": "PPO + RE3", "color": "#7c3aed", "dash": "2 3", "group": "curiosity"},
+    "ppo_episodic_gated": {"label": "PPO + Gated RE3", "short": "PPO + Gated RE3", "color": "#b83280", "dash": "7 2 2 2", "group": "curiosity"},
+    "ppo_noveld": {"label": "PPO + Decaying NovelD", "short": "PPO + NovelD", "color": "#0d9488", "dash": "4 2", "group": "curiosity"},
     "ppo_sil": {"label": "PPO + SIL (success replay)", "short": "PPO + SIL", "color": "#c58b00", "dash": "", "group": "ppo"},
     "ppo_rnd_sil": {"label": "PPO + RND + SIL", "short": "PPO + RND + SIL", "color": "#2f855a", "dash": "6 3", "group": "curiosity"},
     "sac": {"label": "Off-policy SAC (uniform)", "short": "SAC (uniform)", "color": "#d97706", "dash": "5 4", "group": "sac"},
@@ -693,15 +695,181 @@ def _html_table(v2: dict, task: str) -> str:
     )
 
 
+def _svg_randomized_results(rand: dict) -> str:
+    """Two-row figure: Row 1 randomized learning curves (4-step & 5-step); Row 2 intrinsic bonus decay (showing Gated RE3 shutting off to 0)."""
+    W, H = 960, 560
+    total_steps = int(rand["total_env_steps"])
+    grid_x = np.linspace(0, total_steps, 60)
+    tasks = [
+        ("unlock_open_pick_place", "A · RANDOMIZED 4-STEP (85.9% open-loop oracle)", 66, 456, 0.859),
+        ("double_lock_pick_place", "B · RANDOMIZED 5-STEP (65.6% open-loop oracle)", 538, 928, 0.656),
+    ]
+    # Top row: eval success (y in 54..242), Bottom row: intrinsic bonus (y in 312..474)
+    py0, py1 = 54, 242
+    iy0, iy1 = 312, 474
+    max_intr = 0.12
+
+    parts = [
+        f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="Randomized-layout learning curves and intrinsic bonus attenuation">',
+        f'<rect x="0" y="0" width="{W}" height="{H}" fill="#ffffff"/>',
+    ]
+
+    for task, title, px0, px1, oracle in tasks:
+        t_runs = [r for r in rand["runs"] if r["summary"]["task"] == task]
+        parts.append(f'<text x="{px0}" y="34" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="11.2" fill="#101d26" font-weight="bold">{html.escape(title)}</text>')
+        parts.append(f'<rect x="{px0}" y="{py0}" width="{px1 - px0}" height="{py1 - py0}" fill="#faf9f4" stroke="#d9dcd7"/>')
+
+        def mx(s: float) -> float:
+            return px0 + (s / total_steps) * (px1 - px0)
+
+        def my(v: float) -> float:
+            return py1 - v * (py1 - py0)
+
+        for frac in (0.0, 0.25, 0.50, 0.75, 1.0):
+            yy = my(frac)
+            parts.append(f'<line x1="{px0}" y1="{yy:.1f}" x2="{px1}" y2="{yy:.1f}" stroke="#e3e6e0" stroke-width="1"/>')
+            parts.append(f'<text x="{px0 - 8}" y="{yy + 4:.1f}" text-anchor="end" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10" fill="#4e6067">{int(frac * 100)}%</text>')
+        # Open-loop oracle line
+        oy = my(oracle)
+        parts.append(f'<line x1="{px0}" y1="{oy:.1f}" x2="{px1}" y2="{oy:.1f}" stroke="#006e68" stroke-width="1.2" stroke-dasharray="4 3"/>')
+        parts.append(f'<text x="{px1 - 4}" y="{oy - 9:.1f}" text-anchor="end" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="9.2" fill="#006e68">open-loop oracle ({int(round(oracle * 100))}%)</text>')
+
+        for k in (0, 200, 400, 600):
+            xx = mx(k * 1000.0)
+            parts.append(f'<text x="{xx:.1f}" y="{py1 + 15}" text-anchor="middle" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10" fill="#4e6067">{k}k</text>')
+
+        parts.append(f'<line x1="{px0}" y1="{py1}" x2="{px1}" y2="{py1}" stroke="#101d26" stroke-width="1.2"/>')
+        parts.append(f'<line x1="{px0}" y1="{py0}" x2="{px0}" y2="{py1}" stroke="#101d26" stroke-width="1.2"/>')
+
+        for m in rand["methods"]:
+            m_runs = [r for r in t_runs if r["summary"]["method"] == m]
+            arr = _interp_curves(m_runs, "eval_success", grid_x)
+            mean_v = arr.mean(axis=0)
+            sem_v = arr.std(axis=0) / np.sqrt(max(1, arr.shape[0]))
+            hi = np.clip(mean_v + sem_v, 0.0, 1.0)
+            lo = np.clip(mean_v - sem_v, 0.0, 1.0)
+            st = METHOD_STYLE[m]
+            poly_pts = " ".join(f"{mx(x):.1f},{my(y):.1f}" for x, y in zip(grid_x, hi)) + " " + " ".join(
+                f"{mx(x):.1f},{my(y):.1f}" for x, y in zip(reversed(grid_x), reversed(lo))
+            )
+            line_pts = " ".join(f"{mx(x):.1f},{my(y):.1f}" for x, y in zip(grid_x, mean_v))
+            dash = f' stroke-dasharray="{st["dash"]}"' if st["dash"] else ""
+            sw = "2.7" if m in ("ppo_episodic_gated", "ppo_rnd") else "1.9"
+            parts.append(f'<polygon points="{poly_pts}" fill="{st["color"]}" fill-opacity="0.10"/>')
+            parts.append(f'<polyline fill="none" stroke="{st["color"]}" stroke-width="{sw}"{dash} points="{line_pts}"/>')
+
+        # Bottom row: intrinsic bonus per macro-step
+        intr_title = "C · INTRINSIC BONUS (4-STEP RANDOMIZED)" if "unlock" in task else "D · INTRINSIC BONUS (5-STEP RANDOMIZED)"
+        parts.append(f'<text x="{px0}" y="294" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="11.2" fill="#4e6067" font-weight="bold">{intr_title}</text>')
+        parts.append(f'<rect x="{px0}" y="{iy0}" width="{px1 - px0}" height="{iy1 - iy0}" fill="#faf9f4" stroke="#d9dcd7"/>')
+
+        def imy(v: float) -> float:
+            return iy1 - (min(v, max_intr) / max_intr) * (iy1 - iy0)
+
+        for v in (0.0, 0.04, 0.08, 0.12):
+            yy = imy(v)
+            parts.append(f'<line x1="{px0}" y1="{yy:.1f}" x2="{px1}" y2="{yy:.1f}" stroke="#e3e6e0" stroke-width="1"/>')
+            parts.append(f'<text x="{px0 - 8}" y="{yy + 4:.1f}" text-anchor="end" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10" fill="#4e6067">{v:.2f}</text>')
+        for k in (0, 200, 400, 600):
+            xx = mx(k * 1000.0)
+            parts.append(f'<text x="{xx:.1f}" y="{iy1 + 15}" text-anchor="middle" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10" fill="#4e6067">{k}k</text>')
+
+        parts.append(f'<line x1="{px0}" y1="{iy1}" x2="{px1}" y2="{iy1}" stroke="#101d26" stroke-width="1.2"/>')
+        parts.append(f'<line x1="{px0}" y1="{iy0}" x2="{px0}" y2="{iy1}" stroke="#101d26" stroke-width="1.2"/>')
+
+        for m in ("ppo_episodic", "ppo_episodic_gated", "ppo_rnd_batchnorm", "ppo_rnd", "ppo_noveld", "sac_rnd_suc"):
+            m_runs = [r for r in t_runs if r["summary"]["method"] == m]
+            if not m_runs:
+                continue
+            arr = _interp_curves(m_runs, "intrinsic_mean", grid_x)
+            mean_v = arr.mean(axis=0)
+            st = METHOD_STYLE[m]
+            line_pts = " ".join(f"{mx(x):.1f},{imy(y):.1f}" for x, y in zip(grid_x, mean_v))
+            dash = f' stroke-dasharray="{st["dash"]}"' if st["dash"] else ""
+            sw = "2.6" if m in ("ppo_episodic_gated", "ppo_rnd") else "2.0"
+            parts.append(f'<polyline fill="none" stroke="{st["color"]}" stroke-width="{sw}"{dash} points="{line_pts}"/>')
+
+    # Legend (2 neat rows of 5 items)
+    leg_y0 = 514
+    col_w = 184
+    for idx, m in enumerate(rand["methods"]):
+        row = idx // 5
+        col = idx % 5
+        lx = 26 + col * col_w
+        ly = leg_y0 + row * 22
+        st = METHOD_STYLE[m]
+        dash = f' stroke-dasharray="{st["dash"]}"' if st["dash"] else ""
+        parts.append(f'<line x1="{lx}" y1="{ly}" x2="{lx + 22}" y2="{ly}" stroke="{st["color"]}" stroke-width="2.5"{dash}/>')
+        parts.append(f'<text x="{lx + 28}" y="{ly + 4}" font-family="Liberation Sans,Arial,sans-serif" font-size="11.2" fill="#101d26">{html.escape(st["short"])}</text>')
+
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
+def _html_randomized_table(rand: dict, task: str, solved_thresh: float) -> str:
+    t_runs = [r for r in rand["runs"] if r["summary"]["task"] == task]
+    rows_html = []
+    for m in rand["methods"]:
+        mr = [r for r in t_runs if r["summary"]["method"] == m]
+        ms = [r["summary"] for r in mr]
+        n = len(ms)
+        disc_n = sum(1 for s in ms if s["discovered"])
+        solv_n = sum(1 for s in ms if float(s["peak_eval_success"]) >= solved_thresh)
+        med_1st = _fmt_k([float(s["steps_to_first_success"]) for s in ms])
+        d_steps = []
+        for r in mr:
+            f = float(r["summary"]["steps_to_first_success"])
+            if np.isnan(f):
+                continue
+            for pt in r["history"]:
+                if float(pt["eval_success"]) >= solved_thresh:
+                    d_steps.append(max(0.0, float(pt["env_steps"]) - f))
+                    break
+        med_ds = _fmt_k(d_steps)
+        peak = float(np.mean([float(s["peak_eval_success"]) for s in ms]))
+        last3 = float(np.mean([float(s["last3_eval_success"]) for s in ms]))
+        dist = 100.0 * float(np.mean([float(s["late_distractor_rate"]) for s in ms]))
+        intr = float(np.mean([float(s["late_intrinsic_mean"]) for s in ms]))
+        st = METHOD_STYLE[m]
+        row_cls = ' class="winner"' if m in ("ppo_episodic_gated", "ppo_rnd") else ""
+        dist_cls = ' class="num warn"' if (solv_n == n and dist >= 3.0) else ' class="num"'
+        rows_html.append(
+            f"<tr{row_cls}>"
+            f'<td><span class="swatch" style="background:{st["color"]}"></span>{html.escape(st["label"])}</td>'
+            f'<td class="num">{disc_n}/{n}</td>'
+            f'<td class="num">{med_1st}</td>'
+            f'<td class="num">{solv_n}/{n}</td>'
+            f'<td class="num">{med_ds}</td>'
+            f'<td class="num">{peak:.2f}</td>'
+            f'<td class="num"><strong>{last3:.2f}</strong></td>'
+            f"<td{dist_cls}>{dist:.1f}%</td>"
+            f'<td class="num">{intr:.4f}</td>'
+            f"</tr>"
+        )
+    gate_pct = int(round(solved_thresh * 100))
+    return (
+        '<div class="table-wrap"><table><thead><tr>'
+        f"<th>Method</th><th class='num'>Disc.</th><th class='num'>1st Win</th>"
+        f"<th class='num'>Solved ≥{gate_pct}%</th><th class='num'>ΔSteps→{gate_pct}%</th>"
+        "<th class='num'>Peak</th><th class='num'>Final (last 3)</th>"
+        "<th class='num'>Late Distr.</th><th class='num'>Late Intr.</th>"
+        "</tr></thead><tbody>"
+        + "\n".join(rows_html)
+        + "</tbody></table></div>"
+    )
+
+
 def build_explainer(
     stage1_path: Path,
     v1_path: Path,
     v2_path: Path,
+    rand_path: Path,
     out_html: Path,
 ) -> Path:
     stage1 = json.loads(stage1_path.read_text())
     v1 = json.loads(v1_path.read_text())
     v2 = json.loads(v2_path.read_text())
+    rand = json.loads(rand_path.read_text())
 
     doc = f"""<!doctype html>
 <html lang="en">
@@ -806,7 +974,8 @@ footer {{padding:24px 0 42px;font-size:13px;color:var(--muted)}}
       <a href="#bottlenecks">3. Three Bottlenecks</a>
       <a href="#hacking">4. Reward Hacking</a>
       <a href="#sac">5. On- vs Off-Policy</a>
-      <a href="#takeaways">6. Takeaways</a>
+      <a href="#randomized">6. Randomized Layouts</a>
+      <a href="#takeaways">7. Takeaways</a>
     </nav>
   </div>
 </header>
@@ -1000,9 +1169,52 @@ footer {{padding:24px 0 42px;font-size:13px;color:var(--muted)}}
     </div>
   </section>
 
-  <!-- SECTION 6: TAKEAWAYS -->
+  <!-- SECTION 6: RANDOMIZED LAYOUTS -->
+  <section id="randomized">
+    <div class="kicker">Section 6 · Moving the Cabinet, Switches &amp; Tray Every Episode</div>
+    <h2>Randomized fixture layouts across both stages</h2>
+    <p>
+      To test whether global Decaying RND breaks when every episode has a brand-new workbench
+      geometry (mirroring moved cabinets/trays on SO-101), we randomized all five fixture stations
+      per episode across collision-free zones (<code>OBS_DIM = 31</code>) in <strong>both</strong>
+      Stage 1 (900 updates, per-skill readout, 84.5% mean 16-tick success) and Stage 2 (100 runs,
+      5 seeds × 10 methods × 2 chains), adding two hybrid bonuses: <strong>Success-Gated RE3</strong>
+      (<code>clip(1 − rolling_sr / 0.50, 0, 1)</code>) and <strong>Decaying NovelD</strong>
+      (<code>max(0, norm_rnd(s') − 0.6·norm_rnd(s)) × ep_novelty</code>).
+    </p>
+    <figure>
+      {_svg_randomized_results(rand)}
+      <figcaption><strong>Top (A–B):</strong> Randomized-layout greedy eval success (5 seeds, mean ± SEM). Closed-loop Stage 2 policies beat the 65.6% open-loop 5-step oracle by retrying missed atomic skills (<code>Gated RE3</code> reaches <strong>0.68</strong> final). <strong>Bottom (C–D):</strong> Global <code>RND (decaying)</code> settles to a ~15× higher residual floor (<code>0.002</code> vs. <code>0.0001</code> fixed) yet still solves 5/5 cleanly; <code>Gated RE3</code> (magenta) surges early for fastest 5-step discovery (28k) then shuts itself off to <strong>0.0000</strong>.</figcaption>
+    </figure>
+
+    <h3 style="margin-top:24px">Randomized 4-Step: <code>unlock_open_pick_place</code> (85.9% open-loop oracle · 0.44% random prior)</h3>
+    {_html_randomized_table(rand, "unlock_open_pick_place", 0.75)}
+
+    <h3 style="margin-top:24px">Randomized 5-Step: <code>double_lock_pick_place</code> (65.6% open-loop oracle · 0.065% random prior)</h3>
+    {_html_randomized_table(rand, "double_lock_pick_place", 0.55)}
+
+    <div class="grid-3">
+      <div class="card good">
+        <div class="badge good">Decaying RND Survives</div>
+        <h3>Neural RND generalizes across 10-dim pose shifts</h3>
+        <p>Despite a higher late floor (<code>0.0017–0.0023</code> vs. <code>0.0001</code> fixed), <code>PPO + RND (decaying)</code> solved <strong>5/5</strong> on both randomized chains with <strong>0.0–0.6%</strong> distractors and 3.7–7.3× faster discovery than plain PPO.</p>
+      </div>
+      <div class="card good">
+        <div class="badge good">Gated RE3 Shines</div>
+        <h3>Fastest 5-step discovery + zero late bonus</h3>
+        <p>Gating RE3 by rolling success kept its <strong>28k</strong> discovery speed, cut 4-step wins-to-80% by <strong>62%</strong> (151 vs. 393), cut 5-step distractors <strong>20×</strong> (0.2% vs. 4.1%), and hit the top 5-step final eval (<strong>0.68</strong>).</p>
+      </div>
+      <div class="card note">
+        <div class="badge note">Decaying NovelD</div>
+        <h3>Cancels layout floor cleanly</h3>
+        <p>Subtracting <code>0.6·RND(s)</code> halved the late residual bonus (<code>0.0010–0.0014</code>) and achieved the fastest randomized 4-step discovery (<strong>21k</strong>) and conversion (<strong>41k</strong>, 39 wins), solving 10/10 seeds.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 7: TAKEAWAYS -->
   <section id="takeaways">
-    <div class="kicker">Section 6 · Takeaways for SO-101</div>
+    <div class="kicker">Section 7 · Takeaways for SO-101</div>
     <h2>What to port back to the robot arm</h2>
     <div class="grid-3">
       <div class="card good">
@@ -1073,9 +1285,10 @@ def main() -> None:
     parser.add_argument("--stage1", type=Path, default=Path("outputs/mini_workbench/stage1/stage1_summary.json"))
     parser.add_argument("--v1", type=Path, default=Path("outputs/mini_workbench/benchmark_v1/benchmark_results.json"))
     parser.add_argument("--v2", type=Path, default=Path("outputs/mini_workbench/benchmark_v2/benchmark_results.json"))
+    parser.add_argument("--rand", type=Path, default=Path("outputs/mini_workbench/benchmark_rand_v1/benchmark_results.json"))
     parser.add_argument("--out", type=Path, default=Path("research/mini_workbench_explainer.html"))
     args = parser.parse_args()
-    out = build_explainer(args.stage1, args.v1, args.v2, args.out)
+    out = build_explainer(args.stage1, args.v1, args.v2, args.rand, args.out)
     print(f"Wrote {out} ({out.stat().st_size:,} bytes)")
 
 

@@ -242,3 +242,72 @@ class EpisodicNovelty:
             else:
                 mem.append(f)
         return bonuses
+
+
+class NovelDDecaying:
+    """Decaying NovelD bonus: positive RND novelty gain gated by within-episode novelty.
+
+    For each transition ``(s, s')``:
+        ``delta = max(0, norm_rnd(s') - alpha * norm_rnd(s))``
+        ``bonus = coef * delta * log1p(ep_knn_dist(s'))``
+
+    Subtracting ``alpha * norm_rnd(s)`` cancels static per-episode layout novelty
+    (which is identical in ``s`` and ``s'``) while preserving crisp decaying spikes
+    when interactions change the scene (unlocking, opening drawer, revealing block).
+    """
+
+    def __init__(
+        self,
+        obs_dim: int,
+        num_envs: int,
+        coef: float = 0.25,
+        alpha: float = 0.6,
+        lr: float = 8e-4,
+        update_epochs: int = 2,
+        clip_max: float = 3.0,
+        seed: int = 0,
+    ) -> None:
+        self.rnd = RNDDecaying(
+            obs_dim=obs_dim,
+            coef=1.0,
+            lr=lr,
+            update_epochs=update_epochs,
+            clip_max=clip_max,
+            seed=seed,
+        )
+        self.episodic = EpisodicNovelty(
+            obs_dim=obs_dim,
+            num_envs=num_envs,
+            coef=1.0,
+            seed=seed,
+        )
+        self.coef = coef
+        self.alpha = alpha
+        self.clip_max = clip_max
+
+    def seed_initial(self, obs: np.ndarray, env_ids: np.ndarray | None = None) -> None:
+        self.episodic.seed_initial(obs, env_ids=env_ids)
+
+    def episodic_step(self, next_obs: np.ndarray, dones: np.ndarray) -> np.ndarray:
+        return self.episodic.score_step(next_obs, dones)
+
+    def score_batch_and_update(
+        self,
+        obs: np.ndarray,
+        next_obs: np.ndarray,
+        ep_weights: np.ndarray,
+        train: bool = True,
+    ) -> tuple[np.ndarray, float]:
+        """Compute decaying NovelD bonus over ``[N, obs_dim]`` transitions and fit RND."""
+        raw_prev = self.rnd.core.raw_error(obs)
+        raw_next = self.rnd.core.raw_error(next_obs)
+        if self.rnd.rms.count == 0.0:
+            self.rnd.rms.update(raw_next)
+        scale = self.rnd.rms.rms + 1e-6
+        norm_prev = np.clip(raw_prev / scale, 0.0, self.clip_max)
+        norm_next = np.clip(raw_next / scale, 0.0, self.clip_max)
+        delta = np.maximum(0.0, norm_next - self.alpha * norm_prev)
+        bonus = (self.coef * delta * ep_weights).astype(np.float32)
+        if train:
+            self.rnd.core.update(next_obs, epochs=self.rnd.update_epochs)
+        return bonus, float(np.mean(raw_next))
