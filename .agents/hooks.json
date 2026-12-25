@@ -1,0 +1,16 @@
+{
+  "standalone-git-push": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/guard_git_push.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

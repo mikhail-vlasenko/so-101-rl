@@ -31,6 +31,9 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
 - Recheck status before handing off. Leave no pending changes of your own.
   Preserve other people's work, including untracked files. If anything of yours
   must stay uncommitted, explain why.
+- Run `git push` as its own standalone command (no chaining, shell expansions,
+  or redirections) so the project's `command(git push)` allow rule matches
+  without pausing on a permission prompt.
 
 ## Map
 
