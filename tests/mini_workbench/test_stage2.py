@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from mini_workbench.atomic import AtomicSkillPolicy
-from mini_workbench.curiosity import EpisodicNovelty, RNDBatchNorm, RNDDecaying
+from mini_workbench.curiosity import EpisodicNovelty, NovelDDecaying, RNDBatchNorm, RNDDecaying
 from mini_workbench.env import OBS_DIM
 from mini_workbench.metrics import EvalPoint, summarize_run
 from mini_workbench.stage2 import Stage2Config, SuccessEpisodeBuffer, run_stage2
@@ -93,13 +93,30 @@ def test_summarize_run_separates_discovery_conversion_and_collapse() -> None:
     assert summary.late_distractor_rate > 0.50
 
 
-@pytest.mark.parametrize("method", ["scratch_ppo", "ppo", "ppo_rnd", "ppo_rnd_batchnorm", "ppo_episodic", "ppo_sil", "ppo_rnd_sil", "sac", "sac_rnd", "sac_rnd_suc"])
+@pytest.mark.parametrize(
+    "method",
+    [
+        "scratch_ppo",
+        "ppo",
+        "ppo_rnd",
+        "ppo_rnd_batchnorm",
+        "ppo_episodic",
+        "ppo_episodic_gated",
+        "ppo_noveld",
+        "ppo_sil",
+        "ppo_rnd_sil",
+        "sac",
+        "sac_rnd",
+        "sac_rnd_suc",
+    ],
+)
 def test_stage2_methods_smoke(method: str) -> None:
     atomic = AtomicSkillPolicy()
     cfg = Stage2Config(
         task_name="unlock_open_flip",
         method=method,
         seed=0,
+        randomize_layout=True,
         total_env_steps=4_096,
         eval_every_steps=2_048,
         eval_episodes=8,
@@ -112,3 +129,16 @@ def test_stage2_methods_smoke(method: str) -> None:
     assert summary.method == method
     assert len(hist) >= 2
     assert 0.0 <= summary.final_eval_success <= 1.0
+
+
+def test_noveld_decaying_decays_over_repeated_states() -> None:
+    rng = np.random.default_rng(3)
+    s0 = rng.normal(0.0, 1.0, size=(128, OBS_DIM)).astype(np.float32)
+    s1 = s0 + rng.normal(0.0, 0.5, size=(128, OBS_DIM)).astype(np.float32)
+    ep_w = np.ones(128, dtype=np.float32)
+    nd = NovelDDecaying(OBS_DIM, num_envs=4, coef=0.25, lr=2e-3, update_epochs=4, seed=1)
+    first, raw0 = nd.score_batch_and_update(s0, s1, ep_w, train=True)
+    for _ in range(25):
+        last, raw1 = nd.score_batch_and_update(s0, s1, ep_w, train=True)
+    assert raw1 < 0.1 * raw0
+    assert float(last.mean()) < 0.2 * float(first.mean())

@@ -392,8 +392,8 @@ lift:
     reset_spread: false  # import mean and critic but restart exploration from std
     spread_min: 0.05
     spread_max: 0.6
-    desired_kl: 0.025  # adapt Adam LR per update to hold post-step KL near this target
-    kl_stop: 0.075     # halt remaining PPO epochs when epoch-mean KL crosses this ceiling
+    desired_kl: 0.015  # adapt Adam LR per update to hold marginal Gaussian KL near this target
+    kl_stop: 0.045     # halt remaining PPO epochs when epoch-mean marginal KL crosses this ceiling
     min_lr: 0.00001
     max_lr: 0.001
     kl_factor: 1.25

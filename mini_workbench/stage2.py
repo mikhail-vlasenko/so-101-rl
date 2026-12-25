@@ -15,6 +15,7 @@ and Retention.
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 import time
@@ -26,7 +27,7 @@ import torch.nn.functional as F
 from torch.distributions import Categorical, Normal
 
 from mini_workbench.atomic import AtomicSkillPolicy, load_atomic_policy
-from mini_workbench.curiosity import EpisodicNovelty, RNDBatchNorm, RNDDecaying
+from mini_workbench.curiosity import EpisodicNovelty, NovelDDecaying, RNDBatchNorm, RNDDecaying
 from mini_workbench.env import (
     ACT_DIM,
     NUM_SKILLS,
@@ -72,6 +73,8 @@ ALL_METHODS: tuple[str, ...] = (
     "ppo_rnd_batchnorm",
     "ppo_rnd",
     "ppo_episodic",
+    "ppo_episodic_gated",
+    "ppo_noveld",
     "ppo_sil",
     "ppo_rnd_sil",
     "sac",
@@ -358,6 +361,7 @@ class Stage2Config:
     task_name: str
     method: str
     seed: int = 0
+    randomize_layout: bool = False
     total_env_steps: int = 600_000
     eval_every_steps: int = 24_000
     eval_episodes: int = 64
@@ -377,6 +381,8 @@ class Stage2Config:
     rnd_coef: float = 0.15
     rnd_bn_coef: float = 0.15
     episodic_coef: float = 0.10
+    noveld_coef: float = 0.25
+    episodic_gate_sr: float = 0.50
     # SIL settings
     sil_updates_per_iter: int = 4
     sil_batch_size: int = 128
@@ -402,9 +408,15 @@ def evaluate_skill_policy(
     episodes: int = 64,
     macro_steps: int = 16,
     seed: int = 9001,
+    randomize_layout: bool = False,
 ) -> tuple[float, float]:
     """Evaluate deterministic skill-transfer policy; returns (success_rate, distractor_rate)."""
-    env = MiniWorkbenchEnv(num_envs=episodes, task_name=task_name, seed=seed)
+    env = MiniWorkbenchEnv(
+        num_envs=episodes,
+        task_name=task_name,
+        seed=seed,
+        randomize_layout=randomize_layout,
+    )
     macro_env = SkillMacroEnv(env, atomic_policy, macro_steps=macro_steps)
     obs = macro_env.reset()
     solved = np.zeros(episodes, dtype=bool)
@@ -432,9 +444,15 @@ def evaluate_flat_policy(
     task_name: str,
     episodes: int = 64,
     seed: int = 9001,
+    randomize_layout: bool = False,
 ) -> float:
     """Evaluate deterministic from-scratch continuous policy."""
-    env = MiniWorkbenchEnv(num_envs=episodes, task_name=task_name, seed=seed)
+    env = MiniWorkbenchEnv(
+        num_envs=episodes,
+        task_name=task_name,
+        seed=seed,
+        randomize_layout=randomize_layout,
+    )
     obs = env.reset()
     solved = np.zeros(episodes, dtype=bool)
     active = np.ones(episodes, dtype=bool)
@@ -450,7 +468,12 @@ def evaluate_flat_policy(
 
 def _run_scratch_ppo(cfg: Stage2Config) -> tuple[BottleneckSummary, list[EvalPoint]]:
     """From-scratch continuous PPO control (no Stage 1 atomic prior)."""
-    env = MiniWorkbenchEnv(num_envs=cfg.num_envs, task_name=cfg.task_name, seed=cfg.seed)
+    env = MiniWorkbenchEnv(
+        num_envs=cfg.num_envs,
+        task_name=cfg.task_name,
+        seed=cfg.seed,
+        randomize_layout=cfg.randomize_layout,
+    )
     policy = FlatContinuousActorCritic()
     optimizer = torch.optim.Adam(policy.parameters(), lr=1e-3, eps=1e-5)
 
@@ -473,7 +496,13 @@ def _run_scratch_ppo(cfg: Stage2Config) -> tuple[BottleneckSummary, list[EvalPoi
 
     while env_steps < cfg.total_env_steps:
         if env_steps >= next_eval_at:
-            sr = evaluate_flat_policy(policy, cfg.task_name, episodes=cfg.eval_episodes, seed=9001)
+            sr = evaluate_flat_policy(
+                policy,
+                cfg.task_name,
+                episodes=cfg.eval_episodes,
+                seed=9001,
+                randomize_layout=cfg.randomize_layout,
+            )
             eval_history.append(EvalPoint(env_steps, episodes_done, train_successes, sr, 0.0, 0.0, 0.0))
             next_eval_at += cfg.eval_every_steps
 
@@ -541,7 +570,13 @@ def _run_scratch_ppo(cfg: Stage2Config) -> tuple[BottleneckSummary, list[EvalPoi
                 optimizer.step()
 
     # Final eval
-    sr = evaluate_flat_policy(policy, cfg.task_name, episodes=cfg.eval_episodes, seed=9001)
+    sr = evaluate_flat_policy(
+        policy,
+        cfg.task_name,
+        episodes=cfg.eval_episodes,
+        seed=9001,
+        randomize_layout=cfg.randomize_layout,
+    )
     eval_history.append(EvalPoint(env_steps, episodes_done, train_successes, sr, 0.0, 0.0, 0.0))
     summary = summarize_run(
         task=cfg.task_name,
@@ -559,25 +594,36 @@ def _run_scratch_ppo(cfg: Stage2Config) -> tuple[BottleneckSummary, list[EvalPoi
 def _run_ppo_transfer(
     cfg: Stage2Config, atomic_policy: AtomicSkillPolicy
 ) -> tuple[BottleneckSummary, list[EvalPoint]]:
-    """Run on-policy PPO transfer variants (plain, RND, RND-BN, Episodic, SIL, RND+SIL)."""
-    env = MiniWorkbenchEnv(num_envs=cfg.num_envs, task_name=cfg.task_name, seed=cfg.seed)
+    """Run on-policy PPO transfer variants (plain, RND, RND-BN, Episodic, Gated-RE3, NovelD, SIL, RND+SIL)."""
+    env = MiniWorkbenchEnv(
+        num_envs=cfg.num_envs,
+        task_name=cfg.task_name,
+        seed=cfg.seed,
+        randomize_layout=cfg.randomize_layout,
+    )
     macro_env = SkillMacroEnv(env, atomic_policy, macro_steps=cfg.macro_steps)
     policy = SkillActorCritic()
     optimizer = torch.optim.Adam(policy.parameters(), lr=cfg.ppo_lr, eps=1e-5)
 
     use_rnd = cfg.method in ("ppo_rnd", "ppo_rnd_sil")
     use_rnd_bn = cfg.method == "ppo_rnd_batchnorm"
-    use_episodic = cfg.method == "ppo_episodic"
+    use_episodic = cfg.method in ("ppo_episodic", "ppo_episodic_gated")
+    use_ep_gate = cfg.method == "ppo_episodic_gated"
+    use_noveld = cfg.method == "ppo_noveld"
     use_sil = cfg.method in ("ppo_sil", "ppo_rnd_sil")
 
     rnd = RNDDecaying(OBS_DIM, coef=cfg.rnd_coef, seed=cfg.seed) if use_rnd else None
     rnd_bn = RNDBatchNorm(OBS_DIM, coef=cfg.rnd_bn_coef, seed=cfg.seed) if use_rnd_bn else None
     episodic = EpisodicNovelty(OBS_DIM, num_envs=cfg.num_envs, coef=cfg.episodic_coef, seed=cfg.seed) if use_episodic else None
+    noveld = NovelDDecaying(OBS_DIM, num_envs=cfg.num_envs, coef=cfg.noveld_coef, seed=cfg.seed) if use_noveld else None
     sil_buf = SuccessEpisodeBuffer(max_transitions=4096) if use_sil else None
+    recent_outcomes: deque[float] = deque(maxlen=64)
 
     obs_np = macro_env.reset()
     if episodic is not None:
         episodic.seed_initial(obs_np)
+    if noveld is not None:
+        noveld.seed_initial(obs_np)
 
     # Per-env active episode traces for SIL
     ep_obs_traces: list[list[np.ndarray]] = [[] for _ in range(cfg.num_envs)]
@@ -590,6 +636,7 @@ def _run_ppo_transfer(
 
     buf_obs = torch.zeros((T, N, OBS_DIM))
     buf_next_real = np.zeros((T, N, OBS_DIM), dtype=np.float32)
+    buf_ep_w = np.zeros((T, N), dtype=np.float32)
     buf_act = torch.zeros((T, N), dtype=torch.long)
     buf_logp = torch.zeros((T, N))
     buf_rew_ext = torch.zeros((T, N))
@@ -611,12 +658,23 @@ def _run_ppo_transfer(
     while env_steps < cfg.total_env_steps:
         if env_steps >= next_eval_at:
             sr, dr = evaluate_skill_policy(
-                policy, atomic_policy, cfg.task_name, episodes=cfg.eval_episodes, macro_steps=cfg.macro_steps, seed=9001
+                policy,
+                atomic_policy,
+                cfg.task_name,
+                episodes=cfg.eval_episodes,
+                macro_steps=cfg.macro_steps,
+                seed=9001,
+                randomize_layout=cfg.randomize_layout,
             )
             eval_history.append(
                 EvalPoint(env_steps, episodes_done, train_successes, sr, dr, last_intr_mean, last_raw_nov)
             )
             next_eval_at += cfg.eval_every_steps
+
+        ep_gate = 1.0
+        if use_ep_gate and len(recent_outcomes) >= 16:
+            rolling_sr = float(np.mean(recent_outcomes))
+            ep_gate = float(np.clip(1.0 - rolling_sr / max(cfg.episodic_gate_sr, 1e-6), 0.0, 1.0))
 
         for t in range(T):
             obs_t = torch.from_numpy(obs_np)
@@ -639,11 +697,16 @@ def _run_ppo_transfer(
             buf_done[t] = torch.from_numpy(done.astype(np.float32))
 
             if episodic is not None:
-                b_ep = episodic.score_step(obs_term, done)
-                buf_rew_int[t] = torch.from_numpy(b_ep)
+                b_ep = episodic.score_step(obs_term, done) * ep_gate
+                buf_rew_int[t] = torch.from_numpy(b_ep.astype(np.float32))
                 if np.any(done):
                     done_ids = np.nonzero(done)[0]
                     episodic.seed_initial(next_obs[done_ids], env_ids=done_ids)
+            elif noveld is not None:
+                buf_ep_w[t] = noveld.episodic_step(obs_term, done)
+                if np.any(done):
+                    done_ids = np.nonzero(done)[0]
+                    noveld.seed_initial(next_obs[done_ids], env_ids=done_ids)
 
             if use_sil and sil_buf is not None:
                 succ_flags = np.asarray(info["success"], dtype=bool)
@@ -659,8 +722,12 @@ def _run_ppo_transfer(
                         ep_rew_traces[i].clear()
 
             if np.any(done):
+                done_ids = np.nonzero(done)[0]
+                succ_arr = np.asarray(info["success"], dtype=bool)
+                for i in done_ids:
+                    recent_outcomes.append(1.0 if succ_arr[i] else 0.0)
                 episodes_done += int(done.sum())
-                succ_n = int(np.asarray(info["success"], dtype=bool).sum())
+                succ_n = int(succ_arr.sum())
                 if succ_n > 0:
                     if first_succ_step is None:
                         first_succ_step = env_steps
@@ -669,7 +736,7 @@ def _run_ppo_transfer(
 
             obs_np = next_obs
 
-        # Compute batch RND bonuses on true next states
+        # Compute batch RND / NovelD bonuses on true next states
         if rnd is not None:
             flat_next = buf_next_real.reshape(-1, OBS_DIM)
             b_flat, raw_m = rnd.score_and_update(flat_next, train=True)
@@ -679,6 +746,14 @@ def _run_ppo_transfer(
         elif rnd_bn is not None:
             flat_next = buf_next_real.reshape(-1, OBS_DIM)
             b_flat, raw_m = rnd_bn.score_and_update(flat_next, train=True)
+            buf_rew_int = torch.from_numpy(b_flat.reshape(T, N))
+            last_intr_mean = float(b_flat.mean())
+            last_raw_nov = raw_m
+        elif noveld is not None:
+            flat_prev = buf_obs.numpy().reshape(-1, OBS_DIM)
+            flat_next = buf_next_real.reshape(-1, OBS_DIM)
+            flat_ep = buf_ep_w.reshape(-1)
+            b_flat, raw_m = noveld.score_batch_and_update(flat_prev, flat_next, flat_ep, train=True)
             buf_rew_int = torch.from_numpy(b_flat.reshape(T, N))
             last_intr_mean = float(b_flat.mean())
             last_raw_nov = raw_m
@@ -693,12 +768,12 @@ def _run_ppo_transfer(
         with torch.no_grad():
             _, last_v_ext, last_v_int = policy(torch.from_numpy(obs_np))
 
-        # Dual-head GAE: extrinsic (episodic) + intrinsic (episodic for episodic bonus, non-episodic for RND)
+        # Dual-head GAE: extrinsic (episodic) + intrinsic (episodic for RE3/NovelD, non-episodic for RND)
         adv_ext = torch.zeros((T, N))
         adv_int = torch.zeros((T, N))
         gae_e = torch.zeros(N)
         gae_i = torch.zeros(N)
-        has_int = use_rnd or use_rnd_bn or use_episodic
+        has_int = use_rnd or use_rnd_bn or use_episodic or use_noveld
         for t in reversed(range(T)):
             nt = 1.0 - buf_done[t]
             nv_e = last_v_ext if t == T - 1 else buf_v_ext[t + 1]
@@ -707,7 +782,7 @@ def _run_ppo_transfer(
             adv_ext[t] = gae_e
 
             if has_int:
-                nt_i = nt if use_episodic else torch.ones_like(nt)
+                nt_i = nt if (use_episodic or use_noveld) else torch.ones_like(nt)
                 nv_i = last_v_int if t == T - 1 else buf_v_int[t + 1]
                 delta_i = buf_rew_int[t] + cfg.ppo_gamma_int * nv_i * nt_i - buf_v_int[t]
                 gae_i = delta_i + cfg.ppo_gamma_int * cfg.ppo_gae_lambda * nt_i * gae_i
@@ -768,7 +843,13 @@ def _run_ppo_transfer(
                 optimizer.step()
 
     sr, dr = evaluate_skill_policy(
-        policy, atomic_policy, cfg.task_name, episodes=cfg.eval_episodes, macro_steps=cfg.macro_steps, seed=9001
+        policy,
+        atomic_policy,
+        cfg.task_name,
+        episodes=cfg.eval_episodes,
+        macro_steps=cfg.macro_steps,
+        seed=9001,
+        randomize_layout=cfg.randomize_layout,
     )
     eval_history.append(EvalPoint(env_steps, episodes_done, train_successes, sr, dr, last_intr_mean, last_raw_nov))
     summary = summarize_run(
@@ -788,7 +869,12 @@ def _run_sac_transfer(
     cfg: Stage2Config, atomic_policy: AtomicSkillPolicy
 ) -> tuple[BottleneckSummary, list[EvalPoint]]:
     """Run Off-Policy Discrete SAC transfer (with optional fresh decaying RND)."""
-    env = MiniWorkbenchEnv(num_envs=cfg.num_envs, task_name=cfg.task_name, seed=cfg.seed)
+    env = MiniWorkbenchEnv(
+        num_envs=cfg.num_envs,
+        task_name=cfg.task_name,
+        seed=cfg.seed,
+        randomize_layout=cfg.randomize_layout,
+    )
     macro_env = SkillMacroEnv(env, atomic_policy, macro_steps=cfg.macro_steps)
 
     agent = DiscreteSAC()
@@ -832,7 +918,13 @@ def _run_sac_transfer(
     while env_steps < cfg.total_env_steps:
         if env_steps >= next_eval_at:
             sr, dr = evaluate_skill_policy(
-                agent, atomic_policy, cfg.task_name, episodes=cfg.eval_episodes, macro_steps=cfg.macro_steps, seed=9001
+                agent,
+                atomic_policy,
+                cfg.task_name,
+                episodes=cfg.eval_episodes,
+                macro_steps=cfg.macro_steps,
+                seed=9001,
+                randomize_layout=cfg.randomize_layout,
             )
             eval_history.append(
                 EvalPoint(env_steps, episodes_done, train_successes, sr, dr, last_intr_mean, last_raw_nov)
@@ -961,7 +1053,13 @@ def _run_sac_transfer(
                         tp.data.mul_(1.0 - cfg.sac_tau).add_(cfg.sac_tau * p.data)
 
     sr, dr = evaluate_skill_policy(
-        agent, atomic_policy, cfg.task_name, episodes=cfg.eval_episodes, macro_steps=cfg.macro_steps, seed=9001
+        agent,
+        atomic_policy,
+        cfg.task_name,
+        episodes=cfg.eval_episodes,
+        macro_steps=cfg.macro_steps,
+        seed=9001,
+        randomize_layout=cfg.randomize_layout,
     )
     eval_history.append(EvalPoint(env_steps, episodes_done, train_successes, sr, dr, last_intr_mean, last_raw_nov))
     summary = summarize_run(

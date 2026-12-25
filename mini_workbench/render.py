@@ -39,8 +39,9 @@ def draw_workbench_state(ax: plt.Axes, env: MiniWorkbenchEnv, env_idx: int = 0, 
     ax.set_yticks([])
 
     # Goal tray
+    tray_c = env.tray_center[env_idx]
     tray = Rectangle(
-        (TRAY_CENTER[0] - TRAY_HALF_SIZE[0], TRAY_CENTER[1] - TRAY_HALF_SIZE[1]),
+        (tray_c[0] - TRAY_HALF_SIZE[0], tray_c[1] - TRAY_HALF_SIZE[1]),
         2 * TRAY_HALF_SIZE[0],
         2 * TRAY_HALF_SIZE[1],
         facecolor="#d7f3e3",
@@ -49,15 +50,17 @@ def draw_workbench_state(ax: plt.Axes, env: MiniWorkbenchEnv, env_idx: int = 0, 
         zorder=1,
     )
     ax.add_patch(tray)
-    ax.text(TRAY_CENTER[0], TRAY_CENTER[1] - TRAY_HALF_SIZE[1] - 0.08, "Tray", ha="center", va="top", fontsize=8, color="#2e8b57")
+    ax.text(tray_c[0], tray_c[1] - TRAY_HALF_SIZE[1] - 0.08, "Tray", ha="center", va="top", fontsize=8, color="#2e8b57")
 
     # Cabinet roof & sliding drawer
     d = float(env.drawer_pos[env_idx])
     unlocked = bool(env._drawer_unlocked()[env_idx])
-    drawer_front_y = DRAWER_HANDLE_Y_CLOSED - DRAWER_SLIDE_LEN * d
+    drw_x = float(env.drawer_x[env_idx])
+    drw_y0 = float(env.drawer_handle_y0[env_idx])
+    drawer_front_y = drw_y0 - DRAWER_SLIDE_LEN * d
     # Exposed drawer interior tray
     tray_d = Rectangle(
-        (DRAWER_X - 0.22, drawer_front_y),
+        (drw_x - 0.22, drawer_front_y),
         0.44,
         0.38,
         facecolor="#e7dcc8",
@@ -66,11 +69,11 @@ def draw_workbench_state(ax: plt.Axes, env: MiniWorkbenchEnv, env_idx: int = 0, 
         zorder=2,
     )
     ax.add_patch(tray_d)
-    # Cabinet cover (occludes interior above y = DRAWER_HANDLE_Y_CLOSED + 0.02)
+    # Cabinet cover (occludes interior above y = drw_y0 + 0.02)
     cab = Rectangle(
-        (DRAWER_X - 0.25, DRAWER_HANDLE_Y_CLOSED + 0.02),
+        (drw_x - 0.25, drw_y0 + 0.02),
         0.50,
-        0.40,
+        0.36,
         facecolor="#4a5568",
         edgecolor="#1a202c",
         linewidth=2.0,
@@ -78,8 +81,8 @@ def draw_workbench_state(ax: plt.Axes, env: MiniWorkbenchEnv, env_idx: int = 0, 
     )
     ax.add_patch(cab)
     lock_color = "#38a169" if unlocked else "#e53e3e"
-    ax.add_patch(Circle((DRAWER_X + 0.17, DRAWER_HANDLE_Y_CLOSED + 0.34), 0.04, facecolor=lock_color, edgecolor="#1a202c", zorder=6))
-    ax.text(DRAWER_X - 0.03, DRAWER_HANDLE_Y_CLOSED + 0.34, "UNLOCKED" if unlocked else "LOCKED", ha="center", va="center", fontsize=7, color="white", zorder=6)
+    ax.add_patch(Circle((drw_x + 0.17, drw_y0 + 0.30), 0.04, facecolor=lock_color, edgecolor="#1a202c", zorder=6))
+    ax.text(drw_x - 0.03, drw_y0 + 0.30, "UNLOCKED" if unlocked else "LOCKED", ha="center", va="center", fontsize=7, color="white", zorder=6)
 
     # Drawer handle
     handle_xy = env._handle_pos()[env_idx]
@@ -102,10 +105,11 @@ def draw_workbench_state(ax: plt.Axes, env: MiniWorkbenchEnv, env_idx: int = 0, 
         ax.text(sw_b_xy[0], sw_b_xy[1], "B", ha="center", va="center", fontsize=7, fontweight="bold", zorder=4)
 
     # Switch A
+    sw_a_xy = env.sw_a_pos[env_idx]
     sw_a_on = env.sw_a[env_idx] > 0.5
     ax.add_patch(
         Circle(
-            (SW_A_POS[0], SW_A_POS[1]),
+            (sw_a_xy[0], sw_a_xy[1]),
             0.08,
             facecolor="#38a169" if sw_a_on else "#cbd5e0",
             edgecolor="#2d3748",
@@ -113,13 +117,14 @@ def draw_workbench_state(ax: plt.Axes, env: MiniWorkbenchEnv, env_idx: int = 0, 
             zorder=3,
         )
     )
-    ax.text(SW_A_POS[0], SW_A_POS[1], "SwA", ha="center", va="center", fontsize=7, fontweight="bold", zorder=4)
+    ax.text(sw_a_xy[0], sw_a_xy[1], "SwA", ha="center", va="center", fontsize=7, fontweight="bold", zorder=4)
 
     # Button C (distractor)
+    btn_xy = env.btn_c_pos[env_idx]
     btn_on = env.button_c[env_idx] > 0.5
     ax.add_patch(
         Circle(
-            (BUTTON_C_POS[0], BUTTON_C_POS[1]),
+            (btn_xy[0], btn_xy[1]),
             0.075,
             facecolor="#805ad5" if btn_on else "#e2e8f0",
             edgecolor="#2d3748",
@@ -127,13 +132,16 @@ def draw_workbench_state(ax: plt.Axes, env: MiniWorkbenchEnv, env_idx: int = 0, 
             zorder=3,
         )
     )
-    ax.text(BUTTON_C_POS[0], BUTTON_C_POS[1], "Btn", ha="center", va="center", fontsize=7, zorder=4)
+    ax.text(btn_xy[0], btn_xy[1], "Btn", ha="center", va="center", fontsize=7, zorder=4)
 
     # Slider (distractor)
-    ax.plot([SLIDER_X_MIN, SLIDER_X_MAX], [SLIDER_Y, SLIDER_Y], color="#a0aec0", linewidth=5.0, solid_capstyle="round", zorder=2)
+    sx0 = float(env.slider_x_min[env_idx])
+    sx1 = float(env.slider_x_max[env_idx])
+    sy = float(env.slider_y[env_idx])
+    ax.plot([sx0, sx1], [sy, sy], color="#a0aec0", linewidth=5.0, solid_capstyle="round", zorder=2)
     sl_xy = env._slider_pos_xy()[env_idx]
     ax.add_patch(Rectangle((sl_xy[0] - 0.045, sl_xy[1] - 0.055), 0.09, 0.11, facecolor="#4299e1", edgecolor="#1a365d", linewidth=1.5, zorder=3))
-    ax.text(0.45, SLIDER_Y - 0.12, "Slider", ha="center", va="top", fontsize=8, color="#2b6cb0")
+    ax.text(0.5 * (sx0 + sx1), sy - 0.12, "Slider", ha="center", va="top", fontsize=8, color="#2b6cb0")
 
     # Block (only if visible)
     if bool(env._block_visible()[env_idx]):

@@ -162,23 +162,104 @@ bonus per macro-step.
    clipping SIL ratios is worth testing if SIL is paired with decaying RND on
    harder tasks.
 
+## Randomized Fixture Layouts (Both Stages, `research/mini_workbench_rand_v1.csv`)
+
+To test whether global Decaying RND degrades when every episode presents a brand-new
+workbench geometry (mirroring moved cabinets/trays on SO-101), we randomized all five
+fixture mounts per episode across collision-free zones (`OBS_DIM = 31`, adding Switch A,
+Button C, and Tray coordinates) in **both** Stage 1 and Stage 2, and added two hybrid
+bonuses designed for randomized scenes:
+
+- **`ppo_episodic_gated` (Success-Gated RE3):** multiplies within-episode RE3 novelty by
+  `clip(1 - rolling_train_sr / 0.50, 0, 1)` so it keeps RE3's fast layout-invariant
+  discovery and smoothly shuts off once the task starts converting.
+- **`ppo_noveld` (Decaying NovelD):** `max(0, norm_rnd(s') - 0.6 * norm_rnd(s)) * ep_novelty(s')`,
+  subtracting static per-episode layout error while preserving decaying interaction spikes.
+
+**Stage 1 randomized pretraining** (`hidden=256`, `LayerNorm` trunk + per-skill output
+readout, `slide_bar` release rule, 900 updates / 4.61M steps, 144.4 s): **84.5% mean**
+16-tick atomic success (`flip_switch_a` 94.5%, `open_drawer` 96.1%, `close_drawer` 95.3%,
+`pick_block` 91.4%, `place_in_tray` 89.1%, `flip_switch_b` 81.3%, `slide_bar` 78.9%,
+`toggle_button_c` 49.2%). Open-loop 1-shot oracle composition: **85.9%** on 4-step
+(random prior **0.440%**, 22/5,000 eps) and **65.6%** on 5-step (random prior **0.065%**,
+13/20,000 eps).
+
+### Randomized Task 1: `unlock_open_pick_place` (4-step, 5 seeds, 600k steps)
+
+| Method | Disc. | Med. 1st Win | Conv. ≥80% | Med. ΔSteps→80% | Med. Wins→80% | Peak | Final (last 3) | Late Distractor | Late Intr. |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Scratch PPO (no Stage 1) | 0/5 | — | 0/5 | — | — | 0.00 | 0.00 | 0.0% | 0.0000 |
+| PPO (plain transfer) | 5/5 | 101k | 5/5 | 97k | 71 | 0.83 | 0.83 | 0.0% | 0.0000 |
+| PPO + SIL (success replay) | 5/5 | 101k | 5/5 | 55k | 39 | 0.83 | 0.83 | 0.0% | 0.0000 |
+| PPO + RND (decaying) | 5/5 | 27k | 5/5 | 46k | 85 | 0.83 | 0.83 | 0.0% | 0.0017 |
+| PPO + RND (batch-norm) | 5/5 | 27k | 5/5 | 48k | 78 | 0.85 | 0.81 | 5.1% | 0.0521 |
+| PPO + Episodic (RE3) | 5/5 | 31k | 5/5 | 97k | 393 | 0.84 | 0.83 | 1.0% | 0.0984 |
+| **PPO + Gated RE3** | **5/5** | **31k** | **5/5** | **58k** | **151** | **0.83** | **0.83** | **0.0%** | **0.0000** |
+| **PPO + Decaying NovelD** | **5/5** | **21k** | **5/5** | **41k** | **39** | **0.83** | **0.82** | **0.0%** | **0.0010** |
+| PPO + RND + SIL | 5/5 | 27k | 5/5 | 45k | 78 | 0.83 | 0.83 | 0.0% | 0.0018 |
+| Off-policy SAC + RND + SucReplay | 5/5 | 21k | 4/5 | 70k | 214 | 0.79 | 0.78 | 7.2% | 0.0040 |
+
+### Randomized Task 2: `double_lock_pick_place` (5-step, 5 seeds, 600k steps; solved gate ≥55% given 65.6% open-loop oracle)
+
+| Method | Disc. | Med. 1st Win | Solved ≥55% | Med. ΔSteps→55% | Peak | Final (last 3) | Late Distractor | Late Intr. |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Scratch PPO (no Stage 1) | 0/5 | — | 0/5 | — | 0.00 | 0.00 | 0.0% | 0.0000 |
+| PPO (plain transfer) | 2/5 | 306k | 1/5 | 324k | 0.14 | 0.14 | 43.8% | 0.0000 |
+| PPO + SIL (success replay) | 2/5 | 306k | 1/5 | 62k | 0.22 | 0.16 | 41.4% | 0.0000 |
+| PPO + RND (decaying) | 5/5 | 42k | 5/5 | 38k | 0.70 | 0.66 | 0.6% | 0.0023 |
+| PPO + RND (batch-norm) | 5/5 | 42k | 5/5 | 65k | 0.68 | 0.64 | 5.1% | 0.0513 |
+| PPO + Episodic (RE3) | 5/5 | 28k | 5/5 | 81k | 0.69 | 0.65 | 4.1% | 0.0908 |
+| **PPO + Gated RE3** | **5/5** | **28k** | **5/5** | **90k** | **0.70** | **0.68** | **0.2%** | **0.0000** |
+| PPO + Decaying NovelD | 5/5 | 46k | 5/5 | 52k | 0.68 | 0.65 | 1.4% | 0.0014 |
+| PPO + RND + SIL | 5/5 | 42k | 5/5 | 55k | 0.68 | 0.66 | 0.5% | 0.0023 |
+| Off-policy SAC + RND + SucReplay | 2/5 | 131k | 1/5 | 219k | 0.22 | 0.21 | 26.5% | 0.0042 |
+
+### Randomized-Layout Findings
+
+1. **Global Decaying RND survived 10-dim pose randomization.** Its late residual bonus
+   settled ~15–20× higher than on fixed layouts (`0.0017–0.0023` vs. `0.0001`), yet still
+   decayed cleanly enough to solve **5/5** on both randomized chains (`0.0–0.6%` late
+   distractors, `3.7×`–`7.3×` faster discovery than plain PPO).
+2. **Success-Gated RE3 fixed ungated RE3 cleanly.** Keeping the exact same fastest 5-step
+   discovery (`28k`), gating RE3 by rolling success shut the bonus completely off to
+   `0.0000`, achieved the **highest 5-step final eval (`0.68`, beating the 65.6% open-loop
+   oracle via closed-loop retries)**, cut 4-step conversion wins by 62% (`151` vs. `393`),
+   and cut 5-step late distractors 20× (`0.2%` vs. `4.1%`).
+3. **Decaying NovelD lowered the randomized-layout residual floor** (`0.0010–0.0014`) and
+   matched or beat plain RND on 4-step discovery (`21k`) and conversion (`41k`, `39` wins).
+4. **SIL accelerated randomized conversion sharply when discovery succeeded** (`55k` vs.
+   `97k` on 4-step; `62k` vs. `324k` on 5-step), while `RND (batch-norm)` again kept a
+   flat `~0.052` bonus with `5.1%` late distractors on both chains.
+
 ## Reproducing
 
 ```bash
 # Run unit & smoke tests
 .venv/bin/pytest -q tests/mini_workbench/
 
-# Stage 1: train atomic multi-task policy (~98s)
+# Stage 1 (fixed layout, ~98s)
 .venv/bin/python -m mini_workbench.atomic --out outputs/mini_workbench/stage1 --seed 0 --updates 800
 
-# Stage 2: run 100-run multi-seed benchmark (~2m 45s on 10 CPU workers)
+# Stage 1 (randomized fixture layouts, ~144s)
+.venv/bin/python -m mini_workbench.atomic --out outputs/mini_workbench/stage1_rand --seed 0 --hidden 256 --updates 900 --randomize-layout
+
+# Stage 2: run 100-run fixed-layout benchmark (~2m 45s on 10 CPU workers)
 .venv/bin/python -m mini_workbench.run_benchmark \
   --tasks unlock_open_pick_place double_lock_pick_place \
   --seeds 0 1 2 3 4 --steps 600000 --eval-every 24000 --workers 10 \
   --out outputs/mini_workbench/benchmark_v2
 
-# Print tables and generate figures
+# Stage 2: run 100-run randomized-layout benchmark (~2m 45s on 10 CPU workers)
+.venv/bin/python -m mini_workbench.run_benchmark \
+  --atomic-ckpt outputs/mini_workbench/stage1_rand/atomic_policy.pt --randomize-layout \
+  --tasks unlock_open_pick_place double_lock_pick_place \
+  --methods scratch_ppo ppo ppo_sil ppo_rnd ppo_rnd_batchnorm ppo_episodic ppo_episodic_gated ppo_noveld ppo_rnd_sil sac_rnd_suc \
+  --seeds 0 1 2 3 4 --steps 600000 --eval-every 24000 --workers 10 \
+  --out outputs/mini_workbench/benchmark_rand_v1
+
+# Print tables and generate figures + HTML explainer
 .venv/bin/python -m mini_workbench.plot_results \
-  outputs/mini_workbench/benchmark_v2/benchmark_results.json \
-  --out outputs/mini_workbench/benchmark_v2/plots
+  outputs/mini_workbench/benchmark_rand_v1/benchmark_results.json \
+  --out outputs/mini_workbench/benchmark_rand_v1/plots
+.venv/bin/python -m mini_workbench.build_explainer
 ```

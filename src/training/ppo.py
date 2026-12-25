@@ -19,6 +19,13 @@ from src.metrics.episodes import Episodes, first_event
 from src.training.visual_curiosity import VisualCuriosity
 
 
+def marginal_kl(old_mean, old_logstd, mean, logstd):
+    """Exact per-tick Gaussian KL summed over action dims, independent of AR(1) rho."""
+    old_var = (2*old_logstd).exp()
+    new_var = (2*logstd).exp()
+    return (logstd - old_logstd + (old_var + (old_mean-mean).square())/(2*new_var) - .5).sum(-1).mean()
+
+
 def adapt_lr(lr, kl, p, *, stopped=False):
     """Adjust Adam LR from post-step KL without coupling to wall-clock time."""
     if stopped or (kl is not None and kl > 2*p.desired_kl):
@@ -260,6 +267,7 @@ class PPO:
                                      center_by_tick=self.p.center_by_tick, groups=groups)
         batch = TensorDict(dict(
             rgb=images, state=state, critic=critic, action=act,
+            old_mean=mean, old_logstd=logstd,
             value_target=returns.unsqueeze(-1), advantage=advantage.unsqueeze(-1)),
             batch_size=rew.shape, device=rew.device).flatten(0, 1)
         batch["loc"], batch["scale"] = action_params(
@@ -306,6 +314,7 @@ class PPO:
         batches_per_epoch = len(batch) // p.batch
         stats = []
         kls = []
+        marginal_kls = []
         epoch_kls = []
         stopped = False
         for step, (sample, positions) in enumerate(minibatches(batch, net.sequence, p)):
@@ -334,12 +343,15 @@ class PPO:
                 loss = loss + self.memory_weight*memory_loss
                 row["memory_loss"] = memory_loss.detach()
             with torch.no_grad():
-                # Keep the nonnegative KL estimator used by historical audits.
+                # Keep the nonnegative conditional KL estimator for historical audits,
+                # and drive KL-adaptive LR / early stopping from exact marginal KL so
+                # targets do not shrink by (1 - rho^2) under AR(1) exploration.
                 dist = self.loss_fn.actor_network.get_dist(sample)
                 log_ratio = dist.log_prob(sample["action"])-sample["action_log_prob"]
                 kl = (log_ratio.expm1()-log_ratio).mean()
+                mkl = marginal_kl(sample["old_mean"], sample["old_logstd"], mean, logstd)
             row.update(loss=loss.detach(), std=logstd.detach().exp().mean(), kl=kl,
-                       entropy=losses["entropy"].detach().mean(),
+                       marginal_kl=mkl, entropy=losses["entropy"].detach().mean(),
                        clip_fraction=losses["clip_fraction"].detach())
             opt.zero_grad(set_to_none=True)
             loss.backward()
@@ -352,7 +364,8 @@ class PPO:
             opt.step()
             if step > 0:
                 kls.append(kl)
-                epoch_kls.append(kl)
+                marginal_kls.append(mkl)
+                epoch_kls.append(mkl)
             if (step + 1) % batches_per_epoch == 0:
                 if epoch_kls and torch.stack(epoch_kls).mean().item() > p.kl_stop:
                     stopped = True
@@ -361,9 +374,10 @@ class PPO:
         result = dict(zip(row, torch.stack(stats).mean(0), strict=True))
         effective_kl = None
         if kls:
-            mean_kl = torch.stack(kls).mean()
-            result["kl"] = mean_kl
-            effective_kl = mean_kl.item()
+            result["kl"] = torch.stack(kls).mean()
+            mean_mkl = torch.stack(marginal_kls).mean()
+            result["marginal_kl"] = mean_mkl
+            effective_kl = mean_mkl.item()
         result["kl_stopped"] = torch.tensor(float(stopped), device=net.logstd.device)
         if self.rehearsal:
             result["imitation_mse"], result["archive_return"] = self.rehearsal.update(net, opt, p.grad_clip)

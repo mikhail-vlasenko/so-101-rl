@@ -34,37 +34,47 @@ def _ortho_init(layer: nn.Linear, gain: float) -> nn.Linear:
 
 
 class AtomicSkillPolicy(nn.Module):
-    """Single multi-task continuous actor-critic conditioned on skill one-hot."""
+    """Single multi-task continuous actor-critic with shared trunk and per-skill readout."""
 
-    def __init__(self, obs_dim: int = OBS_DIM, num_skills: int = NUM_SKILLS, act_dim: int = ACT_DIM, hidden: int = 128) -> None:
+    def __init__(self, obs_dim: int = OBS_DIM, num_skills: int = NUM_SKILLS, act_dim: int = ACT_DIM, hidden: int = 192) -> None:
         super().__init__()
         self.obs_dim = obs_dim
         self.num_skills = num_skills
         self.act_dim = act_dim
         in_dim = obs_dim + num_skills
 
-        self.actor_net = nn.Sequential(
+        self.actor_trunk = nn.Sequential(
             _ortho_init(nn.Linear(in_dim, hidden), np.sqrt(2.0)),
+            nn.LayerNorm(hidden),
             nn.Tanh(),
             _ortho_init(nn.Linear(hidden, hidden), np.sqrt(2.0)),
+            nn.LayerNorm(hidden),
             nn.Tanh(),
-            _ortho_init(nn.Linear(hidden, act_dim), 0.01),
         )
+        self.actor_heads = _ortho_init(nn.Linear(hidden, num_skills * act_dim), 0.01)
         # Per-skill learnable log-std so each atomic skill tightens cleanly
         self.log_std = nn.Parameter(torch.full((num_skills, act_dim), -0.5))
 
         self.critic_net = nn.Sequential(
             _ortho_init(nn.Linear(in_dim, hidden), np.sqrt(2.0)),
+            nn.LayerNorm(hidden),
             nn.Tanh(),
             _ortho_init(nn.Linear(hidden, hidden), np.sqrt(2.0)),
+            nn.LayerNorm(hidden),
             nn.Tanh(),
             _ortho_init(nn.Linear(hidden, 1), 1.0),
         )
 
+    def _actor_mean(self, x: torch.Tensor, skill_idx: torch.Tensor) -> torch.Tensor:
+        h = self.actor_trunk(x)
+        all_means = self.actor_heads(h).view(-1, self.num_skills, self.act_dim)
+        gather_idx = skill_idx.view(-1, 1, 1).expand(-1, 1, self.act_dim)
+        return torch.tanh(all_means.gather(1, gather_idx).squeeze(1))
+
     def _dist_and_value(self, obs: torch.Tensor, skill_idx: torch.Tensor) -> tuple[Normal, torch.Tensor]:
         one_hot = torch.nn.functional.one_hot(skill_idx, num_classes=self.num_skills).to(obs.dtype)
         x = torch.cat([obs, one_hot], dim=-1)
-        mean = torch.tanh(self.actor_net(x))
+        mean = self._actor_mean(x, skill_idx)
         log_std = self.log_std[skill_idx].clamp(-1.8, 0.3)
         std = log_std.exp()
         return Normal(mean, std), self.critic_net(x).squeeze(-1)
@@ -73,7 +83,7 @@ class AtomicSkillPolicy(nn.Module):
     def act_deterministic(self, obs: torch.Tensor, skill_idx: torch.Tensor) -> torch.Tensor:
         one_hot = torch.nn.functional.one_hot(skill_idx, num_classes=self.num_skills).to(obs.dtype)
         x = torch.cat([obs, one_hot], dim=-1)
-        return torch.tanh(self.actor_net(x))
+        return self._actor_mean(x, skill_idx)
 
     def sample_and_value(
         self, obs: torch.Tensor, skill_idx: torch.Tensor
@@ -109,6 +119,7 @@ class Stage1Config:
     ppo_epochs: int = 4
     minibatch_size: int = 512
     hidden: int = 192
+    randomize_layout: bool = False
 
 
 @torch.no_grad()
@@ -117,12 +128,19 @@ def evaluate_atomic_policy(
     episodes_per_skill: int = 64,
     seed: int = 999,
     max_steps: int = 16,
+    randomize_layout: bool = False,
 ) -> dict[str, float]:
     """Measure deterministic end-of-macro-step success rate of each atomic skill."""
     policy.eval()
     results: dict[str, float] = {}
     for s_idx, skill_name in enumerate(ATOMIC_SKILLS):
-        env = MiniWorkbenchEnv(num_envs=episodes_per_skill, task_name=skill_name, seed=seed + s_idx, max_steps=max_steps)
+        env = MiniWorkbenchEnv(
+            num_envs=episodes_per_skill,
+            task_name=skill_name,
+            seed=seed + s_idx,
+            max_steps=max_steps,
+            randomize_layout=randomize_layout,
+        )
         obs = env.reset()
         skill_t = torch.full((episodes_per_skill,), s_idx, dtype=torch.long)
         last_success = np.zeros(episodes_per_skill, dtype=bool)
@@ -142,7 +160,12 @@ def train_atomic_policy(cfg: Stage1Config, out_dir: str | Path) -> dict[str, obj
     np.random.seed(cfg.seed)
 
     envs = [
-        MiniWorkbenchEnv(num_envs=cfg.envs_per_skill, task_name=skill, seed=cfg.seed * 100 + i)
+        MiniWorkbenchEnv(
+            num_envs=cfg.envs_per_skill,
+            task_name=skill,
+            seed=cfg.seed * 100 + i,
+            randomize_layout=cfg.randomize_layout,
+        )
         for i, skill in enumerate(ATOMIC_SKILLS)
     ]
     total_envs = cfg.envs_per_skill * NUM_SKILLS
@@ -244,7 +267,12 @@ def train_atomic_policy(cfg: Stage1Config, out_dir: str | Path) -> dict[str, obj
                 optimizer.step()
 
         if update % 50 == 0 or update == cfg.num_updates:
-            eval_res = evaluate_atomic_policy(policy, episodes_per_skill=64, seed=1000 + update)
+            eval_res = evaluate_atomic_policy(
+                policy,
+                episodes_per_skill=64,
+                seed=1000 + update,
+                randomize_layout=cfg.randomize_layout,
+            )
             mean_sr = float(np.mean(list(eval_res.values())))
             min_sr = float(np.min(list(eval_res.values())))
             elapsed = time.perf_counter() - t0
@@ -255,7 +283,13 @@ def train_atomic_policy(cfg: Stage1Config, out_dir: str | Path) -> dict[str, obj
                 flush=True,
             )
 
-    final_eval = evaluate_atomic_policy(policy, episodes_per_skill=128, seed=7777, max_steps=16)
+    final_eval = evaluate_atomic_policy(
+        policy,
+        episodes_per_skill=128,
+        seed=7777,
+        max_steps=16,
+        randomize_layout=cfg.randomize_layout,
+    )
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
     ckpt_path = out_path / "atomic_policy.pt"
@@ -268,12 +302,14 @@ def train_atomic_policy(cfg: Stage1Config, out_dir: str | Path) -> dict[str, obj
             "act_dim": ACT_DIM,
             "skills": list(ATOMIC_SKILLS),
             "seed": cfg.seed,
+            "randomize_layout": cfg.randomize_layout,
             "eval_16ticks": final_eval,
         },
         ckpt_path,
     )
     summary = {
         "checkpoint": str(ckpt_path),
+        "randomize_layout": cfg.randomize_layout,
         "elapsed_sec": time.perf_counter() - t0,
         "total_steps": cfg.num_updates * T * total_envs,
         "eval_16ticks": final_eval,
@@ -302,8 +338,15 @@ def main() -> None:
     parser.add_argument("--out", type=str, default="outputs/mini_workbench/stage1")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--updates", type=int, default=500)
+    parser.add_argument("--hidden", type=int, default=192)
+    parser.add_argument("--randomize-layout", action="store_true")
     args = parser.parse_args()
-    cfg = Stage1Config(seed=args.seed, num_updates=args.updates)
+    cfg = Stage1Config(
+        seed=args.seed,
+        num_updates=args.updates,
+        hidden=args.hidden,
+        randomize_layout=args.randomize_layout,
+    )
     summary = train_atomic_policy(cfg, args.out)
     print(json.dumps(summary, indent=2))
 

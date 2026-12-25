@@ -8,7 +8,7 @@ GROUPS = {
     "progress": {"iteration", "seconds", "steps", "sps", "active_steps", "skipped_batches",
                  "episodes", "episodes_per_second", "active_fraction"},
     "ppo": {"loss", "policy_loss", "value_loss", "entropy", "clip_fraction", "gradient_norm",
-            "explained_variance", "kl", "kl_stopped", "lr", "std", "geometry_loss",
+            "explained_variance", "kl", "marginal_kl", "kl_stopped", "lr", "std", "geometry_loss",
             "segmentation_loss", "memory_loss"},
     "exploration": {"bonus", "visual_signal", "prediction_loss", "imitation_mse", "archive_return"},
     "curriculum": {"easy_fraction", "easy_success", "workspace_success", "curriculum_level",

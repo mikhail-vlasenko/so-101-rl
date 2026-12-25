@@ -96,6 +96,7 @@ footer {padding:28px 0 48px;font-size:13.5px;color:var(--muted)}
     <div class="brand">SO-101 RL <span>PPO Trainer Explainer · 24 Dec 2026</span></div>
     <nav>
       <a href="#primer">0. PPO Refresher</a>
+      <a href="#cond-kl">Conditional vs. Marginal KL</a>
       <a href="#kl">1. KL &amp; LR Thermostat</a>
       <a href="#spread">2. Std Collapse</a>
       <a href="#multitask">3. Multi-Task Norm</a>
@@ -272,6 +273,56 @@ footer {padding:28px 0 48px;font-size:13.5px;color:var(--muted)}
       </svg>
       <figcaption><strong>Left:</strong> Why we want AR(1) exploration—smooth motions instead of white-noise jitter. <strong>Right:</strong> Why AR(1) needs KL control—conditioning on <code>a_{t-1}</code> narrows the Gaussian by 2.3×, multiplying KL and policy-gradient sensitivity by <code>1 / (1 − 0.9²) = 5.26×</code>.</figcaption>
     </figure>
+
+    <div id="cond-kl" class="card info" style="margin-top:24px;border-top-color:var(--sea)">
+      <h4>Conditional KL vs. Marginal KL — and why mixing them up matters</h4>
+      <p>
+        With correlated AR(1) noise, there are actually <strong>two different KL numbers</strong> you can measure for the exact same policy update, and confusing them can silently throttle training by 5×:
+      </p>
+      <div class="grid-2" style="margin-top:14px">
+        <div class="card" style="background:#faf9f4">
+          <span class="badge good">Marginal KL · π(a_t)</span>
+          <h3>Per-tick distribution, ignoring history</h3>
+          <p>
+            Compares the ordinary per-tick Gaussian <code>N(μ_old, σ_old²)</code> against
+            <code>N(μ_new, σ_new²)</code>. This answers: <em>“if I freeze the robot at state s_t,
+            how much did its action distribution move?”</em>
+          </p>
+          <p>
+            Textbook PPO targets (<strong><code>KL ≈ 0.01 – 0.02</code></strong>) are written for
+            <strong>marginal KL</strong>.
+          </p>
+        </div>
+        <div class="card" style="background:#faf9f4">
+          <span class="badge bad">Conditional KL · π(a_t | a_{t-1})</span>
+          <h3>Innovation step, given the previous action</h3>
+          <p>
+            To keep PPO strictly on-policy with AR(1) noise, <code>action_params()</code> scores
+            each tick's action conditioned on the previous action: a narrower bell curve with
+            variance <code>(1 − ρ²)σ²</code>. Because <code>log π(a_t | a_{t-1})</code> lives on
+            that narrower curve, the logged <code>ppo/kl</code> is <strong>conditional KL</strong>:
+          </p>
+          <p><span class="math">KL_cond ≈ KL_marginal / (1 − ρ²) = 5.26 × KL_marginal  (at ρ = 0.9)</span></p>
+        </div>
+      </div>
+
+      <div class="callout" style="margin-top:16px">
+        <strong>What our Colab A/B control proved (25 Dec 2026):</strong>
+        When we first plugged textbook marginal targets (<code>desired_kl = 0.015</code> in Exp 1,
+        <code>0.025</code> in Exp 4) directly into a controller reading <strong>conditional</strong>
+        <code>ppo/kl</code>, we accidentally forced <em>marginal</em> KL down to
+        <code>0.003 – 0.005</code>—throttling Adam's LR to <code>2.6–4.7e-5</code> and stalling
+        nominal Lift at <strong>62.9% – 64.3%</strong> (25M steps). Running the exact same
+        single-CNN GRU with original linear LR (<code>pre-ppo-control</code>) naturally operated at
+        <code>KL_cond ≈ 0.05 – 0.09</code> (i.e. <strong><code>KL_marginal ≈ 0.010 – 0.017</code></strong>)
+        and hit <strong>451/512 (88.1%)</strong> nominal!
+        <br><br>
+        <strong>Rule of thumb:</strong> Keep the KL thermostat apples-to-apples with <code>ρ</code>—either
+        compute the thermostat's KL on the <strong>marginal</strong> Gaussian <code>(mean, scale)</code>
+        so <code>0.015</code> means the same policy step for every <code>ρ</code>, or scale a
+        conditional target by <code>1 / (1 − ρ²)</code> (<code>~0.075</code> at <code>ρ = 0.9</code>).
+      </div>
+    </div>
   </section>
 
   <!-- SECTION 1: KL & LR -->
