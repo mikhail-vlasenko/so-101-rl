@@ -59,11 +59,12 @@ def test_goal_every_tick_and_one_visual_path(tmp_path, recipe, layers, goals):
     batch = TensorDict(dict(rgb=net.prepare(rgb), state=state, critic=torch.rand(6, 56),
                             action=action, valid=valid, advantage=torch.randn(6, 1),
                             value_target=torch.randn(6, 1), labels=labels,
-                            loc=loc, scale=scale), batch_size=[6], device="cpu")
+                            loc=loc, scale=scale, old_mean=mean, old_logstd=logstd),
+                       batch_size=[6], device="cpu")
     batch["action_log_prob"] = learner.loss_fn.actor_network.get_dist(batch).log_prob(action)
     opt = torch.optim.Adam([*net.parameters(), *decoder.parameters()])
     stats = learner.update(opt, batch, decoder, w.hiwonder.segmentation_weight)
-    assert stats["kl"] < 1e-5 and stats["segmentation_loss"].isfinite()
+    assert stats["kl"] < 1e-5 and stats["marginal_kl"] < 1e-5 and stats["segmentation_loss"].isfinite()
     assert (net.gru.weight_ih_l0.grad[:, -goals:].norm(dim=0) > 0).all()
     for param in (net.image[0].weight, decoder.decoder[0].weight):
         assert param.grad.norm() > 0
