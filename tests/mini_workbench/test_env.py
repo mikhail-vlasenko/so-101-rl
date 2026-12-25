@@ -1,0 +1,167 @@
+"""Tests for the Mini-Workbench vectorized continuous environment."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from mini_workbench.env import (
+    ATOMIC_SKILLS,
+    BUTTON_C_POS,
+    COMPOSITIONAL_TASKS,
+    DRAWER_OPEN_THRESH,
+    HOLD_BLOCK,
+    HOLD_HANDLE,
+    HOLD_NONE,
+    OBS_DIM,
+    SW_A_POS,
+    TRAY_CENTER,
+    MiniWorkbenchEnv,
+)
+
+
+def _move_to(env: MiniWorkbenchEnv, target: np.ndarray, grip_cmd: float, max_ticks: int = 25) -> None:
+    """Deterministic helper controller to steer env 0 to a target 2D point."""
+    for _ in range(max_ticks):
+        delta = target - env.ee_pos[0]
+        dist = float(np.linalg.norm(delta))
+        act = np.zeros((env.num_envs, 3), dtype=np.float32)
+        if dist > 1e-4:
+            act[0, :2] = np.clip(delta / 0.14, -1.0, 1.0)
+        act[0, 2] = grip_cmd
+        env.step(act, auto_reset=False)
+        if dist < 0.03:
+            break
+
+
+def test_obs_shape_and_masking_when_drawer_closed() -> None:
+    env = MiniWorkbenchEnv(num_envs=8, task_name="unlock_open_pick_place", seed=42)
+    obs = env.get_obs()
+    assert obs.shape == (8, OBS_DIM)
+    assert np.all(np.isfinite(obs))
+    # Drawer locked & closed: Switch B and Block must be hidden (masked to 0)
+    assert np.all(obs[:, 9] == 0.0)   # drawer_unlocked == 0
+    assert np.all(obs[:, 11] == 0.0)  # sw_b_visible == 0
+    assert np.all(obs[:, 12:15] == 0.0)
+    assert np.all(obs[:, 15] == 0.0)  # block_visible == 0
+    assert np.all(obs[:, 16:18] == 0.0)
+
+
+def test_locked_drawer_cannot_open_before_switch_a() -> None:
+    env = MiniWorkbenchEnv(num_envs=1, task_name="unlock_open_pick_place", seed=1)
+    # Approach handle with open gripper, close to grasp, pull downward
+    _move_to(env, env._handle_pos()[0], grip_cmd=-1.0)
+    env.step(np.array([[0.0, 0.0, 1.0]], dtype=np.float32), auto_reset=False)
+    assert env.holding[0] == HOLD_HANDLE
+
+    for _ in range(10):
+        env.step(np.array([[0.0, -1.0, 1.0]], dtype=np.float32), auto_reset=False)
+
+    assert env.drawer_pos[0] < 0.10
+    assert not env._block_visible()[0]
+
+
+def test_scripted_full_4step_chain_gives_terminal_sparse_reward_only() -> None:
+    env = MiniWorkbenchEnv(num_envs=1, task_name="unlock_open_pick_place", seed=7)
+    rewards = []
+
+    def step_act(ax: float, ay: float, ag: float) -> tuple[np.ndarray, float, bool]:
+        obs, rew, done, _ = env.step(np.array([[ax, ay, ag]], dtype=np.float32), auto_reset=False)
+        rewards.append(float(rew[0]))
+        return obs, float(rew[0]), bool(done[0])
+
+    # Step 1: flip Switch A (must be unlocked)
+    for _ in range(25):
+        delta = SW_A_POS - env.ee_pos[0]
+        if np.linalg.norm(delta) < 0.04:
+            break
+        ax, ay = np.clip(delta / 0.14, -1.0, 1.0)
+        step_act(float(ax), float(ay), -1.0)
+    step_act(0.0, 0.0, 1.0)
+    step_act(0.0, 0.0, 1.0)
+    assert env.sw_a[0] == 1.0
+    assert env._drawer_unlocked()[0]
+
+    # Step 2: release gripper, approach handle, grasp, pull open
+    step_act(0.0, 0.0, -1.0)
+    step_act(0.0, 0.0, -1.0)
+    for _ in range(25):
+        delta = env._handle_pos()[0] - env.ee_pos[0]
+        if np.linalg.norm(delta) < 0.04:
+            break
+        ax, ay = np.clip(delta / 0.14, -1.0, 1.0)
+        step_act(float(ax), float(ay), -1.0)
+    step_act(0.0, 0.0, 1.0)
+    assert env.holding[0] == HOLD_HANDLE
+    for _ in range(6):
+        step_act(0.0, -1.0, 1.0)
+    assert env.drawer_pos[0] >= DRAWER_OPEN_THRESH
+    assert env._block_visible()[0]
+
+    # Step 3: release handle, move to revealed block, grasp block
+    step_act(0.0, 0.0, -1.0)
+    step_act(0.0, 0.0, -1.0)
+    assert env.holding[0] == HOLD_NONE
+    for _ in range(20):
+        delta = env.block_pos[0] - env.ee_pos[0]
+        if np.linalg.norm(delta) < 0.04:
+            break
+        ax, ay = np.clip(delta / 0.14, -1.0, 1.0)
+        step_act(float(ax), float(ay), -1.0)
+    step_act(0.0, 0.0, 1.0)
+    assert env.holding[0] == HOLD_BLOCK
+
+    # Step 4: carry block to goal tray, verify holding does NOT score yet, then release
+    for _ in range(25):
+        delta = TRAY_CENTER - env.ee_pos[0]
+        if np.linalg.norm(delta) < 0.04:
+            break
+        ax, ay = np.clip(delta / 0.14, -1.0, 1.0)
+        step_act(float(ax), float(ay), 1.0)
+    assert sum(rewards) == 0.0  # held block cannot score!
+
+    _, final_r, final_done = step_act(0.0, 0.0, -1.0)
+    if not final_done:
+        _, final_r, final_done = step_act(0.0, 0.0, -1.0)
+
+    assert final_done
+    assert final_r == 1.0
+    assert all(r == 0.0 for r in rewards[:-1])
+
+
+def test_closed_fist_cannot_vacuum_grasp_block() -> None:
+    env = MiniWorkbenchEnv(num_envs=1, task_name="pick_block", seed=3)
+    env.grip[0] = 1.0
+    # Move onto block while keeping gripper already closed
+    _move_to(env, env.block_pos[0], grip_cmd=1.0)
+    assert env.holding[0] == HOLD_NONE
+
+
+def test_button_c_is_edge_triggered() -> None:
+    env = MiniWorkbenchEnv(num_envs=1, task_name="open_and_flip", seed=0)
+    _move_to(env, BUTTON_C_POS, grip_cmd=-1.0)
+    # Press once
+    env.step(np.array([[0.0, 0.0, 1.0]], dtype=np.float32), auto_reset=False)
+    assert env.button_c[0] == 1.0
+    # Staying closed on button should NOT flicker it back off
+    env.step(np.array([[0.0, 0.0, 1.0]], dtype=np.float32), auto_reset=False)
+    assert env.button_c[0] == 1.0
+    # Release and press again SHOULD toggle back off
+    env.step(np.array([[0.0, 0.0, -1.0]], dtype=np.float32), auto_reset=False)
+    env.step(np.array([[0.0, 0.0, -1.0]], dtype=np.float32), auto_reset=False)
+    env.step(np.array([[0.0, 0.0, 1.0]], dtype=np.float32), auto_reset=False)
+    assert env.button_c[0] == 0.0
+
+
+@pytest.mark.parametrize("task_name", list(ATOMIC_SKILLS) + list(COMPOSITIONAL_TASKS))
+def test_all_tasks_step_and_autoreset(task_name: str) -> None:
+    env = MiniWorkbenchEnv(num_envs=16, task_name=task_name, seed=0)
+    rng = np.random.default_rng(123)
+    for _ in range(50):
+        acts = rng.uniform(-1.0, 1.0, size=(16, 3)).astype(np.float32)
+        obs, rew, done, info = env.step(acts, auto_reset=True)
+        assert obs.shape == (16, OBS_DIM)
+        assert rew.shape == (16,)
+        assert done.shape == (16,)
+        assert np.all(np.isfinite(obs))
+        assert np.all(np.isfinite(rew))

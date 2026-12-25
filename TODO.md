@@ -138,3 +138,15 @@
 
 - Review pacing with a new viewer and revise unclear beats within the duration
   limit. Decide whether to include a synchronized real camera and cloud insert.
+
+## Mini-workbench exploration
+
+- Test decaying/success-gated episodic novelty (RE3) against decaying RND on
+  `double_lock_pick_place` to check whether gating eliminates late distractor
+  detours and retention collapses while keeping RE3's faster discovery.
+- Add end-to-end low-level continuous fine-tuning (or residual continuous
+  actions) in Stage 2 under shifted fixture poses so compositional transfer
+  must adapt both skill sequencing and continuous manipulation.
+- Test decoupled intrinsic/extrinsic Q-heads (or higher-entropy exploration
+  policy) for off-policy Discrete SAC on 5-step `double_lock_pick_place` to
+  isolate why single-Q `SAC + RND` discovered only 1/5 seeds.
