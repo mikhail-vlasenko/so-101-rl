@@ -230,6 +230,89 @@ def extract_run_archive(archive: Path, dest: Path) -> None:
         tf.extractall(dest, members=members, filter="data")
 
 
+def run_on_session(
+    session: str,
+    *,
+    root: Path,
+    repo_url: str,
+    revision: str,
+    run_name: str,
+    train_args: list[str],
+    no_eval: bool = False,
+    exec_timeout: float = 0.0,
+) -> Path:
+    """Execute one training (+ optional eval) job on an already-ready Colab session."""
+    local_policies_dir = root / "outputs" / "policies"
+    local_run_dir = local_policies_dir / run_name
+    if local_run_dir.exists():
+        raise FileExistsError(f"Local run directory already exists: {local_run_dir}")
+
+    remote_script = root / "colab" / "remote_run.py"
+    if not remote_script.is_file():
+        raise FileNotFoundError(f"Missing remote runner: {remote_script}")
+
+    wandb_key = local_wandb_api_key()
+    wandb_mode = "online" if wandb_key else "disabled"
+    if not wandb_key and os.environ.get("WANDB_MODE") != "disabled":
+        print(
+            "[colab-submit] No local W&B key found (set WANDB_API_KEY or run `wandb login`); "
+            "running with WANDB_MODE=disabled.",
+            flush=True,
+        )
+
+    with tempfile.TemporaryDirectory(prefix="so101-colab-") as tmp:
+        tmp_dir = Path(tmp)
+        out_tar = tmp_dir / "run_output.tar.gz"
+
+        if wandb_key:
+            netrc_file = tmp_dir / "wandb.netrc"
+            netrc_file.write_text(
+                "".join(
+                    f"machine {host}\n  login user\n  password {wandb_key}\n"
+                    for host in WANDB_NETRC_HOSTS
+                ),
+                encoding="utf-8",
+            )
+            os.chmod(netrc_file, 0o600)
+            run_checked(
+                ["colab", "upload", "-s", session, str(netrc_file), "/content/.wandb.netrc"]
+            )
+
+        run_checked(
+            [
+                "colab",
+                "exec",
+                "-s",
+                session,
+                "--timeout",
+                str(exec_timeout),
+                "--env",
+                f"SO101_REPO_URL={repo_url}",
+                "--env",
+                f"SO101_REVISION={revision}",
+                "--env",
+                f"SO101_RUN_NAME={run_name}",
+                "--env",
+                f"SO101_TRAIN_ARGS_JSON={json.dumps(train_args)}",
+                "--env",
+                f"SO101_SKIP_EVAL={'1' if no_eval else '0'}",
+                "--env",
+                f"SO101_WANDB_MODE={wandb_mode}",
+                "-f",
+                str(remote_script),
+            ]
+        )
+        run_checked(
+            ["colab", "download", "-s", session, "/content/run_output.tar.gz", str(out_tar)]
+        )
+
+        local_policies_dir.mkdir(parents=True, exist_ok=True)
+        extract_run_archive(out_tar, local_policies_dir)
+
+    print(f"[colab-submit] Results downloaded to {local_run_dir}", flush=True)
+    return local_run_dir
+
+
 def main(argv: list[str] | None = None) -> None:
     args, train_args = parse_args(sys.argv[1:] if argv is None else argv)
 
@@ -246,91 +329,38 @@ def main(argv: list[str] | None = None) -> None:
     timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     run_name = args.run_name or f"colab-{gpu_slug}-{timestamp}"
 
-    local_policies_dir = root / "outputs" / "policies"
-    local_run_dir = local_policies_dir / run_name
+    local_run_dir = root / "outputs" / "policies" / run_name
     if local_run_dir.exists():
         raise FileExistsError(f"Local run directory already exists: {local_run_dir}")
 
-    remote_script = root / "colab" / "remote_run.py"
-    if not remote_script.is_file():
-        raise FileNotFoundError(f"Missing remote runner: {remote_script}")
-
     print(f"[colab-submit] Target {revision[:12]} from {repo_url}", flush=True)
 
-    wandb_key = local_wandb_api_key()
-    wandb_mode = "online" if wandb_key else "disabled"
-    if not wandb_key and os.environ.get("WANDB_MODE") != "disabled":
-        print(
-            "[colab-submit] No local W&B key found (set WANDB_API_KEY or run `wandb login`); "
-            "running with WANDB_MODE=disabled.",
-            flush=True,
-        )
-
     created_session = False
-    with tempfile.TemporaryDirectory(prefix="so101-colab-") as tmp:
-        tmp_dir = Path(tmp)
-        out_tar = tmp_dir / "run_output.tar.gz"
-
-        try:
-            if not args.reuse_session:
-                allocate_session(
-                    session,
-                    args.gpu,
-                    retry_wait=args.retry_wait,
-                    alloc_timeout=args.alloc_timeout,
-                )
-                created_session = True
-
-            if wandb_key:
-                netrc_file = tmp_dir / "wandb.netrc"
-                netrc_file.write_text(
-                    "".join(
-                        f"machine {host}\n  login user\n  password {wandb_key}\n"
-                        for host in WANDB_NETRC_HOSTS
-                    ),
-                    encoding="utf-8",
-                )
-                os.chmod(netrc_file, 0o600)
-                run_checked(
-                    ["colab", "upload", "-s", session, str(netrc_file), "/content/.wandb.netrc"]
-                )
-
-            run_checked(
-                [
-                    "colab",
-                    "exec",
-                    "-s",
-                    session,
-                    "--timeout",
-                    str(args.exec_timeout),
-                    "--env",
-                    f"SO101_REPO_URL={repo_url}",
-                    "--env",
-                    f"SO101_REVISION={revision}",
-                    "--env",
-                    f"SO101_RUN_NAME={run_name}",
-                    "--env",
-                    f"SO101_TRAIN_ARGS_JSON={json.dumps(train_args)}",
-                    "--env",
-                    f"SO101_SKIP_EVAL={'1' if args.no_eval else '0'}",
-                    "--env",
-                    f"SO101_WANDB_MODE={wandb_mode}",
-                    "-f",
-                    str(remote_script),
-                ]
+    try:
+        if not args.reuse_session:
+            allocate_session(
+                session,
+                args.gpu,
+                retry_wait=args.retry_wait,
+                alloc_timeout=args.alloc_timeout,
             )
-            run_checked(
-                ["colab", "download", "-s", session, "/content/run_output.tar.gz", str(out_tar)]
-            )
-        finally:
-            if not args.keep and (created_session or args.reuse_session):
-                print(f"[colab-submit] Stopping Colab session '{session}'...", flush=True)
-                subprocess.run(["colab", "stop", "-s", session], check=False)
+            created_session = True
 
-        local_policies_dir.mkdir(parents=True, exist_ok=True)
-        extract_run_archive(out_tar, local_policies_dir)
+        run_on_session(
+            session,
+            root=root,
+            repo_url=repo_url,
+            revision=revision,
+            run_name=run_name,
+            train_args=train_args,
+            no_eval=args.no_eval,
+            exec_timeout=args.exec_timeout,
+        )
+    finally:
+        if not args.keep and (created_session or args.reuse_session):
+            print(f"[colab-submit] Stopping Colab session '{session}'...", flush=True)
+            subprocess.run(["colab", "stop", "-s", session], check=False)
 
-    print(f"[colab-submit] Results downloaded to {local_run_dir}", flush=True)
     run_checked(["colab", "usage"])
 
 

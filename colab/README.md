@@ -46,7 +46,37 @@ python3 colab/submit.py --gpu L4 -- lift.updates=10
 python3 colab/submit.py --gpu L4 --session so101-l4 --keep -- lift.updates=10
 python3 colab/submit.py --gpu L4 --session so101-l4 --reuse-session --keep -- lift.seconds=300
 colab stop -s so101-l4
+
+# Queue multiple runs on one warm VM with automatic idle stop (recommended for batches)
+python3 colab/queue.py add --gpu L4 --run-name exp-a -- recipe=staged_drive
+python3 colab/queue.py add --gpu L4 --run-name exp-b -- recipe=composition
+python3 colab/queue.py run --gpu L4 --idle-minutes 5   # use 0 to stop immediately after batch
+python3 colab/queue.py status
 ```
+
+## Queueing multiple runs (`colab/queue.py`)
+
+Colab Pro allows **one active GPU session at a time**, and provisioning a fresh
+VM can hit temporary `HTTP 503` shortages plus ~2 minutes of cold setup. For
+multi-run batches (or interactive follow-up runs), prefer `colab/queue.py` over
+manual `--keep` / `--reuse-session` calls:
+
+- **`add`** validates the pushed revision and target output folder immediately,
+  then writes a FIFO job spec to `outputs/colab_queue/pending/`. You can keep
+  calling `add` from any shell or agent while a worker is already running.
+- **`run --gpu L4`** allocates one VM (using the 50-minute capacity retry
+  budget), runs all pending jobs for that GPU back-to-back on the same warm VM,
+  and downloads each completed run to `outputs/policies/<run_name>/` right
+  away. A failed job moves to `outputs/colab_queue/failed/` without stranding
+  the VM or blocking later jobs.
+- **Idle auto-stop (`--idle-minutes 5`, default):** When `pending/` empties,
+  the worker holds the warm VM for 5 minutes (polling every 5 s) so you can
+  inspect W&B and enqueue another run with zero `503` risk. If no new job
+  arrives before the wall-clock deadline—or on `Ctrl-C`, `SIGTERM`, or crash—a
+  `finally` handler always calls `colab stop` and prints `colab usage`. Pass
+  `--idle-minutes 0` when queueing a batch before stepping away.
+- **`status` / `clear`** inspect all four queue folders (`pending`, `running`,
+  `done`, `failed`) or remove unstarted jobs from `pending/`.
 
 Pass `--no-eval` to skip `src.eval`, `--revision <ref>` to run a specific
 published commit, or `--exec-timeout` to cap silent periods (default `0`
@@ -75,7 +105,8 @@ fast. Always verify `colab sessions` shows no stray VMs when using `--keep`.
   execution, so keep the local launcher running until completion and download
   results at the end.
 - Runs stream directly to W&B online when a local `WANDB_API_KEY` or
-  `~/.netrc` (`api.wandb.ai`) entry is present (`colab/submit.py` stages a
-  temporary `0600` netrc on the VM and removes it on exit). Pass
-  `WANDB_MODE=disabled` or `wandb.enabled=false` to skip logging, or backfill
-  a downloaded folder later with `python -m src.metrics.wandb outputs/policies/<run-name>`.
+  `~/.netrc` (`api.forge.coreweave.com` or `api.wandb.ai`) entry is present
+  (`colab/submit.py` stages a temporary `0600` netrc on the VM and removes it
+  on exit). Pass `WANDB_MODE=disabled` or `wandb.enabled=false` to skip
+  logging, or backfill a downloaded folder later with
+  `python -m src.metrics.wandb outputs/policies/<run-name>`.

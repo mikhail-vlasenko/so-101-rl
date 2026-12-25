@@ -147,6 +147,25 @@ Check the published revision, monitor jobs and inspect failures yourself.
 Improve the shared scripts and [setup guide](snellius/README.md)
 as you go so future experiments take fewer manual steps.
 
+### Colab (optional)
+
+Run experiments on Google Colab **only with the user's authorization**. Follow
+[colab/README.md](colab/README.md). Commit and push the target revision to
+`origin` first. Colab Pro allows one active GPU session at a time.
+
+- **Default to the queue worker** (`colab/queue.py`) instead of manually
+  juggling `--keep`, `--reuse-session`, `503` retries, or `colab stop`:
+  enqueue jobs with `python3 colab/queue.py add --gpu L4 --run-name <name> -- <hydra args>`
+  and start a worker with `python3 colab/queue.py run --gpu L4` (retries
+  `503`/capacity errors for 50 min, reuses one warm VM across jobs, downloads
+  each run immediately, holds the VM warm for `--idle-minutes 5` by default so
+  follow-ups skip `503`s, and guarantees `colab stop` on idle timeout, failure,
+  or signal). Pass `--idle-minutes 0` to stop immediately after the last job,
+  or `add` more jobs while a worker is already running.
+- For a single one-off run, `python3 colab/submit.py --gpu L4 -- <hydra args>`
+  also retries capacity errors for 50 min and stops the VM on exit.
+- Check `colab sessions` and `colab usage` if a launcher is killed abruptly.
+
 ## Stack
 
 Hydra + MuJoCo Warp + TorchRL (PPO) + W&B (`mvlasenko/robot-arm`), conda env
