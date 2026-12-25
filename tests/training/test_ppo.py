@@ -175,6 +175,7 @@ def test_named_metrics_mask_finished_worlds():
     stats = learner.update(torch.optim.Adam(net.parameters()), batch)
     assert stats["std"] > 0 and stats["kl"] >= 0 and stats["loss"].isfinite()
     assert stats["kl_stopped"].item() == 0.
+    assert stats["geometry_loss"].isfinite() and stats["geometry_loss"] >= 0
 
 
 def test_per_task_advantage_normalization_balances_unequal_reward_scales():

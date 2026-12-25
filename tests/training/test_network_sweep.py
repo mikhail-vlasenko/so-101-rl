@@ -48,7 +48,7 @@ def test_saved_architecture(tmp_path, recipe):
     mean, _, visual, _, _ = net(rgb, state)
     inputs = torch.cat((visual, state), dim=1).unsqueeze(0)
     hidden, _ = net.gru(inputs)
-    torch.testing.assert_close(mean, net.actor(hidden[0]))
+    torch.testing.assert_close(mean, net.actor(torch.cat((hidden[0], visual, state), dim=1)))
     torch.testing.assert_close(mean, expected.mean(rgb, state))
 
 

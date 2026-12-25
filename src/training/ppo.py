@@ -309,7 +309,7 @@ class PPO:
         epoch_kls = []
         stopped = False
         for step, (sample, positions) in enumerate(minibatches(batch, net.sequence, p)):
-            mean, recurrent, _, _, logstd, logits = net.forward_prepared(
+            mean, recurrent, visual, _, logstd, logits = net.forward_prepared(
                 sample["rgb"], sample["state"], steps=net.sequence, positions=positions,
                 decoder=decoder if weight else None)
             sample["loc"], sample["scale"] = action_params(
@@ -320,6 +320,10 @@ class PPO:
             if p.value_weight:
                 loss = loss + losses["loss_critic"]
                 row["value_loss"] = losses["loss_critic"].detach()
+            if net.geometry is not None and p.geometry_weight:
+                geometry_loss = (net.geometry(visual)-sample["critic"][:, -8:]).square().mean()
+                loss = loss + p.geometry_weight*geometry_loss
+                row["geometry_loss"] = geometry_loss.detach()
             if weight:
                 segmentation_loss = decoder.loss(logits, sample["labels"])
                 loss = loss + weight*segmentation_loss

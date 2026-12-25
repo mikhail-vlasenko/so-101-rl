@@ -37,7 +37,7 @@ def test_goal_every_tick_and_one_visual_path(tmp_path, recipe, layers, goals):
         # Compare with a GRU given complete observations and zero initial memory.
         inputs = torch.cat((features, state), dim=1).view(3, 2, -1)
         output, _ = net.gru(inputs)
-        torch.testing.assert_close(net.actor(output.flatten(0, 1)), expected)
+        torch.testing.assert_close(net.actor(torch.cat((output.flatten(0, 1), features, state), dim=1)), expected)
         # Change only the final instruction for a still-active world.
         altered = state.clone()
         altered[-1, 24:] = 0

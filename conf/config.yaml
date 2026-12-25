@@ -405,4 +405,5 @@ lift:
       episodes: 32  # best trajectories retained by external episode return
     grad_clip: 1.0
     value_weight: 0.5
+    geometry_weight: 0.35  # training-only alignment regression from visual features (skipped on sort/sensors_only)
     entropy: 0.0005
