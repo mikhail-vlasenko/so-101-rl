@@ -22,7 +22,7 @@ This workstream isolates **task encoding for zero-shot generalization**:
 
 ## 2. Existing Codebase & Local Environment
 
-- **Environment:** `mini_workbench/env.py` (`MiniWorkbenchEnv`, `OBS_DIM = 31`, `ACT_DIM = 3`, supports `randomize_layout=True`, 8 atomic skills + compositional tasks). Feel free to extend/add a clean language-rich environment variant (e.g., multiple objects/colors/zones/containers) if the current 8 skills are too narrow to test real language recombination!
+- **Environment & setup freedom:** `mini_workbench/env.py` (`MiniWorkbenchEnv`, `OBS_DIM = 31`, `ACT_DIM = 3`, `randomize_layout=True`) is just a fast starting point. **Feel completely free to modify, extend, or build a new fast vectorized env and training setup** (new objects, colors/attributes, containers, zones, obs structure, reward/curriculum mechanics)—we don't care about preserving its current internals as long as it stays fast, clean, and genuinely tests zero-shot language generalization well. (If you touch existing modules, keep existing `tests/mini_workbench/` passing, or keep the new env cleanly separated.)
 - **Training & curiosity utilities:** `mini_workbench/flat_transfer.py` (`AR(1) ρ = 0.70`, KL-adaptive LR, `Gated BN-RND`), `mini_workbench/goal_transfer.py`, `mini_workbench/metrics.py`.
 - **Local Python env:** `.venv/` (`torch`, `numpy`, `pytest`, `matplotlib`, `playwright`). Note: `transformers` / `sentence-transformers` are **not yet installed**; install a small frozen text encoder (e.g., `all-MiniLM-L6-v2` or CLIP text) or compare encoders, and **precompute/cache text embeddings** so parallel RL workers incur zero encoder overhead.
 
