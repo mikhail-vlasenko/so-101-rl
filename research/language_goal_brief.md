@@ -1,6 +1,7 @@
 # Research Brief: Language-Embedding Goal Conditioning for Zero-Shot & Sparse-Transfer Manipulation
 
-**Scope:** Local `mini_workbench/` testbed on this M4 Pro VM (12 ARM64 CPU cores, ~1.45M env steps/sec in NumPy). **Do not port to MuJoCo / SO-101 yet**—all findings here inform a later transfer to the real wrist-camera SO-101 arm.
+**Scope:** Local `mini_workbench/` testbed on this M4 Pro VM (12 ARM64 CPU cores, ~1.45M env steps/sec in NumPy). **Do not port to MuJoCo / SO-101 yet**—all findings here inform a later transfer to the real 3D wrist-camera SO-101 arm.
+**Workspace:** Another session is actively working in the main checkout, so **start in a dedicated git worktree** (e.g., `git worktree add -b lang-goals .worktrees/lang-goals HEAD`).
 
 ---
 
@@ -30,24 +31,14 @@ We have completed a 390-run exploration & goal-representation study in `mini_wor
 
 ---
 
-## 3. Core Design Challenge: Sufficient Diversity (Don't Just Memorize 8 Points!)
+## 3. Core Design Challenge: Sufficient Diversity (Think Beyond 8 Points)
 
-A frozen 384-D text encoder over only 8 fixed atomic task strings will degenerate into 8 memorized orthogonal IDs and fail zero-shot. **Plan and build genuine diversity across four axes:**
+A frozen 384-D text encoder over only 8 fixed atomic task strings will degenerate into 8 memorized orthogonal IDs and fail zero-shot. **Treat the axes below as a starting point, not an exhaustive recipe**—actively design additional task, environment, linguistic, and training-time sources of diversity on your own, always asking **what will transfer cleanly to a full 3D wrist-camera manipulation setup (SO-101)** rather than relying on 2D toy shortcuts:
 
-1. **Task & behavioral diversity in Stage 1 (avoiding the 8-point trap):**
-   - Expand Stage 1 beyond the 8 rigid fixed-layout tasks where helpful—e.g., `randomize_layout=True`, richer parameterized atomic goals (slider left/mid/right, switch/button ON vs. OFF, move block to multiple named zones/corners/tray/drawer), AND/OR **short 2-step compositional training tasks** (holding out unseen 2-, 3-, and 4-step combinations for strict zero-shot evaluation!).
-   - Explicitly investigate **hindsight relabeling / hindsight captioning (HER-Lang)**: automatically describing what an episode actually achieved in text (e.g., *"opened drawer"*, *"flipped switch A and opened drawer"*) so the policy learns grounded compositional language rather than fixed scripts.
-2. **Linguistic & prompt-granularity diversity:**
-   - Maintain strict **train vs. held-out paraphrase splits** (synonyms, varied syntax, concise vs. verbose phrasings) to test true semantic grounding vs. string memorization.
-   - Explicitly contrast **prompt granularity** on unseen multi-step tasks:
-     - **Terminal-only prompt:** e.g., *"put the block in the tray"* (tests whether language avoids or repeats `goal_substate`'s myopic attractor!).
-     - **Compositional prompt:** e.g., *"flip switch A, open the drawer, pick up the block, and put it in the tray"* (natural for language—unlike multi-hot, it stays cleanly inside the text-embedding manifold!).
-     - **Abstract / goal-level vs. step-by-step prompts** and **paraphrased unseen chains**.
-3. **Architecture & regularization diversity (tune cleanly, stay bitter-lesson-pilled):**
-   - Compare conditioning mechanisms: simple concat (`[obs, proj(e)]`) vs. **FiLM modulation** (`γ(e) * h + β(e)`) vs. residual/attention conditioning, with **embedding dropout / Gaussian noise / low-rank bottleneck** to prevent overfitting to training sentences.
-   - Compare at least 2 distinct frozen embedding families (or embedding + learned projection vs. bag-of-concepts/compositional control) if practical.
-4. **Statistical & seed rigor:**
-   - Run **≥5 Stage 2 seeds** per condition—and test **multiple Stage 1 seeds** (not just one shared Stage 1 checkpoint) so conclusions reflect pretraining variance too.
+1. **Task & environment diversity in Stage 1:** Expand beyond the 8 rigid atomic skills (e.g., randomized layouts, parameterized/multi-goal tasks, held-out compositional splits, hindsight captioning / HER-Lang, or richer multi-object interactions you invent) so language actually spans a broad behavioral space with realistic 3D analogues.
+2. **Linguistic & prompt-granularity diversity:** Maintain strict **train vs. held-out paraphrase splits**, and contrast **terminal-only prompts** (e.g., *"put the block in the tray"*—testing whether language avoids or repeats `goal_substate`'s myopic attractor) against **compositional prompts** (e.g., *"unlock switch A, open the drawer, pick up the block, and place it in the tray"*), plus any other natural prompting schemes worth testing.
+3. **Architecture & regularization diversity (stay bitter-lesson-pilled):** Explore conditioning designs (e.g., concat vs. FiLM/attention, low-rank projection, embedding dropout/noise, encoder comparisons) and tune them systematically.
+4. **Statistical & seed rigor:** Run **≥5 Stage 2 seeds** per condition and vary **Stage 1 pretraining seeds** too so results reflect pretraining variance, not just Stage 2 rollouts.
 
 ---
 
@@ -68,15 +59,13 @@ Evaluate every candidate along **three clean axes** (keep Discovery, Credit Assi
 
 ---
 
-## 5. Deliverables & Standards
+## 5. Deliverables
 
-Follow `AGENTS.md` conventions (fail fast, single source of truth, no `**kwargs`/`getattr` magic, generated runs/caches/PNGs in ignored `outputs/`, preserve untracked `SO101_WEEK_2026-12-24.md`, verify `pytest` before committing):
-
-1. **Code & tests:** Clean module(s) under `mini_workbench/` (reusing `env.py`, `curiosity.py`, `metrics.py`, `flat_transfer.py`) + unit/smoke tests under `tests/mini_workbench/` (all passing).
+1. **Code & tests:** Clean module(s) under `mini_workbench/` (reusing `env.py`, `curiosity.py`, `metrics.py`, `flat_transfer.py`) + passing pytest suite under `tests/mini_workbench/`.
 2. **Compact data artifacts:** Per-seed summary CSV(s) under `research/` (matching `research/mini_workbench_goal_reps_v1.csv`).
-3. **Comprehensive report:** `research/language_goal_report.md` (and optional graph-first HTML/SVG explainer, visually verified via headless Chromium if HTML) structured for direct forwarding back to the main research thread—covering:
-   - Experimental design & diversity choices made,
+3. **Comprehensive report:** `research/language_goal_report.md` (plus an optional graph-first HTML/SVG explainer, visually verified if HTML) structured to be forwarded directly back to the main research thread—covering:
+   - Experimental plan and the diversity / 3D-transferability choices you made,
    - Zero-shot results (paraphrases, unseen combos, unseen multi-step chains),
    - Multi-seed Stage 2 sparse-transfer curves & bottleneck breakdown vs. `onehot` / `HILP`,
-   - Ablations & hyperparameter/regularization takeaways,
-   - Concrete, honest recommendation on whether and how to bring language embeddings onto the wrist-camera SO-101 arm.
+   - Ablations, failure modes, and tuning takeaways,
+   - Concrete, honest recommendation on whether and how to bring language embeddings onto the full 3D wrist-camera SO-101 arm.
