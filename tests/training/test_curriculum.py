@@ -16,7 +16,7 @@ from src.policy.settings import config
 from src.sim.env import setup, LiftEnv
 from src.tasks.lift import dense_ceiling
 from src.train import arguments
-from src.training.curriculum import Curriculum, apply_level, progress, validate
+from src.training.curriculum import Curriculum, apply_level, lr_fraction, progress, validate
 from src.training.runner import train
 from sysid.fitted_drive import ARM_FIT
 
@@ -65,7 +65,7 @@ def test_fixed_motor_model(recipe):
 
 @pytest.mark.parametrize("override", ["lift.drive_fit=null", "lift.start=close", "lift.gru=true",
                                       "lift.transformer=true", "lift.ppo.base_lr_ratio=0.1",
-                                      "lift.ppo.final_lr=0.00008",
+                                      "lift.ppo.desired_kl=0.015",
                                       "lift.network.extra_convs=1", "lift.alignment=true"])
 def test_removed_training_overrides_are_rejected(override):
     with pytest.raises(ConfigCompositionException):
@@ -134,15 +134,25 @@ def test_one_budget():
     w.seconds = 60
     assert progress(w, 10, 123, 30, 2) == .5
     assert progress(w, 11, 234, 58, 2) is None
+    # Wall-clock budgets decay LR over active steps (lr_steps), never elapsed seconds.
+    w.ppo.lr_steps = 1000
+    assert lr_fraction(w, 10, 250) == pytest.approx(.25)
+    assert lr_fraction(w, 99, 1500) == 1.
     w.total_steps = 300
     assert progress(w, 1, 150, 70, 5) == .5
+    assert lr_fraction(w, 1, 150) == pytest.approx(.5)
     assert progress(w, 2, 301, 80, 5) is None
     w.updates = 3
     with pytest.raises(ValueError, match="either"):
         validate(w)
     w.total_steps = None
     assert progress(w, 2, 300, 80, 5) == 1.
+    assert lr_fraction(w, 1, 999) == pytest.approx(.5)
+    assert lr_fraction(w, 2, 300) == 1.
     assert progress(w, 3, 500, 90, 5) is None
+    w.ppo.lr_steps = 0
+    with pytest.raises(ValueError, match="lr_steps"):
+        validate(w)
 
 
 @pytest.mark.parametrize("key,value", [("threshold", 0), ("threshold", 1.1), ("window_updates", 0),

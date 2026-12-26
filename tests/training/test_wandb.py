@@ -113,13 +113,13 @@ def test_wandb_logger_respects_disabled_flag(tmp_path, monkeypatch):
 
 
 def test_task_metrics_are_comparable():
-    common = dict(success=.5, grasp=.75, steps=4096, peak_z=.125, loss=1., bonus=.025, kl_stopped=1.)
+    common = dict(success=.5, grasp=.75, steps=4096, peak_z=.125, loss=1., bonus=.025, marginal_kl=.02)
     lift = training_metrics(common, "lift")
     drawer = training_metrics(dict(common, drawer_open=.8), "drawer")
     assert drawer.pop("drawer/open") == .8
     assert lift == drawer
     assert lift["train/peak_z_mm"] == 125
-    assert lift["ppo/loss"] == 1 and lift["ppo/kl_stopped"] == 1 and lift["exploration/bonus"] == .025
+    assert lift["ppo/loss"] == 1 and lift["ppo/marginal_kl"] == .02 and lift["exploration/bonus"] == .025
     machine = training_metrics(dict(common, stage="rule", rehearsal_success=.25,
                                     correct_placement=.25), "sponge_machine")
     assert machine["train/success"] == .5 and machine["sponge_machine/rehearsal_success"] == .25

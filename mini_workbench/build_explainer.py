@@ -28,6 +28,15 @@ METHOD_STYLE: dict[str, dict[str, str]] = {
     "sac": {"label": "Off-policy SAC (uniform)", "short": "SAC (uniform)", "color": "#d97706", "dash": "5 4", "group": "sac"},
     "sac_rnd": {"label": "Off-policy SAC + RND", "short": "SAC + RND", "color": "#0284c7", "dash": "7 3 2 3", "group": "sac"},
     "sac_rnd_suc": {"label": "Off-policy SAC + RND + SucReplay", "short": "SAC + RND + Suc", "color": "#0369a1", "dash": "", "group": "sac"},
+    # Flat end-to-end continuous 9-slot methods
+    "scratch_rnd": {"label": "Scratch + RND (decaying)", "short": "Scratch + RND", "color": "#64748b", "dash": "4 3", "group": "scratch"},
+    "scratch_rnd_bn": {"label": "Scratch + RND (batch-norm)", "short": "Scratch + BN-RND", "color": "#94a3b8", "dash": "2 2", "group": "scratch"},
+    "transfer_ppo": {"label": "Transfer PPO (slot 8 zero)", "short": "Transfer PPO", "color": "#1e293b", "dash": "", "group": "ppo"},
+    "transfer_rnd_bn": {"label": "Transfer + BN-RND (ungated)", "short": "Trans. + BN-RND", "color": "#b83b28", "dash": "7 3 2 3", "group": "curiosity"},
+    "transfer_rnd_bn_gated": {"label": "Transfer + Gated BN-RND", "short": "Trans. + Gated BN", "color": "#006e68", "dash": "", "group": "curiosity"},
+    "transfer_rnd": {"label": "Transfer + RND (over-decayed)", "short": "Trans. + RND", "color": "#0284c7", "dash": "5 3", "group": "curiosity"},
+    "transfer_re3_gated": {"label": "Transfer + Gated RE3", "short": "Trans. + Gated RE3", "color": "#b83280", "dash": "2 3", "group": "curiosity"},
+    "transfer_rnd_sil": {"label": "Transfer + RND + SIL", "short": "Trans. + RND + SIL", "color": "#2f855a", "dash": "6 3", "group": "curiosity"},
 }
 
 
@@ -721,12 +730,89 @@ def _svg_randomized_results(rand: dict) -> str:
     return "\n".join(parts)
 
 
+def _svg_flat_curves(flat: dict) -> str:
+    """Two-panel learning curves for flat end-to-end 9-slot continuous transfer (90 runs)."""
+    W, H = 960, 392
+    total_steps = int(flat["total_env_steps"])
+    grid_x = np.linspace(0, total_steps, 60)
+    tasks = [
+        ("open_and_flip", "A · FLAT 2-STEP: open_and_flip (1.6M continuous steps)", 66, 456),
+        ("unlock_open_flip", "B · FLAT 3-STEP: unlock_open_flip (1.6M continuous steps)", 538, 928),
+    ]
+    py0, py1 = 52, 282
+
+    parts = [
+        f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="Flat end-to-end continuous 9-slot learning curves">',
+        f'<rect x="0" y="0" width="{W}" height="{H}" fill="#ffffff"/>',
+    ]
+    for task, title, px0, px1 in tasks:
+        t_runs = [r for r in flat["runs"] if r["summary"]["task"] == task]
+        parts.append(f'<text x="{px0}" y="32" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="11.2" fill="#101d26" font-weight="bold">{html.escape(title)}</text>')
+        parts.append(f'<rect x="{px0}" y="{py0}" width="{px1 - px0}" height="{py1 - py0}" fill="#faf9f4" stroke="#d9dcd7"/>')
+
+        def mx(s: float) -> float:
+            return px0 + (s / total_steps) * (px1 - px0)
+
+        def my(v: float) -> float:
+            return py1 - v * (py1 - py0)
+
+        for frac in (0.0, 0.2, 0.4, 0.6, 0.8, 1.0):
+            yy = my(frac)
+            stroke = "#b83b28" if abs(frac - 0.8) < 1e-6 else "#e3e6e0"
+            dash = ' stroke-dasharray="4 3"' if abs(frac - 0.8) < 1e-6 else ""
+            parts.append(f'<line x1="{px0}" y1="{yy:.1f}" x2="{px1}" y2="{yy:.1f}" stroke="{stroke}" stroke-width="1"{dash}/>')
+            parts.append(f'<text x="{px0 - 8}" y="{yy + 4:.1f}" text-anchor="end" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10.2" fill="#4e6067">{int(frac * 100)}%</text>')
+        parts.append(f'<text x="{px1 - 4}" y="{my(0.8) - 5:.1f}" text-anchor="end" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="9.2" fill="#b83b28">80% gate</text>')
+
+        for k in (0, 400, 800, 1200, 1600):
+            xx = mx(k * 1000.0)
+            parts.append(f'<line x1="{xx:.1f}" y1="{py0}" x2="{xx:.1f}" y2="{py1}" stroke="#eceee9" stroke-width="1"/>')
+            lbl = f"{k / 1000:.1f}M" if k >= 1000 else f"{k}k"
+            parts.append(f'<text x="{xx:.1f}" y="{py1 + 16}" text-anchor="middle" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10.2" fill="#4e6067">{lbl}</text>')
+        parts.append(f'<text x="{(px0 + px1) / 2:.1f}" y="{py1 + 31}" text-anchor="middle" font-family="Liberation Sans,Arial,sans-serif" font-size="10.8" fill="#4e6067">Continuous Environment Steps</text>')
+
+        parts.append(f'<line x1="{px0}" y1="{py1}" x2="{px1}" y2="{py1}" stroke="#101d26" stroke-width="1.2"/>')
+        parts.append(f'<line x1="{px0}" y1="{py0}" x2="{px0}" y2="{py1}" stroke="#101d26" stroke-width="1.2"/>')
+
+        for m in flat["methods"]:
+            m_runs = [r for r in t_runs if r["summary"]["method"] == m]
+            arr = _interp_curves(m_runs, "eval_success", grid_x)
+            mean_v = arr.mean(axis=0)
+            sem_v = arr.std(axis=0) / np.sqrt(max(1, arr.shape[0]))
+            hi = np.clip(mean_v + sem_v, 0.0, 1.0)
+            lo = np.clip(mean_v - sem_v, 0.0, 1.0)
+            st = METHOD_STYLE[m]
+            poly_pts = " ".join(f"{mx(x):.1f},{my(y):.1f}" for x, y in zip(grid_x, hi)) + " " + " ".join(
+                f"{mx(x):.1f},{my(y):.1f}" for x, y in zip(reversed(grid_x), reversed(lo))
+            )
+            line_pts = " ".join(f"{mx(x):.1f},{my(y):.1f}" for x, y in zip(grid_x, mean_v))
+            dash = f' stroke-dasharray="{st["dash"]}"' if st["dash"] else ""
+            sw = "2.9" if m == "transfer_rnd_bn_gated" else "2.0"
+            parts.append(f'<polygon points="{poly_pts}" fill="{st["color"]}" fill-opacity="0.10"/>')
+            parts.append(f'<polyline fill="none" stroke="{st["color"]}" stroke-width="{sw}"{dash} points="{line_pts}"/>')
+
+    leg_y0 = 342
+    col_w = 186
+    for idx, m in enumerate(flat["methods"]):
+        row, col = divmod(idx, 5)
+        lx = 22 + col * col_w
+        ly = leg_y0 + row * 23
+        st = METHOD_STYLE[m]
+        dash = f' stroke-dasharray="{st["dash"]}"' if st["dash"] else ""
+        parts.append(f'<line x1="{lx}" y1="{ly}" x2="{lx + 20}" y2="{ly}" stroke="{st["color"]}" stroke-width="2.5"{dash}/>')
+        parts.append(f'<text x="{lx + 26}" y="{ly + 4}" font-family="Liberation Sans,Arial,sans-serif" font-size="11" fill="#101d26">{html.escape(st["short"])}</text>')
+
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
 def build_explainer(
     stage1_fixed_path: Path,
     stage1_rand_path: Path,
     v1_path: Path,
     v2_path: Path,
     rand_path: Path,
+    flat_path: Path,
     out_html: Path,
 ) -> Path:
     s1_fixed = json.loads(stage1_fixed_path.read_text())
@@ -734,6 +820,7 @@ def build_explainer(
     v1 = json.loads(v1_path.read_text())
     v2 = json.loads(v2_path.read_text())
     rand = json.loads(rand_path.read_text())
+    flat = json.loads(flat_path.read_text())
 
     doc = f"""<!doctype html>
 <html lang="en">
@@ -822,30 +909,32 @@ footer {{padding:20px 0 34px;font-size:12.5px;color:var(--muted)}}
       <a href="#fixed">2. Fixed Layout</a>
       <a href="#hacking">3. Hacking &amp; Seeds</a>
       <a href="#sac">4. Off-Policy SAC</a>
-      <a href="#randomized">5. Randomized Layouts</a>
-      <a href="#takeaways">6. Takeaways</a>
+      <a href="#randomized">5. Randomized</a>
+      <a href="#flat">6. Flat Continuous</a>
+      <a href="#takeaways">7. Takeaways</a>
     </nav>
   </div>
 </header>
 
 <main class="wrap">
   <div class="hero">
-    <div class="kicker">200-Run Local Study · Fixed &amp; Randomized Layouts</div>
+    <div class="kicker">290-Run Local Study · Skill-Transfer &amp; Flat End-to-End Continuous</div>
     <div class="hero-grid">
       <div>
         <h1>Composing atomic skills under <em>sparse rewards</em></h1>
         <p class="lead">
           Given a multi-task atomic manipulation policy (drawers, switches, pick-and-place),
-          what exploration and credit-assignment methods solve unseen 4–5 step chains from
-          <strong>terminal-only reward</strong> without collapsing or reward-hacking curiosity?
+          what exploration and credit-assignment methods solve unseen multi-step chains from
+          <strong>terminal-only reward</strong>—both via skill composition and in a single flat
+          end-to-end continuous network?
         </p>
       </div>
       <div class="summary-box">
-        <div class="badge good">Key Findings · 5 Seeds × 10 Methods × 2 Chains</div>
+        <div class="badge good">Key Findings · 5 Seeds Across 3 Regimes</div>
         <ul>
-          <li><strong>Atomic prior is decisive:</strong> Scratch PPO gets <strong>0/20</strong> discovery; Stage 1 transfer unlocks <strong>100%</strong> of seeds.</li>
-          <li><strong>Decaying RND &amp; Gated RE3 win:</strong> Both solve <strong>10/10</strong> randomized seeds with <strong>0.0–0.6%</strong> distractors; Gated RE3 hits top 5-step final eval (<strong>0.68</strong>).</li>
-          <li><strong>Non-decaying curiosity hacks distractors:</strong> Batch-norm RND (13.3% / 5.1%) and ungated RE3 (20.7% / 4.1%) keep detouring.</li>
+          <li><strong>Atomic prior is decisive—even with a zero-init slot:</strong> On flat 3-step continuous control, <code>Scratch + BN-RND</code> scores <strong>0/5 (0.02)</strong> while <code>Transfer + Gated BN-RND</code> hits <strong>5/5 (1.00)</strong> with <strong>5.9×</strong> faster discovery.</li>
+          <li><strong>Success-gating solves the Goldilocks RND problem:</strong> On per-tick continuous rollouts, fixed-scale RND over-decays before discovery while ungated BN-RND wobbles late; gating BN-RND by rolling SR hits <strong>10/10 (1.00)</strong>.</li>
+          <li><strong>Randomized layouts:</strong> Both fixed-scale RND and <code>Gated RE3</code> solve <strong>10/10</strong> randomized seeds with <strong>0.0–0.6%</strong> distractors.</li>
           <li><strong>SIL fixes conversion, not discovery:</strong> Converts 3/3 discovered fixed 5-step seeds (vs. 1/3 plain PPO) in 5 wins.</li>
         </ul>
       </div>
@@ -853,24 +942,24 @@ footer {{padding:20px 0 34px;font-size:12.5px;color:var(--muted)}}
 
     <div class="metrics">
       <div class="metric">
-        <small>Throughput</small>
-        <strong class="good">1.45M / sec</strong>
-        <small class="muted">100 runs (60M steps) in 2m 45s</small>
+        <small>Flat 3-Step (Zero-Init Slot 8)</small>
+        <strong class="good">0/5 → 5/5 (1.00)</strong>
+        <small class="muted">Scratch BN-RND vs. Transfer Gated BN-RND</small>
       </div>
       <div class="metric">
-        <small>Scratch vs. Transfer</small>
+        <small>Flat 3-Step Discovery Speed</small>
+        <strong class="good">5.9× faster</strong>
+        <small class="muted">127k transfer vs. 745k scratch</small>
+      </div>
+      <div class="metric">
+        <small>Skill-Transfer (Fixed + Rand)</small>
         <strong class="good">0/20 → 20/20</strong>
-        <small class="muted">Fixed + randomized seeds solved</small>
+        <small class="muted">Scratch vs. Transfer + Decaying RND</small>
       </div>
       <div class="metric">
-        <small>5-Step Random Prior</small>
-        <strong class="bad">0.015% / 0.065%</strong>
-        <small class="muted">Fixed / randomized discovery rate</small>
-      </div>
-      <div class="metric">
-        <small>RND Decay vs. BN</small>
-        <strong class="good">300× vs. flat</strong>
-        <small class="muted">0.0001 (fixed) · 0.002 (rand) · 0.052 BN</small>
+        <small>Local Throughput</small>
+        <strong class="good">1.45M / sec</strong>
+        <small class="muted">290 runs (232M steps) on M4 Pro VM</small>
       </div>
     </div>
   </div>
@@ -974,25 +1063,45 @@ footer {{padding:20px 0 34px;font-size:12.5px;color:var(--muted)}}
     </figure>
   </section>
 
-  <!-- SECTION 6: TAKEAWAYS -->
+  <!-- SECTION 6: FLAT END-TO-END CONTINUOUS TRANSFER -->
+  <section id="flat">
+    <div class="kicker">Section 6 · Flat End-to-End Continuous Transfer (90 Runs, No Skill Router)</div>
+    <h2>One 9-slot network fine-tuned end-to-end in continuous space</h2>
+    <p>
+      Matching SO-101's command-conditioned Workbench policy: one flat continuous MLP (<code>obs + one_hot[9] → (dx, dy, grip)</code>) trained on slots 0–7 in Stage 1 (92.6% mean), then fully fine-tuned on zero-initialized slot 8 with <code>AR(1) ρ = 0.70</code> and KL-adaptive LR (1.6M steps/seed).
+    </p>
+    <figure>
+      {_svg_flat_curves(flat)}
+      <figcaption><strong>Left (2-step):</strong> Even plain slot-8 transfer doubles conversion over scratch (4/5 vs. 2/5), and all transfer + curiosity variants hit 5/5. <strong>Right (3-step):</strong> <code>Scratch + BN-RND</code> discovers late (745k) and fails to convert (<strong>0/5</strong>, 0.02 final), whereas <code>Transfer + Gated BN-RND</code> discovers <strong>5.9× faster</strong> (127k) and hits <strong>5/5 = 1.00</strong>.</figcaption>
+    </figure>
+    <figure>
+      {_svg_bottlenecks(flat, "open_and_flip", "FLAT 2-STEP · open_and_flip (5 SEEDS, 1.6M CONTINUOUS STEPS)", 0.80, ("transfer_rnd_bn_gated", "transfer_rnd"))}
+    </figure>
+    <figure>
+      {_svg_bottlenecks(flat, "unlock_open_flip", "FLAT 3-STEP · unlock_open_flip (5 SEEDS, 1.6M CONTINUOUS STEPS)", 0.80, ("transfer_rnd_bn_gated",))}
+      <figcaption><strong>Goldilocks decay finding:</strong> On per-tick continuous rollouts (4,096 frames/update), fixed-scale <code>RND</code> over-fitted to <code>0.0000</code> before 3-step discovery (3/5 solved, 0.46 final). Ungated <code>BN-RND</code> solved 5/5 (127k) with slight late noise (0.95); <strong>Success-Gated BN-RND</strong> kept the 127k discovery and hit <strong>10/10 = 1.00</strong> with zero collapses.</figcaption>
+    </figure>
+  </section>
+
+  <!-- SECTION 7: TAKEAWAYS -->
   <section id="takeaways">
-    <div class="kicker">Section 6 · Takeaways for SO-101</div>
+    <div class="kicker">Section 7 · Takeaways for SO-101</div>
     <h2>What to port back to the robot arm</h2>
     <div class="grid-3">
       <div class="card good">
-        <div class="badge good">1 · Curiosity</div>
-        <h3>Use fixed-scale RND or success-gated RE3</h3>
-        <p>Drop per-batch standardization. Fixed-scale RND survives randomized layouts, and gating RE3 by rolling success keeps its fastest discovery while eliminating late distractor hacking.</p>
+        <div class="badge good">1 · Success-Gated Curiosity</div>
+        <h3>Gate BN-RND or RE3 by rolling success</h3>
+        <p>SO-101 already uses batch-normalized RND and RE3. Multiplying either bonus by <code>clip(1 − sr / 0.5, 0, 1)</code> prevents premature RND decay on high-rate rollouts while eliminating late reward-hacking (<strong>10/10 = 1.00</strong> flat continuous).</p>
       </div>
       <div class="card note">
-        <div class="badge note">2 · Credit Assignment</div>
-        <h3>Pair exploration with gated SIL</h3>
-        <p>SIL turns rare completions into reliable policies (2–5× faster conversion), preventing plain PPO from discarding lucky wins—gate it off once rolling success is high.</p>
+        <div class="badge note">2 · Zero-Init Task Slots Work</div>
+        <h3>Atomic representations transfer without a router</h3>
+        <p>Even with a zero-initialized unused one-hot slot and no play reward, Stage 1 motor features lifted flat 3-step sparse transfer from <strong>0/5 (0.02)</strong> to <strong>5/5 (1.00)</strong> and sped up discovery <strong>5.9×</strong>.</p>
       </div>
       <div class="card good">
-        <div class="badge good">3 · Pretraining</div>
-        <h3>Train atomic skills to maintain &amp; release</h3>
-        <p>Goal-maintenance episodes, clean handle/slider release, and per-skill output readouts were essential for reliable Stage 2 composition under randomized poses.</p>
+        <div class="badge good">3 · Credit Assignment</div>
+        <h3>Pair curiosity with gated SIL</h3>
+        <p>SIL turns rare wins into reliable policies (2–5× faster conversion and prevented the 1/5 collapse on flat <code>transfer_rnd</code>), and gating it off at high rolling success avoids late jitter.</p>
       </div>
     </div>
   </section>
@@ -1001,7 +1110,8 @@ footer {{padding:20px 0 34px;font-size:12.5px;color:var(--muted)}}
 <footer>
   <div class="wrap">
     Generated by <code>mini_workbench/build_explainer.py</code> · Full CSV data in
-    <code>research/mini_workbench_v2.csv</code> and <code>research/mini_workbench_rand_v1.csv</code>.
+    <code>research/mini_workbench_v2.csv</code>, <code>research/mini_workbench_rand_v1.csv</code>, and
+    <code>research/mini_workbench_flat_v1.csv</code>.
   </div>
 </footer>
 
@@ -1046,9 +1156,10 @@ def main() -> None:
     parser.add_argument("--v1", type=Path, default=Path("outputs/mini_workbench/benchmark_v1/benchmark_results.json"))
     parser.add_argument("--v2", type=Path, default=Path("outputs/mini_workbench/benchmark_v2/benchmark_results.json"))
     parser.add_argument("--rand", type=Path, default=Path("outputs/mini_workbench/benchmark_rand_v1/benchmark_results.json"))
+    parser.add_argument("--flat", type=Path, default=Path("outputs/mini_workbench/flat_benchmark_merged/flat_benchmark_results.json"))
     parser.add_argument("--out", type=Path, default=Path("research/mini_workbench_explainer.html"))
     args = parser.parse_args()
-    out = build_explainer(args.stage1_fixed, args.stage1_rand, args.v1, args.v2, args.rand, args.out)
+    out = build_explainer(args.stage1_fixed, args.stage1_rand, args.v1, args.v2, args.rand, args.flat, args.out)
     print(f"Wrote {out} ({out.stat().st_size:,} bytes)")
 
 

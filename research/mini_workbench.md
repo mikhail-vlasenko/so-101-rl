@@ -231,6 +231,26 @@ readout, `slide_bar` release rule, 900 updates / 4.61M steps, 144.4 s): **84.5% 
    `97k` on 4-step; `62k` vs. `324k` on 5-step), while `RND (batch-norm)` again kept a
    flat `~0.052` bonus with `5.1%` late distractors on both chains.
 
+## Flat End-to-End Continuous Transfer (`research/mini_workbench_flat_v1.csv`)
+
+To remove the discrete skill router completely and match SO-101's command-conditioned
+Workbench policy, `mini_workbench/flat_transfer.py` trains ONE flat continuous MLP
+(`obs + task_one_hot[9] → (dx, dy, grip)`, `hidden=128`, 2 hidden layers with
+`LayerNorm`) on slots `0..7` in Stage 1 (**92.6% mean** 24-tick success, 86.6 s) while
+keeping slot `8` strictly zero-initialized. In Stage 2, slot `8` is activated and **all
+weights** are fine-tuned end-to-end with `AR(1) ρ = 0.70` exploration and KL-adaptive LR
+(5 seeds × 9 methods × 2 tasks × 1.6M continuous steps = 90 runs, 144M steps).
+
+- **2-step `open_and_flip`:** `scratch_ppo` 2/5 (0.40) vs. `transfer_ppo` 4/5 (0.80);
+  `scratch_rnd` 4/5 (0.80) vs. `transfer_rnd` / `transfer_rnd_bn_gated` / `transfer_re3_gated`
+  / `transfer_rnd_sil` all **5/5 (1.00 final)**.
+- **3-step `unlock_open_flip`:**
+  - `scratch_ppo`: **0/5** (0.00) · `scratch_rnd`: **2/5** (0.40, 888k 1st win) · `scratch_rnd_bn`: **5/5** discovered (745k) but **0/5** converted (0.02 final).
+  - `transfer_ppo`: **1/5** discovered (1.41M), **0/5** converted (0.03 final).
+  - `transfer_rnd`: **4/5** discovered (706k), **3/5** converted (0.46 final, 1 collapse) — fixed-scale RND updated on 100% of ticks (4,096 frames/update) over-decayed to `0.0000` before 3-step discovery; adding SIL (`transfer_rnd_sil`) removed the collapse (0.57 final).
+  - `transfer_rnd_bn`: **5/5** discovered (**127k**), **5/5** converted (**0.95** final, mild late wobble from non-decaying bonus).
+  - **`transfer_rnd_bn_gated`** (BN-RND × `clip(1 - rolling_sr / 0.50, 0, 1)`): **5/5** discovered (**127k**, **5.9× faster** than `scratch_rnd_bn`), **5/5** converted, **1.00 final** on every seed (**10/10 = 1.00** across both tasks, **0 collapses**).
+
 ## Reproducing
 
 ```bash

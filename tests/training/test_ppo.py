@@ -10,7 +10,7 @@ from tensordict import TensorDict
 
 from src.policy.model import Policy
 from src.policy.settings import config
-from src.training.ppo import PPO, Rehearsal, adapt_lr, marginal_kl, minibatches, objective, targets
+from src.training.ppo import PPO, Rehearsal, marginal_kl, minibatches, objective, targets
 
 
 def test_rehearsal_tracks_top_returns_and_keeps_temporal_order():
@@ -174,7 +174,6 @@ def test_named_metrics_mask_finished_worlds():
     assert metrics["handle_touch"] == 1. and metrics["drawer_open"] == .5
     stats = learner.update(torch.optim.Adam(net.parameters()), batch)
     assert stats["std"] > 0 and stats["kl"] >= 0 and stats["marginal_kl"] >= 0 and stats["loss"].isfinite()
-    assert stats["kl_stopped"].item() == 0.
     assert stats["geometry_loss"].isfinite() and stats["geometry_loss"] >= 0
 
 
@@ -214,41 +213,6 @@ def test_marginal_kl_matches_exact_gaussian_kl_and_ignores_ar1_rho():
     ).sum(-1).mean()
     torch.testing.assert_close(marginal_kl(old_mean, old_logstd, mean, logstd), expected)
     torch.testing.assert_close(marginal_kl(mean, logstd, mean, logstd), torch.tensor(0.), atol=1e-6, rtol=0)
-
-
-def test_adapt_lr_and_kl_early_stop():
-    p = SimpleNamespace(desired_kl=.015, kl_stop=.045, min_lr=1e-5, max_lr=1e-3, kl_factor=1.25)
-    assert adapt_lr(3e-4, .04, p) == pytest.approx(3e-4 / 1.25)
-    assert adapt_lr(3e-4, .005, p) == pytest.approx(3e-4 * 1.25)
-    assert adapt_lr(3e-4, .015, p) == pytest.approx(3e-4)
-    assert adapt_lr(3e-4, None, p) == pytest.approx(3e-4)
-    assert adapt_lr(1.1e-5, .05, p, stopped=True) == pytest.approx(1e-5)
-    assert adapt_lr(9e-4, .001, p) == pytest.approx(1e-3)
-
-    # Trigger an epoch-level marginal KL early stop after epoch 0 and verify LR shrinks.
-    torch.manual_seed(11)
-    w = config(["lift.horizon=2", "lift.episode_ticks=2", "lift.worlds=4",
-                "lift.ppo.batch=4", "lift.ppo.epochs=3", "lift.ppo.lr=0.001",
-                "lift.ppo.desired_kl=0.0001", "lift.ppo.kl_stop=0.0002",
-                "lift.ppo.max_lr=0.01"]).lift
-    net = Policy(w, 24, 48)
-    learner = PPO(net, w.ppo)
-    batch = TensorDict(dict(
-        rgb=torch.rand(8, net.rgb_size, net.rgb_size, 3),
-        state=torch.randn(8, 24),
-        critic=torch.randn(8, 48),
-        action=torch.randn(8, 6),
-        old_mean=torch.full((8, 6), 0.5),
-        old_logstd=torch.full((8, 6), math.log(0.32)),
-        value_target=torch.randn(8, 1),
-        advantage=torch.randn(8, 1),
-        action_log_prob=torch.full((8,), -10.),
-    ), batch_size=[8])
-    opt = torch.optim.Adam(net.parameters(), lr=w.ppo.lr)
-    stats = learner.update(opt, batch)
-    assert stats["kl_stopped"].item() == 1.
-    assert stats["marginal_kl"].item() > w.ppo.kl_stop
-    assert opt.param_groups[0]["lr"] == pytest.approx(w.ppo.lr / w.ppo.kl_factor)
 
 
 def test_critic_gradient_does_not_crush_policy_gradient():
@@ -316,11 +280,3 @@ def test_rehearsal_works_with_privileged_critic_and_fixed_horizon():
     learner.rehearsal.remember(batch, torch.tensor([1., 4., 2., 3.]))
     stats = learner.update(torch.optim.Adam(net.parameters(), lr=w.ppo.lr), batch)
     assert stats["imitation_mse"].isfinite() and stats["archive_return"].item() == pytest.approx(3.5)
-
-
-def test_invalid_kl_adaptive_settings_rejected():
-    w = config().lift
-    net = Policy(w, 24, 48)
-    bad = config(["lift.ppo.desired_kl=0.05", "lift.ppo.kl_stop=0.02"]).lift.ppo
-    with pytest.raises(ValueError, match="KL-adaptive"):
-        PPO(net, bad)

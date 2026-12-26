@@ -93,11 +93,11 @@ footer {padding:28px 0 48px;font-size:13.5px;color:var(--muted)}
 
 <header>
   <div class="wrap">
-    <div class="brand">SO-101 RL <span>PPO Trainer Explainer · 24 Dec 2026</span></div>
+    <div class="brand">SO-101 RL <span>PPO Trainer Explainer · Updated 26 Dec 2026</span></div>
     <nav>
       <a href="#primer">0. PPO Refresher</a>
       <a href="#cond-kl">Conditional vs. Marginal KL</a>
-      <a href="#kl">1. KL &amp; LR Thermostat</a>
+      <a href="#kl">1. LR Schedule &amp; Clipping</a>
       <a href="#spread">2. Std Collapse</a>
       <a href="#multitask">3. Multi-Task Norm</a>
       <a href="#rehearsal">4. Self-Imitation</a>
@@ -120,35 +120,34 @@ footer {padding:28px 0 48px;font-size:13.5px;color:var(--muted)}
         </p>
       </div>
       <div class="summary-box">
-        <div class="badge note">Scope of commit 023b79c</div>
+        <div class="badge note">Current Trainer State · 26 Dec 2026</div>
         <ul>
-          <li><strong>Fixed:</strong> KL-adaptive LR + early stopping, unconditional spread clamping &amp; higher exploration floor, per-task advantage normalization, and un-gated self-imitation rehearsal.</li>
-          <li><strong>Deferred:</strong> Timeout truncation bootstrapping (<code>done[-1] = True</code> in <code>targets()</code>) was intentionally left unchanged for now.</li>
-          <li><strong>Verified:</strong> 200 unit &amp; integration tests passing (including dedicated tests for each bug below).</li>
+          <li><strong>Active fixes:</strong> Step-based LR schedule (decoupled from wall-clock time via <code>lr_fraction</code>), separate actor/critic gradient clipping, unconditional spread clamping (<code>spread_min = 0.05</code>), per-task advantage normalization, un-gated <code>Rehearsal</code>, and dual <code>kl</code> + <code>marginal_kl</code> logging.</li>
+          <li><strong>Deferred:</strong> KL-adaptive LR (paused after Colab A/B runs exposed AR(1) conditional-vs-marginal KL cancellation and shared-LR coupling) and timeout truncation bootstrapping (<code>done[-1] = True</code>).</li>
         </ul>
       </div>
     </div>
 
     <div class="metrics">
       <div class="metric">
-        <small>Observed W&amp;B KL (clip = 0.2)</small>
-        <strong class="bad">0.087 – 0.155</strong>
-        <small class="muted">Healthy target: ~0.015 (5–10× too large)</small>
+        <small>Critic Gradient Dominance</small>
+        <strong class="bad">60× → 1×</strong>
+        <small class="muted">Separate actor vs. critic clip (<code>gnorm</code> 60 → 0.3–1.0)</small>
       </div>
       <div class="metric">
-        <small>Observed Clip Fraction</small>
-        <strong class="bad">35% – 41%</strong>
-        <small class="muted">Workbench runs 30822466 / 30822470</small>
+        <small>AR(1) Smooth-Shift KL Ratio</small>
+        <strong class="good">0.10 – 0.12×</strong>
+        <small class="muted"><code>kl_cond / kl_marg</code> measured live at 15 Hz (c ≈ 0.994)</small>
       </div>
       <div class="metric">
-        <small>AR(1) KL Amplification</small>
-        <strong class="bad">5.26×</strong>
-        <small class="muted">1 / (1 − ρ²) at default ρ = 0.9</small>
+        <small>AR(1) Jagged-Shift KL Ratio</small>
+        <strong class="bad">5.26 – 9.53×</strong>
+        <small class="muted">Only high-frequency / isolated shifts get amplified</small>
       </div>
       <div class="metric">
-        <small>New KL Target / Ceiling</small>
-        <strong class="good">0.015 / 0.045</strong>
-        <small class="muted">desired_kl / kl_stop with adaptive LR</small>
+        <small>LR Schedule Horizon</small>
+        <strong class="good">Steps / Updates</strong>
+        <small class="muted"><code>total_steps</code>, <code>updates</code>, or <code>lr_steps</code> (never seconds)</small>
       </div>
     </div>
   </div>
@@ -197,27 +196,32 @@ footer {padding:28px 0 48px;font-size:13.5px;color:var(--muted)}
         </p>
       </div>
       <div class="card info">
-        <h4>3. The 1/σ² &amp; AR(1) multiplier</h4>
+        <h4>3. How AR(1) changes KL (it depends on smoothness!)</h4>
         <p>
-          For a Gaussian policy with mean <code>μ</code> and std <code>σ</code>, changing the mean
-          by <code>Δμ</code> shifts KL by:
+          In <code>action_params()</code>, conditioning on the previous standardized residual
+          <code>z'_{t-1} = (a_{t-1} − μ'_{t-1}) / σ'_{t-1}</code> shifts the conditional mean by
+          <code>Δloc_t = Δμ_t − ρ(σ_t/σ_{t-1})Δμ_{t-1}</code> while shrinking conditional variance
+          by <code>1 − ρ²</code>:
         </p>
-        <p><span class="math">KL ≈ (Δμ)² / (2 · σ_cond²)</span></p>
+        <p><span class="math">KL_cond / KL_marg = (1 + ρ² − 2ρc) / (1 − ρ²)</span></p>
         <p>
-          Notice <code>σ_cond²</code> in the denominator! Two things shrink <code>σ_cond</code>:
+          where <code>c = Corr(δ_t, δ_{t-1})</code> is the tick-to-tick correlation of the policy
+          mean shift <code>δ_t = Δμ_t / σ_t</code>:
         </p>
         <ul>
-          <li><strong>AR(1) at <code>ρ = 0.9</code>:</strong> Given the previous action, only the
-          <code>0.436σ</code> fresh nudge is random—shrinking variance by <code>1 − 0.9² = 0.19</code>
-          (making KL <strong>5.26× larger</strong>).</li>
-          <li><strong>Training progress:</strong> As <code>σ</code> halves from <code>0.32 → 0.16</code>,
-          the <em>exact same</em> LR produces <strong>4× larger KL</strong>.</li>
+          <li><strong>Smooth shift across 15 Hz frames (<code>c → 1</code>):</strong> subtracting
+          <code>ρΔμ_{t-1}</code> cancels 90% of the shift, making conditional KL up to
+          <strong>19× smaller</strong> (<code>(1−ρ)/(1+ρ) = 0.053</code>).</li>
+          <li><strong>Jagged / high-frequency shift (<code>c = 0</code>):</strong> no cancellation,
+          so conditional KL is <strong>9.53× larger</strong> (or <strong>5.26×</strong> for a single isolated tick).</li>
+          <li><strong>Shrinking <code>σ</code>:</strong> halving <code>σ</code> still quadruples
+          both marginal and conditional KL for the same <code>Δμ</code>.</li>
         </ul>
       </div>
     </div>
 
     <figure>
-      <svg viewBox="0 0 940 270" role="img" aria-label="Visual comparison of independent noise versus AR(1) correlated noise, and why AR(1) narrows the conditional Gaussian and amplifies KL">
+      <svg viewBox="0 0 940 270" role="img" aria-label="Visual comparison of independent noise versus AR(1) correlated noise, and how AR(1) attenuates smooth mean shifts while amplifying jagged ones">
         <rect x="0" y="0" width="940" height="270" fill="#ffffff"/>
 
         <!-- Left half: Time-series trajectory rho=0 vs rho=0.9 -->
@@ -241,251 +245,150 @@ footer {padding:28px 0 48px;font-size:13.5px;color:var(--muted)}
         <line x1="36" y1="236" x2="62" y2="236" stroke="#006e68" stroke-width="3"/>
         <text x="70" y="240" font-family="Arial,sans-serif" font-size="12.5" fill="#101d26"><tspan font-weight="bold">ρ = 0.9 (AR(1)):</tspan> smooth, persistent pushes</text>
 
-        <!-- Right half: Bell curves showing conditional std 1.0*sigma vs 0.436*sigma -->
+        <!-- Right half: Conditional / Marginal KL ratio vs tick-to-tick correlation c -->
         <rect x="480" y="16" width="444" height="238" rx="6" fill="#faf9f4" stroke="#d9dcd7"/>
-        <text x="498" y="40" font-family="JetBrains Mono,monospace" font-size="11.5" fill="#b83b28" font-weight="bold">B · WHY AR(1) AMPLIFIES KL BY 5.26×</text>
+        <text x="498" y="40" font-family="JetBrains Mono,monospace" font-size="11.5" fill="#006e68" font-weight="bold">B · KL_cond / KL_marg VS. UPDATE SMOOTHNESS c (ρ = 0.9)</text>
 
-        <!-- Axis -->
-        <line x1="498" y1="194" x2="906" y2="194" stroke="#101d26" stroke-width="1.2"/>
-        <!-- Wide Gaussian (rho=0, std = sigma) centered at x=650 -->
-        <path d="M 505,194 C 548,194 580,124 650,124 C 720,124 752,194 795,194"
-              fill="rgba(0,110,104,0.12)" stroke="#006e68" stroke-width="2"/>
-        <!-- Narrow Gaussian (rho=0.9 conditional, std = 0.436*sigma) centered at x=650 -->
-        <path d="M 584,194 C 607,194 622,66 650,66 C 678,66 693,194 716,194"
-              fill="rgba(184,59,40,0.16)" stroke="#b83b28" stroke-width="2.4"/>
-        <!-- Shifted narrow Gaussian (after same small delta_mu = +26px) -->
-        <path d="M 610,194 C 633,194 648,66 676,66 C 704,66 719,194 742,194"
-              fill="none" stroke="#b83b28" stroke-width="2" stroke-dasharray="4 3"/>
+        <!-- Log-scale horizontal bar comparison -->
+        <g font-family="JetBrains Mono,monospace" font-size="11" fill="#101d26">
+          <text x="498" y="72" font-weight="bold" fill="#006e68">Smooth shift (c ≈ 0.994, live 15 Hz Lift)</text>
+          <rect x="498" y="80" width="22" height="18" rx="3" fill="#006e68"/>
+          <text x="528" y="93" fill="#006e68" font-weight="bold">0.10 – 0.12× (KL_marg is 8–10× larger!)</text>
 
-        <!-- Delta mu arrow -->
-        <line x1="650" y1="58" x2="676" y2="58" stroke="#101d26" stroke-width="1.8"/>
-        <text x="663" y="53" text-anchor="middle" font-family="JetBrains Mono,monospace" font-size="11" fill="#101d26" font-weight="bold">Δμ</text>
+          <text x="498" y="119" fill="#4e6067">Uniform std change (Δμ = 0)</text>
+          <rect x="498" y="127" width="60" height="18" rx="3" fill="#7f95a0"/>
+          <text x="566" y="140" fill="#4e6067">1.0× (scale ratio cancels)</text>
 
-        <!-- Labels -->
-        <text x="502" y="108" font-family="Arial,sans-serif" font-size="11.5" fill="#006e68"><tspan font-weight="bold">ρ = 0:</tspan> width = σ</text>
-        <text x="502" y="124" font-family="Arial,sans-serif" font-size="11" fill="#4e6067">Same Δμ is tiny</text>
-        <text x="738" y="88" font-family="Arial,sans-serif" font-size="11.5" fill="#b83b28"><tspan font-weight="bold">ρ = 0.9 conditional:</tspan></text>
-        <text x="738" y="104" font-family="Arial,sans-serif" font-size="11" fill="#b83b28">width = 0.436σ (2.3× narrower)</text>
-        <text x="738" y="120" font-family="Arial,sans-serif" font-size="11" fill="#4e6067">Same Δμ → <tspan font-weight="bold" fill="#b83b28">5.26× larger KL</tspan></text>
+          <text x="498" y="166" fill="#b83b28">Isolated single-tick shift (Δμ_{t-1} = 0)</text>
+          <rect x="498" y="174" width="180" height="18" rx="3" fill="#d97254"/>
+          <text x="686" y="187" fill="#b83b28" font-weight="bold">5.26× (1 / (1 − ρ²))</text>
 
-        <text x="498" y="220" font-family="Arial,sans-serif" font-size="12" fill="#101d26">Because <tspan font-family="JetBrains Mono,monospace">action_params()</tspan> scores <tspan font-family="JetBrains Mono,monospace">a_t | a_{t-1}</tspan> on the narrower curve,</text>
-        <text x="498" y="238" font-family="Arial,sans-serif" font-size="12" fill="#101d26">ordinary Adam LRs move the conditional distribution too far per update.</text>
+          <text x="498" y="213" fill="#b83b28">Uncorrelated tick-to-tick jitter (c = 0)</text>
+          <rect x="498" y="221" width="290" height="18" rx="3" fill="#b83b28"/>
+          <text x="796" y="234" fill="#b83b28" font-weight="bold">9.53×</text>
+        </g>
       </svg>
-      <figcaption><strong>Left:</strong> Why we want AR(1) exploration—smooth motions instead of white-noise jitter. <strong>Right:</strong> Why AR(1) needs KL control—conditioning on <code>a_{t-1}</code> narrows the Gaussian by 2.3×, multiplying KL and policy-gradient sensitivity by <code>1 / (1 − 0.9²) = 5.26×</code>.</figcaption>
+      <figcaption><strong>Left:</strong> Why we want AR(1) exploration—smooth motions instead of white-noise jitter. <strong>Right:</strong> Why AR(1) acts like a <em>high-pass filter</em> on KL—subtracting <code>ρΔμ_{t-1}</code> shrinks conditional KL by 8–10× for smooth 15 Hz policy updates while amplifying jagged tick-to-tick shifts up to 9.53×.</figcaption>
     </figure>
 
     <div id="cond-kl" class="card info" style="margin-top:24px;border-top-color:var(--sea)">
-      <h4>Conditional KL vs. Marginal KL — and why mixing them up matters</h4>
+      <h4>Conditional KL vs. Marginal KL — what the exact math and Colab A/B runs proved</h4>
       <p>
-        With correlated AR(1) noise, there are actually <strong>two different KL numbers</strong> you can measure for the exact same policy update, and confusing them can silently throttle training by 5×:
+        With correlated AR(1) noise, there are <strong>two different KL numbers</strong> for the
+        exact same policy update, and they can differ by an <em>order of magnitude in either direction</em>
+        depending on how smoothly the policy shifts across consecutive frames:
       </p>
       <div class="grid-2" style="margin-top:14px">
         <div class="card" style="background:#faf9f4">
           <span class="badge good">Marginal KL · π(a_t)</span>
           <h3>Per-tick distribution, ignoring history</h3>
           <p>
-            Compares the ordinary per-tick Gaussian <code>N(μ_old, σ_old²)</code> against
-            <code>N(μ_new, σ_new²)</code>. This answers: <em>“if I freeze the robot at state s_t,
-            how much did its action distribution move?”</em>
+            Compares <code>N(μ_old, σ_old²)</code> against <code>N(μ_new, σ_new²)</code> directly.
+            Answers: <em>“at a single frozen frame s_t, how far did the policy's mean and spread move?”</em>
           </p>
           <p>
-            Textbook PPO targets (<strong><code>KL ≈ 0.01 – 0.02</code></strong>) are written for
-            <strong>marginal KL</strong>.
+            Logged as <code>ppo/marginal_kl</code>. Completely independent of <code>ρ</code>.
           </p>
         </div>
         <div class="card" style="background:#faf9f4">
-          <span class="badge bad">Conditional KL · π(a_t | a_{t-1})</span>
-          <h3>Innovation step, given the previous action</h3>
+          <span class="badge note">Conditional KL · π(a_t | a_{t-1})</span>
+          <h3>Innovation step — what PPO's ratio actually scores</h3>
           <p>
-            To keep PPO strictly on-policy with AR(1) noise, <code>action_params()</code> scores
-            each tick's action conditioned on the previous action: a narrower bell curve with
-            variance <code>(1 − ρ²)σ²</code>. Because <code>log π(a_t | a_{t-1})</code> lives on
-            that narrower curve, the logged <code>ppo/kl</code> is <strong>conditional KL</strong>:
+            <code>action_params()</code> shifts the conditional mean by
+            <code>Δμ_t − ρ(σ_t/σ_{t-1})Δμ_{t-1}</code> and scales variance by <code>1 − ρ²</code>.
+            Logged as <code>ppo/kl</code>—and this is the exact distribution inside PPO's importance
+            ratio and <code>clip = 0.2</code>, which is why <code>clip_fraction</code> tracks
+            conditional <code>ppo/kl</code>, not <code>marginal_kl</code>.
           </p>
-          <p><span class="math">KL_cond ≈ KL_marginal / (1 − ρ²) = 5.26 × KL_marginal  (at ρ = 0.9)</span></p>
+          <p><span class="math">KL_cond / KL_marg = (1 + ρ² − 2ρc) / (1 − ρ²)</span></p>
         </div>
       </div>
 
       <div class="callout" style="margin-top:16px">
-        <strong>What our Colab A/B control proved (25 Dec 2026):</strong>
-        When we first plugged textbook marginal targets (<code>desired_kl = 0.015</code> in Exp 1,
-        <code>0.025</code> in Exp 4) directly into a controller reading <strong>conditional</strong>
-        <code>ppo/kl</code>, we accidentally forced <em>marginal</em> KL down to
-        <code>0.003 – 0.005</code>—throttling Adam's LR to <code>2.6–4.7e-5</code> and stalling
-        nominal Lift at <strong>62.9% – 64.3%</strong> (25M steps). Running the exact same
-        single-CNN GRU with original linear LR (<code>pre-ppo-control</code>) naturally operated at
-        <code>KL_cond ≈ 0.05 – 0.09</code> (i.e. <strong><code>KL_marginal ≈ 0.010 – 0.017</code></strong>)
-        and hit <strong>451/512 (88.1%)</strong> nominal!
-        <br><br>
-        <strong>Rule of thumb:</strong> Keep the KL thermostat apples-to-apples with <code>ρ</code>—either
-        compute the thermostat's KL on the <strong>marginal</strong> Gaussian <code>(mean, scale)</code>
-        so <code>0.015</code> means the same policy step for every <code>ρ</code>, or scale a
-        conditional target by <code>1 / (1 − ρ²)</code> (<code>~0.075</code> at <code>ρ = 0.9</code>).
+        <strong>What our Colab L4 experiments proved (25 Dec 2026, <code>staged_drive</code> seed 31951):</strong>
+        <ul>
+          <li><strong>Initial hypothesis had the sign backwards:</strong> Treating <code>Δμ_{t-1} = 0</code>
+          suggested conditional KL was <code>5.26×</code> larger than marginal KL. When we actually
+          logged both side-by-side in <code>marginal-kl</code>, real 15 Hz policy updates had
+          <code>kl_cond = 0.0024</code> while <code>marginal_kl = 0.0204</code>—meaning
+          <strong><code>marginal_kl</code> was 8–10× <em>larger</em></strong> (tick-to-tick
+          correlation <code>c ≈ 0.994</code>)!</li>
+          <li><strong>Driving a thermostat from <code>marginal_kl = 0.015</code> starved training:</strong>
+          It pinned <code>kl_cond ≈ 0.0024</code>, <code>clip_fraction ≈ 1.6%</code>, and crushed
+          the shared LR to <code>2.4e-5</code>, stalling workspace success at <code>0.8%</code> at
+          5.2M steps (stopped early).</li>
+          <li><strong>Even conditional <code>desired_kl = 0.015 – 0.025</code> choked shared LR:</strong>
+          Exp 1 (<code>0.015</code>) finished at <strong>62.9%</strong> nominal and Exp 4
+          (<code>0.025</code>, with separate critic clipping) finished at <strong>64.3%</strong>—even
+          though Exp 4 was <em>ahead</em> of the control at iter 90 (<code>6.8%</code> vs <code>5.7%</code>),
+          because cutting the <em>shared</em> LR to <code>5.9e-5</code> also slowed the CNN, GRU,
+          and critic. Meanwhile <code>pre-ppo-control</code> (linear step decay, running naturally at
+          <code>kl_cond = 0.03–0.075</code>, <code>clip_fraction = 22–34%</code>) reached
+          <strong>451/512 (88.1%)</strong> nominal.</li>
+        </ul>
+        <p style="margin-top:10px">
+          <strong>Takeaway:</strong> We paused KL-adaptive LR for now, kept both
+          <code>ppo/kl</code> and <code>ppo/marginal_kl</code> logged for visibility, kept separate
+          actor/critic clipping, and fixed the linear LR schedule so it always decays over
+          <strong>steps/updates</strong>—never wall-clock time.
+        </p>
       </div>
     </div>
   </section>
 
-  <!-- SECTION 1: KL & LR -->
+  <!-- SECTION 1: LR SCHEDULE & SEPARATE CLIPPING -->
   <section id="kl">
-    <div class="kicker">Issue 1 · Step Size &amp; Schedule</div>
-    <h2>Runaway KL spikes and wall-clock LR starvation</h2>
+    <div class="kicker">Issue 1 · Step-Based LR Schedule &amp; Separate Gradient Clipping</div>
+    <h2>Decoupling LR from wall-clock time and stopping critic gradients from crushing the actor</h2>
     <p>
-      Pulling the actual W&amp;B histories from <code>mvlasenko/robot-arm</code> revealed two opposite
-      failures caused by the same root problem—running a blind wall-clock linear LR schedule with
-      no feedback from KL:
+      Two clean, unambiguous fixes from the audit survived A/B testing and stay active on
+      <code>master</code>:
     </p>
     <ul>
-      <li><strong>Over-updating when gradients were sensitive:</strong> On Workbench, Sponge Machine,
-      and Lift continuation, <code>ppo/kl</code> climbed to <code>0.087–0.155</code> and
-      <code>clip_fraction</code> hit <code>35–41%</code> (meaning over a third of all samples were
-      already outside PPO's trust region).</li>
-      <li><strong>Starving when curricula ran long:</strong> On staged Lift (<code>30749996</code>),
-      wall-clock decay burned LR from <code>3.5e-4</code> down to <code>8.8e-5</code> <em>before</em>
-      full domain randomization (<code>curriculum_level = 1.0</code>) even turned on.</li>
+      <li><strong>Step/update-based LR decay (never wall-clock seconds):</strong> Previously,
+      <code>runner.py</code> computed LR decay from <code>progress()</code>, which fell back to
+      <code>elapsed / seconds</code> whenever a run used a timed budget—making LR depend on GPU
+      speed (L4 vs. A100 vs. H100). Now <code>lr_fraction(w, iteration, steps)</code> always decays
+      linearly over <code>total_steps</code>, <code>updates</code>, or <code>ppo.lr_steps</code>
+      (default <code>25M</code> active steps for timed runs), clamped to <code>[0, 1]</code>.</li>
+      <li><strong>Separate actor/encoder vs. critic gradient clipping:</strong> On Lift,
+      <code>value_loss ≈ 21–40</code> produced joint gradient norms of <code>~45–80</code>, while
+      the actor/encoder's own gradient norm was only <code>0.3–1.0</code>. Clipping all parameters
+      together at <code>grad_clip = 1.0</code> scaled down every policy update by ~60× whenever the
+      critic moved. Clipping <code>policy_params</code> and <code>critic_params</code> separately
+      eliminated that coupling immediately (verified in Exp 4: <code>gradient_norm</code> dropped
+      from ~60 to <code>0.3–5.3</code>).</li>
     </ul>
-
-    <figure>
-      <svg viewBox="0 0 920 275" role="img" aria-label="Observed W&amp;B KL spikes compared against the new desired_kl and kl_stop bounds">
-        <rect x="0" y="0" width="920" height="275" fill="#ffffff"/>
-        <line x1="210" y1="25" x2="210" y2="230" stroke="#101d26" stroke-width="1.2"/>
-        <line x1="210" y1="230" x2="880" y2="230" stroke="#101d26" stroke-width="1.2"/>
-        <rect x="210" y="25" width="60" height="205" fill="#e6f3f1"/>
-        <line x1="270" y1="25" x2="270" y2="230" stroke="#006e68" stroke-width="1.8" stroke-dasharray="4 3"/>
-        <line x1="390" y1="25" x2="390" y2="230" stroke="#b83b28" stroke-width="1.8" stroke-dasharray="5 4"/>
-        <g font-family="JetBrains Mono,monospace" font-size="11" fill="#4e6067" text-anchor="middle">
-          <text x="210" y="248">0.00</text>
-          <text x="270" y="18" fill="#006e68" font-weight="bold">desired_kl = 0.015</text>
-          <text x="390" y="18" fill="#b83b28" font-weight="bold">kl_stop = 0.045</text>
-          <text x="410" y="248">0.05</text>
-          <text x="610" y="248">0.10</text>
-          <text x="810" y="248">0.15</text>
-          <text x="545" y="267" fill="#101d26">Observed Peak / Late-Training ppo/kl in W&amp;B</text>
-        </g>
-        <g font-family="Arial,sans-serif" font-size="13" fill="#101d26">
-          <text x="200" y="64" text-anchor="end">Lift +1h DR (30749995)</text>
-          <rect x="210" y="48" width="349" height="24" rx="3" fill="#d97254"/>
-          <text x="568" y="65" font-family="JetBrains Mono,monospace" font-size="12" fill="#b83b28" font-weight="bold">0.087 (std → 0.112)</text>
-
-          <text x="200" y="109" text-anchor="end">Workbench 10-cmd (30822466)</text>
-          <rect x="210" y="93" width="396" height="24" rx="3" fill="#c9543d"/>
-          <text x="615" y="110" font-family="JetBrains Mono,monospace" font-size="12" fill="#b83b28" font-weight="bold">0.099 (clip = 35%)</text>
-
-          <text x="200" y="154" text-anchor="end">Workbench holdout (30822470)</text>
-          <rect x="210" y="138" width="416" height="24" rx="3" fill="#c9543d"/>
-          <text x="635" y="155" font-family="JetBrains Mono,monospace" font-size="12" fill="#b83b28" font-weight="bold">0.104 (clip = 41%)</text>
-
-          <text x="200" y="199" text-anchor="end">Sponge machine (30763251)</text>
-          <rect x="210" y="183" width="620" height="24" rx="3" fill="#b83b28"/>
-          <text x="838" y="200" font-family="JetBrains Mono,monospace" font-size="12" fill="#b83b28" font-weight="bold">0.155</text>
-        </g>
-      </svg>
-      <figcaption>Peak / late-stage <code>ppo/kl</code> recorded on W&amp;B before KL control, compared against the new <code>desired_kl = 0.015</code> target and <code>kl_stop = 0.045</code> hard cutoff.</figcaption>
-    </figure>
-
-    <div class="qa">
-      <h3>FAQ: Is dynamic KL-adaptive LR a standard thing? Why not just raise (or lower) the starting LR?</h3>
-      <p>
-        <strong>Yes—KL-adaptive LR is the de facto standard in GPU-batched robotics RL.</strong>
-        It was popularized by NVIDIA's <strong>IsaacGym (<code>rl_games</code>)</strong> and ETH
-        Zurich's <strong><code>rsl_rl</code></strong> (the standard PPO trainers behind most
-        quadruped, humanoid, and dexterous-hand sim-to-real papers), and hard KL early stopping
-        (<code>target_kl</code>) has been standard in Spinning Up, CleanRL, and Stable-Baselines3
-        for years.
-      </p>
-      <p>
-        <strong>Why a fixed or linear-decay schedule cannot replace it:</strong>
-      </p>
-      <ul>
-        <li><strong>Raising starting LR</strong> so enough LR survives into full DR makes minutes 0–15
-        (easy starts / Workbench) explode even worse (<code>KL = 0.20+</code>), collapsing <code>std</code>
-        before harder skills appear.</li>
-        <li><strong>Lowering starting LR</strong> so Workbench stays near <code>KL = 0.015</code>
-        makes early training 3–4× slower and causes staged Lift runs to miss curriculum gates.</li>
-        <li><strong>The right LR shifts by 5–10× mid-run</strong> even on one task: when
-        <code>std</code> shrinks from <code>0.32 → 0.15</code>, the <em>same</em> LR causes
-        <strong>4.5× larger KL</strong>. That is why your W&amp;B runs started at healthy
-        <code>KL = 0.01</code> and still spiked to <code>0.09–0.15</code> late in training <em>while
-        linear LR was already decaying</em>.</li>
-        <li><strong>Wall-clock schedules break across GPUs and seeds:</strong> A seed that takes 5
-        minutes longer to pass the workspace gate—or runs on an A100 instead of an H100—hits full
-        DR with a totally different learning rate.</li>
-      </ul>
-      <p>
-        Think of KL-adaptive LR as a <strong>thermostat</strong> for PPO's trust region: instead of
-        guessing an LR curve ahead of time, you set the target temperature (<code>desired_kl = 0.015</code>)
-        and let the trainer turn LR up when updates are tiny and down when updates get too aggressive.
-      </p>
-    </div>
-
-    <figure>
-      <svg viewBox="0 0 920 215" role="img" aria-label="Comparison of wall-clock linear LR decay versus KL-adaptive LR across curriculum stages">
-        <rect x="0" y="0" width="920" height="215" fill="#ffffff"/>
-        <!-- Stage background bands -->
-        <rect x="70" y="24" width="210" height="146" fill="#f7f7f2"/>
-        <rect x="280" y="24" width="280" height="146" fill="#f2f5f3"/>
-        <rect x="560" y="24" width="320" height="146" fill="#e6f3f1"/>
-        <g font-family="JetBrains Mono,monospace" font-size="11" fill="#4e6067" text-anchor="middle">
-          <text x="175" y="42">STAGE 1 · EASY STARTS</text>
-          <text x="420" y="42">STAGE 2 · WORKSPACE / RAMP</text>
-          <text x="720" y="42" fill="#006e68" font-weight="bold">STAGE 3 · FULL DR TARGET</text>
-        </g>
-        <!-- Axes -->
-        <line x1="70" y1="24" x2="70" y2="170" stroke="#101d26" stroke-width="1.2"/>
-        <line x1="70" y1="170" x2="880" y2="170" stroke="#101d26" stroke-width="1.2"/>
-        <text x="60" y="64" text-anchor="end" font-family="JetBrains Mono,monospace" font-size="10.5" fill="#4e6067">3.5e-4</text>
-        <text x="60" y="152" text-anchor="end" font-family="JetBrains Mono,monospace" font-size="10.5" fill="#4e6067">8e-5</text>
-
-        <!-- Old wall-clock linear decay -->
-        <line x1="70" y1="60" x2="880" y2="152" stroke="#b83b28" stroke-width="2.5" stroke-dasharray="6 4"/>
-        <text x="725" y="156" font-family="Arial,sans-serif" font-size="12" fill="#b83b28" font-weight="bold">Old linear decay: already dying in Full DR</text>
-
-        <!-- New KL-adaptive thermostat -->
-        <polyline fill="none" stroke="#006e68" stroke-width="3"
-          points="70,60 140,66 210,82 280,98 350,86 420,96 490,112 560,124 620,104 700,88 780,96 880,108"/>
-        <text x="625" y="79" font-family="Arial,sans-serif" font-size="12" fill="#006e68" font-weight="bold">New KL thermostat: backs off on spikes, stays alive in Full DR</text>
-
-        <text x="475" y="198" text-anchor="middle" font-family="JetBrains Mono,monospace" font-size="11" fill="#4e6067">Training progression (independent of wall-clock GPU speed)</text>
-      </svg>
-      <figcaption>Conceptual contrast: linear wall-clock decay spends the high-LR budget on easy stages and arrives starved at Full DR; the KL thermostat keeps each update near <code>KL ≈ 0.015</code> across every stage.</figcaption>
-    </figure>
 
     <div class="grid-2">
       <div class="card bad">
         <span class="badge bad">Before</span>
-        <h3>Blind epochs + wall-clock decay</h3>
+        <h3>Wall-clock LR decay + joint gradient clip</h3>
         <p>
-          <code>runner.py</code> set <code>lr = lr + (final_lr − lr) * (elapsed / seconds)</code>.
-          Inside <code>PPO.update()</code>, all <code>epochs × minibatches</code> always executed—even
-          when minibatch 10 had already pushed KL to <code>0.10</code>.
+          Timed runs decayed LR via <code>elapsed / w.seconds</code>, and a single
+          <code>clip_grad_norm_(all_params, 1.0)</code> let the critic's <code>~60</code> norm
+          shrink disjoint actor/CNN gradients by 60×.
         </p>
       </div>
       <div class="card good">
         <span class="badge good">After</span>
-        <h3>Pre-step KL brake + post-update LR thermostat</h3>
+        <h3>Deterministic step LR + split actor/critic clip</h3>
         <p>
-          <strong>1. Hard brake (<code>kl_stop = 0.045</code>):</strong> Before every minibatch
-          <code>step &gt; 0</code>, we compute the exact nonnegative KL
-          <code>(exp(log_ratio) − 1 − log_ratio).mean()</code>. If it exceeds <code>0.045</code>,
-          we skip that destructive step, stop the remaining epochs immediately, and log
-          <code>ppo/kl_stopped = 1</code>.
-        </p>
-        <p>
-          <strong>2. Thermostat (<code>adapt_lr</code>):</strong> Once per update, using mean KL
-          over <code>step &gt; 0</code> (excluding minibatch 0's guaranteed-zero KL so it never
-          falsely inflates LR!), we divide LR by <code>1.5</code> if <code>stopped</code> or
-          <code>KL &gt; 0.030</code>, and multiply LR by <code>1.5</code> if
-          <code>KL &lt; 0.0075</code>, clamped to <code>[1e-5, 1e-3]</code>.
+          <code>lr_fraction()</code> decays from <code>ppo.lr</code> to <code>ppo.final_lr</code>
+          purely by active steps or updates, and <code>PPO.update()</code> clips policy/encoder/decoder
+          gradients independently from critic gradients while logging both <code>ppo/kl</code> and
+          <code>ppo/marginal_kl</code>.
         </p>
       </div>
     </div>
 
-<pre><span class="c"># src/training/ppo.py — once-per-update KL thermostat</span>
-<span class="k">def</span> adapt_lr(lr, kl, p, *, stopped=<span class="k">False</span>):
-    <span class="k">if</span> stopped <span class="k">or</span> (kl <span class="k">is not None and</span> kl &gt; 2 * p.desired_kl):
-        <span class="k">return</span> max(p.min_lr, lr / p.kl_factor)
-    <span class="k">if</span> kl <span class="k">is not None and</span> kl &lt; 0.5 * p.desired_kl:
-        <span class="k">return</span> min(p.max_lr, lr * p.kl_factor)
-    <span class="k">return</span> lr</pre>
+<pre><span class="c"># src/training/curriculum.py — LR decay never reads wall-clock seconds</span>
+<span class="k">def</span> lr_fraction(w, iteration, steps):
+    <span class="k">if</span> w.total_steps <span class="k">is not None</span>:
+        <span class="k">return</span> min(1., steps / w.total_steps)
+    <span class="k">if</span> w.updates <span class="k">is not None</span>:
+        <span class="k">return</span> min(1., iteration / max(1, w.updates - 1))
+    <span class="k">return</span> min(1., steps / w.ppo.lr_steps)</pre>
   </section>
 
   <!-- SECTION 2: SPREAD / STD COLLAPSE -->
@@ -513,16 +416,15 @@ footer {padding:28px 0 48px;font-size:13.5px;color:var(--muted)}
           <code>logstd</code> had no lower or upper clamp at all.
         </p>
         <p>
-          <strong>2. Floor and entropy bonus were too weak against AR(1).</strong>
-          <code>spread_min = 0.01</code> is <code>0.0007 rad</code> (<code>0.04°/tick</code>)—dead
-          exploration. Meanwhile <code>entropy = 0.0005</code> pushed spread open at 1× strength
-          while the AR(1) policy gradient pushed spread closed at up to 5.26× strength, creating a
-          feedback loop: smaller <code>σ</code> → higher KL → faster collapse.
+          <strong>2. Exploration floor was too low.</strong>
+          <code>spread_min = 0.01</code> is <code>0.0007 rad</code> (<code>0.04°/tick</code>)—nearly
+          deterministic. Raising the floor keeps exploration alive without overriding recipes'
+          calibrated <code>entropy = 0.0005</code>.
         </p>
       </div>
       <div class="card good">
         <span class="badge good">How it was fixed</span>
-        <h3>Unconditional bounds + safer defaults</h3>
+        <h3>Unconditional bounds + safer floor</h3>
         <p>
           <strong>• Unconditional clamp in <code>Policy.forward_prepared()</code>:</strong>
           Moved <code>logstd = logstd.clamp(*self.bounds)</code> outside the
@@ -530,10 +432,9 @@ footer {padding:28px 0 48px;font-size:13.5px;color:var(--muted)}
           <code>[spread_min, spread_max]</code>.
         </p>
         <p>
-          <strong>• Raised floor &amp; entropy weight in <code>conf/config.yaml</code>:</strong>
+          <strong>• Raised floor in <code>conf/config.yaml</code>:</strong>
           Raised <code>spread_min</code> from <code>0.01 → 0.05</code> (<code>0.2°/tick</code>—still
-          accurate enough for millimeter grasps without going deterministic) and raised
-          <code>entropy</code> from <code>0.0005 → 0.002</code>.
+          accurate enough for millimeter grasps without collapsing to zero).
         </p>
       </div>
     </div>
@@ -658,32 +559,32 @@ footer {padding:28px 0 48px;font-size:13.5px;color:var(--muted)}
         <tr>
           <td><code>ppo/kl</code></td>
           <td><code>0.087 – 0.155</code></td>
-          <td><code>0.008 – 0.025</code></td>
-          <td>Policy stays inside PPO's trust region instead of taking giant off-policy leaps.</td>
+          <td><code>0.02 – 0.075</code> (Lift AR(1))</td>
+          <td>Conditional KL inside PPO's ratio; tracks <code>clip_fraction</code> directly.</td>
         </tr>
         <tr>
-          <td><code>ppo/kl_stopped</code></td>
+          <td><code>ppo/marginal_kl</code></td>
           <td><em>(not tracked)</em></td>
-          <td>Mostly <code>0</code>, occasional <code>1</code> on stage shifts</td>
-          <td>Shows when the <code>0.045</code> safety brake caught a spike and backed off LR.</td>
+          <td>Logged alongside <code>ppo/kl</code></td>
+          <td>Exact per-tick Gaussian KL independent of <code>ρ</code> (typically 8–10× larger than conditional KL on smooth 15 Hz trajectories).</td>
         </tr>
         <tr>
-          <td><code>ppo/clip_fraction</code></td>
-          <td><code>0.35 – 0.41</code></td>
-          <td><code>0.05 – 0.20</code></td>
-          <td>Most samples still carry useful unclipped policy gradients.</td>
+          <td><code>ppo/gradient_norm</code></td>
+          <td><code>~45 – 80</code> (critic-dominated)</td>
+          <td><code>0.3 – 5.5</code> (policy only)</td>
+          <td>Actor/encoder gradient norm clipped independently from the critic.</td>
         </tr>
         <tr>
           <td><code>ppo/lr</code></td>
-          <td>Linear drop to <code>8e-5</code> before Full DR</td>
-          <td>Rises/falls smoothly in <code>[1e-5, 1e-3]</code></td>
-          <td>Drops automatically if KL heats up; stays alive when Full DR turns on.</td>
+          <td>Wall-clock decay (<code>elapsed / seconds</code>)</td>
+          <td>Step/update decay via <code>lr_fraction</code></td>
+          <td>Identical LR at a given step count across L4, A100, and H100.</td>
         </tr>
         <tr>
           <td><code>ppo/std</code></td>
-          <td>Crashed to <code>0.11</code> mid-run</td>
+          <td>Unclamped for global spread</td>
           <td>Gradual taper, floored at <code>≥ 0.05</code></td>
-          <td>Keeps enough exploration to learn harder modes (e.g. <code>far_sponge</code>, right tray).</td>
+          <td>Clamped unconditionally for both adaptive and global spread.</td>
         </tr>
       </tbody>
     </table>
@@ -696,22 +597,21 @@ footer {padding:28px 0 48px;font-size:13.5px;color:var(--muted)}
       <code>conf/recipe/{staged,continue_drive}.yaml</code>,
       <code>panel/{policies,registry}.py</code>, <code>panel/templates/_policy_forms.html</code>,
       <code>snellius/network.sbatch</code>, <code>training.md</code>, and unit tests in
-      <code>tests/training/{test_ppo,test_curriculum}.py</code> &amp;
-      <code>tests/snellius/test_wandb.py</code> (200 passed, 0 failed).
+      <code>tests/training/{test_ppo,test_curriculum,test_recurrent,test_wandb}.py</code>.
     </div>
 
     <div class="callout">
-      <strong>Intentionally unchanged:</strong> Timeout truncation in <code>targets()</code> still
-      sets <code>done[-1] = True</code> (zeroing the bootstrap value at the episode deadline). That
-      change was explicitly deferred so we can isolate the impact of KL control, spread bounds, and
-      per-task normalization first.
+      <strong>Intentionally deferred:</strong> Both KL-adaptive LR (pending separate actor/encoder LR
+      or conditional-target tuning) and timeout truncation bootstrapping
+      (<code>done[-1] = True</code> in <code>targets()</code>) are left out while we verify the
+      single-CNN + geometry-head + GRU-skip architecture baselines.
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    SO-101 RL · Built from W&amp;B diagnostics (<code>mvlasenko/robot-arm</code>) and verified on 24 December 2026.
+    SO-101 RL · Updated 26 December 2026 after Colab L4 A/B verification (<code>mvlasenko/robot-arm</code>).
   </div>
 </footer>
 

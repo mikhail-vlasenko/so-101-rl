@@ -89,9 +89,11 @@ For `area2`, the rollout stores the 32 × 32 float RGB frame after sensor
 effects and pooling. The actor, PPO update and visual curiosity use those
 same pixels. The segmentation decoder reuses the policy’s spatial features.
 One Adam optimizer updates every trainable policy and decoder parameter,
-adapting its learning rate per update to hold post-step KL near
-`lift.ppo.desired_kl` and stopping remaining minibatches if KL crosses
-`lift.ppo.kl_stop`. The curiosity model keeps its own optimizer.
+decaying its learning rate linearly from `lift.ppo.lr` to `lift.ppo.final_lr`
+over the configured active-step (`lift.total_steps`), update (`lift.updates`),
+or reference step (`lift.ppo.lr_steps`, for wall-clock runs) horizon so the
+schedule never depends on GPU speed. Actor/encoder and critic gradients are
+clipped separately. The curiosity model keeps its own optimizer.
 
 The logged loss includes the Gaussian entropy constants
 (including the fixed correlation factor when enabled), so its absolute
@@ -350,7 +352,7 @@ historical runs that trained a separate grasp geometry predictor.
 | Are commands aggressive? | `control/{action_magnitude,action_delta,action_saturation,joint_limit_rate,tracking_error_rad}` measure mean absolute bounded action and change, fraction of raw actions outside the bounds, fraction of servo commands at calibrated limits and mean absolute target error. |
 | Does the arm hit the table? | `contact/{table_rate,table_peak_n,table_peak_p95_n,table_impulse_ns}` report episode incidence, mean and 95th percentile of per-episode peak force, and mean cumulative impulse in N·s. |
 | Is the curriculum advancing? | `curriculum/progress` gives each configured transition equal weight, including the lift ramps and machine delays. 1 means target settings reached. Check `curriculum/stage` for the actual objective. Fixed tasks omit progress. |
-| What is the learner doing? | `ppo/{policy_loss,value_loss,entropy,kl,kl_stopped,clip_fraction,gradient_norm,explained_variance,std,lr}` and enabled auxiliary losses. Value targets include exploration bonuses. |
+| What is the learner doing? | `ppo/{policy_loss,value_loss,entropy,kl,marginal_kl,clip_fraction,gradient_norm,explained_variance,std,lr}` and enabled auxiliary losses. Value targets include exploration bonuses. |
 | How much work was useful? | `progress/{episodes,episodes_per_second,sps,active_fraction,skipped_batches}`. Active steps include rehearsals. Target-level rolling success first crossing 50% or 90% records `progress/steps_to_50`, `progress/seconds_to_50` and their 90% counterparts. |
 
 Elapsed training time starts after setup and includes rollout collection and
