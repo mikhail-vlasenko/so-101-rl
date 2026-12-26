@@ -185,3 +185,26 @@ def test_randomized_layout_varies_poses_without_overlap() -> None:
     # Drawer handle (even fully open) stays cleanly above slider track
     open_handle_y = env.drawer_handle_y0 - 0.40
     assert float((open_handle_y - env.slider_y).min()) > 0.30
+
+
+def test_snapshot_and_restore_roundtrip() -> None:
+    env = MiniWorkbenchEnv(num_envs=8, task_name="unlock_open_pick_place", seed=11, randomize_layout=True)
+    rng = np.random.default_rng(0)
+    for _ in range(12):
+        env.step(rng.uniform(-1.0, 1.0, size=(8, 3)).astype(np.float32), auto_reset=False)
+    snap_all = env.snapshot_states()
+    obs_before = env.get_obs().copy()
+    step_before = env.step_count.copy()
+
+    # Mutate env via reset + stepping, then restore exact state
+    env.reset()
+    env.step(rng.uniform(-1.0, 1.0, size=(8, 3)).astype(np.float32), auto_reset=False)
+    env.restore_states(np.arange(8, dtype=np.int32), snap_all, reset_step_count=False)
+    np.testing.assert_allclose(env.get_obs(), obs_before)
+    np.testing.assert_array_equal(env.step_count, step_before)
+
+    # Single-env slice restoration resets step_count when requested
+    one = snap_all.take_one(3)
+    env.restore_states(np.array([0], dtype=np.int32), [one], reset_step_count=True)
+    np.testing.assert_allclose(env.get_obs()[0], obs_before[3])
+    assert int(env.step_count[0]) == 0

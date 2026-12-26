@@ -251,6 +251,29 @@ weights** are fine-tuned end-to-end with `AR(1) ρ = 0.70` exploration and KL-ad
   - `transfer_rnd_bn`: **5/5** discovered (**127k**), **5/5** converted (**0.95** final, mild late wobble from non-decaying bonus).
   - **`transfer_rnd_bn_gated`** (BN-RND × `clip(1 - rolling_sr / 0.50, 0, 1)`): **5/5** discovered (**127k**, **5.9× faster** than `scratch_rnd_bn`), **5/5** converted, **1.00 final** on every seed (**10/10 = 1.00** across both tasks, **0 collapses**).
 
+## Flat 3-Step & 4-Step Exploration & Curricula (`research/mini_workbench_flat_explore_v1.csv`)
+
+Comparing five bitter-lesson-pilled mechanisms on flat continuous 3-step
+`unlock_open_flip` and 4-step `unlock_open_pick_place` (5 seeds × 2.0M steps):
+
+- **`transfer_rnd_bn_gated`:** **10/10 = 1.00** (0 collapses), fastest discovery (**130k** / **250k**), median ≥80% at **401k** / **721k**.
+- **`transfer_rnd_slow`** (Burda-style `update_proportion = 0.0625`): **10/10 = 1.00** (0 collapses); slower discovery (302k / 404k) but fastest 4-step post-discovery conversion (+177k → **643k** total) because early-state bonuses decayed before discovery.
+- **`transfer_rnd_bn_gated_sil`:** **10/10 = 1.00** (0 collapses); matched Slow-Fit RND on 4-step speed (**643k**) while preserving 250k discovery.
+- **`transfer_go_explore`** (raw-RND novel-state reset archive): **3/5** (0.60) on 3-step and **0/5** (0.00, 2/5 discovered at 1.59M) on 4-step — distractor combinations polluted the continuous archive and shifted PPO's on-policy visitation distribution.
+- **`transfer_jumpstart_sil`** (frozen Stage-1 random-chunk prefix + SIL): **5/5** (1.00) on 3-step, **4/5** converted (**0.93** final) on 4-step; halving on-policy actor ticks slowed conversion (483k / 803k).
+
+## Replacing Opaque One-Hot Goal Vectors (`research/mini_workbench_goal_reps_v1.csv`)
+
+`mini_workbench/goal_transfer.py` compares five goal representations inside one
+flat continuous network (`hidden=128`) under identical `Gated BN-RND` Stage 2
+fine-tuning (5 seeds × 1.6M steps, 50 runs):
+
+- **`goal_contrastive`** (self-supervised InfoNCE temporal-distance encoder `φ(s)` trained on Stage 1 transitions + HER; conditioned on `normalize(φ(g) − φ(s))` from 1 solved snapshot): lowest Stage 1 atomic score (54.6%) yet **#1 in Stage 2 by a wide margin** — **89% zero-shot step-1 unlock at `t=0`**, **10.4× faster** 4-step discovery (**24k** vs. 250k), and **4.4–4.9× faster** solve to ≥80% (**82k** / **164k** vs. 401k / 721k; **10/10 = 1.00**).
+- **`goal_obs`** (single solved snapshot `g` + HER): Stage 1 74.4% (nuisance ambiguity), Stage 2 **10/10 = 1.00** at **82k** / **324k** (2k / 97k discovery).
+- **`goal_exemplar`** (`[mean(G) − obs, std(G)]` over 16 solved snapshots, zero masks, no HER): Stage 1 **93.7%** (min 83.6%), Stage 2 **10/10 = 1.00** at **242k** / **483k** (1.5–1.7× faster than `onehot`).
+- **`onehot`** (zero-init slot 8 control): Stage 1 92.6%, Stage 2 **10/10 = 1.00** at **401k** / **721k** (130k / 250k discovery).
+- **`goal_substate`** (sparse mask/delta on terminal predicate only, e.g., `block_in_tray=1`): **#1 in Stage 1 (96.8%)** yet **last in Stage 2** (**3/5 = 0.60** on 3-step at 803k; **5/5** on 4-step at **881k**) — a terminal-only mask triggered a myopic Stage 1 attractor (`dist_tray = 0.31` at `t=0`, flying straight to the empty tray and resisting prerequisite exploration).
+
 ## Reproducing
 
 ```bash

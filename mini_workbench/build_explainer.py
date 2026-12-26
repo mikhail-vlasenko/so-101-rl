@@ -34,9 +34,19 @@ METHOD_STYLE: dict[str, dict[str, str]] = {
     "transfer_ppo": {"label": "Transfer PPO (slot 8 zero)", "short": "Transfer PPO", "color": "#1e293b", "dash": "", "group": "ppo"},
     "transfer_rnd_bn": {"label": "Transfer + BN-RND (ungated)", "short": "Trans. + BN-RND", "color": "#b83b28", "dash": "7 3 2 3", "group": "curiosity"},
     "transfer_rnd_bn_gated": {"label": "Transfer + Gated BN-RND", "short": "Trans. + Gated BN", "color": "#006e68", "dash": "", "group": "curiosity"},
+    "transfer_rnd_bn_gated_sil": {"label": "Transfer + Gated BN-RND + SIL", "short": "Gated BN + SIL", "color": "#2f855a", "dash": "6 3", "group": "curiosity"},
     "transfer_rnd": {"label": "Transfer + RND (over-decayed)", "short": "Trans. + RND", "color": "#0284c7", "dash": "5 3", "group": "curiosity"},
+    "transfer_rnd_slow": {"label": "Transfer + Slow-Fit RND (6.25%)", "short": "Slow-Fit RND", "color": "#0284c7", "dash": "", "group": "curiosity"},
     "transfer_re3_gated": {"label": "Transfer + Gated RE3", "short": "Trans. + Gated RE3", "color": "#b83280", "dash": "2 3", "group": "curiosity"},
     "transfer_rnd_sil": {"label": "Transfer + RND + SIL", "short": "Trans. + RND + SIL", "color": "#2f855a", "dash": "6 3", "group": "curiosity"},
+    "transfer_go_explore": {"label": "Transfer + Go-Explore Archive", "short": "Go-Explore-lite", "color": "#b83b28", "dash": "7 3 2 3", "group": "curriculum"},
+    "transfer_jumpstart_sil": {"label": "Transfer + Jump-Start + SIL", "short": "Jump-Start + SIL", "color": "#c58b00", "dash": "4 2", "group": "curriculum"},
+    # Goal representation study
+    "onehot": {"label": "One-Hot (opaque slot 8)", "short": "One-Hot (control)", "color": "#475569", "dash": "5 4", "group": "goal"},
+    "goal_obs": {"label": "Goal Photo (raw g + HER)", "short": "Goal Photo + HER", "color": "#0284c7", "dash": "", "group": "goal"},
+    "goal_substate": {"label": "Sparse Substate Mask (terminal)", "short": "Sparse Mask (term.)", "color": "#b83b28", "dash": "7 3 2 3", "group": "goal"},
+    "goal_contrastive": {"label": "Contrastive HILP (φ(g)−φ(s))", "short": "Contrastive HILP", "color": "#006e68", "dash": "", "group": "goal"},
+    "goal_exemplar": {"label": "Exemplar Stats (μ−s, σ of 16)", "short": "Exemplar (K=16)", "color": "#c58b00", "dash": "4 2", "group": "goal"},
 }
 
 
@@ -806,6 +816,199 @@ def _svg_flat_curves(flat: dict) -> str:
     return "\n".join(parts)
 
 
+def _svg_flat_explore_curves(explore: dict) -> str:
+    """Two-panel learning curves comparing flat 3-step and 4-step exploration & curricula (50 runs)."""
+    W, H = 960, 368
+    total_steps = int(explore["total_env_steps"])
+    grid_x = np.linspace(0, total_steps, 60)
+    tasks = [
+        ("unlock_open_flip", "A · FLAT 3-STEP: unlock_open_flip (2.0M steps)", 66, 456),
+        ("unlock_open_pick_place", "B · FLAT 4-STEP: unlock_open_pick_place (2.0M steps)", 538, 928),
+    ]
+    py0, py1 = 50, 276
+
+    parts = [
+        f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="Flat continuous 3-step and 4-step exploration and curricula comparison">',
+        f'<rect x="0" y="0" width="{W}" height="{H}" fill="#ffffff"/>',
+    ]
+    for task, title, px0, px1 in tasks:
+        t_runs = [r for r in explore["runs"] if r["summary"]["task"] == task]
+        parts.append(f'<text x="{px0}" y="30" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="11.2" fill="#101d26" font-weight="bold">{html.escape(title)}</text>')
+        parts.append(f'<rect x="{px0}" y="{py0}" width="{px1 - px0}" height="{py1 - py0}" fill="#faf9f4" stroke="#d9dcd7"/>')
+
+        def mx(s: float) -> float:
+            return px0 + (s / total_steps) * (px1 - px0)
+
+        def my(v: float) -> float:
+            return py1 - v * (py1 - py0)
+
+        for frac in (0.0, 0.2, 0.4, 0.6, 0.8, 1.0):
+            yy = my(frac)
+            stroke = "#b83b28" if abs(frac - 0.8) < 1e-6 else "#e3e6e0"
+            dash = ' stroke-dasharray="4 3"' if abs(frac - 0.8) < 1e-6 else ""
+            parts.append(f'<line x1="{px0}" y1="{yy:.1f}" x2="{px1}" y2="{yy:.1f}" stroke="{stroke}" stroke-width="1"{dash}/>')
+            parts.append(f'<text x="{px0 - 8}" y="{yy + 4:.1f}" text-anchor="end" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10.2" fill="#4e6067">{int(frac * 100)}%</text>')
+
+        for k in (0, 500, 1000, 1500, 2000):
+            xx = mx(k * 1000.0)
+            parts.append(f'<line x1="{xx:.1f}" y1="{py0}" x2="{xx:.1f}" y2="{py1}" stroke="#eceee9" stroke-width="1"/>')
+            lbl = f"{k / 1000:.1f}M" if k >= 1000 else f"{k}k"
+            parts.append(f'<text x="{xx:.1f}" y="{py1 + 16}" text-anchor="middle" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10.2" fill="#4e6067">{lbl}</text>')
+        parts.append(f'<text x="{(px0 + px1) / 2:.1f}" y="{py1 + 31}" text-anchor="middle" font-family="Liberation Sans,Arial,sans-serif" font-size="10.8" fill="#4e6067">Continuous Environment Steps</text>')
+        parts.append(f'<line x1="{px0}" y1="{py1}" x2="{px1}" y2="{py1}" stroke="#101d26" stroke-width="1.2"/>')
+        parts.append(f'<line x1="{px0}" y1="{py0}" x2="{px0}" y2="{py1}" stroke="#101d26" stroke-width="1.2"/>')
+
+        for m in explore["methods"]:
+            m_runs = [r for r in t_runs if r["summary"]["method"] == m]
+            arr = _interp_curves(m_runs, "eval_success", grid_x)
+            mean_v = arr.mean(axis=0)
+            sem_v = arr.std(axis=0) / np.sqrt(max(1, arr.shape[0]))
+            hi = np.clip(mean_v + sem_v, 0.0, 1.0)
+            lo = np.clip(mean_v - sem_v, 0.0, 1.0)
+            st = METHOD_STYLE[m]
+            poly_pts = " ".join(f"{mx(x):.1f},{my(y):.1f}" for x, y in zip(grid_x, hi)) + " " + " ".join(
+                f"{mx(x):.1f},{my(y):.1f}" for x, y in zip(reversed(grid_x), reversed(lo))
+            )
+            line_pts = " ".join(f"{mx(x):.1f},{my(y):.1f}" for x, y in zip(grid_x, mean_v))
+            dash = f' stroke-dasharray="{st["dash"]}"' if st["dash"] else ""
+            sw = "2.9" if m in ("transfer_rnd_bn_gated", "transfer_rnd_slow") else "2.1"
+            parts.append(f'<polygon points="{poly_pts}" fill="{st["color"]}" fill-opacity="0.11"/>')
+            parts.append(f'<polyline fill="none" stroke="{st["color"]}" stroke-width="{sw}"{dash} points="{line_pts}"/>')
+
+    leg_y = 338
+    col_w = 186
+    for idx, m in enumerate(explore["methods"]):
+        lx = 22 + idx * col_w
+        st = METHOD_STYLE[m]
+        dash = f' stroke-dasharray="{st["dash"]}"' if st["dash"] else ""
+        parts.append(f'<line x1="{lx}" y1="{leg_y}" x2="{lx + 20}" y2="{leg_y}" stroke="{st["color"]}" stroke-width="2.6"{dash}/>')
+        parts.append(f'<text x="{lx + 26}" y="{leg_y + 4}" font-family="Liberation Sans,Arial,sans-serif" font-size="11" fill="#101d26">{html.escape(st["short"])}</text>')
+
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
+def _svg_goal_rep_comparison(goal_s1: dict[str, dict], goal_s2: dict) -> str:
+    """Four-panel visual for Goal Representations: Stage 2 curves (A-B) + Stage 1 vs Stage 2 speed inversion (C-D)."""
+    W, H = 960, 588
+    total_steps = int(goal_s2["total_env_steps"])
+    grid_x = np.linspace(0, total_steps, 60)
+    methods = goal_s2["methods"]
+    tasks = [
+        ("unlock_open_flip", "A · FLAT 3-STEP: unlock_open_flip (Gated BN-RND)", 66, 456),
+        ("unlock_open_pick_place", "B · FLAT 4-STEP: unlock_open_pick_place (Gated BN-RND)", 538, 928),
+    ]
+    py0, py1 = 48, 250
+
+    parts = [
+        f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="Goal representation comparison across Stage 1 and Stage 2">',
+        f'<rect x="0" y="0" width="{W}" height="{H}" fill="#ffffff"/>',
+    ]
+
+    for task, title, px0, px1 in tasks:
+        t_runs = [r for r in goal_s2["runs"] if r["summary"]["task"] == task]
+        parts.append(f'<text x="{px0}" y="28" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="11.2" fill="#101d26" font-weight="bold">{html.escape(title)}</text>')
+        parts.append(f'<rect x="{px0}" y="{py0}" width="{px1 - px0}" height="{py1 - py0}" fill="#faf9f4" stroke="#d9dcd7"/>')
+
+        def mx(s: float) -> float:
+            return px0 + (s / total_steps) * (px1 - px0)
+
+        def my(v: float) -> float:
+            return py1 - v * (py1 - py0)
+
+        for frac in (0.0, 0.2, 0.4, 0.6, 0.8, 1.0):
+            yy = my(frac)
+            stroke = "#b83b28" if abs(frac - 0.8) < 1e-6 else "#e3e6e0"
+            dash = ' stroke-dasharray="4 3"' if abs(frac - 0.8) < 1e-6 else ""
+            parts.append(f'<line x1="{px0}" y1="{yy:.1f}" x2="{px1}" y2="{yy:.1f}" stroke="{stroke}" stroke-width="1"{dash}/>')
+            parts.append(f'<text x="{px0 - 8}" y="{yy + 4:.1f}" text-anchor="end" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10.2" fill="#4e6067">{int(frac * 100)}%</text>')
+
+        for k in (0, 400, 800, 1200, 1600):
+            xx = mx(k * 1000.0)
+            parts.append(f'<line x1="{xx:.1f}" y1="{py0}" x2="{xx:.1f}" y2="{py1}" stroke="#eceee9" stroke-width="1"/>')
+            lbl = f"{k / 1000:.1f}M" if k >= 1000 else f"{k}k"
+            parts.append(f'<text x="{xx:.1f}" y="{py1 + 16}" text-anchor="middle" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10.2" fill="#4e6067">{lbl}</text>')
+        parts.append(f'<line x1="{px0}" y1="{py1}" x2="{px1}" y2="{py1}" stroke="#101d26" stroke-width="1.2"/>')
+        parts.append(f'<line x1="{px0}" y1="{py0}" x2="{px0}" y2="{py1}" stroke="#101d26" stroke-width="1.2"/>')
+
+        for m in methods:
+            m_runs = [r for r in t_runs if r["summary"]["method"] == m]
+            arr = _interp_curves(m_runs, "eval_success", grid_x)
+            mean_v = arr.mean(axis=0)
+            sem_v = arr.std(axis=0) / np.sqrt(max(1, arr.shape[0]))
+            hi = np.clip(mean_v + sem_v, 0.0, 1.0)
+            lo = np.clip(mean_v - sem_v, 0.0, 1.0)
+            st = METHOD_STYLE[m]
+            poly_pts = " ".join(f"{mx(x):.1f},{my(y):.1f}" for x, y in zip(grid_x, hi)) + " " + " ".join(
+                f"{mx(x):.1f},{my(y):.1f}" for x, y in zip(reversed(grid_x), reversed(lo))
+            )
+            line_pts = " ".join(f"{mx(x):.1f},{my(y):.1f}" for x, y in zip(grid_x, mean_v))
+            dash = f' stroke-dasharray="{st["dash"]}"' if st["dash"] else ""
+            sw = "3.0" if m == "goal_contrastive" else "2.1"
+            parts.append(f'<polygon points="{poly_pts}" fill="{st["color"]}" fill-opacity="0.11"/>')
+            parts.append(f'<polyline fill="none" stroke="{st["color"]}" stroke-width="{sw}"{dash} points="{line_pts}"/>')
+
+    # Legend centered between top and bottom rows
+    leg_y = 286
+    col_w = 186
+    for idx, m in enumerate(methods):
+        lx = 22 + idx * col_w
+        st = METHOD_STYLE[m]
+        dash = f' stroke-dasharray="{st["dash"]}"' if st["dash"] else ""
+        parts.append(f'<line x1="{lx}" y1="{leg_y}" x2="{lx + 20}" y2="{leg_y}" stroke="{st["color"]}" stroke-width="2.6"{dash}/>')
+        parts.append(f'<text x="{lx + 26}" y="{leg_y + 4}" font-family="Liberation Sans,Arial,sans-serif" font-size="11" fill="#101d26">{html.escape(st["short"])}</text>')
+
+    # Bottom row: Panel C (Stage 1 mean SR) vs Panel D (Stage 2 4-step median steps to >=80%)
+    order = ["goal_contrastive", "goal_obs", "goal_exemplar", "onehot", "goal_substate"]
+    by0 = 356
+    row_h = 38
+
+    # Panel C: Stage 1 atomic skill proficiency
+    cx0, cx1 = 166, 434
+    parts.append('<text x="20" y="330" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="11.2" fill="#101d26" font-weight="bold">C · STAGE 1 ATOMIC SKILL MEAN SR (HIGHER = BETTER)</text>')
+    for frac in (0.0, 0.5, 1.0):
+        xx = cx0 + frac * (cx1 - cx0)
+        parts.append(f'<line x1="{xx:.1f}" y1="{by0 - 4}" x2="{xx:.1f}" y2="{by0 + len(order) * row_h - 10}" stroke="#e3e6e0" stroke-width="1"/>')
+        parts.append(f'<text x="{xx:.1f}" y="{by0 + len(order) * row_h + 6}" text-anchor="middle" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10" fill="#4e6067">{int(frac * 100)}%</text>')
+
+    # Panel D: Stage 2 4-step speed (median steps to >=80% eval — lower is better!)
+    dx0, dx1 = 594, 882
+    max_s = 1_000_000.0
+    parts.append('<text x="510" y="330" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="11.2" fill="#006e68" font-weight="bold">D · STAGE 2 4-STEP STEPS TO ≥80% (LOWER = FASTER)</text>')
+    for ks in (0, 250, 500, 750, 1000):
+        xx = dx0 + (ks * 1000.0 / max_s) * (dx1 - dx0)
+        parts.append(f'<line x1="{xx:.1f}" y1="{by0 - 4}" x2="{xx:.1f}" y2="{by0 + len(order) * row_h - 10}" stroke="#e3e6e0" stroke-width="1"/>')
+        lbl = "1.0M" if ks == 1000 else f"{ks}k"
+        parts.append(f'<text x="{xx:.1f}" y="{by0 + len(order) * row_h + 6}" text-anchor="middle" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10" fill="#4e6067">{lbl}</text>')
+
+    t4_runs = [r for r in goal_s2["runs"] if r["summary"]["task"] == "unlock_open_pick_place"]
+    for i, m in enumerate(order):
+        y = by0 + i * row_h
+        st = METHOD_STYLE[m]
+        sr1 = float(goal_s1[m]["mean_success"])
+        parts.append(f'<text x="{cx0 - 10}" y="{y + 15}" text-anchor="end" font-family="Liberation Sans,Arial,sans-serif" font-size="11.5" fill="#101d26" font-weight="bold">{html.escape(st["short"])}</text>')
+        parts.append(f'<rect x="{cx0}" y="{y + 2}" width="{cx1 - cx0}" height="18" rx="3" fill="#eceee9"/>')
+        parts.append(f'<rect x="{cx0}" y="{y + 2}" width="{sr1 * (cx1 - cx0):.1f}" height="18" rx="3" fill="{st["color"]}" fill-opacity="0.85"/>')
+        parts.append(f'<text x="{cx1 + 8}" y="{y + 15}" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="11" fill="#101d26" font-weight="bold">{100 * sr1:.1f}%</text>')
+
+        m_runs = [r["summary"] for r in t4_runs if r["summary"]["method"] == m]
+        s80_vals = [r["steps_to_eval_80"] for r in m_runs if not np.isnan(r["steps_to_eval_80"])]
+        f1_vals = [r["steps_to_first_success"] for r in m_runs if not np.isnan(r["steps_to_first_success"])]
+        med80 = float(np.median(s80_vals)) if s80_vals else max_s
+        med1 = float(np.median(f1_vals)) if f1_vals else max_s
+        w80 = min(1.0, med80 / max_s) * (dx1 - dx0)
+        w1 = min(1.0, med1 / max_s) * (dx1 - dx0)
+        parts.append(f'<rect x="{dx0}" y="{y + 2}" width="{dx1 - dx0}" height="18" rx="3" fill="#eceee9"/>')
+        parts.append(f'<rect x="{dx0}" y="{y + 2}" width="{w80:.1f}" height="18" rx="3" fill="{st["color"]}" fill-opacity="0.82"/>')
+        # Tiny darker notch for discovery time inside the bar
+        parts.append(f'<rect x="{dx0}" y="{y + 2}" width="{w1:.1f}" height="18" rx="2" fill="{st["color"]}"/>')
+        parts.append(f'<text x="{dx1 + 8}" y="{y + 15}" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="11" fill="{st["color"]}" font-weight="bold">{med80 / 1000.0:.0f}k</text>')
+
+    parts.append('<text x="480" y="574" text-anchor="middle" font-family="Liberation Sans,Arial,sans-serif" font-size="10.5" fill="#4e6067">Panel D: dark left segment = median 1st discovery; full bar = median steps to ≥80% eval (all 5 seeds reach 100% final).</text>')
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
 def build_explainer(
     stage1_fixed_path: Path,
     stage1_rand_path: Path,
@@ -813,6 +1016,9 @@ def build_explainer(
     v2_path: Path,
     rand_path: Path,
     flat_path: Path,
+    flat_explore_path: Path,
+    goal_s1_dir: Path,
+    goal_s2_path: Path,
     out_html: Path,
 ) -> Path:
     s1_fixed = json.loads(stage1_fixed_path.read_text())
@@ -821,6 +1027,12 @@ def build_explainer(
     v2 = json.loads(v2_path.read_text())
     rand = json.loads(rand_path.read_text())
     flat = json.loads(flat_path.read_text())
+    flat_explore = json.loads(flat_explore_path.read_text())
+    goal_s2 = json.loads(goal_s2_path.read_text())
+    goal_s1 = {
+        m: json.loads((goal_s1_dir / f"stage1_{m}_summary.json").read_text())
+        for m in goal_s2["methods"]
+    }
 
     doc = f"""<!doctype html>
 <html lang="en">
@@ -902,64 +1114,65 @@ footer {{padding:20px 0 34px;font-size:12.5px;color:var(--muted)}}
 
 <header>
   <div class="wrap">
-    <div class="brand">Mini-Workbench RL <span>Sparse Compositional Exploration · 25 Dec 2026</span></div>
+    <div class="brand">Mini-Workbench RL <span>Sparse Compositional Exploration · 26 Dec 2026</span></div>
     <nav>
-      <a href="#setup">0. Workbench</a>
+      <a href="#setup">0. Setup</a>
       <a href="#rnd">1. RND</a>
-      <a href="#fixed">2. Fixed Layout</a>
-      <a href="#hacking">3. Hacking &amp; Seeds</a>
-      <a href="#sac">4. Off-Policy SAC</a>
-      <a href="#randomized">5. Randomized</a>
-      <a href="#flat">6. Flat Continuous</a>
-      <a href="#takeaways">7. Takeaways</a>
+      <a href="#fixed">2. Fixed</a>
+      <a href="#hacking">3. Seeds</a>
+      <a href="#sac">4. SAC</a>
+      <a href="#randomized">5. Rand</a>
+      <a href="#flat">6. Flat</a>
+      <a href="#curricula">7. Curricula</a>
+      <a href="#goals">8. Goal Reps</a>
+      <a href="#takeaways">9. SO-101</a>
     </nav>
   </div>
 </header>
 
 <main class="wrap">
   <div class="hero">
-    <div class="kicker">290-Run Local Study · Skill-Transfer &amp; Flat End-to-End Continuous</div>
+    <div class="kicker">390-Run Local Study · Skill-Transfer, Flat Curricula &amp; Goal Representations</div>
     <div class="hero-grid">
       <div>
         <h1>Composing atomic skills under <em>sparse rewards</em></h1>
         <p class="lead">
           Given a multi-task atomic manipulation policy (drawers, switches, pick-and-place),
-          what exploration and credit-assignment methods solve unseen multi-step chains from
-          <strong>terminal-only reward</strong>—both via skill composition and in a single flat
-          end-to-end continuous network?
+          what exploration methods, curricula, and goal representations solve unseen multi-step chains
+          from <strong>terminal-only reward</strong> in a single flat continuous network?
         </p>
       </div>
       <div class="summary-box">
-        <div class="badge good">Key Findings · 5 Seeds Across 3 Regimes</div>
+        <div class="badge good">Key Findings · 5 Seeds Across 5 Regimes</div>
         <ul>
-          <li><strong>Atomic prior is decisive—even with a zero-init slot:</strong> On flat 3-step continuous control, <code>Scratch + BN-RND</code> scores <strong>0/5 (0.02)</strong> while <code>Transfer + Gated BN-RND</code> hits <strong>5/5 (1.00)</strong> with <strong>5.9×</strong> faster discovery.</li>
-          <li><strong>Success-gating solves the Goldilocks RND problem:</strong> On per-tick continuous rollouts, fixed-scale RND over-decays before discovery while ungated BN-RND wobbles late; gating BN-RND by rolling SR hits <strong>10/10 (1.00)</strong>.</li>
-          <li><strong>Randomized layouts:</strong> Both fixed-scale RND and <code>Gated RE3</code> solve <strong>10/10</strong> randomized seeds with <strong>0.0–0.6%</strong> distractors.</li>
-          <li><strong>SIL fixes conversion, not discovery:</strong> Converts 3/3 discovered fixed 5-step seeds (vs. 1/3 plain PPO) in 5 wins.</li>
+          <li><strong>Contrastive HILP goals crush opaque one-hots:</strong> Conditioning on <code>φ(g)−φ(s)</code> from a single solved snapshot hits <strong>89% zero-shot step-1 unlock</strong>, <strong>10.4× faster</strong> 4-step discovery (24k vs. 250k), and <strong>4.4× faster</strong> solve to ≥80% (164k vs. 721k).</li>
+          <li><strong>Simple gated curiosity beats complex curricula:</strong> On flat 3- &amp; 4-step chains, <code>Gated BN-RND</code> and <code>Slow-Fit RND</code> both hit <strong>10/10 = 1.00</strong>, beating <code>Go-Explore-lite</code> (0/5 on 4-step) and <code>Jump-Start + SIL</code> (9/10).</li>
+          <li><strong>Terminal-only masks backfire:</strong> Specifying only <code>block_in_tray=1</code> creates a myopic Stage 1 attractor (fly straight to empty tray), slowing transfer below neutral one-hot.</li>
+          <li><strong>Atomic prior is decisive:</strong> On flat 3-step, <code>Scratch + BN-RND</code> scores <strong>0/5 (0.02)</strong> vs. <strong>5/5 (1.00)</strong> for <code>Transfer + Gated BN-RND</code>.</li>
         </ul>
       </div>
     </div>
 
     <div class="metrics">
       <div class="metric">
+        <small>Contrastive HILP vs. One-Hot (4-Step)</small>
+        <strong class="good">4.4× faster</strong>
+        <small class="muted">164k vs. 721k steps to ≥80% (10.4× discovery)</small>
+      </div>
+      <div class="metric">
+        <small>Flat 3- &amp; 4-Step Curricula</small>
+        <strong class="good">10/10 (1.00)</strong>
+        <small class="muted">Gated BN-RND &amp; Slow-Fit RND (0 collapses)</small>
+      </div>
+      <div class="metric">
         <small>Flat 3-Step (Zero-Init Slot 8)</small>
-        <strong class="good">0/5 → 5/5 (1.00)</strong>
-        <small class="muted">Scratch BN-RND vs. Transfer Gated BN-RND</small>
-      </div>
-      <div class="metric">
-        <small>Flat 3-Step Discovery Speed</small>
-        <strong class="good">5.9× faster</strong>
-        <small class="muted">127k transfer vs. 745k scratch</small>
-      </div>
-      <div class="metric">
-        <small>Skill-Transfer (Fixed + Rand)</small>
-        <strong class="good">0/20 → 20/20</strong>
-        <small class="muted">Scratch vs. Transfer + Decaying RND</small>
+        <strong class="good">0/5 → 5/5</strong>
+        <small class="muted">Scratch BN-RND (0.02) vs. Transfer (1.00)</small>
       </div>
       <div class="metric">
         <small>Local Throughput</small>
         <strong class="good">1.45M / sec</strong>
-        <small class="muted">290 runs (232M steps) on M4 Pro VM</small>
+        <small class="muted">390 runs (412M steps) on M4 Pro VM</small>
       </div>
     </div>
   </div>
@@ -1083,25 +1296,55 @@ footer {{padding:20px 0 34px;font-size:12.5px;color:var(--muted)}}
     </figure>
   </section>
 
-  <!-- SECTION 7: TAKEAWAYS -->
+  <!-- SECTION 7: FLAT EXPLORATION & CURRICULA -->
+  <section id="curricula">
+    <div class="kicker">Section 7 · Flat 3- &amp; 4-Step Exploration &amp; Curricula (50 Runs)</div>
+    <h2>Simple gated or slow-fit RND beats Go-Explore-lite and Jump-Start</h2>
+    <p>
+      Testing bitter-lesson-pilled exploration mechanisms on flat 3-step and 4-step continuous chains (2.0M steps/seed):
+      <code>Gated BN-RND</code>, Burda-style <code>Slow-Fit RND</code> (<code>update_proportion = 0.0625</code>),
+      <code>+SIL</code>, <code>Go-Explore-lite</code> (RND-ranked state-reset archive), and <code>Jump-Start + SIL</code>.
+    </p>
+    <figure>
+      {_svg_flat_explore_curves(flat_explore)}
+      <figcaption><strong>Result:</strong> Both <code>Gated BN-RND</code> (130k / 250k discovery) and <code>Slow-Fit RND</code> (404k discovery, fastest 4-step conversion at 643k total) hit <strong>10/10 = 1.00</strong> with zero collapses. <code>Go-Explore-lite</code> collapsed to 3/5 (3-step) and <strong>0/5 (4-step)</strong> as distractor states polluted the raw-RND reset archive; <code>Jump-Start + SIL</code> reached 9/10 but slowed conversion by halving on-policy actor ticks.</figcaption>
+    </figure>
+  </section>
+
+  <!-- SECTION 8: REPLACING OPAQUE ONE-HOT GOALS -->
+  <section id="goals">
+    <div class="kicker">Section 8 · Replacing Opaque One-Hot Goal Vectors (50 Runs)</div>
+    <h2>Self-supervised contrastive goals (HILP) accelerate 4-step transfer 4.4×</h2>
+    <p>
+      Comparing five flat continuous goal spaces under identical <code>Gated BN-RND</code> fine-tuning:
+      opaque <code>One-Hot</code>, single solved-scene <code>Goal Photo + HER</code>, terminal-only <code>Sparse Mask</code>,
+      16-photo <code>Exemplar (μ−s, σ)</code>, and self-supervised temporal-distance <code>Contrastive HILP (φ(g)−φ(s))</code>.
+    </p>
+    <figure>
+      {_svg_goal_rep_comparison(goal_s1, goal_s2)}
+      <figcaption><strong>Stage 1 vs. Stage 2 rank inversion:</strong> <code>Sparse Mask</code> scored #1 in Stage 1 (96.8%) yet finished <strong>last</strong> in Stage 2 (3/5 on 3-step; 881k on 4-step) because specifying only <code>block_in_tray=1</code> created a myopic attractor straight to the empty tray. Conversely, <code>Contrastive HILP</code> (trained via InfoNCE on Stage 1 transitions + HER) unlocked Switch A <strong>89% zero-shot at step 0</strong>, cutting 4-step discovery <strong>10.4×</strong> (24k vs. 250k) and solve time <strong>4.4×</strong> (164k vs. 721k).</figcaption>
+    </figure>
+  </section>
+
+  <!-- SECTION 9: TAKEAWAYS -->
   <section id="takeaways">
-    <div class="kicker">Section 7 · Takeaways for SO-101</div>
+    <div class="kicker">Section 9 · Takeaways for SO-101</div>
     <h2>What to port back to the robot arm</h2>
     <div class="grid-3">
       <div class="card good">
-        <div class="badge good">1 · Success-Gated Curiosity</div>
-        <h3>Gate BN-RND or RE3 by rolling success</h3>
-        <p>SO-101 already uses batch-normalized RND and RE3. Multiplying either bonus by <code>clip(1 − sr / 0.5, 0, 1)</code> prevents premature RND decay on high-rate rollouts while eliminating late reward-hacking (<strong>10/10 = 1.00</strong> flat continuous).</p>
-      </div>
-      <div class="card note">
-        <div class="badge note">2 · Zero-Init Task Slots Work</div>
-        <h3>Atomic representations transfer without a router</h3>
-        <p>Even with a zero-initialized unused one-hot slot and no play reward, Stage 1 motor features lifted flat 3-step sparse transfer from <strong>0/5 (0.02)</strong> to <strong>5/5 (1.00)</strong> and sped up discovery <strong>5.9×</strong>.</p>
+        <div class="badge good">1 · Goal Representation</div>
+        <h3>Contrastive latent goals beat one-hots</h3>
+        <p>Train a self-supervised temporal encoder <code>φ(obs)</code> via InfoNCE on Stage 1 rollouts and condition on <code>φ(g) − φ(s)</code> (+ HER). Works directly on wrist/overhead pixels, avoids terminal-mask myopic traps, and cut 4-step sparse transfer <strong>4.4×</strong>.</p>
       </div>
       <div class="card good">
-        <div class="badge good">3 · Credit Assignment</div>
-        <h3>Pair curiosity with gated SIL</h3>
-        <p>SIL turns rare wins into reliable policies (2–5× faster conversion and prevented the 1/5 collapse on flat <code>transfer_rnd</code>), and gating it off at high rolling success avoids late jitter.</p>
+        <div class="badge good">2 · Curiosity Scaling</div>
+        <h3>Use Gated BN-RND or Slow-Fit RND</h3>
+        <p>Multiply BN-RND by <code>clip(1 − sr / 0.5, 0, 1)</code> (fastest discovery, zero decay tuning) or subsample RND predictor updates to ~6%. Skip raw-RND Go-Explore state resets in continuous distractor-rich scenes.</p>
+      </div>
+      <div class="card note">
+        <div class="badge note">3 · Credit Assignment</div>
+        <h3>Add gated SIL on long chains</h3>
+        <p>Pairing <code>Gated BN-RND</code> with gated SIL (detaching <code>log_std</code>) matched Slow-Fit RND's 4-step speed (643k) and prevents rare-win discard when discovery is ultra-sparse.</p>
       </div>
     </div>
   </section>
@@ -1110,8 +1353,9 @@ footer {{padding:20px 0 34px;font-size:12.5px;color:var(--muted)}}
 <footer>
   <div class="wrap">
     Generated by <code>mini_workbench/build_explainer.py</code> · Full CSV data in
-    <code>research/mini_workbench_v2.csv</code>, <code>research/mini_workbench_rand_v1.csv</code>, and
-    <code>research/mini_workbench_flat_v1.csv</code>.
+    <code>research/mini_workbench_v2.csv</code>, <code>research/mini_workbench_rand_v1.csv</code>,
+    <code>research/mini_workbench_flat_v1.csv</code>, <code>research/mini_workbench_flat_explore_v1.csv</code>, and
+    <code>research/mini_workbench_goal_reps_v1.csv</code>.
   </div>
 </footer>
 
@@ -1157,9 +1401,23 @@ def main() -> None:
     parser.add_argument("--v2", type=Path, default=Path("outputs/mini_workbench/benchmark_v2/benchmark_results.json"))
     parser.add_argument("--rand", type=Path, default=Path("outputs/mini_workbench/benchmark_rand_v1/benchmark_results.json"))
     parser.add_argument("--flat", type=Path, default=Path("outputs/mini_workbench/flat_benchmark_merged/flat_benchmark_results.json"))
+    parser.add_argument("--flat-explore", type=Path, default=Path("outputs/mini_workbench/flat_explore_v1/flat_benchmark_results.json"))
+    parser.add_argument("--goal-s1-dir", type=Path, default=Path("outputs/mini_workbench/goal_stage1"))
+    parser.add_argument("--goal-s2", type=Path, default=Path("outputs/mini_workbench/goal_stage2_v1/goal_benchmark_results.json"))
     parser.add_argument("--out", type=Path, default=Path("research/mini_workbench_explainer.html"))
     args = parser.parse_args()
-    out = build_explainer(args.stage1_fixed, args.stage1_rand, args.v1, args.v2, args.rand, args.flat, args.out)
+    out = build_explainer(
+        args.stage1_fixed,
+        args.stage1_rand,
+        args.v1,
+        args.v2,
+        args.rand,
+        args.flat,
+        args.flat_explore,
+        args.goal_s1_dir,
+        args.goal_s2,
+        args.out,
+    )
     print(f"Wrote {out} ({out.stat().st_size:,} bytes)")
 
 

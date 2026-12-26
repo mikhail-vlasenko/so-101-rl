@@ -72,6 +72,7 @@ class _RNDCore:
         for p in self.target.parameters():
             p.requires_grad_(False)
         self.optimizer = torch.optim.Adam(self.predictor.parameters(), lr=lr)
+        self._gen = gen
 
     @torch.no_grad()
     def raw_error(self, obs: np.ndarray) -> np.ndarray:
@@ -81,16 +82,27 @@ class _RNDCore:
         err = ((p_feat - t_feat) ** 2).mean(dim=-1)
         return err.numpy()
 
-    def update(self, obs: np.ndarray, epochs: int = 1, batch_size: int = 256) -> float:
+    def update(
+        self,
+        obs: np.ndarray,
+        epochs: int = 1,
+        batch_size: int = 256,
+        update_proportion: float = 1.0,
+    ) -> float:
         x = torch.as_tensor(obs, dtype=torch.float32)
         n = x.shape[0]
         if n == 0:
             return 0.0
+        if update_proportion < 1.0:
+            k = max(1, int(round(n * update_proportion)))
+            sub_idx = torch.randperm(n, generator=self._gen)[:k]
+            x = x[sub_idx]
+            n = x.shape[0]
         with torch.no_grad():
             target_feat = self.target(x)
         last_loss = 0.0
         for _ in range(epochs):
-            perm = torch.randperm(n)
+            perm = torch.randperm(n, generator=self._gen)
             for start in range(0, n, batch_size):
                 idx = perm[start : start + batch_size]
                 pred_feat = self.predictor(x[idx])
@@ -111,6 +123,7 @@ class RNDDecaying:
         coef: float = 0.08,
         lr: float = 8e-4,
         update_epochs: int = 2,
+        update_proportion: float = 1.0,
         clip_max: float = 3.0,
         seed: int = 0,
     ) -> None:
@@ -118,6 +131,7 @@ class RNDDecaying:
         self.rms = RunningRMS()
         self.coef = coef
         self.update_epochs = update_epochs
+        self.update_proportion = update_proportion
         self.clip_max = clip_max
 
     def score_and_update(self, obs: np.ndarray, train: bool = True) -> tuple[np.ndarray, float]:
@@ -130,7 +144,11 @@ class RNDDecaying:
         norm = np.clip(raw / (self.rms.rms + 1e-6), 0.0, self.clip_max)
         bonus = (self.coef * norm).astype(np.float32)
         if train:
-            self.core.update(obs, epochs=self.update_epochs)
+            self.core.update(
+                obs,
+                epochs=self.update_epochs,
+                update_proportion=self.update_proportion,
+            )
         return bonus, float(np.mean(raw))
 
     def score_single_batch(self, obs: np.ndarray) -> np.ndarray:

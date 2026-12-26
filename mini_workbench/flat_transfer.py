@@ -31,6 +31,7 @@ from mini_workbench.env import (
     ATOMIC_SKILLS,
     NUM_SKILLS,
     OBS_DIM,
+    EnvStateSnapshot,
     MiniWorkbenchEnv,
 )
 from mini_workbench.metrics import BottleneckSummary, EvalPoint, summarize_run
@@ -46,9 +47,13 @@ FLAT_METHODS: tuple[str, ...] = (
     "transfer_ppo",
     "transfer_rnd_bn",
     "transfer_rnd_bn_gated",
+    "transfer_rnd_bn_gated_sil",
     "transfer_rnd",
+    "transfer_rnd_slow",
     "transfer_re3_gated",
     "transfer_rnd_sil",
+    "transfer_go_explore",
+    "transfer_jumpstart_sil",
 )
 
 
@@ -191,6 +196,82 @@ class ContinuousSuccessBuffer:
             torch.from_numpy(self.act[idx]),
             torch.from_numpy(self.ret[idx]),
         )
+
+
+class NovelStateArchive:
+    """Task-agnostic Go-Explore-lite archive of diverse high-novelty simulator states.
+
+    Stores non-terminal states with high raw RND error that are distinct in raw
+    observation space (``L2 >= min_obs_dist``). Sampling weights inversely by
+    ``sqrt(visits + 1)`` so newly discovered frontier states get explored promptly.
+    """
+
+    def __init__(self, capacity: int = 256, min_obs_dist: float = 0.35) -> None:
+        self.capacity = capacity
+        self.min_obs_dist = min_obs_dist
+        self.obs_arr = np.zeros((capacity, OBS_DIM), dtype=np.float32)
+        self.snaps: list[EnvStateSnapshot | None] = [None] * capacity
+        self.novelty = np.zeros(capacity, dtype=np.float32)
+        self.visits = np.zeros(capacity, dtype=np.int32)
+        self.size = 0
+
+    def admit_batch(
+        self,
+        obs_flat: np.ndarray,
+        raw_err: np.ndarray,
+        non_done_mask: np.ndarray,
+        step_snaps: list[EnvStateSnapshot],
+        num_envs: int,
+        top_k: int = 32,
+    ) -> int:
+        scores = np.where(non_done_mask, raw_err, -1.0)
+        valid_n = int(np.sum(scores > 0.0))
+        if valid_n == 0:
+            return 0
+        k = min(top_k, valid_n)
+        cand_idx = np.argpartition(scores, -k)[-k:]
+        cand_idx = cand_idx[np.argsort(scores[cand_idx])[::-1]]
+
+        admitted = 0
+        for flat_i in cand_idx:
+            score = float(scores[flat_i])
+            if score <= 0.0:
+                break
+            obs_c = obs_flat[flat_i]
+            if self.size > 0:
+                dists = np.linalg.norm(self.obs_arr[: self.size] - obs_c[None, :], axis=-1)
+                if float(dists.min()) < self.min_obs_dist:
+                    continue
+            t_idx, env_i = divmod(int(flat_i), num_envs)
+            snap_c = step_snaps[t_idx].take_one(env_i)
+            if self.size < self.capacity:
+                slot = self.size
+                self.size += 1
+            else:
+                # Evict the most-visited state (tie-broken by lowest recorded novelty)
+                evict_score = self.visits.astype(np.float64) - 1e-3 * self.novelty.astype(np.float64)
+                slot = int(np.argmax(evict_score))
+            self.obs_arr[slot] = obs_c
+            self.snaps[slot] = snap_c
+            self.novelty[slot] = score
+            self.visits[slot] = 0
+            admitted += 1
+        return admitted
+
+    def sample_snapshots(self, count: int, rng: np.random.Generator) -> list[EnvStateSnapshot]:
+        if self.size == 0:
+            raise RuntimeError("Cannot sample from an empty NovelStateArchive")
+        weights = 1.0 / np.sqrt(self.visits[: self.size].astype(np.float64) + 1.0)
+        probs = weights / weights.sum()
+        chosen = rng.choice(self.size, size=count, replace=True, p=probs)
+        out: list[EnvStateSnapshot] = []
+        for idx in chosen:
+            i = int(idx)
+            self.visits[i] += 1
+            snap = self.snaps[i]
+            assert snap is not None
+            out.append(snap)
+        return out
 
 
 @dataclass(frozen=True)
@@ -434,9 +515,18 @@ class FlatStage2Config:
     # Curiosity (scored every tick on raw obs)
     rnd_coef: float = 0.04
     rnd_bn_coef: float = 0.04
+    rnd_slow_update_prop: float = 0.0625  # 1/16 batch (256 frames / update), Burda-style slow fit
     re3_coef: float = 0.12
     re3_stride: int = 4  # push state to episodic memory every 4 ticks to keep k-NN crisp & fast
     re3_gate_sr: float = 0.50
+    # Go-Explore-lite novel-state reset archive
+    go_explore_prob: float = 0.50
+    go_explore_capacity: int = 256
+    go_explore_min_dist: float = 0.35
+    # Stage-1 Jump-Start exploration rollouts
+    jumpstart_prob: float = 0.50
+    jumpstart_chunk_steps: int = 16
+    jumpstart_noise_std: float = 0.08
     # SIL settings
     sil_updates_per_iter: int = 4
     sil_batch_size: int = 256
@@ -509,6 +599,7 @@ def run_flat_stage2(
     rng = np.random.default_rng(cfg.seed + 33_333)
 
     is_transfer = cfg.method.startswith("transfer_")
+    guide_policy: FlatMultitaskPolicy | None = None
     if is_transfer:
         if stage1_policy is not None:
             policy = FlatMultitaskPolicy(hidden=stage1_policy.actor_in.out_features)
@@ -517,6 +608,12 @@ def run_flat_stage2(
             if stage1_ckpt is None:
                 raise ValueError("Transfer method requires stage1_ckpt or stage1_policy")
             policy = load_flat_stage1(stage1_ckpt)
+        if cfg.method == "transfer_jumpstart_sil":
+            guide_policy = FlatMultitaskPolicy(hidden=policy.actor_in.out_features)
+            guide_policy.load_state_dict(policy.state_dict())
+            guide_policy.eval()
+            for p in guide_policy.parameters():
+                p.requires_grad_(False)
         policy.reset_for_transfer(init_log_std=cfg.init_log_std)
     else:
         policy = FlatMultitaskPolicy(hidden=cfg.hidden)
@@ -526,17 +623,47 @@ def run_flat_stage2(
     lr_now = cfg.lr
     optimizer = torch.optim.Adam(policy.parameters(), lr=lr_now, eps=1e-5)
 
-    use_rnd = cfg.method in ("scratch_rnd", "transfer_rnd", "transfer_rnd_sil")
-    use_rnd_bn = cfg.method in ("scratch_rnd_bn", "transfer_rnd_bn", "transfer_rnd_bn_gated")
-    use_rnd_bn_gate = cfg.method == "transfer_rnd_bn_gated"
+    use_rnd = cfg.method in ("scratch_rnd", "transfer_rnd", "transfer_rnd_slow", "transfer_rnd_sil")
+    use_rnd_bn = cfg.method in (
+        "scratch_rnd_bn",
+        "transfer_rnd_bn",
+        "transfer_rnd_bn_gated",
+        "transfer_rnd_bn_gated_sil",
+        "transfer_go_explore",
+        "transfer_jumpstart_sil",
+    )
+    use_rnd_bn_gate = cfg.method in (
+        "transfer_rnd_bn_gated",
+        "transfer_rnd_bn_gated_sil",
+        "transfer_go_explore",
+        "transfer_jumpstart_sil",
+    )
     use_re3 = cfg.method == "transfer_re3_gated"
-    use_sil = cfg.method == "transfer_rnd_sil"
+    use_sil = cfg.method in ("transfer_rnd_sil", "transfer_rnd_bn_gated_sil", "transfer_jumpstart_sil")
+    use_go_explore = cfg.method == "transfer_go_explore"
+    use_jumpstart = cfg.method == "transfer_jumpstart_sil"
     has_int = use_rnd or use_rnd_bn or use_re3
 
-    rnd = RNDDecaying(OBS_DIM, coef=cfg.rnd_coef, update_epochs=1, seed=cfg.seed) if use_rnd else None
+    rnd_update_prop = cfg.rnd_slow_update_prop if cfg.method == "transfer_rnd_slow" else 1.0
+    rnd = (
+        RNDDecaying(
+            OBS_DIM,
+            coef=cfg.rnd_coef,
+            update_epochs=1,
+            update_proportion=rnd_update_prop,
+            seed=cfg.seed,
+        )
+        if use_rnd
+        else None
+    )
     rnd_bn = RNDBatchNorm(OBS_DIM, coef=cfg.rnd_bn_coef, update_epochs=1, seed=cfg.seed) if use_rnd_bn else None
     re3 = EpisodicNovelty(OBS_DIM, num_envs=cfg.num_envs, coef=cfg.re3_coef, seed=cfg.seed) if use_re3 else None
     sil_buf = ContinuousSuccessBuffer(max_transitions=16_384) if use_sil else None
+    archive = (
+        NovelStateArchive(capacity=cfg.go_explore_capacity, min_obs_dist=cfg.go_explore_min_dist)
+        if use_go_explore
+        else None
+    )
 
     env = MiniWorkbenchEnv(
         num_envs=cfg.num_envs,
@@ -559,6 +686,7 @@ def run_flat_stage2(
     buf_logp = torch.zeros((T, N))
     buf_prev_noise = torch.zeros((T, N, ACT_DIM))
     buf_has_prev = torch.zeros((T, N), dtype=torch.bool)
+    buf_is_policy = torch.ones((T, N), dtype=torch.bool)
     buf_rew_ext = torch.zeros((T, N))
     buf_rew_int = torch.zeros((T, N))
     buf_done = torch.zeros((T, N))
@@ -568,6 +696,31 @@ def run_flat_stage2(
     prev_noise = torch.zeros((N, ACT_DIM))
     has_prev = torch.zeros(N, dtype=torch.bool)
     step_in_ep = np.zeros(N, dtype=np.int32)
+    # Track whether each active episode is an unassisted true-start episode so
+    # gating and Discovery metrics remain apples-to-apples across all methods.
+    is_unassisted_true_start = np.ones(N, dtype=bool)
+
+    guide_steps_left = np.zeros(N, dtype=np.int32)
+    guide_chunk_left = np.zeros(N, dtype=np.int32)
+    guide_slot = np.zeros(N, dtype=np.int64)
+    max_jump_chunks = max(1, env.max_steps // cfg.jumpstart_chunk_steps)
+
+    def _init_jumpstart(env_ids: np.ndarray, jump_prob: float) -> None:
+        for i in env_ids:
+            idx_i = int(i)
+            if rng.random() < jump_prob:
+                n_chunks = int(rng.integers(1, max_jump_chunks + 1))
+                guide_steps_left[idx_i] = n_chunks * cfg.jumpstart_chunk_steps
+                guide_chunk_left[idx_i] = cfg.jumpstart_chunk_steps
+                guide_slot[idx_i] = int(rng.integers(0, NUM_SKILLS))
+                is_unassisted_true_start[idx_i] = False
+            else:
+                guide_steps_left[idx_i] = 0
+                guide_chunk_left[idx_i] = 0
+                is_unassisted_true_start[idx_i] = True
+
+    if use_jumpstart:
+        _init_jumpstart(np.arange(N, dtype=np.int32), cfg.jumpstart_prob)
 
     ep_obs_tr: list[list[np.ndarray]] = [[] for _ in range(N)]
     ep_act_tr: list[list[np.ndarray]] = [[] for _ in range(N)]
@@ -602,7 +755,9 @@ def run_flat_stage2(
             next_eval_at += cfg.eval_every_steps
 
         rolling_sr = float(np.mean(recent_outcomes)) if len(recent_outcomes) >= 16 else 0.0
-        re3_gate = float(np.clip(1.0 - rolling_sr / max(cfg.re3_gate_sr, 1e-6), 0.0, 1.0)) if use_re3 else 1.0
+        sr_gate = float(np.clip(1.0 - rolling_sr / max(cfg.re3_gate_sr, 1e-6), 0.0, 1.0))
+        re3_gate = sr_gate if use_re3 else 1.0
+        step_snaps: list[EnvStateSnapshot] = []
 
         for t in range(T):
             obs_t = torch.from_numpy(obs_np)
@@ -619,17 +774,45 @@ def run_flat_stage2(
                     noise = act_t - mean
                 logp_t, _ = _ar1_log_prob(mean, std, act_t, prev_noise, has_prev, rho)
 
+                is_pol_np = np.ones(N, dtype=bool)
+                if use_jumpstart and guide_policy is not None:
+                    guide_mask = guide_steps_left > 0
+                    if np.any(guide_mask):
+                        g_ids = np.nonzero(guide_mask)[0]
+                        g_obs = obs_t[g_ids]
+                        g_slots = torch.from_numpy(guide_slot[g_ids])
+                        g_act = guide_policy.act_deterministic(g_obs, g_slots)
+                        if cfg.jumpstart_noise_std > 0.0:
+                            g_act = torch.clamp(g_act + cfg.jumpstart_noise_std * torch.randn_like(g_act), -1.0, 1.0)
+                        act_t[g_ids] = g_act
+                        noise[g_ids] = 0.0
+                        is_pol_np[g_ids] = False
+
+                        guide_steps_left[g_ids] -= 1
+                        guide_chunk_left[g_ids] -= 1
+                        switch_ids = g_ids[(guide_steps_left[g_ids] > 0) & (guide_chunk_left[g_ids] <= 0)]
+                        for si in switch_ids:
+                            prev_s = int(guide_slot[si])
+                            nxt_s = int(rng.integers(0, NUM_SKILLS - 1))
+                            if nxt_s >= prev_s:
+                                nxt_s += 1
+                            guide_slot[si] = nxt_s
+                            guide_chunk_left[si] = cfg.jumpstart_chunk_steps
+
             buf_obs[t] = obs_t
             buf_act[t] = act_t
             buf_logp[t] = logp_t
             buf_prev_noise[t] = prev_noise
             buf_has_prev[t] = has_prev
+            buf_is_policy[t] = torch.from_numpy(is_pol_np)
             buf_v_ext[t] = v_e
             buf_v_int[t] = v_i
 
             act_np = act_t.numpy()
             next_obs, rew_ext, done, info = env.step(act_np, auto_reset=False)
             obs_term = next_obs.copy()
+            if archive is not None:
+                step_snaps.append(env.snapshot_states())
             env_steps += N
             step_in_ep += 1
 
@@ -662,22 +845,43 @@ def run_flat_stage2(
                 done_ids = np.nonzero(done)[0]
                 succ_arr = info["success"]
                 for i in done_ids:
-                    recent_outcomes.append(1.0 if succ_arr[i] else 0.0)
+                    if is_unassisted_true_start[i]:
+                        recent_outcomes.append(1.0 if succ_arr[i] else 0.0)
                 episodes_done += int(done.sum())
-                succ_n = int(succ_arr.sum())
-                if succ_n > 0:
+                unassisted_succ = int((succ_arr & is_unassisted_true_start).sum())
+                if unassisted_succ > 0:
                     if first_succ_step is None:
                         first_succ_step = env_steps
                         first_succ_ep = episodes_done
-                    train_successes += succ_n
-                next_obs = env.reset(done_ids)
+                    train_successes += unassisted_succ
+
+                if archive is not None and archive.size > 0 and sr_gate > 0.0:
+                    use_arch = rng.random(done_ids.size) < (cfg.go_explore_prob * sr_gate)
+                    arch_ids = done_ids[use_arch]
+                    true_ids = done_ids[~use_arch]
+                    if true_ids.size > 0:
+                        env.reset(true_ids)
+                        is_unassisted_true_start[true_ids] = True
+                    if arch_ids.size > 0:
+                        snaps = archive.sample_snapshots(int(arch_ids.size), rng)
+                        env.restore_states(arch_ids, snaps, reset_step_count=True)
+                        is_unassisted_true_start[arch_ids] = False
+                    next_obs = env.get_obs()
+                else:
+                    next_obs = env.reset(done_ids)
+                    is_unassisted_true_start[done_ids] = True
+                    if use_jumpstart:
+                        _init_jumpstart(done_ids, cfg.jumpstart_prob * sr_gate)
+
                 if re3 is not None:
                     re3.seed_initial(next_obs[done_ids], env_ids=done_ids)
                 step_in_ep[done_ids] = 0
 
             done_t = torch.from_numpy(done)
-            prev_noise = torch.where(done_t.unsqueeze(-1), torch.zeros_like(noise), noise)
-            has_prev = ~done_t
+            pol_t = torch.from_numpy(is_pol_np)
+            reset_ar1 = done_t | (~pol_t)
+            prev_noise = torch.where(reset_ar1.unsqueeze(-1), torch.zeros_like(noise), noise)
+            has_prev = ~reset_ar1
             obs_np = next_obs
 
         if rnd is not None:
@@ -686,10 +890,14 @@ def run_flat_stage2(
             last_intr_mean = float(b_flat.mean())
             last_raw_nov = raw_m
         elif rnd_bn is not None:
-            b_flat, raw_m = rnd_bn.score_and_update(buf_next_real.reshape(-1, OBS_DIM), train=True)
+            obs_flat = buf_next_real.reshape(-1, OBS_DIM)
+            if archive is not None:
+                raw_err = rnd_bn.core.raw_error(obs_flat)
+                non_done_flat = buf_done.reshape(-1).numpy() < 0.5
+                archive.admit_batch(obs_flat, raw_err, non_done_flat, step_snaps, num_envs=N)
+            b_flat, raw_m = rnd_bn.score_and_update(obs_flat, train=True)
             if use_rnd_bn_gate:
-                bn_gate = float(np.clip(1.0 - rolling_sr / max(cfg.re3_gate_sr, 1e-6), 0.0, 1.0))
-                b_flat = b_flat * bn_gate
+                b_flat = b_flat * sr_gate
             buf_rew_int = torch.from_numpy(b_flat.reshape(T, N))
             last_intr_mean = float(b_flat.mean())
             last_raw_nov = raw_m
@@ -730,16 +938,19 @@ def run_flat_stage2(
         b_logp = buf_logp.reshape(-1)
         b_pn = buf_prev_noise.reshape(-1, ACT_DIM)
         b_hp = buf_has_prev.reshape(-1)
+        b_is_pol = buf_is_policy.reshape(-1)
         b_adv = adv_tot.reshape(-1)
         b_re = ret_e.reshape(-1)
         b_ri = ret_i.reshape(-1)
         b_slot = torch.full((b_obs.shape[0],), COMP_SLOT_IDX, dtype=torch.long)
 
-        adv_std = b_adv.std()
-        if adv_std > 1e-3:
-            b_adv = (b_adv - b_adv.mean()) / (adv_std + 1e-3)
-        else:
-            b_adv = b_adv - b_adv.mean()
+        if b_is_pol.any():
+            pol_adv = b_adv[b_is_pol]
+            adv_std = pol_adv.std()
+            if adv_std > 1e-3:
+                b_adv = (b_adv - pol_adv.mean()) / (adv_std + 1e-3)
+            else:
+                b_adv = b_adv - pol_adv.mean()
 
         n_b = b_obs.shape[0]
         kl_list: list[float] = []
@@ -751,21 +962,34 @@ def run_flat_stage2(
             for s in range(0, n_b, cfg.minibatch_size):
                 mb = perm[s : s + cfg.minibatch_size]
                 dist, new_ve, new_vi = policy(b_obs[mb], b_slot[mb])
-                new_logp, ent = _ar1_log_prob(dist.loc, dist.scale, b_act[mb], b_pn[mb], b_hp[mb], rho)
-                log_ratio = new_logp - b_logp[mb]
-                ratio = log_ratio.exp()
-                approx_kl = float(((ratio - 1.0) - log_ratio).mean().item())
-                kl_list.append(approx_kl)
-                if approx_kl > cfg.kl_stop:
-                    stop_early = True
-                    break
-                surr1 = ratio * b_adv[mb]
-                surr2 = ratio.clamp(1.0 - cfg.clip_eps, 1.0 + cfg.clip_eps) * b_adv[mb]
-                pi_loss = -torch.min(surr1, surr2).mean()
                 vf_loss = 0.5 * ((new_ve - b_re[mb]) ** 2).mean()
                 if has_int:
                     vf_loss = vf_loss + 0.5 * ((new_vi - b_ri[mb]) ** 2).mean()
-                loss = pi_loss + 0.5 * vf_loss - cfg.ent_coef * ent.mean()
+
+                pol_mask = b_is_pol[mb]
+                if pol_mask.any():
+                    mb_p = mb[pol_mask]
+                    new_logp, ent = _ar1_log_prob(
+                        dist.loc[pol_mask],
+                        dist.scale[pol_mask],
+                        b_act[mb_p],
+                        b_pn[mb_p],
+                        b_hp[mb_p],
+                        rho,
+                    )
+                    log_ratio = new_logp - b_logp[mb_p]
+                    ratio = log_ratio.exp()
+                    approx_kl = float(((ratio - 1.0) - log_ratio).mean().item())
+                    kl_list.append(approx_kl)
+                    if approx_kl > cfg.kl_stop:
+                        stop_early = True
+                        break
+                    surr1 = ratio * b_adv[mb_p]
+                    surr2 = ratio.clamp(1.0 - cfg.clip_eps, 1.0 + cfg.clip_eps) * b_adv[mb_p]
+                    pi_loss = -torch.min(surr1, surr2).mean()
+                    loss = pi_loss + 0.5 * vf_loss - cfg.ent_coef * ent.mean()
+                else:
+                    loss = 0.5 * vf_loss
 
                 optimizer.zero_grad()
                 loss.backward()
@@ -782,14 +1006,16 @@ def run_flat_stage2(
             for pg in optimizer.param_groups:
                 pg["lr"] = lr_now
 
-        # Self-Imitation Learning (gated off once rolling SR >= sil_gate_sr)
+        # Self-Imitation Learning (gated off once rolling SR >= sil_gate_sr;
+        # detach log_std so early single-demo SIL never collapses exploration std).
         if sil_buf is not None and sil_buf.size >= 32 and rolling_sr < cfg.sil_gate_sr:
             for _ in range(cfg.sil_updates_per_iter):
                 s_obs, s_act, s_ret = sil_buf.sample(cfg.sil_batch_size, rng)
                 s_slot = torch.full((s_obs.shape[0],), COMP_SLOT_IDX, dtype=torch.long)
                 dist, v_e, _ = policy(s_obs, s_slot)
                 adv_pos = torch.clamp(s_ret - v_e.detach(), min=0.0)
-                logp_s = dist.log_prob(s_act).sum(dim=-1)
+                dist_sil = Normal(dist.loc, dist.scale.detach())
+                logp_s = dist_sil.log_prob(s_act).sum(dim=-1)
                 sil_pi = -(logp_s * adv_pos).mean()
                 sil_vf = 0.5 * (torch.clamp(s_ret - v_e, min=0.0) ** 2).mean()
                 sil_loss = cfg.sil_coef * (sil_pi + 0.5 * sil_vf)

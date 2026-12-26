@@ -96,6 +96,79 @@ SLIDER_TARGET_THRESH = 0.75
 
 
 @dataclass(frozen=True)
+class EnvStateSnapshot:
+    """Exact copy of physical environment state for one or more parallel envs.
+
+    Direct 2D analogue of snapshotting ``(qpos, qvel)`` in MuJoCo Warp so a
+    Go-Explore-style archive can reset training worlds to previously visited
+    high-novelty states without any task-specific milestones.
+    """
+
+    sw_a_pos: np.ndarray
+    btn_c_pos: np.ndarray
+    tray_center: np.ndarray
+    drawer_x: np.ndarray
+    drawer_handle_y0: np.ndarray
+    slider_x_min: np.ndarray
+    slider_x_max: np.ndarray
+    slider_y: np.ndarray
+    ee_pos: np.ndarray
+    grip: np.ndarray
+    holding: np.ndarray
+    sw_a: np.ndarray
+    sw_b: np.ndarray
+    button_c: np.ndarray
+    button_c_init: np.ndarray
+    drawer_pos: np.ndarray
+    slider_pos: np.ndarray
+    block_pos: np.ndarray
+    block_in_drawer: np.ndarray
+    lock_obs_override: np.ndarray
+    prev_sw_a_eng: np.ndarray
+    prev_sw_b_eng: np.ndarray
+    prev_btn_c_eng: np.ndarray
+    step_count: np.ndarray
+    prev_dist_metric: np.ndarray
+    ever_unlocked: np.ndarray
+    ever_opened: np.ndarray
+    ever_picked: np.ndarray
+
+    def take_one(self, idx: int) -> EnvStateSnapshot:
+        """Extract a single-env slice (leading dim 1) from a batched snapshot."""
+        sl = slice(idx, idx + 1)
+        return EnvStateSnapshot(
+            sw_a_pos=self.sw_a_pos[sl].copy(),
+            btn_c_pos=self.btn_c_pos[sl].copy(),
+            tray_center=self.tray_center[sl].copy(),
+            drawer_x=self.drawer_x[sl].copy(),
+            drawer_handle_y0=self.drawer_handle_y0[sl].copy(),
+            slider_x_min=self.slider_x_min[sl].copy(),
+            slider_x_max=self.slider_x_max[sl].copy(),
+            slider_y=self.slider_y[sl].copy(),
+            ee_pos=self.ee_pos[sl].copy(),
+            grip=self.grip[sl].copy(),
+            holding=self.holding[sl].copy(),
+            sw_a=self.sw_a[sl].copy(),
+            sw_b=self.sw_b[sl].copy(),
+            button_c=self.button_c[sl].copy(),
+            button_c_init=self.button_c_init[sl].copy(),
+            drawer_pos=self.drawer_pos[sl].copy(),
+            slider_pos=self.slider_pos[sl].copy(),
+            block_pos=self.block_pos[sl].copy(),
+            block_in_drawer=self.block_in_drawer[sl].copy(),
+            lock_obs_override=self.lock_obs_override[sl].copy(),
+            prev_sw_a_eng=self.prev_sw_a_eng[sl].copy(),
+            prev_sw_b_eng=self.prev_sw_b_eng[sl].copy(),
+            prev_btn_c_eng=self.prev_btn_c_eng[sl].copy(),
+            step_count=self.step_count[sl].copy(),
+            prev_dist_metric=self.prev_dist_metric[sl].copy(),
+            ever_unlocked=self.ever_unlocked[sl].copy(),
+            ever_opened=self.ever_opened[sl].copy(),
+            ever_picked=self.ever_picked[sl].copy(),
+        )
+
+
+@dataclass(frozen=True)
 class TaskSpec:
     """Configuration for a Stage 1 atomic task or Stage 2 compositional task."""
 
@@ -482,6 +555,121 @@ class MiniWorkbenchEnv:
         self.ever_opened[idx] = self.drawer_pos[idx] >= DRAWER_OPEN_THRESH
         self.ever_picked[idx] = self.holding[idx] == HOLD_BLOCK
         self.prev_dist_metric[idx] = self._shaping_metric()[idx]
+        return self.get_obs()
+
+    def snapshot_states(self, env_ids: np.ndarray | None = None) -> EnvStateSnapshot:
+        """Capture an exact copy of physical state for ``env_ids`` (default: all)."""
+        if env_ids is None:
+            idx = np.arange(self.num_envs, dtype=np.int32)
+        else:
+            idx = np.asarray(env_ids, dtype=np.int32)
+        return EnvStateSnapshot(
+            sw_a_pos=self.sw_a_pos[idx].copy(),
+            btn_c_pos=self.btn_c_pos[idx].copy(),
+            tray_center=self.tray_center[idx].copy(),
+            drawer_x=self.drawer_x[idx].copy(),
+            drawer_handle_y0=self.drawer_handle_y0[idx].copy(),
+            slider_x_min=self.slider_x_min[idx].copy(),
+            slider_x_max=self.slider_x_max[idx].copy(),
+            slider_y=self.slider_y[idx].copy(),
+            ee_pos=self.ee_pos[idx].copy(),
+            grip=self.grip[idx].copy(),
+            holding=self.holding[idx].copy(),
+            sw_a=self.sw_a[idx].copy(),
+            sw_b=self.sw_b[idx].copy(),
+            button_c=self.button_c[idx].copy(),
+            button_c_init=self.button_c_init[idx].copy(),
+            drawer_pos=self.drawer_pos[idx].copy(),
+            slider_pos=self.slider_pos[idx].copy(),
+            block_pos=self.block_pos[idx].copy(),
+            block_in_drawer=self.block_in_drawer[idx].copy(),
+            lock_obs_override=self.lock_obs_override[idx].copy(),
+            prev_sw_a_eng=self.prev_sw_a_eng[idx].copy(),
+            prev_sw_b_eng=self.prev_sw_b_eng[idx].copy(),
+            prev_btn_c_eng=self.prev_btn_c_eng[idx].copy(),
+            step_count=self.step_count[idx].copy(),
+            prev_dist_metric=self.prev_dist_metric[idx].copy(),
+            ever_unlocked=self.ever_unlocked[idx].copy(),
+            ever_opened=self.ever_opened[idx].copy(),
+            ever_picked=self.ever_picked[idx].copy(),
+        )
+
+    def restore_states(
+        self,
+        env_ids: np.ndarray,
+        snapshots: list[EnvStateSnapshot] | EnvStateSnapshot,
+        reset_step_count: bool = True,
+    ) -> np.ndarray:
+        """Restore physical state for ``env_ids`` from one batched or per-env snapshots."""
+        idx = np.asarray(env_ids, dtype=np.int32)
+        if idx.size == 0:
+            return self.get_obs()
+        if isinstance(snapshots, EnvStateSnapshot):
+            snap = snapshots
+            if snap.ee_pos.shape[0] != idx.size:
+                raise ValueError(
+                    f"Snapshot batch size {snap.ee_pos.shape[0]} != len(env_ids) {idx.size}"
+                )
+            self.sw_a_pos[idx] = snap.sw_a_pos
+            self.btn_c_pos[idx] = snap.btn_c_pos
+            self.tray_center[idx] = snap.tray_center
+            self.drawer_x[idx] = snap.drawer_x
+            self.drawer_handle_y0[idx] = snap.drawer_handle_y0
+            self.slider_x_min[idx] = snap.slider_x_min
+            self.slider_x_max[idx] = snap.slider_x_max
+            self.slider_y[idx] = snap.slider_y
+            self.ee_pos[idx] = snap.ee_pos
+            self.grip[idx] = snap.grip
+            self.holding[idx] = snap.holding
+            self.sw_a[idx] = snap.sw_a
+            self.sw_b[idx] = snap.sw_b
+            self.button_c[idx] = snap.button_c
+            self.button_c_init[idx] = snap.button_c_init
+            self.drawer_pos[idx] = snap.drawer_pos
+            self.slider_pos[idx] = snap.slider_pos
+            self.block_pos[idx] = snap.block_pos
+            self.block_in_drawer[idx] = snap.block_in_drawer
+            self.lock_obs_override[idx] = snap.lock_obs_override
+            self.prev_sw_a_eng[idx] = snap.prev_sw_a_eng
+            self.prev_sw_b_eng[idx] = snap.prev_sw_b_eng
+            self.prev_btn_c_eng[idx] = snap.prev_btn_c_eng
+            self.step_count[idx] = 0 if reset_step_count else snap.step_count
+            self.prev_dist_metric[idx] = snap.prev_dist_metric
+            self.ever_unlocked[idx] = snap.ever_unlocked
+            self.ever_opened[idx] = snap.ever_opened
+            self.ever_picked[idx] = snap.ever_picked
+        else:
+            if len(snapshots) != idx.size:
+                raise ValueError(f"Expected {idx.size} snapshots, got {len(snapshots)}")
+            for env_i, snap in zip(idx, snapshots):
+                self.sw_a_pos[env_i] = snap.sw_a_pos[0]
+                self.btn_c_pos[env_i] = snap.btn_c_pos[0]
+                self.tray_center[env_i] = snap.tray_center[0]
+                self.drawer_x[env_i] = snap.drawer_x[0]
+                self.drawer_handle_y0[env_i] = snap.drawer_handle_y0[0]
+                self.slider_x_min[env_i] = snap.slider_x_min[0]
+                self.slider_x_max[env_i] = snap.slider_x_max[0]
+                self.slider_y[env_i] = snap.slider_y[0]
+                self.ee_pos[env_i] = snap.ee_pos[0]
+                self.grip[env_i] = snap.grip[0]
+                self.holding[env_i] = snap.holding[0]
+                self.sw_a[env_i] = snap.sw_a[0]
+                self.sw_b[env_i] = snap.sw_b[0]
+                self.button_c[env_i] = snap.button_c[0]
+                self.button_c_init[env_i] = snap.button_c_init[0]
+                self.drawer_pos[env_i] = snap.drawer_pos[0]
+                self.slider_pos[env_i] = snap.slider_pos[0]
+                self.block_pos[env_i] = snap.block_pos[0]
+                self.block_in_drawer[env_i] = snap.block_in_drawer[0]
+                self.lock_obs_override[env_i] = snap.lock_obs_override[0]
+                self.prev_sw_a_eng[env_i] = snap.prev_sw_a_eng[0]
+                self.prev_sw_b_eng[env_i] = snap.prev_sw_b_eng[0]
+                self.prev_btn_c_eng[env_i] = snap.prev_btn_c_eng[0]
+                self.step_count[env_i] = 0 if reset_step_count else snap.step_count[0]
+                self.prev_dist_metric[env_i] = snap.prev_dist_metric[0]
+                self.ever_unlocked[env_i] = snap.ever_unlocked[0]
+                self.ever_opened[env_i] = snap.ever_opened[0]
+                self.ever_picked[env_i] = snap.ever_picked[0]
         return self.get_obs()
 
     def get_obs(self) -> np.ndarray:

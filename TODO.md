@@ -142,12 +142,15 @@
 ## Mini-workbench exploration
 
 - Add a fast 32×32 agent-centered ("wrist") RGB crop with background clutter
-  and lighting jitter to test raw-pixel vs. inverse-dynamics vs. segmentation
-  curiosity features.
-- Add end-to-end low-level continuous fine-tuning (or residual continuous
-  actions) in Stage 2 under shifted fixture poses or new object geometry so
-  compositional transfer must adapt both skill sequencing and continuous
-  manipulation.
+  and lighting jitter to test raw-pixel vs. inverse-dynamics vs. contrastive
+  temporal-distance (`φ(g) − φ(s)`) features for both curiosity and goal
+  conditioning.
+- Test `goal_contrastive` (HILP) and `goal_exemplar` (+ HER) under randomized
+  fixture layouts across both stages, and compare terminal-only vs. full-scene
+  goal snapshots when intermediate prerequisites are not visible in the final
+  goal state.
+- Compare off-policy flat continuous RL (TD3 / SAC + N-step + Gated BN-RND +
+  SIL) against on-policy PPO on 4-step and 5-step flat continuous chains.
 - Test decoupled intrinsic/extrinsic Q-heads (or higher-entropy exploration
   policy) for off-policy Discrete SAC on 5-step `double_lock_pick_place` to
   isolate why single-Q `SAC + RND` discovered only 1/5 fixed and 2/5 randomized
