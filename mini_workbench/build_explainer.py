@@ -1009,6 +1009,97 @@ def _svg_goal_rep_comparison(goal_s1: dict[str, dict], goal_s2: dict) -> str:
     return "\n".join(parts)
 
 
+def _svg_contrastive_hilp_diagram() -> str:
+    """Two-panel schematic: how Contrastive HILP learns phi(s) and how a new goal g is specified."""
+    return """
+    <svg viewBox="0 0 960 284" role="img" aria-label="How Contrastive HILP learns temporal encoder phi and steers toward a goal snapshot">
+      <defs>
+        <marker id="hilp-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#101d26"/>
+        </marker>
+        <marker id="hilp-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#006e68"/>
+        </marker>
+      </defs>
+      <rect x="0" y="0" width="960" height="284" fill="#ffffff"/>
+
+      <!-- PANEL A: STAGE 1 SELF-SUPERVISED TRAINING -->
+      <rect x="16" y="12" width="456" height="260" rx="6" fill="#faf9f4" stroke="#d9dcd7"/>
+      <text x="32" y="34" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="11" fill="#006e68" font-weight="bold">A · STAGE 1: LEARN TEMPORAL ENCODER φ (SELF-SUPERVISED)</text>
+
+      <rect x="30" y="54" width="120" height="44" rx="5" fill="#ffffff" stroke="#101d26" stroke-width="1.5"/>
+      <text x="90" y="73" text-anchor="middle" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10.4" fill="#101d26" font-weight="bold">pair (s_t, s_t+k)</text>
+      <text x="90" y="89" text-anchor="middle" font-family="Liberation Sans,Arial,sans-serif" font-size="10" fill="#4e6067">same ep · k = 1..14</text>
+
+      <rect x="178" y="54" width="112" height="44" rx="5" fill="#e6f3f1" stroke="#006e68" stroke-width="1.8"/>
+      <text x="234" y="73" text-anchor="middle" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10.8" fill="#006e68" font-weight="bold">Encoder φ(obs)</text>
+      <text x="234" y="89" text-anchor="middle" font-family="Liberation Sans,Arial,sans-serif" font-size="10" fill="#006e68">obs → 16-D latent</text>
+
+      <rect x="318" y="50" width="138" height="52" rx="5" fill="#fbf4d7" stroke="#c58b00" stroke-width="1.6"/>
+      <text x="387" y="70" text-anchor="middle" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10.5" fill="#101d26" font-weight="bold">InfoNCE Loss</text>
+      <text x="387" y="85" text-anchor="middle" font-family="Liberation Sans,Arial,sans-serif" font-size="9.8" fill="#6e5700">pull close ||φ(s_t)−φ(s_t+k)||</text>
+      <text x="387" y="97" text-anchor="middle" font-family="Liberation Sans,Arial,sans-serif" font-size="9.8" fill="#6e5700">push random states apart</text>
+
+      <path d="M 150 76 L 174 76" fill="none" stroke="#101d26" stroke-width="1.5" marker-end="url(#hilp-ink)"/>
+      <path d="M 290 76 L 314 76" fill="none" stroke="#101d26" stroke-width="1.5" marker-end="url(#hilp-ink)"/>
+
+      <!-- HER block -->
+      <rect x="32" y="128" width="424" height="62" rx="5" fill="#ffffff" stroke="#ccd1cc" stroke-width="1.2"/>
+      <text x="46" y="149" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10.5" fill="#101d26" font-weight="bold">Hindsight Relabeling (HER) + Atomic PPO:</text>
+      <text x="46" y="166" font-family="Liberation Sans,Arial,sans-serif" font-size="10.8" fill="#273842">Compute unit direction u = (φ(g) − φ(s)) / ||φ(g) − φ(s)|| and train π(a | s, u, dist)</text>
+      <text x="46" y="182" font-family="Liberation Sans,Arial,sans-serif" font-size="10.8" fill="#4e6067">on both atomic goals and future rollout states g = s_t+k (zero masks or task IDs).</text>
+
+      <rect x="32" y="206" width="424" height="50" rx="5" fill="#e6f3f1" stroke="#006e68" stroke-width="1.2"/>
+      <text x="46" y="226" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10.2" fill="#006e68" font-weight="bold">Why it works on pixels &amp; state:</text>
+      <text x="46" y="244" font-family="Liberation Sans,Arial,sans-serif" font-size="10.6" fill="#101d26">Static/uncontrollable clutter stays fixed across (s_t, s_t+k) and cancels out in φ.</text>
+
+      <!-- PANEL B: SPECIFYING A NEW TASK / ZERO-SHOT STEERING -->
+      <rect x="488" y="12" width="456" height="260" rx="6" fill="#faf9f4" stroke="#d9dcd7"/>
+      <text x="504" y="34" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="11" fill="#006e68" font-weight="bold">B · NEW TASK: 1 GOAL SNAPSHOT → AUTO-ROTATING DIRECTION</text>
+
+      <rect x="504" y="54" width="118" height="44" rx="5" fill="#ffffff" stroke="#101d26" stroke-width="1.5"/>
+      <text x="563" y="73" text-anchor="middle" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10.8" fill="#101d26" font-weight="bold">1 Goal Photo g</text>
+      <text x="563" y="89" text-anchor="middle" font-family="Liberation Sans,Arial,sans-serif" font-size="9.8" fill="#4e6067">finished scene once</text>
+
+      <rect x="650" y="54" width="128" height="44" rx="5" fill="#e6f3f1" stroke="#006e68" stroke-width="1.8"/>
+      <text x="714" y="73" text-anchor="middle" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10.5" fill="#006e68" font-weight="bold">u(s) = φ(g)−φ(s)</text>
+      <text x="714" y="89" text-anchor="middle" font-family="Liberation Sans,Arial,sans-serif" font-size="9.8" fill="#006e68">frozen φ · recomputed/tick</text>
+
+      <rect x="806" y="54" width="122" height="44" rx="5" fill="#edf2f7" stroke="#101d26" stroke-width="1.5"/>
+      <text x="867" y="73" text-anchor="middle" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10.8" fill="#101d26" font-weight="bold">Policy π(a|s,u)</text>
+      <text x="867" y="89" text-anchor="middle" font-family="Liberation Sans,Arial,sans-serif" font-size="9.8" fill="#4e6067">0-shot or sparse RL</text>
+
+      <path d="M 622 76 L 646 76" fill="none" stroke="#101d26" stroke-width="1.5" marker-end="url(#hilp-ink)"/>
+      <path d="M 778 76 L 802 76" fill="none" stroke="#101d26" stroke-width="1.5" marker-end="url(#hilp-ink)"/>
+
+      <!-- Mini latent trajectory box -->
+      <rect x="504" y="114" width="424" height="142" rx="5" fill="#ffffff" stroke="#ccd1cc" stroke-width="1.2"/>
+      <text x="518" y="134" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10" fill="#4e6067" font-weight="bold">LATENT TRAJECTORY IN φ-SPACE (UNSEEN 4-STEP CHAIN)</text>
+
+      <circle cx="546" cy="196" r="16" fill="#edf2f7" stroke="#4a5568" stroke-width="1.6"/>
+      <text x="546" y="200" text-anchor="middle" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10" fill="#101d26" font-weight="bold">φ(s₀)</text>
+      <text x="546" y="226" text-anchor="middle" font-family="Liberation Sans,Arial,sans-serif" font-size="9.8" fill="#4e6067">start</text>
+
+      <circle cx="654" cy="168" r="16" fill="#d7f3e3" stroke="#006e68" stroke-width="1.6"/>
+      <text x="654" y="172" text-anchor="middle" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="9.5" fill="#006e68" font-weight="bold">SwA</text>
+      <text x="654" y="198" text-anchor="middle" font-family="Liberation Sans,Arial,sans-serif" font-size="9.6" fill="#006e68">89% 0-shot!</text>
+
+      <circle cx="766" cy="178" r="16" fill="#fbf4d7" stroke="#c58b00" stroke-width="1.6"/>
+      <text x="766" y="182" text-anchor="middle" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="9.5" fill="#6e5700" font-weight="bold">Open</text>
+      <text x="766" y="208" text-anchor="middle" font-family="Liberation Sans,Arial,sans-serif" font-size="9.6" fill="#6e5700">u rotates</text>
+
+      <circle cx="882" cy="160" r="18" fill="#006e68" stroke="#101d26" stroke-width="1.8"/>
+      <text x="882" y="164" text-anchor="middle" font-family="JetBrains Mono,Liberation Mono,monospace" font-size="10.2" fill="#ffffff" font-weight="bold">φ(g)</text>
+      <text x="882" y="192" text-anchor="middle" font-family="Liberation Sans,Arial,sans-serif" font-size="9.8" fill="#006e68" font-weight="bold">goal photo</text>
+
+      <path d="M 562 192 L 635 173" fill="none" stroke="#006e68" stroke-width="2.1" marker-end="url(#hilp-teal)"/>
+      <path d="M 671 170 L 746 176" fill="none" stroke="#006e68" stroke-width="2.1" stroke-dasharray="4 3" marker-end="url(#hilp-teal)"/>
+      <path d="M 783 175 L 860 163" fill="none" stroke="#006e68" stroke-width="2.1" stroke-dasharray="4 3" marker-end="url(#hilp-teal)"/>
+
+      <text x="716" y="246" text-anchor="middle" font-family="Liberation Sans,Arial,sans-serif" font-size="10.1" fill="#273842">As each step completes, its component vanishes from φ(g)−φ(s), steering toward the rest.</text>
+    </svg>"""
+
+
 def build_explainer(
     stage1_fixed_path: Path,
     stage1_rand_path: Path,
@@ -1320,6 +1411,27 @@ footer {{padding:20px 0 34px;font-size:12.5px;color:var(--muted)}}
       opaque <code>One-Hot</code>, single solved-scene <code>Goal Photo + HER</code>, terminal-only <code>Sparse Mask</code>,
       16-photo <code>Exemplar (μ−s, σ)</code>, and self-supervised temporal-distance <code>Contrastive HILP (φ(g)−φ(s))</code>.
     </p>
+    <figure>
+      {_svg_contrastive_hilp_diagram()}
+      <figcaption><strong>How Contrastive HILP works:</strong> Stage 1 trains <code>φ(obs) → 16-D</code> purely from rollout pairs <code>(s_t, s_t+k)</code> via InfoNCE + HER—no masks or task schemas. At test time, pass <strong>one</strong> solved-scene snapshot <code>g</code>; recomputing <code>φ(g) − φ(s)</code> every tick auto-rotates the target direction as each step completes.</figcaption>
+    </figure>
+    <div class="grid-3">
+      <div class="card good">
+        <div class="badge good">Required In Advance</div>
+        <h3>1 solved snapshot (or K averaged)</h3>
+        <p>Only a target observation <code>g</code> of the finished scene—on SO-101, stage the desk once and snap 1 photo (or average <code>φ(g_k)</code> over a few arm poses to cancel nuisance clutter). Zero reward shaping, masks, or skill IDs.</p>
+      </div>
+      <div class="card note">
+        <div class="badge note">New Task · Zero-Shot</div>
+        <h3>Direct 0-shot vs. waypoint photos</h3>
+        <p>Feed <code>φ(g) − φ(s)</code> into the frozen policy: visible 1-step gaps execute 0-shot (<strong>89%</strong> Switch A unlock at <code>t = 0</code>). For unseen multi-step causal chains, either pass <strong>2–3 waypoint photos</strong> <code>[g₁, g₂, g_final]</code> (advancing when <code>||φ(g_i)−φ(s)||</code> is small) or run short sparse RL (<strong>4.4×</strong> faster than one-hot).</p>
+      </div>
+      <div class="card note">
+        <div class="badge note">Observability Catch</div>
+        <h3>Needs visible goal differences</h3>
+        <p><code>φ(g) − φ(s)</code> only steers toward changes visible in <code>g</code>. A narrow wrist crop staring at a tray hides distant switches/drawers—so real-robot goal photos should use an overview view (or pair with <code>Gated BN-RND</code> for hidden steps).</p>
+      </div>
+    </div>
     <figure>
       {_svg_goal_rep_comparison(goal_s1, goal_s2)}
       <figcaption><strong>Stage 1 vs. Stage 2 rank inversion:</strong> <code>Sparse Mask</code> scored #1 in Stage 1 (96.8%) yet finished <strong>last</strong> in Stage 2 (3/5 on 3-step; 881k on 4-step) because specifying only <code>block_in_tray=1</code> created a myopic attractor straight to the empty tray. Conversely, <code>Contrastive HILP</code> (trained via InfoNCE on Stage 1 transitions + HER) unlocked Switch A <strong>89% zero-shot at step 0</strong>, cutting 4-step discovery <strong>10.4×</strong> (24k vs. 250k) and solve time <strong>4.4×</strong> (164k vs. 721k).</figcaption>
