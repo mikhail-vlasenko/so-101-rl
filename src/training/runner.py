@@ -14,7 +14,7 @@ from src.policy.checkpoint import load_weights, save_config
 from src.policy.model import policy
 from src.policy.segmentation import Segmentation
 from src.sim.env import ConstraintOverflow, LiftEnv, setup
-from src.training.curriculum import Curriculum, apply_level, progress, validate
+from src.training.curriculum import Curriculum, apply_level, lr_fraction, progress, validate
 
 
 def train(out, cfg):
@@ -124,7 +124,8 @@ def train(out, cfg):
                 elapsed = now
                 continue
             iteration = next_iteration
-            lr = opt.param_groups[0]["lr"]
+            lr = w.ppo.lr + (w.ppo.final_lr-w.ppo.lr)*lr_fraction(w, iteration-1, steps)
+            opt.param_groups[0]["lr"] = lr
             stats = learner.update(opt, batch, decoder, weight)
             del batch
             if env.sort:

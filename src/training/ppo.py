@@ -26,15 +26,6 @@ def marginal_kl(old_mean, old_logstd, mean, logstd):
     return (logstd - old_logstd + (old_var + (old_mean-mean).square())/(2*new_var) - .5).sum(-1).mean()
 
 
-def adapt_lr(lr, kl, p, *, stopped=False):
-    """Adjust Adam LR from post-step KL without coupling to wall-clock time."""
-    if stopped or (kl is not None and kl > 2*p.desired_kl):
-        return max(p.min_lr, lr/p.kl_factor)
-    if kl is not None and kl < .5*p.desired_kl:
-        return min(p.max_lr, lr*p.kl_factor)
-    return lr
-
-
 def _center_by_tick(advantage, valid):
     if valid is None:
         baseline = advantage.mean(1, keepdim=True)
@@ -194,9 +185,6 @@ class Rehearsal:
 
 class PPO:
     def __init__(self, net, p, curiosity=None, *, memory_weight=0.):
-        if (not 0 < p.min_lr <= p.lr <= p.max_lr
-                or not 0 < p.desired_kl < p.kl_stop or p.kl_factor <= 1):
-            raise ValueError("Invalid KL-adaptive PPO learning-rate settings")
         self.net = net
         self.memory_weight = memory_weight
         self.curiosity = curiosity
@@ -311,12 +299,9 @@ class PPO:
         policy_params = [param for param in net.parameters() if id(param) not in critic_ids]
         if decoder is not None and weight:
             policy_params.extend(decoder.parameters())
-        batches_per_epoch = len(batch) // p.batch
         stats = []
         kls = []
         marginal_kls = []
-        epoch_kls = []
-        stopped = False
         for step, (sample, positions) in enumerate(minibatches(batch, net.sequence, p)):
             mean, recurrent, _, _, logstd, logits = net.forward_prepared(
                 sample["rgb"], sample["state"], steps=net.sequence, positions=positions,
@@ -339,9 +324,8 @@ class PPO:
                 loss = loss + self.memory_weight*memory_loss
                 row["memory_loss"] = memory_loss.detach()
             with torch.no_grad():
-                # Keep the nonnegative conditional KL estimator for historical audits,
-                # and drive KL-adaptive LR / early stopping from exact marginal KL so
-                # targets do not shrink by (1 - rho^2) under AR(1) exploration.
+                # Log both the nonnegative conditional KL estimator (used by PPO's
+                # AR(1) ratio) and exact per-tick marginal Gaussian KL.
                 dist = self.loss_fn.actor_network.get_dist(sample)
                 log_ratio = dist.log_prob(sample["action"])-sample["action_log_prob"]
                 kl = (log_ratio.expm1()-log_ratio).mean()
@@ -361,22 +345,10 @@ class PPO:
             if step > 0:
                 kls.append(kl)
                 marginal_kls.append(mkl)
-                epoch_kls.append(mkl)
-            if (step + 1) % batches_per_epoch == 0:
-                if epoch_kls and torch.stack(epoch_kls).mean().item() > p.kl_stop:
-                    stopped = True
-                    break
-                epoch_kls = []
         result = dict(zip(row, torch.stack(stats).mean(0), strict=True))
-        effective_kl = None
         if kls:
             result["kl"] = torch.stack(kls).mean()
-            mean_mkl = torch.stack(marginal_kls).mean()
-            result["marginal_kl"] = mean_mkl
-            effective_kl = mean_mkl.item()
-        result["kl_stopped"] = torch.tensor(float(stopped), device=net.logstd.device)
+            result["marginal_kl"] = torch.stack(marginal_kls).mean()
         if self.rehearsal:
             result["imitation_mse"], result["archive_return"] = self.rehearsal.update(net, opt, p.grad_clip)
-        opt.param_groups[0]["lr"] = adapt_lr(
-            opt.param_groups[0]["lr"], effective_kl, p, stopped=stopped)
         return result

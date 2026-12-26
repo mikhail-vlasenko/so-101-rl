@@ -15,6 +15,10 @@ def validate(w):
     for value in (w.total_steps, w.updates):
         if value is not None and (type(value) is not int or value < 1):
             raise ValueError("lift.total_steps and lift.updates must be positive integers or null")
+    if w.ppo.lr <= 0 or w.ppo.final_lr <= 0:
+        raise ValueError("lift.ppo.lr and lift.ppo.final_lr must be positive")
+    if type(w.ppo.lr_steps) is not int or w.ppo.lr_steps < 1:
+        raise ValueError("lift.ppo.lr_steps must be a positive integer")
     c = w.curriculum
     if not c.enabled:
         return
@@ -35,6 +39,15 @@ def progress(w, iteration, steps, elapsed, longest):
     if w.updates is not None:
         return iteration/max(1, w.updates-1) if iteration < w.updates else None
     return elapsed/w.seconds if elapsed+longest < w.seconds else None
+
+
+def lr_fraction(w, iteration, steps):
+    """Step- or update-based LR decay fraction in [0, 1], independent of wall-clock time."""
+    if w.total_steps is not None:
+        return min(1., steps/w.total_steps)
+    if w.updates is not None:
+        return min(1., iteration/max(1, w.updates-1))
+    return min(1., steps/w.ppo.lr_steps)
 
 
 def apply_level(env, target, level):
