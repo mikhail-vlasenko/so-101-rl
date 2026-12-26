@@ -4,6 +4,29 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-26 · Local wrist-camera transfer study
+
+- **[Rehearsing missed grips and drops improved recovery](research/transfer_report.md#can-a-single-policy-recover).**
+  On the kinematic color desk, the plain MiniLM role GRU recovered 0 of
+  2,560 forced drops over five fresh seeds. Adding disturbances to
+  corrective imitation recovered 2,305. Adding geometry and grip targets
+  as well recovered 2,471, with 100.0% clean placement success rounded
+  to one decimal. In the [combined test](research/transfer_report.md#final-combined-test-on-new-seeds-and-layouts)
+  on omitted placements and new wording, the full treatment recovered
+  2,491/2,560 drops. One-tick delay reduced mean placement success from
+  95.4% with clean training to 77.4%. [Randomizing feedback timing](research/transfer_report.md#timing-follow-up)
+  raised joint one-tick latency success from 52.0% to 89.9% but reduced
+  drop recovery from 97.3% to 77.1%. The experiment used expert labels and
+  calibrated visual landmarks. The PPO comparison in 3D remains open.
+  [Paired counts](research/transfer/stress.csv)
+- **[Independent item and destination examples helped the text reader](research/transfer_report.md#freeze-the-motor-weights-and-change-only-the-reader).**
+  With frozen movement policies, twelve extra contexts raised BGE
+  placement success from 0% to 94.6% on missing combinations in two
+  reserved phrasings. Repeating one context as often reached 88.5%.
+  One hold phrasing was consistently misread as placement and achieved
+  only 1.8% under a [centered one-second hold](research/transfer/sustain.csv).
+  These results cover synthetic prompts and local simulation only.
+
 ## 2026-12-26 · Language on the 2D Mini-Workbench
 
 - **[Checking whether the requested object was covered improved retrieval](research/language_goal_report.md#what-replicated).**

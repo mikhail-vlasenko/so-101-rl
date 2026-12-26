@@ -104,6 +104,21 @@
 
 ## Workbench
 
+- Measure wrist image age, motor feedback age and command response separately.
+  Train with matched delay distributions and compare clean delivery, forced
+  drops and joint feedback delays on the same held-out placements.
+
+- Run the [six-command wrist comparison](research/transfer_report.md#recommended-first-3d-comparison)
+  with the current object readout and independent item and destination
+  readouts. Hold each placement out in turn and separate travel direction
+  from rim clearance, release and withdrawal on identical starts.
+- Compare wrist PPO with and without disturbances during training. Cross
+  this with geometry and grip supervision. Test dropped objects on omitted
+  combinations and record actual drops, successful retries and clean wins.
+- Replay a frozen 3D controller with exact instruction fields and a learned
+  text reader. Use matched hold and placement requests with the same noun,
+  check verb and destination predictions, and score the full centered hold.
+
 - Compare matched direct-instruction policies with a penalty for moving
   the unrequested object. Report placement wins and displacement split by
   near and far targets before promoting a new reward.
@@ -149,10 +164,10 @@
   choice for unseen two-step commands. Reserve a fresh set of human-written
   prompts and color synonyms before tuning.
 
-- Add a fast 32×32 agent-centered ("wrist") RGB crop with background clutter
-  and lighting jitter to test raw-pixel vs. inverse-dynamics vs. contrastive
-  temporal-distance (`φ(g) − φ(s)`) features for both curiosity and goal
-  conditioning.
+- Use the [32×32 wrist crop](mini_workbench/transfer/camera.py) to compare
+  raw-pixel, inverse-dynamics and contrastive temporal-distance features for
+  curiosity and goal conditioning. Include same-colored distractors and
+  suppress later views of the tray on paired starts.
 - Test `goal_contrastive` (HILP) and `goal_exemplar` (+ HER) under randomized
   fixture layouts across both stages, and compare terminal-only vs. full-scene
   goal snapshots when intermediate prerequisites are not visible in the final
