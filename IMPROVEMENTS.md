@@ -4,6 +4,18 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-26 · Language on the 2D Mini-Workbench
+
+- **[Checking whether the requested object was covered improved retrieval](research/language_goal_report.md#what-replicated).**
+  With a plain pickup request, the original MiniLM policy solved 0% of
+  paired open and closed starts. Reusing the same attention to estimate
+  whether the selected item needed the latch raised paired success to
+  98.4% across five fresh training seeds. This costs another attention
+  pass and relies on privileged scene features. Swapping two cover labels
+  reduced blocked pickup to 52.6%. Novel wording on the unseen open-and-touch
+  sequence reached only 35%. [Per-seed counts](research/language_eval.csv)
+  cover the local setpoint desk only.
+
 ## 2026-12-24 · Ten Workbench commands on A100
 
 - **[A two-layer GRU with curriculum and segmentation solved the most commands](research/multitask.md#single-cnn-on-a100).**

@@ -141,6 +141,14 @@
 
 ## Mini-workbench exploration
 
+- Compare a learned estimate of which item is covered with the exact
+  membership features on the language desk. Pair identical pickup requests
+  across open and closed starts, hide the target during approach and measure
+  unnecessary opening and premature closure.
+- Test whether contrasting touch and grasp on paired layouts improves grip
+  choice for unseen two-step commands. Reserve a fresh set of human-written
+  prompts and color synonyms before tuning.
+
 - Add a fast 32×32 agent-centered ("wrist") RGB crop with background clutter
   and lighting jitter to test raw-pixel vs. inverse-dynamics vs. contrastive
   temporal-distance (`φ(g) − φ(s)`) features for both curiosity and goal
