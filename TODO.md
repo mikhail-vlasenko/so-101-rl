@@ -104,6 +104,11 @@
 
 ## Workbench
 
+- Compare [dense queries with a goal skip and FiLM](research/language_followup_report.md#first-warp-comparison)
+  against raw text and structured controls in the fixed-dynamics wrist
+  task. Pair literal and new wording, then test hold-to-place switches
+  with and without loaded starts. Keep completion predictions diagnostic.
+
 - Measure wrist image age, motor feedback age and command response separately.
   Train with matched delay distributions and compare clean delivery, forced
   drops and joint feedback delays on the same held-out placements.
@@ -159,6 +164,14 @@
   limit. Decide whether to include a synchronized real camera and cloud insert.
 
 ## Mini-workbench exploration
+
+- Audit [completion signals](research/language_followup_report.md#can-the-controller-declare-success)
+  on paired inside-rim and overhang releases with identical motor history.
+  Compare a training-only footprint auxiliary target with the current BCE
+  head and set a signal threshold on separate development starts.
+- Test varied action wording at fixed motor budget with held-out human
+  requests. Pair unseen nouns with the same layouts and measure wrong
+  lifts separately from failures to reach or release.
 
 - Isolate the contribution of the [two RGB queries](research/transfer_rerun.md)
   from their instruction encoding. Hold the verb, noun and side residuals,

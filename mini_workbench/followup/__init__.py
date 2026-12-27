@@ -14,6 +14,10 @@ Only those steps need Transformers. Set OMP_NUM_THREADS=1 for CPU workers.
     python -m mini_workbench.followup.replay
     python -m mini_workbench.followup.summary
 
+The optional historical reference needs the 20 rgb checkpoints from
+research.transfer_contact. Run python -m mini_workbench.followup.reference
+to regenerate reference.csv with exact and parsed inputs.
+
 Keep caches and final weights in outputs/followup. Tables and the standalone
 viewer go to research/language_followup. Only summary needs no trained weights
 or cached features to reproduce its table from the committed counts.
@@ -35,7 +39,7 @@ frame zero across the same layouts (the omitted pairing is still unseen).
 lexicon splits clean text by word group. distance splits the omitted task
 by requested item range. controls changes the omitted task or matching hold.
 Miss and tray signs share the layout seed. The two opaque colored patches
-share location and size with table_patch. Blank blanks observations 5..10.
+share location and size with table_patch. The blank control hides observations 5..10.
 
 Motor events count through the first terminal or action 40. prefix counts
 successful prerequisite touches. lost and regrasp look eight actions past

@@ -4,6 +4,22 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-27 · Language and handoffs on the variable-grip desk
+
+- **[Dense spatial queries and goal skip](research/language_followup_report.md#where-to-inject-the-goal).**
+  On a frozen linear text projection, switching from late concatenation
+  to four anonymous queries raised delivery on omitted requests in new
+  wording from 6.0% to 35.9%. Adding a goal skip reached 40.2%. On the
+  separate literal test it delivered 81.6% with zero wrong lifts.
+  New wording still caused 352 wrong lifts in 2,560 starts. These are
+  five-seed wrist imitation results on synthetic commands and layouts.
+- **[Practicing loaded starts](research/language_followup_report.md#chaining-a-hold-and-a-placement).**
+  Starting a quarter of placement examples already holding the object
+  raised clean two-prompt completions with two valid signals and a GRU
+  reset from 0 to 359/2,560. On fresh layouts the counts were 2 versus
+  166 out of 1,280. Literal wrong lifts rose from 2 to 35. The completion
+  estimate remains unsafe to rely on for automatic switching.
+
 ## 2026-12-27 · Corrected desk and learned wrist features
 
 - **[Post-shove grasps and placement-only tray shifts](research/transfer_rerun.md#isolating-the-simulator-fixes).**
