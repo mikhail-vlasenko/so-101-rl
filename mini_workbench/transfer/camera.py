@@ -21,7 +21,13 @@ BASE_SPAN = 75
 SLOPE = 1.16
 
 PIXELS = 32
-AXIS = (np.arange(PIXELS, dtype="f") + 0.5) / (PIXELS / 2) - 1
+
+
+def pixel_axis(pixels):
+    return (np.arange(pixels, dtype="f") + 0.5) / (pixels / 2) - 1
+
+
+AXIS = pixel_axis(PIXELS)
 # Table, sponge, brick, red, green, neutral tray, fingers, two clutter colors.
 PALETTE = np.array(
     [
@@ -50,12 +56,13 @@ def projection(
 
 
 def render(
-    env: Desk, wrist: bool, color: bool, zoom: float | np.ndarray = 1.0
+    env: Desk, wrist: bool, color: bool, zoom: float | np.ndarray = 1.0, *, pixels: int = PIXELS
 ) -> tuple[np.ndarray, np.ndarray]:
     center, span = projection(env.hand, wrist, zoom)
-    x = center[:, 0, None] + span[:, None] * AXIS
-    y = center[:, 1, None] + span[:, None] * AXIS
-    image = np.zeros((env.n, PIXELS, PIXELS), np.uint8)
+    axis = AXIS if pixels == PIXELS else pixel_axis(pixels)
+    x = center[:, 0, None] + span[:, None] * axis
+    y = center[:, 1, None] + span[:, None] * axis
+    image = np.zeros((env.n, pixels, pixels), np.uint8)
     for i, xy in enumerate(env.layout.clutter.transpose(1, 0, 2)):
         visible = (np.abs(x - xy[:, 0, None])[:, None, :] < 14) & (
             np.abs(y - xy[:, 1, None])[:, :, None] < 8

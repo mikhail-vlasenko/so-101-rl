@@ -165,10 +165,15 @@
 
 ## Mini-workbench exploration
 
-- Audit [completion signals](research/language_followup_report.md#can-the-controller-declare-success)
-  on paired inside-rim and overhang releases with identical motor history.
-  Compare a training-only footprint auxiliary target with the current BCE
-  head and set a signal threshold on separate development starts.
+- Compare an active second view with a time-matched stationary wait on
+  [ambiguous rim releases](research/language_followup_report.md#can-the-wrist-see-the-difference).
+  Charge motion against the deadline and measure both correct pairs and false handoffs.
+- Train a grip-loss check with matched recoveries and compare it with late
+  intent matching. Reserve a separate combination for validation and track
+  worst-pair coverage alongside invalid chain signals.
+- Rehearse prompt-switch snapshots from the loaded-start desk policy at a
+  fixed update budget. Compare resetting the GRU with keeping physical
+  history and replacing the goal, scoring losses before valid release.
 - Test varied action wording at fixed motor budget with held-out human
   requests. Pair unseen nouns with the same layouts and measure wrong
   lifts separately from failures to reach or release.

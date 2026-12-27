@@ -4,6 +4,18 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-27 · Checking the tray rim before a completion signal
+
+- **[Independent 64² wrist check](research/language_followup_report.md#what-improved-p_done).**
+  On five seeds of the frozen loaded-start desk policy, vetoing likely
+  overhangs raised average signal precision from 69.1% to 74.2% and
+  reduced coverage from 72.3% to 69.4%. On fresh matched policy motions,
+  [correct ±5 mm pairs](research/completion/boundary.csv) rose from 8 to
+  261 of 466. Invalid two-prompt signals fell from 252 to 93 while clean
+  confirmed handoffs fell from 359 to 336 of 2,560. Synthetic colors,
+  top-down views and a shared pixel segmenter limit the result. The check
+  still misses grip loss and wrong requests.
+
 ## 2026-12-27 · Language and handoffs on the variable-grip desk
 
 - **[Dense spatial queries and goal skip](research/language_followup_report.md#where-to-inject-the-goal).**

@@ -6,6 +6,8 @@
 
 These are local CPU corrective-imitation experiments on a kinematic desk. We trained 300 primary actors plus 20 exploratory handoff actors. Each treatment has five independent training seeds × four omissions. We used final weights after 16 × 100 updates with matched sampling streams. No held-out checkpoint selection, MuJoCo, hardware or remote compute.
 
+**[Completion extension](#what-improved-p_done)** · A 64² visual rim check reduced invalid two-prompt signals from 252 to 93 while confirmed chains fell from 359 to 336. The original study follows first.
+
 ## What scaling the sentence bank bought
 
 [Sentence bank](language_followup/sentences.csv) · [Text probes](language_followup/probes.csv) · [Equal-budget wording comparison](language_followup/variety.csv)
@@ -108,3 +110,102 @@ Even switching at true hold completion and resetting memory lost the load in 1,2
 Compare the proposed query + skip actor with FiLM, raw BGE queries and the existing structured reference. First isolate selection on six commands with fixed sensors and dynamics. Match starts, training steps and supervision. Keep the scorer independent of language predictions. Record wrong lifts for literal and unfamiliar wording separately, then introduce loaded starts and test whether a second instruction can retain the grip. Log completion without terminating PPO. The proxy omits arm kinematics, compliant contact and real clutter.
 
 [Reproduction commands and CSV definitions](../mini_workbench/followup/__init__.py) · [Offline BGE setup](transfer_report.md#reproduction-and-data) · [Earlier review](transfer_review.md). This run used the parent virtual environment, local BGE snapshot and CPU workers. Caches and weights stay under ignored outputs.
+
+## What improved p_done
+
+**A separate visual check for overhangs was the most useful addition for handoffs.** On fresh, matched releases by the loaded-start policy it cut false stops on 5 mm overhangs from 293 to 7 while valid inside stops fell from 293 to 267. A more general verifier reached 90% average precision with actor agreement, but barely fired on the withheld placement. Keep completion advisory in Warp.
+
+[Per-seed counts](completion/seeds.csv) · [Commands](completion/commands.csv) · [Methods and reproduction](../mini_workbench/completion/__init__.py)
+
+This local CPU extension froze the 20 **loaded-start** actors above, including their original linear language reader. They form the handoff baseline. The skip actors trained without loaded starts. We ran 18 offline verifier variants and two visual detectors per actor. No controller retraining, early termination or checkpoint selection. The independent physical judge and the original actor exactly reproduced the previous clean counts for 400 command rows and the comparable handoff counts for 40 rows. We explored the later readouts and visual veto after seeing the first comparisons. Results on reused banks are exploratory.
+
+### What the verifiers learned
+
+Each fit used 2,160 new nominal trajectories from nine supported requests. A recurrent verifier saw wrist image measurements, coarsened motor feedback, previous action and a frozen 24-D text vector. The existing pixel classifier distinguishes sponge, brick and neutral tray. We supplied visible box edges, areas and image-space gaps. These are strong color and shape priors. Only the diagnostic state model received true scene geometry and grip at inference.
+
+All sequence fits used 800 updates of 48 full trajectories. Paired training replaced a quarter of draws with replays containing shifted releases, lost grips or blocked touches. Blocking a touch clamps downward motion. Hindsight replaced a separate quarter with the same actions scored against another request sharing the item or verb. Both positive and negative alternate outcomes count. The auxiliary loss predicts clearance, correct grip, height, progress and failure. The independent MLP reader uses the varied grammar above at equal text budget. The late match model computes a scalar plus a dot product with the dense goal after a goal-blind GRU.
+
+At the original three readings above 0.90, **precision** is the fraction of first signals that were true then. **Coverage** is the fraction of physical wins with a valid first signal. **False/start** counts episodes with an invalid first signal divided by all 25,600 starts. Rates average five seeds after pooling four omissions and both banks within seed. ± is sample SD. The final column counts valid signals out of 932 physical wins on omitted placements. There were 11,972 wins overall.
+
+| Readout | Precision | Coverage | False/start | Omitted valid |
+|---|---:|---:|---:|---:|
+| Actor | 69.1 ± 3.8% | 72.3 ± 8.4% | 15.5% | 581 |
+| New head on actor state | 64.9 ± 2.9% | 75.8 ± 6.7% | 19.1% | 618 |
+| Separate GRU, 32² | 55.1 ± 5.3% | 79.2 ± 3.6% | 30.2% | 583 |
+| + paired only | 60.8 ± 2.2% | 61.3 ± 5.0% | 18.5% | 194 |
+| + hindsight only | 74.2 ± 4.2% | 60.6 ± 3.1% | 9.9% | 225 |
+| Both replacements | 75.5 ± 5.0% | 39.8 ± 5.5% | 6.0% | 58 |
+| Both, 64² | 77.0 ± 5.2% | 42.1 ± 3.0% | 5.8% | 43 |
+| Both, 64² + auxiliary | 79.2 ± 3.7% | 44.2 ± 6.4% | 5.4% | 34 |
+| Both, 64² + independent reader | 83.6 ± 8.9% | 49.9 ± 9.9% | 4.7% | 28 |
+| Independent reader, late match | 85.1 ± 4.8% | 56.9 ± 4.7% | 4.6% | 41 |
+| Late match ∩ actor | **90.0 ± 2.9%** | 49.0 ± 5.9% | 2.5% | 27 |
+| Actor ∩ 64² rim check | 74.2 ± 2.6% | **69.4 ± 7.5%** | 11.4% | **521** |
+| True scene + linear reader, both replacements | 90.2 ± 0.7% | 38.6 ± 4.5% | 2.0% | 0 |
+
+Agreement takes the minimum score every tick. Late match with actor agreement gained 20.9 ± 4.9 precision points and lost 23.3 ± 5.6 coverage points paired. It covered 54.3% of familiar placement wins versus 2.8% of omitted wins. Even the state diagnostic fired only 16 times on omitted placements, all incorrectly. This implicates how the verifier generalizes across requests, even when geometry is observable. Adding auxiliary targets to the 64² GRU improved precision in just three seeds.
+
+[Calibration](completion/calibration.csv) improved most clearly for late match with actor agreement. The false-positive rate per negative frame fell from 7.5% to 1.4%, Brier from .0844 to .0586 and mean fit-by-bank ten-bin ECE from 7.93% to 4.58%. Its top bin still averaged 97.0% against 88.8% truth. These minimum scores are uncalibrated.
+
+[Threshold selection](completion/thresholds.csv) used 432 separate starts per fit, nine seen commands and the earlier wording study’s 48 extra evaluation forms per command. We searched 12 thresholds × four streak lengths, maximizing valid signals subject to empirical budgets. For late match with actor agreement, requiring 95% precision and ≤3% false/start on development produced **92.5% pooled test precision and 26.4% coverage**. Only 9/20 fits satisfied both on test. At 99% and ≤1%, three fits abstained completely and pooled results fell to 92.0% and 5.3%. These validation targets did not carry over to the reserved commands.
+
+### Can the wrist see the difference?
+
+[Geometry probe](completion/rim.csv) · [Identical teacher motions](completion/pairs.csv) · [Replayed policy motions](completion/boundary.csv)
+
+We placed the same object just inside and just outside one random edge with identical yaw, light and wrist poses. A pair counts only if both decisions are correct. At ±5 mm, 32/256 pairs produced **identical raw images** after the actor’s 16² decimation. Native 32² resolved every raw pair. A small classifier trained only on geometry still struggled. Three views added two lower, offset observations to one hover, without simulating travel between them.
+
+| ±5 mm, same 256 pairs per fit | 16² | 32² | 64² | 128² |
+|---|---:|---:|---:|---:|
+| One view, both correct | 36.1% | 55.3% | 84.7% | 96.2% |
+| Three views, both correct | 54.6% | 81.2% | 97.7% | 99.8% |
+
+At ±1 mm even three 128² views gave 58.4%. These are static containment probes trained across all item–side combinations. They do not test legal release, language or withdrawal.
+
+**The rollout check uses different training data.** A small shared per-object network trained on nominal and perturbed frames from only supported requests. Its training target flags any projected footprint outside the closest tray by less than 30 mm, even in transit. At inference it sees only the image measurements. The actor can signal when both objects have predicted overhang risk below 0.10 for the same three ticks. The check has no task, actor memory or motor input.
+
+| ±5 mm, teacher actions on 2,560 omitted pairs | Valid inside | False outside | Both correct |
+|---|---:|---:|---:|
+| Actor | 2,224 | 2,203 | 39 |
+| Motor + goal GRU | 2,146 | 2,272 | 0 |
+| Actor ∩ 32² check | 1,165 | 428 | 744 |
+| Actor ∩ 64² check | **2,032** | **37** | **1,995** |
+
+The 64² check gained 76.4 ± 17.6 points over the actor on both-correct rate, improving every seed. It also beat 32² in every seed. The teacher control gives both twins exactly the same motor feedback and actions. It isolates vision but gives unusually consistent withdrawal views.
+
+We then replayed each policy’s own actions on a new bank of 1,280 starts per policy. The release intervention reached 521 loaded-start and 581 skip episodes. Motor feedback matched in every twin. Requiring a win only inside left 466 and 526 eligible pairs. At ±5 mm the 64² check raised correct pairs from **8 to 261** and **9 to 231**, respectively. At ±1 mm it got only 100 and 75 pairs right. The 64² check transferred across these two policies, with substantially less benefit than on teacher motions.
+
+### What still goes wrong
+
+[Stress tests](completion/controls.csv) · [Fresh policy and wording audit](completion/transfer.csv) · [Prompt switches](completion/chains.csv)
+
+In closed loop, 1,013 of 2,560 starts reached the release that we shifted 5 mm outside. Among these episodes, invalid first signals fell from 572 to 10 with the 64² check. Across **all** starts they fell from 904 to 129. The actor could react to the moved object. Counts include any earlier false signal in the episode.
+
+| Invalid first signals, 2,560 starts each | Lost grip at hold tick 14 | Halfway slip test | Wrong noun | Wrong side | Hold for place | Place for hold | Dark | Sponge patch |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Actor | 355 | 227 | 1,406 | 1,534 | 1,276 | 912 | 93 | 294 |
+| Actor ∩ 64² check | 268 | 111 | 1,204 | 1,230 | 1,163 | 639 | 93 | 205 |
+| Actor ∩ late match | 57 | 29 | 169 | 240 | 23 | 20 | 10 | 0 |
+
+We changed only the actor’s input on instruction swaps. Late match retained the original request, an advantage unavailable if both readers misunderstand the same wording. We actually disrupted 1,189 holds and triggered 1,238 halfway slips. Silence explains some low counts. Actor ∩ late match gave zero signals on the patch despite 904 wins. The 64² check retained 536 valid signals there. A dark frame can still pass the rim check.
+
+On 12,800 fresh starts per policy we kept actions fixed and replaced **only the verifier’s wording** with the canonical request. Standalone late match rose from 85.0% precision and 56.9% coverage to 91.3% and 70.2% for the loaded-start policy. With the skip policy it went from 83.4% and 53.9% to 89.7% and 67.9%. The actor always saw reserved wording. Rephrasing at the verifier is a diagnostic that assumes knowledge of the intended request.
+
+For **2,560 hold → omitted placement chains**, even invalid switches launch the second prompt. Both memories reset. An invalid chain signal means a second signal occurred and one or both decisions were false. A confirmed chain also requires no load loss and eight stable ticks. The two categories leave out valid signal pairs with load loss or unstable delivery.
+
+| Rule | Valid first | Clean delivery | Second signals | Invalid chain signals | Confirmed |
+|---|---:|---:|---:|---:|---:|
+| Actor | 1,015 | 537 | 642 | 252 | **359** |
+| Actor ∩ 32² check | 991 | 527 | 414 | 74 | 311 |
+| Actor ∩ 64² check | 992 | 525 | 459 | **93** | **336** |
+| Actor ∩ late match | 729 | 381 | 32 | 8 | 22 |
+| Three-way agreement | 69 | 31 | 2 | 1 | 1 |
+
+The 64² check reduced invalid chain signals by 63% at a cost of 23 confirmed chains. It raised overall precision by 5.1 ± 2.5 points and lowered coverage by 3.0 ± 1.2 points, paired. Three-way agreement between the actor, the 64² GRU and its independent-reader auxiliary variant reached 91.5% precision in isolation and almost never finished a chain. **Use valid handoffs and false handoffs together to judge the next model.**
+
+### Directions worth exploring next
+
+1. **Test a second look when clearance is uncertain.** Compare one 64² frame with two small wrist offsets and a time-matched stationary wait. Let the arm execute the motion and charge the extra steps. Stratify by clearance, occlusion and yaw. In 3D, test true depth, tilted rims and same-color clutter before trusting the synthetic mask prior.
+2. **Separate physical checks from intent matching.** Add a learned grip-loss check beside the rim check. Train with one-tick-short holds and matched recoveries. For intent, compare late matching with a contrastive loss that ranks the requested action against noun, side and verb swaps on the same motion. Select on a separate held-out combination and report worst-pair coverage. This directly tests the collapse on omitted placements.
+3. **Practice actual prompt switches.** Replace random loaded starts with snapshots from successful holds and difficult releases, keeping the update budget fixed. Compare resetting memory with retaining a physical history while replacing the goal. Measure losses before release separately from missed second signals.
+4. **Test wording and visual fusion together.** Cross the varied reader with FiLM plus queries and the current skip baseline. Reserve human requests and unfamiliar nouns before training. Score wrong lifts, two-step order, and agreement when both motor and verifier get the same ambiguous sentence.
