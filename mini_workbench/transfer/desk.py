@@ -31,6 +31,7 @@ OPEN = 0.70
 LIFT = 78
 SETTLE = 6
 HOLD_RADIUS = 55
+HOLD_TICKS = 15
 HORIZON = 40
 HOME = np.array([0, -20, 138], np.float32)
 
@@ -264,6 +265,6 @@ class Desk:
         self.streak[active] = np.where(good[active], self.streak[active] + 1, 0)
         required = np.where(self.verb == TOUCH, 2, SETTLE)
         if self.strict_hold:
-            required[self.verb == HOLD] = 15
+            required[self.verb == HOLD] = HOLD_TICKS
         self.win |= (self.streak >= required) & ~self.wrong
         self.done |= self.win | self.wrong | ((self.verb == TOUCH) & closing)

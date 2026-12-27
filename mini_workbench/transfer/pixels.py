@@ -43,6 +43,9 @@ class SpatialCNN(nn.Module):
 
     def forward(self, images: Tensor, height: Tensor) -> tuple[Tensor, Tensor]:
         logits = self.conv(images.float() / 128 - 1)
+        return self.pool(logits, height)
+
+    def pool(self, logits: Tensor, height: Tensor) -> tuple[Tensor, Tensor]:
         if self.color:
             maps = logits.softmax(-1)[..., 1:]
         else:
