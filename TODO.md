@@ -2,9 +2,6 @@
 
 ## Wrist-only lift
 
-- Compare staged GRU and transformer lift from scratch on matched seeds,
-  fitted drives and active-step budgets. Measure time to both gates and
-  held-out lifts with full history, two seconds of history and no history.
 - Compare global and adaptive GRU spread with both independent and correlated
   noise across matched seeds. Hold full-DR updates and their learning rates
   equal, then compare unassisted lifts and recoveries alongside time to each gate.

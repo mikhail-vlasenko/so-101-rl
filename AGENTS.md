@@ -11,10 +11,11 @@ when the work is completed, abandoned, or superseded.
 
 When a change meaningfully improves training, evaluation results, reliability,
 or real-arm deployment, update [IMPROVEMENTS.md](IMPROVEMENTS.md) in the same
-change or when the evidence arrives. Record the date, what changed, the
-baseline and outcome, the scope and any trade-offs, and a link to the evidence.
-Keep earlier findings visible if later results qualify them. Routine runs and
-implementation details belong in commit history or module documentation.
+change or when the evidence arrives. Keep entries concise — a few lines per
+finding with the date, what changed, baseline vs. outcome, scope/trade-offs,
+and evidence links — and keep earlier findings visible if later results
+qualify them. Routine runs, tables, and implementation details belong in
+commit history, `research/`, or module documentation.
 
 Module docstrings and `conf/*.yaml` comments are the primary documentation. This
 file holds only cross-file contracts, gotchas, and commands — keep it that way.
@@ -151,7 +152,9 @@ as you go so future experiments take fewer manual steps.
 
 Run experiments on Google Colab **only with the user's authorization**. Follow
 [colab/README.md](colab/README.md). Commit and push the target revision to
-`origin` first. Colab Pro allows one active GPU session at a time.
+`origin` first. Colab Pro allows one active GPU session at a time. Prefer
+**L4 first** (lowest CU/hr), falling back to A100 only if L4 stays unavailable
+or the user asks for A100.
 
 - **Default to the queue worker** (`colab/queue.py`) instead of manually
   juggling `--keep`, `--reuse-session`, `503` retries, or `colab stop`:
