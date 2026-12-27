@@ -147,7 +147,7 @@ class Desk:
         available = active & ~self.intervened
         kind = np.abs(stimulus)
         shift = available & (kind == 1) & (self.tick == 4)
-        move = available & (kind == 4) & (self.held == self.item) & (z >= LIFT)
+        move = available & self.place & (kind == 4) & (self.held == self.item) & (z >= LIFT)
         self.intervened |= shift | move
         self.obj[shift, self.item[shift], 0] += magnitude * stimulus[shift]
         self.trays[move, self.side[move], 0] += np.sign(stimulus[move]) * magnitude
@@ -162,6 +162,8 @@ class Desk:
         np.clip(self.obj, LOW[:2], HIGH[:2], out=self.obj)
         closing = active & free & (prev > CLOSED) & (self.jaw <= CLOSED)
         self.attempts += closing
+        # The sweep can change both which item is nearest and whether it is reachable.
+        dist = length(self.obj - xy[:, None])
         closest = dist.argmin(1)
         can = (
             closing

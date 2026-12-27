@@ -98,3 +98,33 @@ def test_sustained_hold_rejects_a_pass_through_and_an_off_center_hold():
         env.step(actions, np.zeros(3), 0)
     assert env.win.tolist() == [True, False, False]
     assert env.released[2]
+
+
+def test_tray_shift_requires_a_placement_and_moves_only_the_requested_tray():
+    from mini_workbench.transfer.desk import CLOSED, LIFT
+
+    env = Desk(layouts(4, np.random.default_rng(91)), np.array([0, 1, 2, 3]))
+    env.held[:] = env.item
+    env.jaw[:] = CLOSED
+    env.hand[:, 2] = LIFT
+    initial = env.trays.copy()
+    env.step(np.zeros((4, 4)), np.array([4, -4, 4, -4]), 44)
+    assert env.intervened.tolist() == [False, False, True, True]
+    initial[2, 0, 0] += 44
+    initial[3, 1, 0] -= 44
+    np.testing.assert_array_equal(env.trays, initial)
+
+
+def test_grasp_uses_new_distance_and_nearest_item_after_a_low_sweep():
+    env = Desk(layouts(3, np.random.default_rng(92)), np.zeros(3, int))
+    env.hand[:] = [-30, 0, 5]
+    env.obj[:] = [[16, 0], [-100, 30]]
+    # The second row pushes an item into reach. In the third row the
+    # originally more distant brick becomes the only reachable item.
+    env.obj[1, 0] = [-25, 0]
+    env.obj[2, 1] = [-25, 0]
+    env.jaw[:] = 0.6
+    env.step(np.tile([1, 0, 0, -1], (3, 1)), np.zeros(3), 0)
+    assert env.obj[0, 0, 0] > 17
+    assert env.held.tolist() == [-1, 0, 1]
+    assert env.empty.tolist() == [True, False, False]
