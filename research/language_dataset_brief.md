@@ -1,8 +1,7 @@
 # Research Brief: High-Diversity LLM-Generated Language Dataset & Dense Goal Bottleneck
 
 **Scope:** Purely local offline NLP + dense goal-vector study, followed by a clean motor-policy verification on the existing 2.5D wrist desk (`mini_workbench/followup/`). **Do not touch MuJoCo / SO-101 yet.**
-**Workspace:** Start in a dedicated git worktree branched off `lang-goals` so you inherit the `Queries + skip` wrist desk and baseline probes without modifying `master` or `lang-goals`:
-`git worktree add -b lang-data .worktrees/lang-data lang-goals`
+**Workspace:** Continue directly in the existing `lang-goals` worktree (`.worktrees/lang-goals`) so you build right on top of the `Queries + skip` wrist desk and baseline probes without touching `master`.
 
 ---
 
