@@ -120,10 +120,10 @@ footer {padding:28px 0 48px;font-size:13.5px;color:var(--muted)}
         </p>
       </div>
       <div class="summary-box">
-        <div class="badge note">Current Trainer State · 26 Dec 2026</div>
+        <div class="badge note">Current Trainer State · 27 Dec 2026</div>
         <ul>
-          <li><strong>Active fixes:</strong> Step-based LR schedule (decoupled from wall-clock time via <code>lr_fraction</code>), separate actor/critic gradient clipping, unconditional spread clamping (<code>spread_min = 0.05</code>), per-task advantage normalization, un-gated <code>Rehearsal</code>, and dual <code>kl</code> + <code>marginal_kl</code> logging.</li>
-          <li><strong>Deferred:</strong> KL-adaptive LR (paused after Colab A/B runs exposed AR(1) conditional-vs-marginal KL cancellation and shared-LR coupling) and timeout truncation bootstrapping (<code>done[-1] = True</code>).</li>
+          <li><strong>Active fixes:</strong> Time-blind critic + timeout truncation bootstrapping (+34.6 pp Full DR across 2 seeds, 2.3× faster workspace gate), training-only 8-dim aux geometry head on single-CNN GRU, step-based LR schedule (<code>lr_fraction</code>), separate actor/critic gradient clipping, unconditional spread clamping (<code>spread_min = 0.05</code>), per-task advantage normalization, un-gated <code>Rehearsal</code>, and dual <code>kl</code> + <code>marginal_kl</code> logging.</li>
+          <li><strong>Deferred:</strong> KL-adaptive LR (retired after Colab A/B runs exposed AR(1) conditional-vs-marginal KL cancellation and shared-LR coupling).</li>
         </ul>
       </div>
     </div>
@@ -600,18 +600,28 @@ footer {padding:28px 0 48px;font-size:13.5px;color:var(--muted)}
       <code>tests/training/{test_ppo,test_curriculum,test_recurrent,test_wandb}.py</code>.
     </div>
 
+    <div class="callout sea">
+      <strong>Timeout truncation bootstrapping (landed 27 Dec 2026):</strong>
+      Removing <code>tick / limit</code> from <code>privileged</code> in <code>src/sim/env.py</code>
+      and bootstrapping <code>γ V(s_{T+1})</code> for non-terminal timeouts in <code>targets()</code>
+      (while keeping true wins/failures zeroed via TorchRL's <code>terminated</code> flag) eliminated
+      the negative-<code>tick_cost</code> clock ramp in the critic. Across two matched 31.25M-step
+      <code>staged_drive</code> seeds on Colab L4, 90% workspace convergence sped up <strong>2.3×</strong>
+      (<code>6.53M / 5.60M</code> vs. <code>12.81M / 15.01M</code>) and held-out Full DR lift rose
+      <strong>+34.6 pp</strong> (<strong>79.3% / 76.6%</strong> vs. <code>43.9% / 42.8%</code>).
+    </div>
+
     <div class="callout">
-      <strong>Intentionally deferred:</strong> Both KL-adaptive LR (pending separate actor/encoder LR
-      or conditional-target tuning) and timeout truncation bootstrapping
-      (<code>done[-1] = True</code> in <code>targets()</code>) are left out while we verify the
-      single-CNN + geometry-head + GRU-skip architecture baselines.
+      <strong>Intentionally retired:</strong> KL-adaptive LR is off while step-based LR + separate
+      actor/critic clipping + time-blind timeout bootstrapping hold clean KL and set new Full DR
+      records without throttling the shared encoder/critic LR.
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    SO-101 RL · Updated 26 December 2026 after Colab L4 A/B verification (<code>mvlasenko/robot-arm</code>).
+    SO-101 RL · Updated 27 December 2026 after Colab L4 A/B verification (<code>mvlasenko/robot-arm</code>).
   </div>
 </footer>
 

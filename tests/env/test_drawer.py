@@ -159,7 +159,7 @@ def test_drawer_warp():
     assert (env.drawer.position == 0).all()
     assert not env.drawer.opened.any()
     state, critic = env.observe()
-    assert state.shape == (env.n, 24) and critic.shape == (env.n, 51)
+    assert state.shape == (env.n, 24) and critic.shape == (env.n, 50)
     torch.testing.assert_close(critic[:, -8:], env.alignment())
     start, raw = env._pose_bank([initial]).expand(env.n, -1).chunk(2, 1)
     env.q[:, env.joints] = start

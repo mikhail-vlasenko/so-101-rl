@@ -107,7 +107,7 @@ def test_machine_reset():
     assert (env.workspace.visible_pixels(env) >= cfg.lift.workspace.min_pixels).all()
     assert ((env.xyz[:, 1] < 0).long() == task.source).all()
     state, critic = env.observe()
-    assert state.shape == (env.n, 24) and critic.shape == (env.n, 48+EXTRA)
+    assert state.shape == (env.n, 24) and critic.shape == (env.n, 47+EXTRA)
     torch.testing.assert_close(critic[:, -8:], env.alignment())
     before = env.rgb.clone()
     labels = task.memory_labels()

@@ -35,16 +35,30 @@ def _center_by_tick(advantage, valid):
     return advantage-baseline
 
 
-def targets(rew, val, valid, p, *, center_by_tick=False, groups=None):
-    """Time-major GAE with terminal deadlines and rollout- or task-wide normalization."""
+def targets(rew, val, valid, p, *, center_by_tick=False, groups=None,
+            next_val=None, terminal=None):
+    """Time-major GAE bootstrapping timeouts from next_val while zeroing true terminals."""
     done = torch.zeros_like(rew, dtype=torch.bool)
     done[-1] = True
     if valid is not None:
         done[:-1] = ~valid[1:]
         rew = rew.masked_fill(~valid, 0)
         val = val.masked_fill(~valid, 0)
+    if next_val is None:
+        next_value = val.roll(-1, 0)
+        terminated = done
+    else:
+        terminated = torch.zeros_like(done)
+        if valid is not None:
+            terminated[:-1] = ~valid[1:]
+            terminated[-1] = ~valid[-1]
+        if terminal is not None:
+            terminated[-1] |= terminal
+        bootstrap = next_val.masked_fill(terminated[-1], 0)
+        next_value = torch.cat((val[1:], bootstrap.unsqueeze(0)), 0)
     advantage, returns = generalized_advantage_estimate(
-        p.gamma, p.gae_lambda, val, val.roll(-1, 0), rew, done, time_dim=0)
+        p.gamma, p.gae_lambda, val, next_value, rew, done,
+        terminated=terminated, time_dim=0)
     if groups is not None:
         if groups.ndim != 1 or groups.size(0) != rew.size(1):
             raise ValueError("Advantage groups must match the rollout world count")
@@ -236,6 +250,11 @@ class PPO:
             episodes.record(env, act)
             data.append((state, critic, act, mean, logstd, val, reward, env.success, env.done))
         env.check()
+        final_state, final_critic = env.observe()
+        if net.sensors_only:
+            actor.distribution_prepared(net.prepare(env.rgb), final_state)
+            final_critic = torch.cat((final_state, actor.hidden[-1]), 1)
+        final_val = net.critic(final_critic).squeeze(1)
         state, critic, act, mean, logstd, val, rew, won, done = map(torch.stack, zip(*data))
         valid = None
         if env.terminate:
@@ -251,8 +270,10 @@ class PPO:
                     state, act, torch.stack(trace), valid, env.drawer.threshold/env.drawer.travel)
             training_reward = rew + bonus
         groups = env.sort.goal if env.sort else None
+        terminal = done[-1] if env.terminate else None
         returns, advantage = targets(training_reward, val, valid, self.p,
-                                     center_by_tick=self.p.center_by_tick, groups=groups)
+                                     center_by_tick=self.p.center_by_tick, groups=groups,
+                                     next_val=final_val, terminal=terminal)
         batch = TensorDict(dict(
             rgb=images, state=state, critic=critic, action=act,
             old_mean=mean, old_logstd=logstd,

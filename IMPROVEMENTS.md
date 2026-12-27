@@ -6,6 +6,27 @@ Each bullet records baseline → outcome, key caveats, and evidence links.
 
 ## Lift: architecture, PPO & exploration
 
+- **2026-12-27 · Time-blind critic + timeout truncation bootstrapping.**
+  Removing `tick/limit` from `privileged` in `LiftEnv.observe()` and
+  bootstrapping $\gamma V(s_{T+1})$ for non-terminal timeouts in `targets()`
+  (via TorchRL's explicit `done` vs. `terminated`) sped up `staged_drive`
+  workspace convergence **2.3×** (90% gate at **6.53M / 5.60M** vs.
+  `12.81M / 15.01M`) and raised held-out Full DR lift by **+34.6 pp** across
+  two matched seeds on a pure `CNN → GRU → actor` + aux-geometry policy (no
+  GRU skip, 31.25M steps, L4, `eval_seed=918731`):
+  seed 31951 **225/512 (43.9%) → 406/512 (79.3%)** (nominal `75.0% → 90.6%`),
+  seed 42 **219/512 (42.8%) → 392/512 (76.6%)** (nominal `89.3% → 90.0%`),
+  setting a new Full DR record without increasing `time_to_success_fraction`
+  (`0.434` vs. `0.430`). Mechanism: with negative `tick_cost`, finite-horizon
+  `done[-1]=True` made $V(s, t)$ ramp from `~−100 → 0` by clock alone, masking
+  grasp state quality. Caveat: seed 31951 often dropped after completing the
+  6-tick hold during continued 10 s replay (`final=14.5%`, `impulse=8.67 N·s`),
+  whereas seed 42 held cleanly (`final=72.7%`, `impulse=2.21 N·s`).
+  Evidence:
+  [boot-s31951](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-boot-31m-s31951) vs.
+  [master-s31951](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-master-31m-s31951),
+  [boot-s42](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-boot-31m-s42) vs.
+  [master-s42](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-master-31m-s42).
 - **2026-12-26 · Training-only 8-dim aux geometry head on single-CNN GRU.**
   Adding `net.geometry` (`geometry_weight=0.35`, gripper-local 3D alignment
   regression from `visual`, unused at inference) accelerated `staged_drive`
