@@ -2,8 +2,10 @@
 
 Use 2x2 non-overlapping convolutions on a 16² decimation of the wrist frame.
 Store the patches explicitly so temporal minibatches can use one GEMM.
-The four soft maps are learned from pixels. They can swap meanings when
-trained from actions alone. Labels never enter the forward pass.
+On the neutral-tray study, the four motion maps are independent of the
+four-class auxiliary head. Their positions are normalized image coordinates.
+Only the original colored-tray comparison shares logits with the pixel labels
+and projects them using height. Labels never enter the forward pass.
 """
 
 import numpy as np
@@ -25,19 +27,39 @@ def patches(frame: np.ndarray) -> np.ndarray:
 
 
 class SpatialCNN(nn.Module):
-    def __init__(self):
+    def __init__(self, color: bool):
         super().__init__()
-        self.conv = nn.Sequential(nn.Linear(12, 16), nn.SiLU(), nn.Linear(16, 5))
+        self.color = color
+        # Colored trays have four foreground classes and background. Neutral
+        # trays use four independent feature maps plus four training logits.
+        self.conv = nn.Sequential(nn.Linear(12, 16), nn.SiLU(), nn.Linear(16, 5 if color else 8))
         axis = (torch.arange(GRID) + 0.5) / (GRID / 2) - 1
         self.register_buffer("grid", torch.cartesian_prod(axis, axis).flip(1))
+        if not color:
+            # Emphasize local alignment without assigning either tray to
+            # a world side. The fixed window is entirely in image space.
+            window = torch.exp(-2 * self.grid.square().sum(-1, keepdim=True))
+            self.register_buffer("window", window, persistent=False)
 
     def forward(self, images: Tensor, height: Tensor) -> tuple[Tensor, Tensor]:
         logits = self.conv(images.float() / 128 - 1)
-        weights = logits.softmax(-1)[..., 1:].transpose(-1, -2)
+        if self.color:
+            maps = logits.softmax(-1)[..., 1:]
+        else:
+            features, logits = logits.chunk(2, dim=-1)
+            maps = features.sigmoid() * self.window
+        weights = maps.transpose(-1, -2)
         mass = weights.sum(-1, keepdim=True)
         xy = (weights @ self.grid) / (mass + 0.1)
-        span = BASE_SPAN / SCALE + SLOPE * height
-        slots = torch.cat((xy * span[..., None, None], torch.log1p(mass)), dim=-1)
+        strength = torch.log1p(mass)
+        if self.color:
+            span = BASE_SPAN / SCALE + SLOPE * height
+            xy = xy * span[..., None, None]
+        else:
+            # Balance image offsets with the larger log area feature.
+            xy = xy * 2
+            strength = strength * 0.35
+        slots = torch.cat((xy, strength), dim=-1)
         return slots, logits
 
     @staticmethod

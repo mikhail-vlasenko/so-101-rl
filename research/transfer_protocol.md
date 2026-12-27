@@ -65,3 +65,29 @@ Re-evaluate the fresh direct MiniLM and BGE omission actors on the text reader's
 ### Timing follow-up
 
 After seeing the penalty under delayed motor feedback in the integrated controller, repeat its 20 fits with independently randomized one-tick camera and motor delays, each enabled on half the trajectories in expectation. Fix delays for each trajectory, keep the previous commanded action current and use a separate random stream. Pair with the existing integrated treatment by seed, omission, layout, text, budget and model. Evaluate current feedback, motor only, camera only, both, two ticks on both streams, drops and command smoothing. No new prompts or seeds. Report lost capabilities as well as gains.
+
+## Post-review rerun and contact study
+
+On 27 December 2026, rerun the 680 motor fits and downstream physical
+evaluations at `85b3da8` with the tray and sweep fixes alone. Retain the old
+results at `5aa0287`. Re-evaluate the original frozen actors to separate
+changes in scoring from changes after training.
+
+The harder study uses development seed 11, layout 606 and sponge-left held
+out for screening. Test calibrated landmark controls against learned wrist
+features for two readouts. Keep 16 rounds × 100 updates, fixed actor width,
+expert action labels during training and the usual omission split.
+Use variable-width contact, coarsened motor feedback, centered holds and
+continuous descent supervision. Vary drop phases when rehearsing disturbances.
+The RGB encoder may use auxiliary masks with one shared tray class. No
+calibrated coordinate conversion or assigned object and tray slots enter this actor.
+Keep a clean-training RGB comparison and the original fixed-contact treatment.
+
+Use all four omissions, seeds 201–205 and layout seeds 19121 and 37609.
+These seeds and phrasings appeared in the review, so this is a paired
+follow-up. Report familiar delivery, centered holds, withheld delivery,
+wrong lifts, collateral motion and drop exposure. Use both the absolute
+deadline and 40 ticks from onset. Report costs across the same training
+budget. Compare the two RGB readouts and the matched landmark controls
+even if one fails. Report median training time relative to the fixed-grip
+reference and check whether the slowdown approaches 10×.

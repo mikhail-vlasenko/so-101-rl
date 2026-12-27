@@ -104,3 +104,50 @@ def test_typo_does_not_silently_run_clean_evaluation():
     cfg = Recipe()
     with pytest.raises(ValueError, match="Unknown intervention"):
         evaluate(Actor(cfg, bank(cfg).shape[-1]), 14, 16, stress="slipp")
+
+
+@pytest.mark.parametrize("fusion", ["roles", "late"])
+def test_neutral_maps_need_only_rgb_and_support_both_training_losses(fusion):
+    from mini_workbench.transfer.learn import collect
+
+    torch.manual_seed(51)
+    recipe = Recipe(
+        view="pixels",
+        fusion=fusion,
+        width_grip=True,
+        auxiliary=True,
+        segment=True,
+        omit=OMISSIONS[0],
+        disturb=True,
+    )
+    codes = bank(recipe)
+    model = Actor(recipe, codes.shape[-1])
+    data = collect(model, codes, 93, 8, 0.5, True)
+    assert not (data.ids == recipe.omit).any()
+    height = data.proprio[:, :, 2]
+    maps, _ = model.cnn(data.obs, height)
+    shifted, _ = model.cnn(data.obs, height + 1)
+    torch.testing.assert_close(maps, shifted)
+    action, _, (geometry, logits) = model(data.obs, data.proprio, data.text, None)
+    error = (geometry - data.geometry).square().mean()
+    loss = model.cnn.segmentation(logits, data.masks).mean() + error + action.square().mean()
+    loss.backward()
+    assert model.cnn.conv[0].weight.grad.abs().sum() > 0
+    assert model.predict.weight.grad.abs().sum() > 0
+
+
+def test_wrong_noun_changes_actor_input_without_redefining_the_requested_item():
+    from mini_workbench.transfer.audit import evaluate
+    from mini_workbench.transfer.commands import ITEM, TARGET
+
+    cfg = Recipe(view="pixels", fusion="late", width_grip=True)
+    codes = bank(cfg).clone()
+    codes[..., 3:5] = codes[..., 3:5].flip(-1)
+    actor = Actor(cfg, codes.shape[-1])
+    task = OMISSIONS[0]
+    trace = []
+    env = evaluate(actor, 76, 4, codes=codes, only=task, stress="dark", trace=trace)
+    assert (env.item == ITEM[task]).all()
+    assert (env.side == TARGET[task]).all()
+    assert codes[task, 0, 3 + ITEM[task]] == 0
+    assert all(not frame[-1].any() for frame in trace)

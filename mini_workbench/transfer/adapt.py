@@ -37,7 +37,7 @@ UPDATES = 80
 def sample(model: Actor, seed: int, codes: Tensor, generator: torch.Generator, rho: float):
     rng = np.random.default_rng(seed)
     ids = rng.choice(OMISSIONS, BATCH)
-    env = Desk(layouts(BATCH, rng), ids)
+    env = Desk(layouts(BATCH, rng), ids, width_grip=model.recipe.width_grip)
     stimuli = rng.choice([-3, 3], BATCH)
     sensor = Sensor(model.recipe.view, False, model.recipe.memory, BATCH)
     prev = np.zeros((BATCH, 4), "f")

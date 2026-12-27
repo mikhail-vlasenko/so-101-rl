@@ -2,6 +2,8 @@
 
 27 December 2026 · Reviewed revision `4d9185f` · [Study](transfer_report.md) · [Paired counts](transfer/deadlines.csv) · [Replay code](transfer_review.py)
 
+The [follow-up](transfer_rerun.md) measures the effect of the two simulator fixes and tests the shortcuts identified here. This review describes the original implementation.
+
 **Take the evaluation design into 3D. Treat the policy ranking as an open question.** Three independent reviews examined the wrist implementation, shortcuts and evidence integrity. The most important findings are the near absence of wrong-object lifts in the proxy and the dependence of recovery on the drop phase and time budget. All new tests here used local CPU models. No 3D policy was trained or deployed.
 
 ## The proxy rarely tests the failure that dominated 3D
@@ -37,7 +39,7 @@ Changing only the first post-drop aperture reading from 0 to 0.42 leaves the phy
 
 ### Reproduction
 
-Run `python -m research.transfer_review` after the [integration study](transfer_report.md#reproduction-and-data). It reuses all 60 frozen integration actors, refits the same BGE readers from cached embeddings, checks all 120 original slip rows against [joint.csv](transfer/joint.csv) for wins and exposures, and writes [deadlines.csv](transfer/deadlines.csv). These are exploratory tests. The five training seeds 201–205 are the independent units. Each treatment has four omissions × two forms × 64 starts per seed. Layout seeds are 19121 and 37609. Join by `run` to [runs.csv](transfer/runs.csv).
+At revision `5aa0287`, run `python -m research.transfer_review` after the [integration study](transfer_report.md#reproduction-and-data). It reuses all 60 frozen integration actors, refits the same BGE readers from cached embeddings, checks all 120 original slip rows against [joint.csv](transfer/joint.csv) for wins and exposures, and writes [deadlines.csv](transfer/deadlines.csv). These are exploratory tests. The five training seeds 201–205 are the independent units. Each treatment has four omissions × two forms × 64 starts per seed. Layout seeds are 19121 and 37609. Join by `run` to [runs.csv](transfer/runs.csv).
 
 The delayed triggers inspect progress before the action, then retain the usual height and grip checks. Travel uses absolute X displacement from the start. Halfway uses the desk's latched directed progress flag. Onset ticks are one-based. For each row, divide `win40` and `win64` by `n`. Divide the other counts by `affected` for conditional rates. These include regrasp by tick 40, delivery by episode ticks 40 or 64, and delivery within 28 or 40 ticks after onset. Divide `sum_onset` by `affected` for mean onset.
 

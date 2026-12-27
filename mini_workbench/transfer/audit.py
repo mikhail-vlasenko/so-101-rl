@@ -8,6 +8,7 @@ import torch
 from .actor import Actor, bank
 from .commands import COLOR_TASKS, SIDE_TASKS, TARGET
 from .desk import CLOSED, HORIZON, SPEED, Desk, layouts
+from .drops import DropClock
 from .sensors import PATCHES, Delay, Sensor, locations, motor
 
 CLEAN = "clean"
@@ -34,6 +35,7 @@ def evaluate(
     only: int | None = None,
     trace: list | None = None,
     zoom: float = 1.0,
+    drops: DropClock | None = None,
 ) -> Desk:
     if stress not in (
         CLEAN,
@@ -41,6 +43,7 @@ def evaluate(
         *OPTICS,
         *PATCHES,
         *DELAYS,
+        "dark",
         "sustain",
         "inertia",
         "vanish",
@@ -57,7 +60,16 @@ def evaluate(
     rng = np.random.default_rng(seed)
     table = layouts(n, rng)
     ids = np.repeat(pool, n)
-    env = Desk(table.take(np.tile(np.arange(n), len(pool))), ids, strict_hold=stress == "sustain")
+    env = Desk(
+        table.take(np.tile(np.arange(n), len(pool))),
+        ids,
+        strict_hold=stress == "sustain",
+        width_grip=cfg.width_grip,
+    )
+    if drops is not None and (stress != "slip" or len(drops.dropped) != env.n):
+        raise ValueError("A drop clock needs one entry per rollout in a slip evaluation")
+    if cfg.view == "pixels" and stress in ("suppressed", "vanish", "objects", "destinations"):
+        raise ValueError("Slot interventions require landmark observations")
     if stress in ("edge", "suppressed"):
         # A near-table view with both objects outside the camera. Match the
         # start side across tasks and the two sensor interventions.
@@ -75,8 +87,12 @@ def evaluate(
         camera, feedback, ticks = DELAYS[stress]
         lag = Delay(np.full(env.n, camera), np.full(env.n, feedback), ticks)
     applied = previous
-    for step in range(HORIZON):
-        blank = (stress == "blank" and 5 <= step < 11) or (stress == "blind" and step < 6)
+    for step in range(HORIZON if drops is None else 2 * HORIZON):
+        blank = (
+            stress == "dark"
+            or (stress == "blank" and 5 <= step < 11)
+            or (stress == "blind" and step < 6)
+        )
         hidden_trays = np.ones(env.n, bool) if stress == "vanish" and step > 0 else None
         obs = sensor.observe(env, rng, np.ones(env.n, bool) if blank else None, hidden_trays)
         if stress == "suppressed":
@@ -89,6 +105,7 @@ def evaluate(
         proprio = motor(env, previous)
         if lag is not None:
             lag.apply(obs, proprio)
+        event = stimuli if drops is None else drops.before(env, proprio, stimuli)
         pred, hidden, _ = model(
             torch.from_numpy(obs[:, None]), torch.from_numpy(proprio[:, None]), text, hidden
         )
@@ -106,7 +123,9 @@ def evaluate(
                     obs.copy(),
                 )
             )
-        env.step(applied, stimuli, 44)
+        env.step(applied, event, 44)
+        if drops is not None:
+            drops.record(env)
     return env
 
 

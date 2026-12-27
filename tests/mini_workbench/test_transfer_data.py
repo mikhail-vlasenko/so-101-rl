@@ -3,12 +3,12 @@
 from collections import Counter
 from pathlib import Path
 
-from mini_workbench.transfer.archive import BLOCKS
+from mini_workbench.transfer.archive import BLOCKS, OUT
 from mini_workbench.transfer.checks import read
 from mini_workbench.transfer.commands import COMMANDS
 from mini_workbench.transfer.runs import jobs
 
-DATA = Path(__file__).resolve().parents[2] / "research" / "transfer"
+DATA = Path(__file__).resolve().parents[2] / OUT
 
 
 def test_every_trained_network_has_the_right_omission_and_denominators():
@@ -75,3 +75,54 @@ def test_timing_controls_reproduce_the_original_joint_comparison():
 
     baseline = comparison("joint.csv")
     assert baseline and baseline == comparison("timing.csv")
+
+
+def test_no_tray_exposures_or_recoveries_without_a_destination():
+    other = [
+        r for r in read(DATA / "stress.csv") if r["stress"] == "tray" and r["family"] == "other"
+    ]
+    assert other
+    assert all(int(r["affected"]) == int(r["recovered"]) == 0 for r in other)
+    assert all(int(r["win"]) == int(r["baseline"]) for r in other)
+
+
+def test_contact_reference_reproduces_corrected_drop_counts():
+    from research.transfer_contact import OUT as contact
+
+    directory = Path(__file__).resolve().parents[2] / contact
+    reference = {
+        r["run"]: (r["seed"], r["omission"])
+        for r in read(DATA / "runs.csv")
+        if r["run"].startswith("integration-") and r["auxiliary"] == "True"
+    }
+    current = {
+        r["run"]: (r["seed"], r["withheld"])
+        for r in read(directory / "runs.csv")
+        if r["treatment"] == "fixed"
+    }
+
+    def rates(folder, models):
+        return {
+            (*models[r["run"]], r["form"], r["condition"], r["layout"]): (
+                r["win40"],
+                r["affected"],
+                r["after40"],
+            )
+            for r in read(folder / "deadlines.csv")
+            if r["run"] in models and r["condition"] != "sensor"
+        }
+
+    expected = rates(DATA, reference)
+    assert len(expected) == 20 * 2 * 3 * 2
+    assert rates(directory, current) == expected
+
+
+def test_late_drops_cannot_inflate_the_conditional_recovery_rate():
+    from research.transfer_contact import OUT as contact
+
+    directory = Path(__file__).resolve().parents[2] / contact
+    for folder in (DATA, directory):
+        for row in read(folder / "deadlines.csv"):
+            assert 0 <= int(row["after28"]) <= int(row["after40"]) <= int(row["affected"])
+            assert int(row["affected"]) <= int(row["n"])
+            assert int(row["recovered40"]) <= int(row["regained40"]) <= int(row["affected"])

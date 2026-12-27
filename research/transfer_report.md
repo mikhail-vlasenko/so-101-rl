@@ -2,6 +2,10 @@
 
 [Watch four paired replays](transfer/replay.html) · [Study protocol](transfer_protocol.md) · [Independent review and drop replays](transfer_review.md) · [Training runs](transfer/runs.csv) · [Per-command counts](transfer/commands.csv) · [Previous language study](language_goal_report.md)
 
+**27 December follow-up.** This report preserves the original measurements at
+`5aa0287`. See the [corrected rerun and harder wrist study](transfer_rerun.md)
+for current evidence after the tray and sweep fixes.
+
 ## Decision
 
 **Carry the structured instruction interface and disturbance tests into simulation first.** Keep item and destination selection separate inside a single wrist policy. Freeze those motor weights before testing a text reader. The most useful results from this study are the cases where a high score was misleading.
@@ -272,7 +276,7 @@ Advance a candidate only if the paired comparison preserves familiar commands an
 
 ## Reproduction and data
 
-Run in this branch's worktree from its root. I used Python 3.12.16, CPU Torch 2.16.0+cu132, NumPy 2.5.5 and Pillow. Only the offline encoding steps require Transformers 4.57.3. Use those steps with internet access to fetch the pinned revisions, or append `--local` to each when the two model directories exist at `outputs/minilm/` and `outputs/transfer/bge/`. My local setup used the parent checkout's virtual environment and added `outputs/encoder` to `PYTHONPATH` only for those three steps.
+For the original study, run from the root of revision `5aa0287`. The current launcher writes the corrected comparison to `research/transfer_fixed/`. I used Python 3.12.16, CPU Torch 2.16.0+cu132, NumPy 2.5.5 and Pillow. Only the offline encoding steps require Transformers 4.57.3. Use those steps with internet access to fetch the pinned revisions, or append `--local` to each when the two model directories exist at `outputs/minilm/` and `outputs/transfer/bge/`. My local setup used the parent checkout's virtual environment and added `outputs/encoder` to `PYTHONPATH` only for those three steps.
 
 ```bash
 python -m mini_workbench.transfer.phrases

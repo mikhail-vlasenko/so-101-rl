@@ -160,12 +160,12 @@
 
 ## Mini-workbench exploration
 
-- Add regression tests for [tray motion and stale grasp distance](research/transfer_review.md#simulator-and-evidence-checks).
-  Restrict tray shifts to placements, recompute nearest-object distance after
-  shoves and compare retrained policies with the archived controls.
-- Validate the recipe, revision and feature cache before resuming a transfer
-  run. Publish completed checkpoints atomically and reject incomplete or
-  duplicate experiment cells before archiving.
+- Isolate the contribution of the [two RGB queries](research/transfer_rerun.md)
+  from their instruction encoding. Hold the verb, noun and side residuals,
+  initialization, minibatches and auxiliary losses fixed across readouts.
+- Replay variable-grip failures after full footprint clearance. Separate
+  premature opening, loss of containment and incomplete withdrawal, then
+  compare correction labels at those states across the four omissions.
 
 - Compare a learned estimate of which item is covered with the exact
   membership features on the language desk. Pair identical pickup requests

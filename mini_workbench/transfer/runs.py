@@ -213,7 +213,13 @@ def run(args: tuple[Path, Recipe, int]) -> str:
     duration = monotonic() - started
     env = evaluate(model, layout_seed(seed), 128)
     joint = int(env.win.reshape(-1, 128).all(0).sum())
-    base = {**asdict(recipe), "seed": seed, "joint": joint, "start": start}
+    base = {
+        **asdict(recipe),
+        "seed": seed,
+        "joint": joint,
+        "start": start,
+        "seconds": round(duration, 3),
+    }
     write(path / "dev.csv", [{**base, **r} for r in counts(env)])
     keep = np.ones(len(env.win), bool) if recipe.omit < 0 else env.ids != recipe.omit
     held = env.win[~keep].mean() if not keep.all() else 0

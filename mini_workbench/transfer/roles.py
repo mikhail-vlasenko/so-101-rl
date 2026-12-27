@@ -18,7 +18,7 @@ from .phrases import EXTRA, FORMS, HELD, LABELS, RESERVE, frozen, sentences, wor
 from .runs import CONFIRM_SEEDS, DEV_SEEDS, write
 
 SIZES = (len(COLORS), len(SHAPES)) * 2 + (2,)
-METHODS = ("id", "bag", "word_gru", "minilm", "contrast", "tokens", "bge", "bits")
+METHODS = ("id", "bag", "word_gru", "minilm", "paired", "contrast", "tokens", "bge", "bits")
 
 
 def features(kind: str, extended: bool) -> Tensor:
@@ -31,9 +31,8 @@ def features(kind: str, extended: bool) -> Tensor:
         return torch.arange(prompts.size).reshape(prompts.shape)
     if kind in ("bag", "word_gru"):
         return torch.tensor(words(prompts))
-    return torch.from_numpy(
-        frozen("extended" if extended else "role", "minilm" if kind == "contrast" else kind)
-    )
+    encoder = "minilm" if kind in ("paired", "contrast") else kind
+    return torch.from_numpy(frozen("extended" if extended else "role", encoder))
 
 
 class Decoder(nn.Module):
@@ -91,7 +90,9 @@ def run(job: tuple[str, int, bool]) -> list[dict]:
         ids = pool[torch.randperm(len(pool))[:80]]
         forms = torch.randint(len(index), (len(ids),))
         a = x[ids, index[forms]]
-        if kind == "contrast":
+        # Match both supervised views and both dropout draws. Only the
+        # embedding penalty distinguishes the two pooled MiniLM fits.
+        if kind in ("paired", "contrast"):
             b = x[ids, index[(forms + torch.randint(1, len(index), (len(ids),))) % len(index)]]
             a = torch.cat((a, b))
             ids = ids.repeat(2)
@@ -146,7 +147,9 @@ if __name__ == "__main__":
         jobs = [
             *product(METHODS, DEV_SEEDS, (False,)),
             *product(
-                ("word_gru", "tokens", "minilm", "bge", "contrast"), CONFIRM_SEEDS, (False, True)
+                ("word_gru", "tokens", "minilm", "bge", "paired", "contrast"),
+                CONFIRM_SEEDS,
+                (False, True),
             ),
         ]
         results = [r for rows in pool.map(run, jobs) for r in rows]

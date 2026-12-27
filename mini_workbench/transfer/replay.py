@@ -15,6 +15,7 @@ import numpy as np
 import torch
 from PIL import Image
 
+from .archive import OUT
 from .audit import evaluate
 from .camera import render
 from .checks import load
@@ -23,7 +24,7 @@ from .desk import BIN, HALF, Desk
 from .parse import fit
 from .runs import jobs, layout_seed
 
-PAGE = Path("research/transfer/replay.html")
+TEMPLATE = Path("research/transfer/replay.html")
 
 
 def replay(name: str, task: int, stress: str, contexts: int | None, form: int):
@@ -146,9 +147,10 @@ if __name__ == "__main__":
     payload = json.dumps(
         {"half": HALF.tolist(), "bin": BIN.tolist(), "cases": cases()}, separators=(",", ":")
     )
-    html = PAGE.read_text()
+    html = TEMPLATE.read_text().replace("../transfer_report.md", "../transfer_rerun.md")
     prefix, remainder = html.split('<script type="application/json" id="data">')
     _, suffix = remainder.split("</script>", 1)
-    PAGE.write_text(
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / TEMPLATE.name).write_text(
         prefix + '<script type="application/json" id="data">' + payload + "</script>" + suffix
     )

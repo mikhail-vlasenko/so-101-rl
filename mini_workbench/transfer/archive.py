@@ -36,7 +36,8 @@ BLOCKS = (
     "integration",
     "timing",
 )
-OUT = Path("research/transfer")
+# Preserve the original measurements referenced by the pre-fix report.
+OUT = Path("research/transfer_fixed")
 
 
 def reduce_rows(rows: list[dict]) -> dict:

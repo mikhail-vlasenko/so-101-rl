@@ -33,7 +33,8 @@ class Examples:
     live: Tensor
     actions: Tensor
     ids: Tensor
-    labels: Tensor | None
+    geometry: Tensor | None
+    masks: Tensor | None
 
 
 def train_ids(recipe: Recipe) -> np.ndarray:
@@ -49,7 +50,7 @@ def collect(
     model.eval()
     rng = np.random.default_rng(seed)
     ids = rng.choice(train_ids(cfg), n)
-    env = Desk(layouts(n, rng), ids)
+    env = Desk(layouts(n, rng), ids, width_grip=cfg.width_grip)
     # Vary the number and direction of approach ticks to break clock shortcuts.
     env.hand[:] = rng.uniform([-110, -120, 60], [110, 96, 145], size=env.hand.shape)
     env.jaw[:] = rng.uniform(0.55, 1, n)
@@ -57,6 +58,11 @@ def collect(
     stimulus = np.zeros(n, int)
     if rehearse:
         stimulus = rng.choice([0, 0, 0, 0, 1, 2, 3, 4], n) * rng.choice([-1, 1], n)
+        if cfg.width_grip:
+            # Keep the layout, learner noise and event choice paired with the
+            # fixed-grip control. One third of scheduled slips are early.
+            phase = np.random.default_rng([seed, 223])
+            env.drop_progress[:] = np.where(phase.random(n) < 1 / 3, 0, phase.uniform(0.1, 0.6, n))
     disappear = None
     if cfg.overview != "none":
         rows = rng.random(n) < 0.5
@@ -73,14 +79,14 @@ def collect(
     hidden = None
     previous = np.zeros((n, 4), "f")
     observations, motors, actions, live = [], [], [], []
-    labels = []
+    geometry, masks = [], []
     for step in range(HORIZON):
         obs = sensor.observe(env, rng, hide_trays=disappear if step else None)
         proprio = motor(env, previous)
         if lag is not None:
             lag.apply(obs, proprio)
         if cfg.auxiliary:
-            labels.append(
+            geometry.append(
                 np.column_stack(
                     (
                         (env.subject - env.hand[:, :2]) / SCALE,
@@ -89,8 +95,8 @@ def collect(
                     )
                 ).astype("f")
             )
-        elif cfg.segment:
-            labels.append(sensor.labels)
+        if cfg.segment:
+            masks.append(sensor.labels)
         label = correction(env, cfg.footprint)
         observations.append(obs)
         motors.append(proprio)
@@ -112,7 +118,8 @@ def collect(
         torch.from_numpy(np.stack(live, 1)),
         torch.from_numpy(np.stack(actions, 1)),
         torch.from_numpy(ids),
-        torch.from_numpy(np.stack(labels, 1)) if labels else None,
+        torch.from_numpy(np.stack(geometry, 1)) if geometry else None,
+        torch.from_numpy(np.stack(masks, 1)) if masks else None,
     )
 
 
@@ -142,14 +149,14 @@ def train(recipe: Recipe, seed: int, rounds: int, updates: int, worlds: int) -> 
         for u in range(updates):
             examples = demo if u % 4 == 0 else data
             idx = torch.randint(len(examples.live), (BATCH,))
-            pred, _, auxiliary = model(
+            pred, _, (geometry, logits) = model(
                 examples.obs[idx], examples.proprio[idx], examples.text[idx], None
             )
             loss = (pred - examples.actions[idx]).square().mean(-1)
             if recipe.auxiliary:
-                loss = loss + 0.25 * (auxiliary - examples.labels[idx]).square().mean(-1)
-            elif recipe.segment:
-                loss = loss + 0.5 * model.cnn.segmentation(auxiliary, examples.labels[idx])
+                loss = loss + 0.25 * (geometry - examples.geometry[idx]).square().mean(-1)
+            if recipe.segment:
+                loss = loss + 0.5 * model.cnn.segmentation(logits, examples.masks[idx])
             valid = examples.live[idx]
             error = (loss * valid).sum() / valid.sum()
             if recipe.fusion == "roles" and recipe.language != "bits":

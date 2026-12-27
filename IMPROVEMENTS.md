@@ -4,6 +4,24 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-27 · Corrected desk and learned wrist features
+
+- **[Post-shove grasps and placement-only tray shifts](research/transfer_rerun.md#isolating-the-simulator-fixes).**
+  Recomputing contact after a sweep changed two clean command and distance
+  rows out of 8,860 with frozen actors. Restricting shifts removed 43,197
+  invalid tray interventions. Retraining all 680 fits with both fixes changed
+  clean wins for 128 actors. The original BGE early-drop result below became
+  96.2% from 97.3%. The corrected test still uses simplified contact.
+- **[Separate item and destination queries on raw RGB](research/transfer_rerun.md#what-the-policies-can-do-without-assigned-landmarks).**
+  After removing calibrated landmarks and adding width-dependent grips,
+  learned queries with explicit instruction fields raised exact withheld
+  delivery from 24.7% to 88.1% against concatenation, with 0 versus 173
+  wrong lifts in 2,560 trials. Both RGB treatments took about 1.9× the
+  original landmark training time. Rehearsal raised [halfway recovery](research/transfer_rerun.md#does-disturbance-training-still-help)
+  from 37.5% to 66.8% at equal recovery time. Under one tick of camera
+  and motor delay, it reduced delivery from 49.2% to 36.3%. These are
+  local imitation studies on synthetic scenes and instructions.
+
 ## 2026-12-27 · Recovery scoring on the local desk
 
 - **[Measuring from the drop separated recovery speed from completion](research/transfer_review.md#recovery-depends-on-both-the-clock-and-the-phase).**

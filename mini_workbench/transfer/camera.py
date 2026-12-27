@@ -14,7 +14,7 @@ import torch
 from torch import nn
 
 from .commands import ROOT
-from .desk import BIN, HALF, Desk, layouts
+from .desk import BIN, FINGER_BASE, FINGER_HALF, FINGER_TRAVEL, HALF, Desk, layouts
 
 SCALE = 100
 BASE_SPAN = 75
@@ -82,8 +82,9 @@ def render(
             np.abs(c * dy - s * dx) < HALF[item, 1]
         )
         image[shape] = 1 + item
-    finger_gap = 10 + 30 * env.jaw
-    fingers = (np.abs(np.abs(y - env.hand[:, 1, None]) - finger_gap[:, None]) < 6)[:, :, None]
+    finger_gap = FINGER_BASE + FINGER_TRAVEL * env.jaw
+    gap = np.abs(y - env.hand[:, 1, None]) - finger_gap[:, None]
+    fingers = (np.abs(gap) < FINGER_HALF)[:, :, None]
     image[fingers & (np.abs(x - env.hand[:, 0, None]) < 19)[:, None, :]] = 6
     rgb = np.clip(PALETTE[image] * env.layout.light, 0, 255).astype(np.uint8)
     return rgb, np.where(image < 6, image, 0)

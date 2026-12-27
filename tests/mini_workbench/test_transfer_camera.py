@@ -81,3 +81,26 @@ def test_camera_and_feedback_delay_are_independent_and_do_not_delay_command():
         np.testing.assert_array_equal(obs[:, 0, 0], [seen, tick, seen])
         np.testing.assert_array_equal(state[:, 3], [tick, seen, seen])
         np.testing.assert_array_equal(state[:, 4:], tick)
+
+
+def test_neutral_pixel_input_has_no_calibrated_positions_or_target_labels():
+    from mini_workbench.transfer.pixels import patches
+    from mini_workbench.transfer.sensors import Sensor, motor
+
+    rng = np.random.default_rng(971)
+    layout = layouts(1, rng).take(np.zeros(2, int))
+    env = Desk(layout, np.array([2, 5]), width_grip=True)
+    env.hand[:] = [0, 0, 140]
+    sensor = Sensor("pixels", False, "gru", 2)
+    observed = sensor.observe(env, rng)
+    rgb, mask = render(env, True, False)
+    np.testing.assert_array_equal(observed, patches(rgb))
+    np.testing.assert_array_equal(observed[0], observed[1])
+    trays = patches(mask) == 5
+    assert trays.any()
+    assert (sensor.labels[trays] == 3).all()
+    assert sensor.labels.max() == 3
+    env.hand[0, 0] += 1
+    env.jaw[0] -= 0.01
+    measured = motor(env, np.zeros((2, 4)))
+    np.testing.assert_array_equal(measured[0], measured[1])

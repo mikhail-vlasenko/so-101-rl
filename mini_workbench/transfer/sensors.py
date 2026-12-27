@@ -35,7 +35,12 @@ class Delay:
 
 
 def motor(env: Desk, previous: np.ndarray) -> np.ndarray:
-    return np.column_stack((env.hand / SCALE, env.jaw, previous)).astype("f")
+    hand, jaw = env.hand, env.jaw
+    if env.width_grip:
+        # A coarsened measurement, with no rounding of the command history.
+        hand = np.round(hand / 4) * 4
+        jaw = np.round(jaw * 20) / 20
+    return np.column_stack((hand / SCALE, jaw, previous)).astype("f")
 
 
 def locations(env: Desk, color: bool) -> np.ndarray:
@@ -93,9 +98,11 @@ class Sensor:
         hide_trays: np.ndarray | None = None,
     ) -> np.ndarray:
         if self.view == "pixels":
-            if not self.color:
-                raise ValueError("End-to-end camera comparison uses indexed tray colors")
             rgb, masks = self.capture(env, True)
+            # Both identical trays share a single auxiliary label. Never split
+            # them using the hand's ground-truth X or the requested side.
+            if not self.color:
+                masks[masks == 5] = 3
             self.labels = patches(masks)
             if blank is not None:
                 rgb[blank] = 0

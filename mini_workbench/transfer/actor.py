@@ -16,6 +16,10 @@ from .sensors import MOTOR, SLOTS
 
 @dataclass(frozen=True)
 class Recipe:
+    """The width-grip experiment also uses centered holds, coarsened feedback
+    and mixed-phase rehearsal. Fixed contact retains the historical controls.
+    """
+
     view: str = "exact"
     fusion: str = "dual"
     language: str = "bits"
@@ -30,6 +34,7 @@ class Recipe:
     lens: bool = False
     mastery: bool = False
     timing: bool = False
+    width_grip: bool = False
 
 
 def bank(recipe: Recipe) -> Tensor:
@@ -71,8 +76,11 @@ class Actor(nn.Module):
         super().__init__()
         if recipe.auxiliary and recipe.memory in ("none", "stack"):
             raise ValueError("State prediction needs a trainable history representation")
-        if recipe.segment and (recipe.view != "pixels" or recipe.auxiliary):
-            raise ValueError("Segmentation needs the joint pixel encoder and its own loss")
+        if recipe.segment and recipe.view != "pixels":
+            raise ValueError("Segmentation needs the joint pixel encoder")
+        self.shared_maps = recipe.view == "pixels" and not recipe.color
+        if self.shared_maps and recipe.fusion not in ("late", "roles"):
+            raise ValueError("Neutral RGB uses all learned maps without fixed role assignments")
         self.recipe = recipe
         # Preserve the same initialization order across readouts. Exact roles
         # bypass the language layers, so these weights receive no gradient.
@@ -96,6 +104,12 @@ class Actor(nn.Module):
         elif recipe.fusion == "roles":
             width = 6
             text_width = 3
+            if self.shared_maps:
+                # Both queries attend to all learned maps. Pass identity and
+                # side through too, for shape-specific grasp and transport.
+                self.item_query = nn.Linear(2 + MOTOR, SLOTS)
+                self.tray_query = nn.Linear(2 + MOTOR, SLOTS)
+                text_width += 4
             self.verb = nn.Linear(32, 3)
         else:
             raise ValueError(recipe.fusion)
@@ -119,7 +133,7 @@ class Actor(nn.Module):
         )
 
         if recipe.view == "pixels":
-            self.cnn = SpatialCNN()
+            self.cnn = SpatialCNN(recipe.color)
         if recipe.auxiliary:
             self.predict = nn.Linear(64, 5)
 
@@ -132,16 +146,26 @@ class Actor(nn.Module):
         return self.verb(z).softmax(1), item.softmax(1), target.softmax(1)
 
     def forward(self, obs: Tensor, proprio: Tensor, text: Tensor, hidden: Tensor | None):
-        # B,T,4,3 site features and one text embedding per episode.
-        auxiliary = None
+        # One text embedding per episode. The pixel encoder turns a sequence
+        # of patches into four visual features per frame before fusion.
+        pixel_logits = None
         if self.recipe.view == "pixels":
-            obs, auxiliary = self.cnn(obs, proprio[:, :, 2])
+            obs, pixel_logits = self.cnn(obs, proprio[:, :, 2])
         fusion = self.recipe.fusion
         if fusion == "roles":
             verb, item, target = self.roles(text)
-            z = verb * 2
-            w = torch.stack((item, target * verb[:, 1:2]), 1)
-            features = (obs.unflatten(-2, (2, 2)) * w[:, None, :, :, None]).sum(-2)
+            place = verb[:, 1:2]
+            if self.shared_maps:
+                z = torch.cat((verb, item, target * place), 1) * 2
+                item_key = item[:, None].expand(-1, obs.shape[1], -1)
+                tray_key = target[:, None].expand(-1, obs.shape[1], -1)
+                select = self.item_query(torch.cat((item_key, proprio), -1)).softmax(-1)
+                deliver = self.tray_query(torch.cat((tray_key, proprio), -1)).softmax(-1)
+                features = torch.stack((select, deliver * place[:, None]), 2) @ obs
+            else:
+                z = verb * 2
+                w = torch.stack((item, target * place), 1)
+                features = (obs.unflatten(-2, (2, 2)) * w[:, None, :, :, None]).sum(-2)
         else:
             z = self.language(text)
             features = obs
@@ -172,4 +196,5 @@ class Actor(nn.Module):
         elif self.recipe.memory == "transformer":
             state, hidden = self.history(h, hidden)
             h = torch.cat((h, state), -1)
-        return self.control(h), hidden, self.predict(state) if self.recipe.auxiliary else auxiliary
+        geometry = self.predict(state) if self.recipe.auxiliary else None
+        return self.control(h), hidden, (geometry, pixel_logits)

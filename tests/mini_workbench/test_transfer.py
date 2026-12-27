@@ -128,3 +128,102 @@ def test_grasp_uses_new_distance_and_nearest_item_after_a_low_sweep():
     assert env.obj[0, 0, 0] > 17
     assert env.held.tolist() == [-1, 0, 1]
     assert env.empty.tolist() == [True, False, False]
+
+
+def test_width_grip_tracks_the_actual_object_and_yaw_even_on_wrong_commands():
+    layout = layouts(4, np.random.default_rng(91))
+    layout.yaw[:] = 0
+    layout.yaw[3, 1] = 0.5
+    layout.items[:] = [[-80, 0], [80, 0]]
+    env = Desk(layout, np.zeros(4, int), width_grip=True)
+    env.hand[:, :2] = layout.items[env.row, [0, 1, 1, 1]]
+    env.hand[2, 0] += 14
+    env.hand[:, 2] = 5
+    for _ in range(2):
+        env.step(np.tile([0, 0, 0, -1], (4, 1)), np.zeros(4), 0)
+    assert env.held.tolist() == [0, 1, -1, 1]
+    assert env.jaw[0] > env.jaw[1] and env.jaw[3] > env.jaw[1]
+    assert env.empty[2]
+
+
+def test_delayed_slip_waits_for_carry_and_preserves_aperture_until_next_command():
+    env = Desk(layouts(1, np.random.default_rng(8)), np.array([3]), width_grip=True)
+    env.drop_progress[:] = 0.5
+    for _ in range(HORIZON):
+        env.step(correction(env), np.array([3]), 44)
+        if env.intervened[0]:
+            break
+        assert not env.halfway[0]
+    assert env.intervened[0] and env.halfway[0] and env.held[0] < 0
+    assert env.jaw[0] == env.stall[0, 0]
+    before = env.jaw.copy()
+    env.step(np.zeros((1, 4)), np.array([3]), 44)
+    np.testing.assert_array_equal(env.jaw, before)
+    env.step(np.array([[0, 0, 0, -1]]), np.array([3]), 44)
+    assert env.jaw[0] < before[0]
+
+
+def test_expert_can_solve_varied_grips_across_all_commands():
+    ids = np.arange(len(COMMANDS)).repeat(128)
+    env = Desk(layouts(len(ids), np.random.default_rng(321)), ids, width_grip=True)
+    for _ in range(HORIZON):
+        env.step(correction(env), np.zeros(len(ids)), 0)
+    assert env.win.all(), np.bincount(ids[~env.win])
+
+
+def test_width_grip_never_uses_requested_item_for_contact_or_feedback():
+    from mini_workbench.transfer.sensors import motor
+
+    layout = layouts(1, np.random.default_rng(91)).take(np.zeros(2, int))
+    env = Desk(layout, np.array([0, 1]), width_grip=True)
+    env.hand[:, :2] = env.obj[:, 1]
+    env.hand[:, 2] = 5
+    close = np.tile([0, 0, 0, -1], (2, 1))
+    for _ in range(2):
+        env.step(close, np.zeros(2), 0)
+    assert env.held.tolist() == [1, 1]
+    signals = motor(env, close)
+    np.testing.assert_array_equal(signals[0], signals[1])
+
+
+def test_expert_releases_only_after_alignment_even_when_already_low():
+    env = Desk(layouts(2, np.random.default_rng(8)), np.full(2, 3), width_grip=True)
+    env.hand[:, :2] = env.goal
+    env.hand[1, 0] -= 26
+    env.hand[:, 2] = 32
+    env.obj[:, 0] = env.hand[:, :2]
+    env.held[:] = 0
+    env.elevated[:] = True
+    actions = correction(env)
+    assert actions[0, 3] > 0
+    assert actions[1, 3] < 0 and actions[1, 0] > 0
+
+
+def test_drop_clock_conditions_on_exposure_and_measures_from_the_event():
+    from mini_workbench.transfer.drops import DropClock
+
+    env = Desk(layouts(4, np.random.default_rng(12)), np.full(4, 3))
+    clock = DropClock(4, "halfway")
+    stimulus = np.full(4, 3)
+    env.halfway[:] = [True, True, False, False]
+    gated = clock.before(env, np.zeros((4, 8)), stimulus)
+    assert gated.tolist() == [3, 3, 0, 0]
+    env.tick = 15
+    env.intervened[:2] = True
+    clock.record(env)
+    env.tick = 39
+    env.held[0] = env.item[0]
+    clock.record(env)
+    env.tick = HORIZON + 1
+    env.intervened[2] = True
+    clock.record(env)
+    env.tick = 55
+    env.win[[0, 2, 3]] = True
+    clock.record(env)
+    env.tick += 1
+    env.win[1] = True
+    clock.record(env)
+    counts = clock.counts()
+    assert counts["affected"] == 2 and counts["regained40"] == 1
+    assert counts["win40"] == 0 and counts["win64"] == 4
+    assert counts["after40"] == 1 and counts["recovered64"] == 2

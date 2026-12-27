@@ -21,10 +21,16 @@ LOW = np.array([-180, -155, 0], np.float32)
 HIGH = np.array([180, 196, 145], np.float32)
 HALF = np.array([[30, 20], [36, 16]], np.float32)
 BIN = np.array([51, 46], np.float32)
+# Rendered finger centers at full closure and the additional half-opening in mm.
+FINGER_BASE = 10
+FINGER_TRAVEL = 30
+FINGER_HALF = 6
+GRIP_RADIUS = 17
 CLOSED = 0.42
 OPEN = 0.70
 LIFT = 78
 SETTLE = 6
+HOLD_RADIUS = 55
 HORIZON = 40
 HOME = np.array([0, -20, 138], np.float32)
 
@@ -80,8 +86,16 @@ def length(xy: np.ndarray) -> np.ndarray:
 
 
 class Desk:
-    def __init__(self, layout: Layout, ids: np.ndarray, strict_hold: bool = False):
-        self.strict_hold = strict_hold
+    def __init__(
+        self,
+        layout: Layout,
+        ids: np.ndarray,
+        strict_hold: bool = False,
+        *,
+        width_grip: bool = False,
+    ):
+        self.width_grip = width_grip
+        self.strict_hold = strict_hold or width_grip
         self.layout = layout
         self.ids = ids
         self.n = len(ids)
@@ -97,6 +111,17 @@ class Desk:
         c = np.abs(np.cos(layout.yaw))[:, :, None]
         s = np.abs(np.sin(layout.yaw))[:, :, None]
         self.half = (c * HALF + s * HALF[:, ::-1])[self.row, self.item]
+        # Contact is a property of each physical body, independent of the command.
+        # At these yaws the line through the center along the closing axis
+        # crosses both long edges. Its half-chord sets the loaded jaw aperture.
+        if width_grip:
+            chord = HALF[:, 1] / c[:, :, 0]
+            self.stall = (chord + FINGER_HALF - FINGER_BASE) / FINGER_TRAVEL
+            self.radius = np.minimum(GRIP_RADIUS, 0.75 * chord)
+        else:
+            self.stall = np.full_like(layout.yaw, CLOSED)
+            self.radius = np.full_like(layout.yaw, GRIP_RADIUS)
+        self.drop_progress = np.zeros(self.n, "f")
         self.hand = layout.start.copy()
         self.jaw = np.ones(self.n, "f")
         self.held = np.full(self.n, -1)
@@ -160,15 +185,16 @@ class Desk:
         pushed = shove[:, None] & (dist < 29) & (dist > 12) & (self.height == 0)
         self.obj += (pushed[:, :, None] * delta[:, None]) * 0.65
         np.clip(self.obj, LOW[:2], HIGH[:2], out=self.obj)
-        closing = active & free & (prev > CLOSED) & (self.jaw <= CLOSED)
-        self.attempts += closing
         # The sweep can change both which item is nearest and whether it is reachable.
         dist = length(self.obj - xy[:, None])
         closest = dist.argmin(1)
+        stall = self.stall[self.row, closest]
+        closing = active & free & (prev > stall) & (self.jaw <= stall)
+        self.attempts += closing
         can = (
             closing
             & (z <= 12)
-            & (dist[self.row, closest] < 17)
+            & (dist[self.row, closest] < self.radius[self.row, closest])
             & (self.height[self.row, closest] == 0)
         )
         reject = can & ~self.intervened & (np.abs(stimulus) == 2)
@@ -178,7 +204,8 @@ class Desk:
         self.held[can] = closest[can]
         self.offset[can] = self.obj[can, closest[can]] - xy[can]
         loaded = active & (self.held >= 0)
-        self.jaw[loaded] = np.maximum(self.jaw[loaded], CLOSED)
+        aperture = self.stall[self.row, self.held]
+        self.jaw[loaded] = np.maximum(self.jaw[loaded], aperture[loaded])
         self.obj[loaded, self.held[loaded]] = xy[loaded] + self.offset[loaded]
         self.height[active] = np.maximum(0, self.height[active] - 24)
         self.height[loaded, self.held[loaded]] = z[loaded]
@@ -202,9 +229,11 @@ class Desk:
         )
         self.halfway |= traveling & (progress >= 0.5)
         self.opposite |= traveling & (progress <= -0.5)
-        slip = correct & self.place & ~self.intervened & (np.abs(stimulus) == 3) & (z >= 60)
+        ready = (self.drop_progress == 0) | (progress >= self.drop_progress)
+        slip = correct & self.place & available & (kind == 3) & (z >= 60) & ready
         self.intervened |= slip
-        release = loaded & ((self.jaw >= OPEN) | slip)
+        release_at = aperture + (OPEN - CLOSED) if self.width_grip else OPEN
+        release = loaded & ((self.jaw >= release_at) | slip)
         self.released |= release & correct
         self.placed[release] = (correct & self.lift & self.carried & above & ~slip & (z <= 52))[
             release
@@ -213,7 +242,10 @@ class Desk:
         self.carried[release] = False
         self.elevated[release] = False
         self.held[release] = -1
-        self.jaw[slip] = 0
+        # The variable-width study loses contact at the end of this step.
+        # The next motor command determines closure, with no injected jaw jump.
+        if not self.width_grip:
+            self.jaw[slip] = 0
         self.obj[slip, self.item[slip], 0] += np.sign(stimulus[slip]) * magnitude * 0.5
         other = 1 - self.item
         self.disturbed |= (
@@ -224,10 +256,10 @@ class Desk:
         touch = (
             (self.verb == TOUCH) & (length(self.subject - xy) < 16) & (z <= 9) & (self.jaw >= OPEN)
         )
-        # Audit only. The direct 3D task uses a 55 mm lateral corridor
+        # The direct 3D task uses a 55 mm lateral corridor
         # and one second at 15 Hz. Its tray axis maps to X on this desk.
         if self.strict_hold:
-            hold &= np.abs(self.subject[:, 0]) <= 55
+            hold &= np.abs(self.subject[:, 0]) <= HOLD_RADIUS
         good = (self.place & settled) | hold | touch
         self.streak[active] = np.where(good[active], self.streak[active] + 1, 0)
         required = np.where(self.verb == TOUCH, 2, SETTLE)
