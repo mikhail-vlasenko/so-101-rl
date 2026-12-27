@@ -150,12 +150,12 @@ def motor_events(env):
         "released": env.released,
         "shove": env.disturbed,
         "affected": env.intervened,
-        "prefix": (env.requests >= 8) & ~env.pending,
+        "prefix": env.requires_prefix & ~env.pending,
     }
 
 
 class Rollout:
-    def __init__(self, layout_seed, cases, omit, n=64):
+    def __init__(self, layout_seed, cases, omit, n=64, *, trial=Trial):
         self.n = n
         self.cases = cases
         rng = np.random.default_rng(layout_seed)
@@ -166,7 +166,7 @@ class Rollout:
         self.forms = forms[self.indices]
         ids = np.repeat([c.task for c in cases], n)
         self.tests = np.repeat([c.test for c in cases], n)
-        self.env = Trial(table.take(self.indices), ids)
+        self.env = trial(table.take(self.indices), ids)
         # The scored task never changes with the actor-side intervention.
         self.actor_ids = ids.copy()
         for i, c in enumerate(cases):

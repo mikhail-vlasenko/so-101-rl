@@ -1,6 +1,6 @@
 # Can a dense language goal survive unfamiliar English?
 
-27 December 2026 · [Corpus and exclusions](#what-went-into-the-corpus) · [Offline comparisons](#embedders-order-and-objectives) · [Physical results](#physical-verification) · [Reproduction and CSV definitions](../mini_workbench/dataset/__init__.py)
+27 December 2026 · [Corpus and exclusions](#what-went-into-the-corpus) · [Offline comparisons](#embedders-order-and-objectives) · [Physical results](#physical-verification) · [Reproduction and CSV definitions](../mini_workbench/dataset/__init__.py) · [Simpler requests and 24 physical goals](language_everyday_report.md)
 
 **Richer English helped holds much more than unseen placements.** On the same 4,310 new placement starts, delivery was 25.8% for the original actor, 30.1% for the best of three retrained actors and 36.8% for the best exploratory adapter. Replacing every request with the correct literal sentence gave 81.5% with zero wrong lifts. None of the retrains beat the original 40.2% on the separate historical reserved benchmark.
 

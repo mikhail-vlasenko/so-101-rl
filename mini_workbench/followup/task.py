@@ -17,7 +17,8 @@ class Trial(Desk):
     def __init__(self, layout: Layout, requests: np.ndarray):
         super().__init__(layout, FINAL[requests], width_grip=True)
         self.requests = requests.copy()
-        self.pending = requests >= 8
+        self.requires_prefix = requests >= 8
+        self.pending = self.requires_prefix.copy()
         self.item[self.pending] ^= 1
         self.verb[self.pending] = TOUCH
         self.failed = np.zeros(self.n, bool)

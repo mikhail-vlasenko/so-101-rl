@@ -1,0 +1,314 @@
+[hold]
+Lift the {x}.
+Pick up the {x}.
+Hold the {x} up.
+Raise the {x}.
+Lift the {x} and hold it.
+Keep the {x} in the air.
+Please pick up the {x}.
+Keep the {x} off the table.
+Hold the {x} above the desk.
+Could you lift the {x}?
+Pick up the {x} and hold it still.
+Lift the {x} for me.
+Hold the {x} in the air.
+Keep the {x} raised.
+I need you to hold the {x} up.
+Can you keep the {x} lifted for a moment?
+Would you pick the {x} up for me?
+I'd like the {x} held above the table.
+Could you get the {x} up off the desk?
+Lift the {x} without putting it back down.
+---
+Pick the {x} up.
+Raise the {x} off the table.
+Hold the {x} up for me.
+Please lift the {x} a little.
+Keep holding the {x} up.
+Can you pick up the {x}?
+Lift and hold the {x}.
+Keep the {x} above the table.
+Can you get the {x} off the table for me?
+I'd like you to keep the {x} in the air.
+Would you mind holding up the {x}?
+Don't set the {x} down after you lift it.
+
+[place]
+Put the {x} in the {s} tray.
+Place the {x} in the {s} tray.
+Move the {x} into the {s} tray.
+Put the {x} in the tray on the {s}.
+Set the {x} down in the {s} tray.
+Leave the {x} inside the {s} tray.
+Take the {x} to the {s} tray.
+Put the {x} into the {s} bin.
+Can you put the {x} in the {s} tray?
+Please place the {x} in the tray on the {s}.
+Set the {x} in the {s} tray.
+Move the {x} to the {s} bin.
+Drop the {x} into the tray on the {s}.
+Please put the {x} in the {s} tray.
+I'd like the {x} in the {s} tray.
+The {x} goes in the {s} tray.
+Could you put the {x} away in the {s} bin?
+Can you leave the {x} in the tray on the {s}?
+The tray on the {s} is for the {x}.
+Don't hold on to the {x}. Put it in the {s} tray.
+---
+Put the {x} inside the {s} tray.
+Move the {x} into the tray on the {s}.
+Can you place the {x} in the {s} tray?
+Transfer the {x} to the {s} tray.
+Set the {x} in the tray on the {s}.
+Take the {x} over to the {s} bin.
+Please put the {x} in the tray on the {s}.
+Place the {x} inside the {s} bin.
+I'd like you to put the {x} in the {s} tray.
+Could the {x} go in the tray on the {s}?
+The {s} tray is where I want the {x}.
+Don't keep the {x} in the air. Leave it in the {s} tray.
+
+[touch]
+Tap the {x}.
+Touch the {x}.
+Give the {x} a tap.
+Touch the top of the {x}.
+Tap the {x} gently.
+Please touch the {x}.
+Make contact with the {x}.
+Give the {x} a light touch.
+Can you tap the {x}?
+Touch the {x} once.
+Tap the top of the {x}.
+Touch the {x} with the gripper.
+Gently touch the {x}.
+Please tap the {x}.
+I'd like you to touch the {x}.
+Could you give the {x} a quick tap?
+I just need a light touch on the {x}.
+Would you touch the {x} for me?
+Can you reach down and tap the {x}?
+Just touch the {x}, don't pick it up.
+---
+Give the {x} a gentle tap.
+Tap the {x} once.
+Touch the {x} lightly.
+Can you touch the {x}?
+Tap the {x} with the gripper.
+Touch the surface of the {x}.
+Please tap the top of the {x}.
+Just touch the {x}.
+All I need is a tap on the {x}.
+Could you reach down and touch the {x}?
+Would you mind tapping the {x}?
+Tap the {x} without grabbing it.
+
+[hover]
+Hover over the {x}.
+Stop above the {x}.
+Hold the gripper above the {x}.
+Move the gripper over the {x}.
+Hover a little above the {x}.
+Position the gripper above the {x}.
+Stay just above the {x}.
+Hover over the center of the {x}.
+Move just above the {x}.
+Keep the gripper over the {x}.
+Hover five centimeters above the {x}.
+Please hover over the {x}.
+Move the gripper just above the {x}.
+Pause over the {x}.
+Could you hover above the {x} for a moment?
+I'd like the gripper just over the {x}.
+Can you get the gripper above the {x}?
+I need you to stop just above the {x}.
+Line the gripper up over the {x}.
+Hover over the {x} without touching it.
+---
+Hover above the {x}.
+Bring the gripper over the {x}.
+Stop just over the {x}.
+Stay a little above the {x}.
+Keep the gripper right above the {x}.
+Hover just over the {x}.
+Hold the gripper over the center of the {x}.
+Move above the {x} and wait.
+Could you keep the gripper above the {x} for me?
+I'd like you to hover over the {x}.
+Can you pause a few centimeters above the {x}?
+Don't touch the {x}, just hover above it.
+
+[grip]
+Grip the {x} on the table.
+Grasp the {x} in place.
+Close the gripper around the {x}.
+Grip the {x} where it is.
+Take hold of the {x} on the table.
+Grab the {x} and keep it on the desk.
+Hold the {x} in place on the table.
+Grasp the {x} on the desk.
+Grip the {x} at table level.
+Clamp the {x} in place.
+Grab the {x} where it sits.
+Keep the {x} gripped on the table.
+Please grip the {x} in place.
+Close the jaws around the {x}.
+Could you get a grip on the {x} where it is?
+I need you to hold the {x} still on the desk.
+Would you grasp the {x} at table level?
+Can you hold the {x} in place for me?
+I'd like the {x} secured on the table.
+Grip the {x} but don't lift it.
+---
+Grip the {x} in place.
+Grasp the {x} where it sits.
+Hold the {x} still on the table.
+Grab the {x} at table level.
+Keep a grip on the {x} on the desk.
+Please close the gripper on the {x}.
+Clamp the {x} on the table.
+Take the {x} in your grip where it is.
+I'd like you to grasp the {x} right where it is.
+Could you hold the {x} in place on the desk?
+Can you get the gripper around the {x}?
+Hold the {x} without lifting it off the table.
+
+[carry]
+Hold the {x} over the {s} tray.
+Keep the {x} above the {s} tray.
+Lift the {x} above the tray on the {s}.
+Carry the {x} over the {s} tray and hold it there.
+Hold the {x} above the {s} bin.
+Suspend the {x} over the {s} tray.
+Keep the {x} up over the {s} tray.
+Hold the {x} over the tray on the {s}.
+Position the {x} above the {s} tray.
+Pause with the {x} above the {s} tray.
+Keep holding the {x} over the {s} bin.
+Move the {x} above the {s} tray and stop.
+Hold the {x} a little above the {s} tray.
+Please hold the {x} above the {s} tray.
+Can you keep the {x} over the {s} tray for me?
+I'd like the {x} held above the tray on the {s}.
+Would you hold the {x} up over the {s} bin?
+I need the {x} suspended over the {s} tray.
+Could you hold the {x} above the {s} tray for a moment?
+Hold the {x} over the {s} tray without letting go.
+---
+Hold the {x} above the {s} tray.
+Keep the {x} suspended over the {s} tray.
+Lift the {x} and hold it above the {s} bin.
+Stop with the {x} over the tray on the {s}.
+Keep the {x} raised above the {s} tray.
+Hold the {x} up over the {s} tray.
+Carry the {x} above the {s} tray and wait.
+Keep the {x} in your grip above the {s} tray.
+Could you leave the {x} hanging over the {s} tray?
+I'd like you to hold the {x} over the {s} bin.
+Can you hold the {x} over the tray on the {s}?
+Don't drop the {x} in the {s} tray. Hold it above it.
+
+[return]
+Lift the {x} and put it back.
+Pick up the {x} and set it back down.
+Lift the {x} and return it to the same spot.
+Pick the {x} up and put it back in place.
+Lift the {x} and set it down where it was.
+Pick up the {x} and put it back where you found it.
+Raise the {x} and put it back down.
+Lift the {x} and replace it on the same spot.
+Pick up the {x} and put it right back.
+Lift the {x} briefly and set it back down.
+Pick the {x} up and return it to its spot.
+Lift the {x} and set it back on the table.
+Pick up the {x} and return it to its original position.
+Lift the {x} and put it back in the same place.
+Can you pick up the {x} and put it back?
+I'd like the {x} lifted and returned to its spot.
+Please lift the {x} and lower it back into place.
+Could you pick the {x} up and set it right back down?
+Just lift the {x} for a second and put it back.
+Lift the {x} but don't move it to a different spot. Put it back.
+---
+Pick up the {x} and put it back down.
+Lift the {x} and set it back in place.
+Raise the {x} and return it to its spot.
+Pick the {x} up and set it down where it started.
+Lift the {x} and put it back where it was.
+Pick up the {x} and put it down in the same place.
+Briefly lift the {x} and put it back.
+Lift the {x} and lower it back onto its spot.
+Would you pick up the {x} and put it back in place?
+Can you lift the {x} and return it to its spot?
+I'd like you to lift the {x} and set it right back down.
+Pick up the {x} and put it back, not in a tray.
+
+[front]
+Bring the {x} to the front edge.
+Put the {x} at the front of the desk.
+Place the {x} near the front edge.
+Set the {x} down at the front.
+Bring the {x} to the front of the table.
+Put the {x} at the front center.
+Move the {x} to the front edge of the table.
+Place the {x} at the middle of the front edge.
+Bring the {x} to the front and set it down.
+Put the {x} near the front of the table.
+Set the {x} at the front edge.
+Move the {x} to the front of the desk.
+Please bring the {x} to the front.
+Place the {x} at the front of the table.
+Can you bring the {x} to the front edge for me?
+I'd like the {x} at the front of the table.
+Could you put the {x} down near the front edge?
+I need the {x} at the front of the desk.
+Would you bring the {x} to the front of the desk?
+Put the {x} at the front edge, not in a tray.
+---
+Put the {x} at the front edge.
+Bring the {x} to the front of the desk.
+Move the {x} to the front.
+Set the {x} down near the front edge.
+Please put the {x} at the front of the table.
+Bring the {x} to the middle of the front edge.
+Move the {x} to the front edge of the desk.
+Place the {x} at the front.
+Could you move the {x} to the front of the table?
+I'd like the {x} placed at the front edge.
+Can you bring the {x} to the front and put it down?
+Don't leave the {x} there. Bring it to the front edge.
+
+[beside]
+Put the {x} to the {s} of the {y}.
+Place the {x} just {s} of the {y}.
+Set the {x} down on the {s} side of the {y}.
+Move the {x} to the {s} of the {y}.
+Place the {x} beside the {y} on its {s}.
+Put the {x} immediately {s} of the {y}.
+Set the {x} to the {s} of the {y}.
+Move the {x} next to the {y} on its {s} side.
+Put the {x} just to the {s} of the {y}.
+Place the {x} on the {s} side of the {y}.
+Set the {x} down just {s} of the {y}.
+Put the {x} on the {s} side of the {y}.
+Place the {x} to the {s} of the {y}.
+Move the {x} just {s} of the {y}.
+Can you put the {x} to the {s} of the {y}?
+I'd like the {x} just {s} of the {y}.
+Could you place the {x} on the {s} side of the {y}?
+Please put the {x} next to the {y}, on its {s}.
+I want the {x} to sit {s} of the {y}.
+Put the {x} to the {s} of the {y} without moving the {y}.
+---
+Put the {x} just {s} of the {y}.
+Set the {x} down to the {s} of the {y}.
+Move the {x} beside the {y}, on its {s}.
+Place the {x} immediately to the {s} of the {y}.
+Set the {x} on the {s} side of the {y}.
+Move the {x} just to the {s} of the {y}.
+Put the {x} next to the {y} on its {s} side.
+Place the {x} directly {s} of the {y}.
+Could you set the {x} to the {s} of the {y}?
+I'd like you to put the {x} on the {s} side of the {y}.
+Can you move the {x} to the {s} of the {y}?
+Don't move the {y}. Put the {x} on its {s} side.

@@ -6,6 +6,7 @@ update its projection during imitation. We always train through success.
 """
 
 import argparse
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from itertools import product
 from time import monotonic
@@ -91,12 +92,30 @@ def rehearse_handoff(env: Trial, previous: np.ndarray, seed: int):
     previous[rows, 3] = -1
 
 
+class Suite(NamedTuple):
+    tasks: tuple[int, ...]
+    trial: type[Trial]
+    teacher: Callable[[Trial], np.ndarray]
+    rounds: int = ROUNDS
+
+
+STANDARD = Suite(MOTOR_TASKS, Trial, correction)
+
+
 @torch.no_grad()
-def collect(policy: Policy, codes: Tensor, omit: int, seed: int, n: int, beta: float):
+def collect(
+    policy: Policy,
+    codes: Tensor,
+    omit: int,
+    seed: int,
+    n: int,
+    beta: float,
+    suite: Suite = STANDARD,
+):
     policy.eval()
     rng = np.random.default_rng(seed)
-    ids = rng.choice([i for i in MOTOR_TASKS if i != omit], n)
-    env = Trial(layouts(n, rng), ids)
+    ids = rng.choice([i for i in suite.tasks if i != omit], n)
+    env = suite.trial(layouts(n, rng), ids)
     env.hand[:] = rng.uniform([-110, -120, 60], [110, 96, 145], env.hand.shape)
     env.jaw[:] = rng.uniform(0.55, 1, n)
     forms = np.random.default_rng([seed, 41]).integers(policy.cfg.size, size=n)
@@ -112,7 +131,7 @@ def collect(policy: Policy, codes: Tensor, omit: int, seed: int, n: int, beta: f
     for _ in range(HORIZON):
         obs = sensor.observe(env, rng)
         p = motor(env, previous)
-        label = correction(env)
+        label = suite.teacher(env)
         images.append(obs)
         motors.append(p)
         actions.append(label)
@@ -152,7 +171,7 @@ def collect(policy: Policy, codes: Tensor, omit: int, seed: int, n: int, beta: f
     )
 
 
-def optimize(policy: Policy, codes: Tensor, seed: int, omit: int):
+def optimize(policy: Policy, codes: Tensor, seed: int, omit: int, suite: Suite = STANDARD):
     """Train a prepared policy with the common corrective imitation schedule."""
     cfg = policy.cfg
     opt = torch.optim.AdamW(
@@ -167,15 +186,17 @@ def optimize(policy: Policy, codes: Tensor, seed: int, omit: int):
         lr=0.003,
     )
     rng = torch.Generator().manual_seed(seed)
-    demo = collect(policy, codes, omit, seed * 1000, WORLDS * 2, 1.0)
-    for r in range(ROUNDS):
-        rate = 0.003 * min(1.0, 2 * (1 - r / ROUNDS))
+    demo = collect(policy, codes, omit, seed * 1000, WORLDS * 2, 1.0, suite)
+    for r in range(suite.rounds):
+        rate = 0.003 * min(1.0, 2 * (1 - r / suite.rounds))
         opt.param_groups[0]["lr"] = rate
         opt.param_groups[1]["lr"] = rate * 0.03
         data = (
             demo
             if r == 0
-            else collect(policy, codes, omit, seed * 1000 + r, WORLDS, max(0.0, 0.45 - r * 0.08))
+            else collect(
+                policy, codes, omit, seed * 1000 + r, WORLDS, max(0.0, 0.45 - r * 0.08), suite
+            )
         )
         policy.train()
         for u in range(UPDATES):

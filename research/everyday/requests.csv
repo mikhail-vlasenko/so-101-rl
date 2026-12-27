@@ -1,0 +1,902 @@
+task,split,author,text
+hold_sponge,train,desk,Lift the sponge.
+hold_sponge,train,desk,Pick up the sponge.
+hold_sponge,train,desk,Hold the sponge up.
+hold_sponge,train,desk,Raise the yellow sponge.
+hold_sponge,train,desk,Lift the sponge and hold it.
+hold_sponge,train,desk,Keep the sponge in the air.
+hold_sponge,train,desk,Please pick up the sponge.
+hold_sponge,train,desk,Keep the sponge off the table.
+hold_sponge,train,desk,Hold the yellow sponge above the desk.
+hold_sponge,train,desk,Could you lift the sponge?
+hold_sponge,train,desk,Pick up the sponge and hold it still.
+hold_sponge,train,desk,Lift the sponge for me.
+hold_sponge,train,desk,Hold the sponge in the air.
+hold_sponge,train,desk,Keep the yellow sponge raised.
+hold_sponge,train,desk,I need you to hold the sponge up.
+hold_sponge,train,desk,Can you keep the sponge lifted for a moment?
+hold_sponge,train,desk,Would you pick the sponge up for me?
+hold_sponge,train,desk,I'd like the sponge held above the table.
+hold_sponge,train,desk,Could you get the yellow sponge up off the desk?
+hold_sponge,train,desk,Lift the sponge without putting it back down.
+hold_sponge,ordinary,desk,Pick the sponge up.
+hold_sponge,ordinary,desk,Raise the sponge off the table.
+hold_sponge,ordinary,desk,Hold the sponge up for me.
+hold_sponge,ordinary,desk,Please lift the yellow sponge a little.
+hold_sponge,ordinary,desk,Keep holding the sponge up.
+hold_sponge,ordinary,desk,Can you pick up the sponge?
+hold_sponge,ordinary,desk,Lift and hold the sponge.
+hold_sponge,ordinary,desk,Keep the sponge above the table.
+hold_sponge,natural,desk,Can you get the yellow sponge off the table for me?
+hold_sponge,natural,desk,I'd like you to keep the sponge in the air.
+hold_sponge,natural,desk,Would you mind holding up the sponge?
+hold_sponge,contrast,desk,Don't set the sponge down after you lift it.
+hold_brick,train,desk,Lift the brick.
+hold_brick,train,desk,Pick up the brick.
+hold_brick,train,desk,Hold the brick up.
+hold_brick,train,desk,Raise the blue block.
+hold_brick,train,desk,Lift the brick and hold it.
+hold_brick,train,desk,Keep the brick in the air.
+hold_brick,train,desk,Please pick up the brick.
+hold_brick,train,desk,Keep the brick off the table.
+hold_brick,train,desk,Hold the blue block above the desk.
+hold_brick,train,desk,Could you lift the brick?
+hold_brick,train,desk,Pick up the brick and hold it still.
+hold_brick,train,desk,Lift the brick for me.
+hold_brick,train,desk,Hold the brick in the air.
+hold_brick,train,desk,Keep the blue block raised.
+hold_brick,train,desk,I need you to hold the brick up.
+hold_brick,train,desk,Can you keep the brick lifted for a moment?
+hold_brick,train,desk,Would you pick the brick up for me?
+hold_brick,train,desk,I'd like the brick held above the table.
+hold_brick,train,desk,Could you get the blue block up off the desk?
+hold_brick,train,desk,Lift the brick without putting it back down.
+hold_brick,ordinary,desk,Pick the brick up.
+hold_brick,ordinary,desk,Raise the brick off the table.
+hold_brick,ordinary,desk,Hold the brick up for me.
+hold_brick,ordinary,desk,Please lift the blue block a little.
+hold_brick,ordinary,desk,Keep holding the brick up.
+hold_brick,ordinary,desk,Can you pick up the brick?
+hold_brick,ordinary,desk,Lift and hold the brick.
+hold_brick,ordinary,desk,Keep the brick above the table.
+hold_brick,natural,desk,Can you get the blue block off the table for me?
+hold_brick,natural,desk,I'd like you to keep the brick in the air.
+hold_brick,natural,desk,Would you mind holding up the brick?
+hold_brick,contrast,desk,Don't set the brick down after you lift it.
+place_sponge_left,train,desk,Put the sponge in the left tray.
+place_sponge_left,train,desk,Place the sponge in the left tray.
+place_sponge_left,train,desk,Move the sponge into the left tray.
+place_sponge_left,train,desk,Put the yellow sponge in the tray on the left.
+place_sponge_left,train,desk,Set the sponge down in the left tray.
+place_sponge_left,train,desk,Leave the sponge inside the left tray.
+place_sponge_left,train,desk,Take the sponge to the left tray.
+place_sponge_left,train,desk,Put the sponge into the left bin.
+place_sponge_left,train,desk,Can you put the yellow sponge in the left tray?
+place_sponge_left,train,desk,Please place the sponge in the tray on the left.
+place_sponge_left,train,desk,Set the sponge in the left tray.
+place_sponge_left,train,desk,Move the sponge to the left bin.
+place_sponge_left,train,desk,Drop the sponge into the tray on the left.
+place_sponge_left,train,desk,Please put the yellow sponge in the left tray.
+place_sponge_left,train,desk,I'd like the sponge in the left tray.
+place_sponge_left,train,desk,The sponge goes in the left tray.
+place_sponge_left,train,desk,Could you put the sponge away in the left bin?
+place_sponge_left,train,desk,Can you leave the sponge in the tray on the left?
+place_sponge_left,train,desk,The tray on the left is for the yellow sponge.
+place_sponge_left,train,desk,Don't hold on to the sponge. Put it in the left tray.
+place_sponge_left,ordinary,desk,Put the sponge inside the left tray.
+place_sponge_left,ordinary,desk,Move the sponge into the tray on the left.
+place_sponge_left,ordinary,desk,Can you place the sponge in the left tray?
+place_sponge_left,ordinary,desk,Transfer the yellow sponge to the left tray.
+place_sponge_left,ordinary,desk,Set the sponge in the tray on the left.
+place_sponge_left,ordinary,desk,Take the sponge over to the left bin.
+place_sponge_left,ordinary,desk,Please put the sponge in the tray on the left.
+place_sponge_left,ordinary,desk,Place the sponge inside the left bin.
+place_sponge_left,natural,desk,I'd like you to put the yellow sponge in the left tray.
+place_sponge_left,natural,desk,Could the sponge go in the tray on the left?
+place_sponge_left,natural,desk,The left tray is where I want the sponge.
+place_sponge_left,contrast,desk,Don't keep the sponge in the air. Leave it in the left tray.
+place_sponge_right,train,desk,Put the sponge in the right tray.
+place_sponge_right,train,desk,Place the sponge in the right tray.
+place_sponge_right,train,desk,Move the sponge into the right tray.
+place_sponge_right,train,desk,Put the yellow sponge in the tray on the right.
+place_sponge_right,train,desk,Set the sponge down in the right tray.
+place_sponge_right,train,desk,Leave the sponge inside the right tray.
+place_sponge_right,train,desk,Take the sponge to the right tray.
+place_sponge_right,train,desk,Put the sponge into the right bin.
+place_sponge_right,train,desk,Can you put the yellow sponge in the right tray?
+place_sponge_right,train,desk,Please place the sponge in the tray on the right.
+place_sponge_right,train,desk,Set the sponge in the right tray.
+place_sponge_right,train,desk,Move the sponge to the right bin.
+place_sponge_right,train,desk,Drop the sponge into the tray on the right.
+place_sponge_right,train,desk,Please put the yellow sponge in the right tray.
+place_sponge_right,train,desk,I'd like the sponge in the right tray.
+place_sponge_right,train,desk,The sponge goes in the right tray.
+place_sponge_right,train,desk,Could you put the sponge away in the right bin?
+place_sponge_right,train,desk,Can you leave the sponge in the tray on the right?
+place_sponge_right,train,desk,The tray on the right is for the yellow sponge.
+place_sponge_right,train,desk,Don't hold on to the sponge. Put it in the right tray.
+place_sponge_right,ordinary,desk,Put the sponge inside the right tray.
+place_sponge_right,ordinary,desk,Move the sponge into the tray on the right.
+place_sponge_right,ordinary,desk,Can you place the sponge in the right tray?
+place_sponge_right,ordinary,desk,Transfer the yellow sponge to the right tray.
+place_sponge_right,ordinary,desk,Set the sponge in the tray on the right.
+place_sponge_right,ordinary,desk,Take the sponge over to the right bin.
+place_sponge_right,ordinary,desk,Please put the sponge in the tray on the right.
+place_sponge_right,ordinary,desk,Place the sponge inside the right bin.
+place_sponge_right,natural,desk,I'd like you to put the yellow sponge in the right tray.
+place_sponge_right,natural,desk,Could the sponge go in the tray on the right?
+place_sponge_right,natural,desk,The right tray is where I want the sponge.
+place_sponge_right,contrast,desk,Don't keep the sponge in the air. Leave it in the right tray.
+place_brick_left,train,desk,Put the brick in the left tray.
+place_brick_left,train,desk,Place the brick in the left tray.
+place_brick_left,train,desk,Move the brick into the left tray.
+place_brick_left,train,desk,Put the blue block in the tray on the left.
+place_brick_left,train,desk,Set the brick down in the left tray.
+place_brick_left,train,desk,Leave the brick inside the left tray.
+place_brick_left,train,desk,Take the brick to the left tray.
+place_brick_left,train,desk,Put the brick into the left bin.
+place_brick_left,train,desk,Can you put the blue block in the left tray?
+place_brick_left,train,desk,Please place the brick in the tray on the left.
+place_brick_left,train,desk,Set the brick in the left tray.
+place_brick_left,train,desk,Move the brick to the left bin.
+place_brick_left,train,desk,Drop the brick into the tray on the left.
+place_brick_left,train,desk,Please put the blue block in the left tray.
+place_brick_left,train,desk,I'd like the brick in the left tray.
+place_brick_left,train,desk,The brick goes in the left tray.
+place_brick_left,train,desk,Could you put the brick away in the left bin?
+place_brick_left,train,desk,Can you leave the brick in the tray on the left?
+place_brick_left,train,desk,The tray on the left is for the blue block.
+place_brick_left,train,desk,Don't hold on to the brick. Put it in the left tray.
+place_brick_left,ordinary,desk,Put the brick inside the left tray.
+place_brick_left,ordinary,desk,Move the brick into the tray on the left.
+place_brick_left,ordinary,desk,Can you place the brick in the left tray?
+place_brick_left,ordinary,desk,Transfer the blue block to the left tray.
+place_brick_left,ordinary,desk,Set the brick in the tray on the left.
+place_brick_left,ordinary,desk,Take the brick over to the left bin.
+place_brick_left,ordinary,desk,Please put the brick in the tray on the left.
+place_brick_left,ordinary,desk,Place the brick inside the left bin.
+place_brick_left,natural,desk,I'd like you to put the blue block in the left tray.
+place_brick_left,natural,desk,Could the brick go in the tray on the left?
+place_brick_left,natural,desk,The left tray is where I want the brick.
+place_brick_left,contrast,desk,Don't keep the brick in the air. Leave it in the left tray.
+place_brick_right,train,desk,Put the brick in the right tray.
+place_brick_right,train,desk,Place the brick in the right tray.
+place_brick_right,train,desk,Move the brick into the right tray.
+place_brick_right,train,desk,Put the blue block in the tray on the right.
+place_brick_right,train,desk,Set the brick down in the right tray.
+place_brick_right,train,desk,Leave the brick inside the right tray.
+place_brick_right,train,desk,Take the brick to the right tray.
+place_brick_right,train,desk,Put the brick into the right bin.
+place_brick_right,train,desk,Can you put the blue block in the right tray?
+place_brick_right,train,desk,Please place the brick in the tray on the right.
+place_brick_right,train,desk,Set the brick in the right tray.
+place_brick_right,train,desk,Move the brick to the right bin.
+place_brick_right,train,desk,Drop the brick into the tray on the right.
+place_brick_right,train,desk,Please put the blue block in the right tray.
+place_brick_right,train,desk,I'd like the brick in the right tray.
+place_brick_right,train,desk,The brick goes in the right tray.
+place_brick_right,train,desk,Could you put the brick away in the right bin?
+place_brick_right,train,desk,Can you leave the brick in the tray on the right?
+place_brick_right,train,desk,The tray on the right is for the blue block.
+place_brick_right,train,desk,Don't hold on to the brick. Put it in the right tray.
+place_brick_right,ordinary,desk,Put the brick inside the right tray.
+place_brick_right,ordinary,desk,Move the brick into the tray on the right.
+place_brick_right,ordinary,desk,Can you place the brick in the right tray?
+place_brick_right,ordinary,desk,Transfer the blue block to the right tray.
+place_brick_right,ordinary,desk,Set the brick in the tray on the right.
+place_brick_right,ordinary,desk,Take the brick over to the right bin.
+place_brick_right,ordinary,desk,Please put the brick in the tray on the right.
+place_brick_right,ordinary,desk,Place the brick inside the right bin.
+place_brick_right,natural,desk,I'd like you to put the blue block in the right tray.
+place_brick_right,natural,desk,Could the brick go in the tray on the right?
+place_brick_right,natural,desk,The right tray is where I want the brick.
+place_brick_right,contrast,desk,Don't keep the brick in the air. Leave it in the right tray.
+touch_sponge,train,desk,Tap the sponge.
+touch_sponge,train,desk,Touch the sponge.
+touch_sponge,train,desk,Give the sponge a tap.
+touch_sponge,train,desk,Touch the top of the yellow sponge.
+touch_sponge,train,desk,Tap the sponge gently.
+touch_sponge,train,desk,Please touch the sponge.
+touch_sponge,train,desk,Make contact with the sponge.
+touch_sponge,train,desk,Give the sponge a light touch.
+touch_sponge,train,desk,Can you tap the yellow sponge?
+touch_sponge,train,desk,Touch the sponge once.
+touch_sponge,train,desk,Tap the top of the sponge.
+touch_sponge,train,desk,Touch the sponge with the gripper.
+touch_sponge,train,desk,Gently touch the sponge.
+touch_sponge,train,desk,Please tap the yellow sponge.
+touch_sponge,train,desk,I'd like you to touch the sponge.
+touch_sponge,train,desk,Could you give the sponge a quick tap?
+touch_sponge,train,desk,I just need a light touch on the sponge.
+touch_sponge,train,desk,Would you touch the sponge for me?
+touch_sponge,train,desk,Can you reach down and tap the yellow sponge?
+touch_sponge,train,desk,"Just touch the sponge, don't pick it up."
+touch_sponge,ordinary,desk,Give the sponge a gentle tap.
+touch_sponge,ordinary,desk,Tap the sponge once.
+touch_sponge,ordinary,desk,Touch the sponge lightly.
+touch_sponge,ordinary,desk,Can you touch the yellow sponge?
+touch_sponge,ordinary,desk,Tap the sponge with the gripper.
+touch_sponge,ordinary,desk,Touch the surface of the sponge.
+touch_sponge,ordinary,desk,Please tap the top of the sponge.
+touch_sponge,ordinary,desk,Just touch the sponge.
+touch_sponge,natural,desk,All I need is a tap on the yellow sponge.
+touch_sponge,natural,desk,Could you reach down and touch the sponge?
+touch_sponge,natural,desk,Would you mind tapping the sponge?
+touch_sponge,contrast,desk,Tap the sponge without grabbing it.
+touch_brick,train,desk,Tap the brick.
+touch_brick,train,desk,Touch the brick.
+touch_brick,train,desk,Give the brick a tap.
+touch_brick,train,desk,Touch the top of the blue block.
+touch_brick,train,desk,Tap the brick gently.
+touch_brick,train,desk,Please touch the brick.
+touch_brick,train,desk,Make contact with the brick.
+touch_brick,train,desk,Give the brick a light touch.
+touch_brick,train,desk,Can you tap the blue block?
+touch_brick,train,desk,Touch the brick once.
+touch_brick,train,desk,Tap the top of the brick.
+touch_brick,train,desk,Touch the brick with the gripper.
+touch_brick,train,desk,Gently touch the brick.
+touch_brick,train,desk,Please tap the blue block.
+touch_brick,train,desk,I'd like you to touch the brick.
+touch_brick,train,desk,Could you give the brick a quick tap?
+touch_brick,train,desk,I just need a light touch on the brick.
+touch_brick,train,desk,Would you touch the brick for me?
+touch_brick,train,desk,Can you reach down and tap the blue block?
+touch_brick,train,desk,"Just touch the brick, don't pick it up."
+touch_brick,ordinary,desk,Give the brick a gentle tap.
+touch_brick,ordinary,desk,Tap the brick once.
+touch_brick,ordinary,desk,Touch the brick lightly.
+touch_brick,ordinary,desk,Can you touch the blue block?
+touch_brick,ordinary,desk,Tap the brick with the gripper.
+touch_brick,ordinary,desk,Touch the surface of the brick.
+touch_brick,ordinary,desk,Please tap the top of the brick.
+touch_brick,ordinary,desk,Just touch the brick.
+touch_brick,natural,desk,All I need is a tap on the blue block.
+touch_brick,natural,desk,Could you reach down and touch the brick?
+touch_brick,natural,desk,Would you mind tapping the brick?
+touch_brick,contrast,desk,Tap the brick without grabbing it.
+hover_sponge,train,desk,Hover over the sponge.
+hover_sponge,train,desk,Stop above the sponge.
+hover_sponge,train,desk,Hold the gripper above the sponge.
+hover_sponge,train,desk,Move the gripper over the yellow sponge.
+hover_sponge,train,desk,Hover a little above the sponge.
+hover_sponge,train,desk,Position the gripper above the sponge.
+hover_sponge,train,desk,Stay just above the sponge.
+hover_sponge,train,desk,Hover over the center of the sponge.
+hover_sponge,train,desk,Move just above the yellow sponge.
+hover_sponge,train,desk,Keep the gripper over the sponge.
+hover_sponge,train,desk,Hover five centimeters above the sponge.
+hover_sponge,train,desk,Please hover over the sponge.
+hover_sponge,train,desk,Move the gripper just above the sponge.
+hover_sponge,train,desk,Pause over the yellow sponge.
+hover_sponge,train,desk,Could you hover above the sponge for a moment?
+hover_sponge,train,desk,I'd like the gripper just over the sponge.
+hover_sponge,train,desk,Can you get the gripper above the sponge?
+hover_sponge,train,desk,I need you to stop just above the sponge.
+hover_sponge,train,desk,Line the gripper up over the yellow sponge.
+hover_sponge,train,desk,Hover over the sponge without touching it.
+hover_sponge,ordinary,desk,Hover above the sponge.
+hover_sponge,ordinary,desk,Bring the gripper over the sponge.
+hover_sponge,ordinary,desk,Stop just over the sponge.
+hover_sponge,ordinary,desk,Stay a little above the yellow sponge.
+hover_sponge,ordinary,desk,Keep the gripper right above the sponge.
+hover_sponge,ordinary,desk,Hover just over the sponge.
+hover_sponge,ordinary,desk,Hold the gripper over the center of the sponge.
+hover_sponge,ordinary,desk,Move above the sponge and wait.
+hover_sponge,natural,desk,Could you keep the gripper above the yellow sponge for me?
+hover_sponge,natural,desk,I'd like you to hover over the sponge.
+hover_sponge,natural,desk,Can you pause a few centimeters above the sponge?
+hover_sponge,contrast,desk,"Don't touch the sponge, just hover above it."
+hover_brick,train,desk,Hover over the brick.
+hover_brick,train,desk,Stop above the brick.
+hover_brick,train,desk,Hold the gripper above the brick.
+hover_brick,train,desk,Move the gripper over the blue block.
+hover_brick,train,desk,Hover a little above the brick.
+hover_brick,train,desk,Position the gripper above the brick.
+hover_brick,train,desk,Stay just above the brick.
+hover_brick,train,desk,Hover over the center of the brick.
+hover_brick,train,desk,Move just above the blue block.
+hover_brick,train,desk,Keep the gripper over the brick.
+hover_brick,train,desk,Hover five centimeters above the brick.
+hover_brick,train,desk,Please hover over the brick.
+hover_brick,train,desk,Move the gripper just above the brick.
+hover_brick,train,desk,Pause over the blue block.
+hover_brick,train,desk,Could you hover above the brick for a moment?
+hover_brick,train,desk,I'd like the gripper just over the brick.
+hover_brick,train,desk,Can you get the gripper above the brick?
+hover_brick,train,desk,I need you to stop just above the brick.
+hover_brick,train,desk,Line the gripper up over the blue block.
+hover_brick,train,desk,Hover over the brick without touching it.
+hover_brick,ordinary,desk,Hover above the brick.
+hover_brick,ordinary,desk,Bring the gripper over the brick.
+hover_brick,ordinary,desk,Stop just over the brick.
+hover_brick,ordinary,desk,Stay a little above the blue block.
+hover_brick,ordinary,desk,Keep the gripper right above the brick.
+hover_brick,ordinary,desk,Hover just over the brick.
+hover_brick,ordinary,desk,Hold the gripper over the center of the brick.
+hover_brick,ordinary,desk,Move above the brick and wait.
+hover_brick,natural,desk,Could you keep the gripper above the blue block for me?
+hover_brick,natural,desk,I'd like you to hover over the brick.
+hover_brick,natural,desk,Can you pause a few centimeters above the brick?
+hover_brick,contrast,desk,"Don't touch the brick, just hover above it."
+grip_sponge,train,desk,Grip the sponge on the table.
+grip_sponge,train,desk,Grasp the sponge in place.
+grip_sponge,train,desk,Close the gripper around the sponge.
+grip_sponge,train,desk,Grip the yellow sponge where it is.
+grip_sponge,train,desk,Take hold of the sponge on the table.
+grip_sponge,train,desk,Grab the sponge and keep it on the desk.
+grip_sponge,train,desk,Hold the sponge in place on the table.
+grip_sponge,train,desk,Grasp the sponge on the desk.
+grip_sponge,train,desk,Grip the yellow sponge at table level.
+grip_sponge,train,desk,Clamp the sponge in place.
+grip_sponge,train,desk,Grab the sponge where it sits.
+grip_sponge,train,desk,Keep the sponge gripped on the table.
+grip_sponge,train,desk,Please grip the sponge in place.
+grip_sponge,train,desk,Close the jaws around the yellow sponge.
+grip_sponge,train,desk,Could you get a grip on the sponge where it is?
+grip_sponge,train,desk,I need you to hold the sponge still on the desk.
+grip_sponge,train,desk,Would you grasp the sponge at table level?
+grip_sponge,train,desk,Can you hold the sponge in place for me?
+grip_sponge,train,desk,I'd like the yellow sponge secured on the table.
+grip_sponge,train,desk,Grip the sponge but don't lift it.
+grip_sponge,ordinary,desk,Grip the sponge in place.
+grip_sponge,ordinary,desk,Grasp the sponge where it sits.
+grip_sponge,ordinary,desk,Hold the sponge still on the table.
+grip_sponge,ordinary,desk,Grab the yellow sponge at table level.
+grip_sponge,ordinary,desk,Keep a grip on the sponge on the desk.
+grip_sponge,ordinary,desk,Please close the gripper on the sponge.
+grip_sponge,ordinary,desk,Clamp the sponge on the table.
+grip_sponge,ordinary,desk,Take the sponge in your grip where it is.
+grip_sponge,natural,desk,I'd like you to grasp the yellow sponge right where it is.
+grip_sponge,natural,desk,Could you hold the sponge in place on the desk?
+grip_sponge,natural,desk,Can you get the gripper around the sponge?
+grip_sponge,contrast,desk,Hold the sponge without lifting it off the table.
+grip_brick,train,desk,Grip the brick on the table.
+grip_brick,train,desk,Grasp the brick in place.
+grip_brick,train,desk,Close the gripper around the brick.
+grip_brick,train,desk,Grip the blue block where it is.
+grip_brick,train,desk,Take hold of the brick on the table.
+grip_brick,train,desk,Grab the brick and keep it on the desk.
+grip_brick,train,desk,Hold the brick in place on the table.
+grip_brick,train,desk,Grasp the brick on the desk.
+grip_brick,train,desk,Grip the blue block at table level.
+grip_brick,train,desk,Clamp the brick in place.
+grip_brick,train,desk,Grab the brick where it sits.
+grip_brick,train,desk,Keep the brick gripped on the table.
+grip_brick,train,desk,Please grip the brick in place.
+grip_brick,train,desk,Close the jaws around the blue block.
+grip_brick,train,desk,Could you get a grip on the brick where it is?
+grip_brick,train,desk,I need you to hold the brick still on the desk.
+grip_brick,train,desk,Would you grasp the brick at table level?
+grip_brick,train,desk,Can you hold the brick in place for me?
+grip_brick,train,desk,I'd like the blue block secured on the table.
+grip_brick,train,desk,Grip the brick but don't lift it.
+grip_brick,ordinary,desk,Grip the brick in place.
+grip_brick,ordinary,desk,Grasp the brick where it sits.
+grip_brick,ordinary,desk,Hold the brick still on the table.
+grip_brick,ordinary,desk,Grab the blue block at table level.
+grip_brick,ordinary,desk,Keep a grip on the brick on the desk.
+grip_brick,ordinary,desk,Please close the gripper on the brick.
+grip_brick,ordinary,desk,Clamp the brick on the table.
+grip_brick,ordinary,desk,Take the brick in your grip where it is.
+grip_brick,natural,desk,I'd like you to grasp the blue block right where it is.
+grip_brick,natural,desk,Could you hold the brick in place on the desk?
+grip_brick,natural,desk,Can you get the gripper around the brick?
+grip_brick,contrast,desk,Hold the brick without lifting it off the table.
+carry_sponge_left,train,desk,Hold the sponge over the left tray.
+carry_sponge_left,train,desk,Keep the sponge above the left tray.
+carry_sponge_left,train,desk,Lift the sponge above the tray on the left.
+carry_sponge_left,train,desk,Carry the yellow sponge over the left tray and hold it there.
+carry_sponge_left,train,desk,Hold the sponge above the left bin.
+carry_sponge_left,train,desk,Suspend the sponge over the left tray.
+carry_sponge_left,train,desk,Keep the sponge up over the left tray.
+carry_sponge_left,train,desk,Hold the sponge over the tray on the left.
+carry_sponge_left,train,desk,Position the yellow sponge above the left tray.
+carry_sponge_left,train,desk,Pause with the sponge above the left tray.
+carry_sponge_left,train,desk,Keep holding the sponge over the left bin.
+carry_sponge_left,train,desk,Move the sponge above the left tray and stop.
+carry_sponge_left,train,desk,Hold the sponge a little above the left tray.
+carry_sponge_left,train,desk,Please hold the yellow sponge above the left tray.
+carry_sponge_left,train,desk,Can you keep the sponge over the left tray for me?
+carry_sponge_left,train,desk,I'd like the sponge held above the tray on the left.
+carry_sponge_left,train,desk,Would you hold the sponge up over the left bin?
+carry_sponge_left,train,desk,I need the sponge suspended over the left tray.
+carry_sponge_left,train,desk,Could you hold the yellow sponge above the left tray for a moment?
+carry_sponge_left,train,desk,Hold the sponge over the left tray without letting go.
+carry_sponge_left,ordinary,desk,Hold the sponge above the left tray.
+carry_sponge_left,ordinary,desk,Keep the sponge suspended over the left tray.
+carry_sponge_left,ordinary,desk,Lift the sponge and hold it above the left bin.
+carry_sponge_left,ordinary,desk,Stop with the yellow sponge over the tray on the left.
+carry_sponge_left,ordinary,desk,Keep the sponge raised above the left tray.
+carry_sponge_left,ordinary,desk,Hold the sponge up over the left tray.
+carry_sponge_left,ordinary,desk,Carry the sponge above the left tray and wait.
+carry_sponge_left,ordinary,desk,Keep the sponge in your grip above the left tray.
+carry_sponge_left,natural,desk,Could you leave the yellow sponge hanging over the left tray?
+carry_sponge_left,natural,desk,I'd like you to hold the sponge over the left bin.
+carry_sponge_left,natural,desk,Can you hold the sponge over the tray on the left?
+carry_sponge_left,contrast,desk,Don't drop the sponge in the left tray. Hold it above it.
+carry_sponge_right,train,desk,Hold the sponge over the right tray.
+carry_sponge_right,train,desk,Keep the sponge above the right tray.
+carry_sponge_right,train,desk,Lift the sponge above the tray on the right.
+carry_sponge_right,train,desk,Carry the yellow sponge over the right tray and hold it there.
+carry_sponge_right,train,desk,Hold the sponge above the right bin.
+carry_sponge_right,train,desk,Suspend the sponge over the right tray.
+carry_sponge_right,train,desk,Keep the sponge up over the right tray.
+carry_sponge_right,train,desk,Hold the sponge over the tray on the right.
+carry_sponge_right,train,desk,Position the yellow sponge above the right tray.
+carry_sponge_right,train,desk,Pause with the sponge above the right tray.
+carry_sponge_right,train,desk,Keep holding the sponge over the right bin.
+carry_sponge_right,train,desk,Move the sponge above the right tray and stop.
+carry_sponge_right,train,desk,Hold the sponge a little above the right tray.
+carry_sponge_right,train,desk,Please hold the yellow sponge above the right tray.
+carry_sponge_right,train,desk,Can you keep the sponge over the right tray for me?
+carry_sponge_right,train,desk,I'd like the sponge held above the tray on the right.
+carry_sponge_right,train,desk,Would you hold the sponge up over the right bin?
+carry_sponge_right,train,desk,I need the sponge suspended over the right tray.
+carry_sponge_right,train,desk,Could you hold the yellow sponge above the right tray for a moment?
+carry_sponge_right,train,desk,Hold the sponge over the right tray without letting go.
+carry_sponge_right,ordinary,desk,Hold the sponge above the right tray.
+carry_sponge_right,ordinary,desk,Keep the sponge suspended over the right tray.
+carry_sponge_right,ordinary,desk,Lift the sponge and hold it above the right bin.
+carry_sponge_right,ordinary,desk,Stop with the yellow sponge over the tray on the right.
+carry_sponge_right,ordinary,desk,Keep the sponge raised above the right tray.
+carry_sponge_right,ordinary,desk,Hold the sponge up over the right tray.
+carry_sponge_right,ordinary,desk,Carry the sponge above the right tray and wait.
+carry_sponge_right,ordinary,desk,Keep the sponge in your grip above the right tray.
+carry_sponge_right,natural,desk,Could you leave the yellow sponge hanging over the right tray?
+carry_sponge_right,natural,desk,I'd like you to hold the sponge over the right bin.
+carry_sponge_right,natural,desk,Can you hold the sponge over the tray on the right?
+carry_sponge_right,contrast,desk,Don't drop the sponge in the right tray. Hold it above it.
+carry_brick_left,train,desk,Hold the brick over the left tray.
+carry_brick_left,train,desk,Keep the brick above the left tray.
+carry_brick_left,train,desk,Lift the brick above the tray on the left.
+carry_brick_left,train,desk,Carry the blue block over the left tray and hold it there.
+carry_brick_left,train,desk,Hold the brick above the left bin.
+carry_brick_left,train,desk,Suspend the brick over the left tray.
+carry_brick_left,train,desk,Keep the brick up over the left tray.
+carry_brick_left,train,desk,Hold the brick over the tray on the left.
+carry_brick_left,train,desk,Position the blue block above the left tray.
+carry_brick_left,train,desk,Pause with the brick above the left tray.
+carry_brick_left,train,desk,Keep holding the brick over the left bin.
+carry_brick_left,train,desk,Move the brick above the left tray and stop.
+carry_brick_left,train,desk,Hold the brick a little above the left tray.
+carry_brick_left,train,desk,Please hold the blue block above the left tray.
+carry_brick_left,train,desk,Can you keep the brick over the left tray for me?
+carry_brick_left,train,desk,I'd like the brick held above the tray on the left.
+carry_brick_left,train,desk,Would you hold the brick up over the left bin?
+carry_brick_left,train,desk,I need the brick suspended over the left tray.
+carry_brick_left,train,desk,Could you hold the blue block above the left tray for a moment?
+carry_brick_left,train,desk,Hold the brick over the left tray without letting go.
+carry_brick_left,ordinary,desk,Hold the brick above the left tray.
+carry_brick_left,ordinary,desk,Keep the brick suspended over the left tray.
+carry_brick_left,ordinary,desk,Lift the brick and hold it above the left bin.
+carry_brick_left,ordinary,desk,Stop with the blue block over the tray on the left.
+carry_brick_left,ordinary,desk,Keep the brick raised above the left tray.
+carry_brick_left,ordinary,desk,Hold the brick up over the left tray.
+carry_brick_left,ordinary,desk,Carry the brick above the left tray and wait.
+carry_brick_left,ordinary,desk,Keep the brick in your grip above the left tray.
+carry_brick_left,natural,desk,Could you leave the blue block hanging over the left tray?
+carry_brick_left,natural,desk,I'd like you to hold the brick over the left bin.
+carry_brick_left,natural,desk,Can you hold the brick over the tray on the left?
+carry_brick_left,contrast,desk,Don't drop the brick in the left tray. Hold it above it.
+carry_brick_right,train,desk,Hold the brick over the right tray.
+carry_brick_right,train,desk,Keep the brick above the right tray.
+carry_brick_right,train,desk,Lift the brick above the tray on the right.
+carry_brick_right,train,desk,Carry the blue block over the right tray and hold it there.
+carry_brick_right,train,desk,Hold the brick above the right bin.
+carry_brick_right,train,desk,Suspend the brick over the right tray.
+carry_brick_right,train,desk,Keep the brick up over the right tray.
+carry_brick_right,train,desk,Hold the brick over the tray on the right.
+carry_brick_right,train,desk,Position the blue block above the right tray.
+carry_brick_right,train,desk,Pause with the brick above the right tray.
+carry_brick_right,train,desk,Keep holding the brick over the right bin.
+carry_brick_right,train,desk,Move the brick above the right tray and stop.
+carry_brick_right,train,desk,Hold the brick a little above the right tray.
+carry_brick_right,train,desk,Please hold the blue block above the right tray.
+carry_brick_right,train,desk,Can you keep the brick over the right tray for me?
+carry_brick_right,train,desk,I'd like the brick held above the tray on the right.
+carry_brick_right,train,desk,Would you hold the brick up over the right bin?
+carry_brick_right,train,desk,I need the brick suspended over the right tray.
+carry_brick_right,train,desk,Could you hold the blue block above the right tray for a moment?
+carry_brick_right,train,desk,Hold the brick over the right tray without letting go.
+carry_brick_right,ordinary,desk,Hold the brick above the right tray.
+carry_brick_right,ordinary,desk,Keep the brick suspended over the right tray.
+carry_brick_right,ordinary,desk,Lift the brick and hold it above the right bin.
+carry_brick_right,ordinary,desk,Stop with the blue block over the tray on the right.
+carry_brick_right,ordinary,desk,Keep the brick raised above the right tray.
+carry_brick_right,ordinary,desk,Hold the brick up over the right tray.
+carry_brick_right,ordinary,desk,Carry the brick above the right tray and wait.
+carry_brick_right,ordinary,desk,Keep the brick in your grip above the right tray.
+carry_brick_right,natural,desk,Could you leave the blue block hanging over the right tray?
+carry_brick_right,natural,desk,I'd like you to hold the brick over the right bin.
+carry_brick_right,natural,desk,Can you hold the brick over the tray on the right?
+carry_brick_right,contrast,desk,Don't drop the brick in the right tray. Hold it above it.
+return_sponge,train,desk,Lift the sponge and put it back.
+return_sponge,train,desk,Pick up the sponge and set it back down.
+return_sponge,train,desk,Lift the sponge and return it to the same spot.
+return_sponge,train,desk,Pick the yellow sponge up and put it back in place.
+return_sponge,train,desk,Lift the sponge and set it down where it was.
+return_sponge,train,desk,Pick up the sponge and put it back where you found it.
+return_sponge,train,desk,Raise the sponge and put it back down.
+return_sponge,train,desk,Lift the sponge and replace it on the same spot.
+return_sponge,train,desk,Pick up the yellow sponge and put it right back.
+return_sponge,train,desk,Lift the sponge briefly and set it back down.
+return_sponge,train,desk,Pick the sponge up and return it to its spot.
+return_sponge,train,desk,Lift the sponge and set it back on the table.
+return_sponge,train,desk,Pick up the sponge and return it to its original position.
+return_sponge,train,desk,Lift the yellow sponge and put it back in the same place.
+return_sponge,train,desk,Can you pick up the sponge and put it back?
+return_sponge,train,desk,I'd like the sponge lifted and returned to its spot.
+return_sponge,train,desk,Please lift the sponge and lower it back into place.
+return_sponge,train,desk,Could you pick the sponge up and set it right back down?
+return_sponge,train,desk,Just lift the yellow sponge for a second and put it back.
+return_sponge,train,desk,Lift the sponge but don't move it to a different spot. Put it back.
+return_sponge,ordinary,desk,Pick up the sponge and put it back down.
+return_sponge,ordinary,desk,Lift the sponge and set it back in place.
+return_sponge,ordinary,desk,Raise the sponge and return it to its spot.
+return_sponge,ordinary,desk,Pick the yellow sponge up and set it down where it started.
+return_sponge,ordinary,desk,Lift the sponge and put it back where it was.
+return_sponge,ordinary,desk,Pick up the sponge and put it down in the same place.
+return_sponge,ordinary,desk,Briefly lift the sponge and put it back.
+return_sponge,ordinary,desk,Lift the sponge and lower it back onto its spot.
+return_sponge,natural,desk,Would you pick up the yellow sponge and put it back in place?
+return_sponge,natural,desk,Can you lift the sponge and return it to its spot?
+return_sponge,natural,desk,I'd like you to lift the sponge and set it right back down.
+return_sponge,contrast,desk,"Pick up the sponge and put it back, not in a tray."
+return_brick,train,desk,Lift the brick and put it back.
+return_brick,train,desk,Pick up the brick and set it back down.
+return_brick,train,desk,Lift the brick and return it to the same spot.
+return_brick,train,desk,Pick the blue block up and put it back in place.
+return_brick,train,desk,Lift the brick and set it down where it was.
+return_brick,train,desk,Pick up the brick and put it back where you found it.
+return_brick,train,desk,Raise the brick and put it back down.
+return_brick,train,desk,Lift the brick and replace it on the same spot.
+return_brick,train,desk,Pick up the blue block and put it right back.
+return_brick,train,desk,Lift the brick briefly and set it back down.
+return_brick,train,desk,Pick the brick up and return it to its spot.
+return_brick,train,desk,Lift the brick and set it back on the table.
+return_brick,train,desk,Pick up the brick and return it to its original position.
+return_brick,train,desk,Lift the blue block and put it back in the same place.
+return_brick,train,desk,Can you pick up the brick and put it back?
+return_brick,train,desk,I'd like the brick lifted and returned to its spot.
+return_brick,train,desk,Please lift the brick and lower it back into place.
+return_brick,train,desk,Could you pick the brick up and set it right back down?
+return_brick,train,desk,Just lift the blue block for a second and put it back.
+return_brick,train,desk,Lift the brick but don't move it to a different spot. Put it back.
+return_brick,ordinary,desk,Pick up the brick and put it back down.
+return_brick,ordinary,desk,Lift the brick and set it back in place.
+return_brick,ordinary,desk,Raise the brick and return it to its spot.
+return_brick,ordinary,desk,Pick the blue block up and set it down where it started.
+return_brick,ordinary,desk,Lift the brick and put it back where it was.
+return_brick,ordinary,desk,Pick up the brick and put it down in the same place.
+return_brick,ordinary,desk,Briefly lift the brick and put it back.
+return_brick,ordinary,desk,Lift the brick and lower it back onto its spot.
+return_brick,natural,desk,Would you pick up the blue block and put it back in place?
+return_brick,natural,desk,Can you lift the brick and return it to its spot?
+return_brick,natural,desk,I'd like you to lift the brick and set it right back down.
+return_brick,contrast,desk,"Pick up the brick and put it back, not in a tray."
+front_sponge,train,desk,Bring the sponge to the front edge.
+front_sponge,train,desk,Put the sponge at the front of the desk.
+front_sponge,train,desk,Place the sponge near the front edge.
+front_sponge,train,desk,Set the yellow sponge down at the front.
+front_sponge,train,desk,Bring the sponge to the front of the table.
+front_sponge,train,desk,Put the sponge at the front center.
+front_sponge,train,desk,Move the sponge to the front edge of the table.
+front_sponge,train,desk,Place the sponge at the middle of the front edge.
+front_sponge,train,desk,Bring the yellow sponge to the front and set it down.
+front_sponge,train,desk,Put the sponge near the front of the table.
+front_sponge,train,desk,Set the sponge at the front edge.
+front_sponge,train,desk,Move the sponge to the front of the desk.
+front_sponge,train,desk,Please bring the sponge to the front.
+front_sponge,train,desk,Place the yellow sponge at the front of the table.
+front_sponge,train,desk,Can you bring the sponge to the front edge for me?
+front_sponge,train,desk,I'd like the sponge at the front of the table.
+front_sponge,train,desk,Could you put the sponge down near the front edge?
+front_sponge,train,desk,I need the sponge at the front of the desk.
+front_sponge,train,desk,Would you bring the yellow sponge to the front of the desk?
+front_sponge,train,desk,"Put the sponge at the front edge, not in a tray."
+front_sponge,ordinary,desk,Put the sponge at the front edge.
+front_sponge,ordinary,desk,Bring the sponge to the front of the desk.
+front_sponge,ordinary,desk,Move the sponge to the front.
+front_sponge,ordinary,desk,Set the yellow sponge down near the front edge.
+front_sponge,ordinary,desk,Please put the sponge at the front of the table.
+front_sponge,ordinary,desk,Bring the sponge to the middle of the front edge.
+front_sponge,ordinary,desk,Move the sponge to the front edge of the desk.
+front_sponge,ordinary,desk,Place the sponge at the front.
+front_sponge,natural,desk,Could you move the yellow sponge to the front of the table?
+front_sponge,natural,desk,I'd like the sponge placed at the front edge.
+front_sponge,natural,desk,Can you bring the sponge to the front and put it down?
+front_sponge,contrast,desk,Don't leave the sponge there. Bring it to the front edge.
+front_brick,train,desk,Bring the brick to the front edge.
+front_brick,train,desk,Put the brick at the front of the desk.
+front_brick,train,desk,Place the brick near the front edge.
+front_brick,train,desk,Set the blue block down at the front.
+front_brick,train,desk,Bring the brick to the front of the table.
+front_brick,train,desk,Put the brick at the front center.
+front_brick,train,desk,Move the brick to the front edge of the table.
+front_brick,train,desk,Place the brick at the middle of the front edge.
+front_brick,train,desk,Bring the blue block to the front and set it down.
+front_brick,train,desk,Put the brick near the front of the table.
+front_brick,train,desk,Set the brick at the front edge.
+front_brick,train,desk,Move the brick to the front of the desk.
+front_brick,train,desk,Please bring the brick to the front.
+front_brick,train,desk,Place the blue block at the front of the table.
+front_brick,train,desk,Can you bring the brick to the front edge for me?
+front_brick,train,desk,I'd like the brick at the front of the table.
+front_brick,train,desk,Could you put the brick down near the front edge?
+front_brick,train,desk,I need the brick at the front of the desk.
+front_brick,train,desk,Would you bring the blue block to the front of the desk?
+front_brick,train,desk,"Put the brick at the front edge, not in a tray."
+front_brick,ordinary,desk,Put the brick at the front edge.
+front_brick,ordinary,desk,Bring the brick to the front of the desk.
+front_brick,ordinary,desk,Move the brick to the front.
+front_brick,ordinary,desk,Set the blue block down near the front edge.
+front_brick,ordinary,desk,Please put the brick at the front of the table.
+front_brick,ordinary,desk,Bring the brick to the middle of the front edge.
+front_brick,ordinary,desk,Move the brick to the front edge of the desk.
+front_brick,ordinary,desk,Place the brick at the front.
+front_brick,natural,desk,Could you move the blue block to the front of the table?
+front_brick,natural,desk,I'd like the brick placed at the front edge.
+front_brick,natural,desk,Can you bring the brick to the front and put it down?
+front_brick,contrast,desk,Don't leave the brick there. Bring it to the front edge.
+beside_sponge_left,train,desk,Put the sponge to the left of the brick.
+beside_sponge_left,train,desk,Place the sponge just left of the brick.
+beside_sponge_left,train,desk,Set the sponge down on the left side of the brick.
+beside_sponge_left,train,desk,Move the yellow sponge to the left of the blue block.
+beside_sponge_left,train,desk,Place the sponge beside the brick on its left.
+beside_sponge_left,train,desk,Put the sponge immediately left of the brick.
+beside_sponge_left,train,desk,Set the sponge to the left of the brick.
+beside_sponge_left,train,desk,Move the sponge next to the brick on its left side.
+beside_sponge_left,train,desk,Put the yellow sponge just to the left of the blue block.
+beside_sponge_left,train,desk,Place the sponge on the left side of the brick.
+beside_sponge_left,train,desk,Set the sponge down just left of the brick.
+beside_sponge_left,train,desk,Put the sponge on the left side of the brick.
+beside_sponge_left,train,desk,Place the sponge to the left of the brick.
+beside_sponge_left,train,desk,Move the yellow sponge just left of the blue block.
+beside_sponge_left,train,desk,Can you put the sponge to the left of the brick?
+beside_sponge_left,train,desk,I'd like the sponge just left of the brick.
+beside_sponge_left,train,desk,Could you place the sponge on the left side of the brick?
+beside_sponge_left,train,desk,"Please put the sponge next to the brick, on its left."
+beside_sponge_left,train,desk,I want the yellow sponge to sit left of the blue block.
+beside_sponge_left,train,desk,Put the sponge to the left of the brick without moving the brick.
+beside_sponge_left,ordinary,desk,Put the sponge just left of the brick.
+beside_sponge_left,ordinary,desk,Set the sponge down to the left of the brick.
+beside_sponge_left,ordinary,desk,"Move the sponge beside the brick, on its left."
+beside_sponge_left,ordinary,desk,Place the yellow sponge immediately to the left of the blue block.
+beside_sponge_left,ordinary,desk,Set the sponge on the left side of the brick.
+beside_sponge_left,ordinary,desk,Move the sponge just to the left of the brick.
+beside_sponge_left,ordinary,desk,Put the sponge next to the brick on its left side.
+beside_sponge_left,ordinary,desk,Place the sponge directly left of the brick.
+beside_sponge_left,natural,desk,Could you set the yellow sponge to the left of the blue block?
+beside_sponge_left,natural,desk,I'd like you to put the sponge on the left side of the brick.
+beside_sponge_left,natural,desk,Can you move the sponge to the left of the brick?
+beside_sponge_left,contrast,desk,Don't move the brick. Put the sponge on its left side.
+beside_sponge_right,train,desk,Put the sponge to the right of the brick.
+beside_sponge_right,train,desk,Place the sponge just right of the brick.
+beside_sponge_right,train,desk,Set the sponge down on the right side of the brick.
+beside_sponge_right,train,desk,Move the yellow sponge to the right of the blue block.
+beside_sponge_right,train,desk,Place the sponge beside the brick on its right.
+beside_sponge_right,train,desk,Put the sponge immediately right of the brick.
+beside_sponge_right,train,desk,Set the sponge to the right of the brick.
+beside_sponge_right,train,desk,Move the sponge next to the brick on its right side.
+beside_sponge_right,train,desk,Put the yellow sponge just to the right of the blue block.
+beside_sponge_right,train,desk,Place the sponge on the right side of the brick.
+beside_sponge_right,train,desk,Set the sponge down just right of the brick.
+beside_sponge_right,train,desk,Put the sponge on the right side of the brick.
+beside_sponge_right,train,desk,Place the sponge to the right of the brick.
+beside_sponge_right,train,desk,Move the yellow sponge just right of the blue block.
+beside_sponge_right,train,desk,Can you put the sponge to the right of the brick?
+beside_sponge_right,train,desk,I'd like the sponge just right of the brick.
+beside_sponge_right,train,desk,Could you place the sponge on the right side of the brick?
+beside_sponge_right,train,desk,"Please put the sponge next to the brick, on its right."
+beside_sponge_right,train,desk,I want the yellow sponge to sit right of the blue block.
+beside_sponge_right,train,desk,Put the sponge to the right of the brick without moving the brick.
+beside_sponge_right,ordinary,desk,Put the sponge just right of the brick.
+beside_sponge_right,ordinary,desk,Set the sponge down to the right of the brick.
+beside_sponge_right,ordinary,desk,"Move the sponge beside the brick, on its right."
+beside_sponge_right,ordinary,desk,Place the yellow sponge immediately to the right of the blue block.
+beside_sponge_right,ordinary,desk,Set the sponge on the right side of the brick.
+beside_sponge_right,ordinary,desk,Move the sponge just to the right of the brick.
+beside_sponge_right,ordinary,desk,Put the sponge next to the brick on its right side.
+beside_sponge_right,ordinary,desk,Place the sponge directly right of the brick.
+beside_sponge_right,natural,desk,Could you set the yellow sponge to the right of the blue block?
+beside_sponge_right,natural,desk,I'd like you to put the sponge on the right side of the brick.
+beside_sponge_right,natural,desk,Can you move the sponge to the right of the brick?
+beside_sponge_right,contrast,desk,Don't move the brick. Put the sponge on its right side.
+beside_brick_left,train,desk,Put the brick to the left of the sponge.
+beside_brick_left,train,desk,Place the brick just left of the sponge.
+beside_brick_left,train,desk,Set the brick down on the left side of the sponge.
+beside_brick_left,train,desk,Move the blue block to the left of the yellow sponge.
+beside_brick_left,train,desk,Place the brick beside the sponge on its left.
+beside_brick_left,train,desk,Put the brick immediately left of the sponge.
+beside_brick_left,train,desk,Set the brick to the left of the sponge.
+beside_brick_left,train,desk,Move the brick next to the sponge on its left side.
+beside_brick_left,train,desk,Put the blue block just to the left of the yellow sponge.
+beside_brick_left,train,desk,Place the brick on the left side of the sponge.
+beside_brick_left,train,desk,Set the brick down just left of the sponge.
+beside_brick_left,train,desk,Put the brick on the left side of the sponge.
+beside_brick_left,train,desk,Place the brick to the left of the sponge.
+beside_brick_left,train,desk,Move the blue block just left of the yellow sponge.
+beside_brick_left,train,desk,Can you put the brick to the left of the sponge?
+beside_brick_left,train,desk,I'd like the brick just left of the sponge.
+beside_brick_left,train,desk,Could you place the brick on the left side of the sponge?
+beside_brick_left,train,desk,"Please put the brick next to the sponge, on its left."
+beside_brick_left,train,desk,I want the blue block to sit left of the yellow sponge.
+beside_brick_left,train,desk,Put the brick to the left of the sponge without moving the sponge.
+beside_brick_left,ordinary,desk,Put the brick just left of the sponge.
+beside_brick_left,ordinary,desk,Set the brick down to the left of the sponge.
+beside_brick_left,ordinary,desk,"Move the brick beside the sponge, on its left."
+beside_brick_left,ordinary,desk,Place the blue block immediately to the left of the yellow sponge.
+beside_brick_left,ordinary,desk,Set the brick on the left side of the sponge.
+beside_brick_left,ordinary,desk,Move the brick just to the left of the sponge.
+beside_brick_left,ordinary,desk,Put the brick next to the sponge on its left side.
+beside_brick_left,ordinary,desk,Place the brick directly left of the sponge.
+beside_brick_left,natural,desk,Could you set the blue block to the left of the yellow sponge?
+beside_brick_left,natural,desk,I'd like you to put the brick on the left side of the sponge.
+beside_brick_left,natural,desk,Can you move the brick to the left of the sponge?
+beside_brick_left,contrast,desk,Don't move the sponge. Put the brick on its left side.
+beside_brick_right,train,desk,Put the brick to the right of the sponge.
+beside_brick_right,train,desk,Place the brick just right of the sponge.
+beside_brick_right,train,desk,Set the brick down on the right side of the sponge.
+beside_brick_right,train,desk,Move the blue block to the right of the yellow sponge.
+beside_brick_right,train,desk,Place the brick beside the sponge on its right.
+beside_brick_right,train,desk,Put the brick immediately right of the sponge.
+beside_brick_right,train,desk,Set the brick to the right of the sponge.
+beside_brick_right,train,desk,Move the brick next to the sponge on its right side.
+beside_brick_right,train,desk,Put the blue block just to the right of the yellow sponge.
+beside_brick_right,train,desk,Place the brick on the right side of the sponge.
+beside_brick_right,train,desk,Set the brick down just right of the sponge.
+beside_brick_right,train,desk,Put the brick on the right side of the sponge.
+beside_brick_right,train,desk,Place the brick to the right of the sponge.
+beside_brick_right,train,desk,Move the blue block just right of the yellow sponge.
+beside_brick_right,train,desk,Can you put the brick to the right of the sponge?
+beside_brick_right,train,desk,I'd like the brick just right of the sponge.
+beside_brick_right,train,desk,Could you place the brick on the right side of the sponge?
+beside_brick_right,train,desk,"Please put the brick next to the sponge, on its right."
+beside_brick_right,train,desk,I want the blue block to sit right of the yellow sponge.
+beside_brick_right,train,desk,Put the brick to the right of the sponge without moving the sponge.
+beside_brick_right,ordinary,desk,Put the brick just right of the sponge.
+beside_brick_right,ordinary,desk,Set the brick down to the right of the sponge.
+beside_brick_right,ordinary,desk,"Move the brick beside the sponge, on its right."
+beside_brick_right,ordinary,desk,Place the blue block immediately to the right of the yellow sponge.
+beside_brick_right,ordinary,desk,Set the brick on the right side of the sponge.
+beside_brick_right,ordinary,desk,Move the brick just to the right of the sponge.
+beside_brick_right,ordinary,desk,Put the brick next to the sponge on its right side.
+beside_brick_right,ordinary,desk,Place the brick directly right of the sponge.
+beside_brick_right,natural,desk,Could you set the blue block to the right of the yellow sponge?
+beside_brick_right,natural,desk,I'd like you to put the brick on the right side of the sponge.
+beside_brick_right,natural,desk,Can you move the brick to the right of the sponge?
+beside_brick_right,contrast,desk,Don't move the sponge. Put the brick on its right side.
+hold_brick,speaker,a27,The solid block needs to stay raised for me.
+hold_sponge,speaker,a27,Keep the sponge suspended please.
+place_sponge_left,speaker,a27,I'd like to see the sponge in the tray over to the left.
+place_sponge_right,speaker,a27,I'd like to see the sponge in the tray over to the right.
+place_sponge_left,speaker,a27,The left tray is where I need the washing sponge.
+place_brick_left,speaker,a27,Set the brick down in the tray on the left.
+place_brick_right,speaker,a27,Set the brick down in the tray on the right.
+place_brick_right,speaker,a27,Send the brick into the tray at right please.
+touch_brick,speaker,a27,Only tap the rectangular block please.
+touch_brick,speaker,a27,A touch on the brick is all we're after.
+touch_brick,speaker,a27,Touch the blue block very gently once.
+touch_sponge,speaker,a27,Lightly touch the sponge and stop.
+hold_sponge,speaker,a28,A raised sponge in your grip would leave me both hands for the buckle.
+hold_brick,speaker,a28,A raised brick in your grip would leave me both hands for the buckle.
+hold_sponge,speaker,a28,Would you kindly raise the yellow cleaning sponge and keep holding it there?
+hold_brick,speaker,a28,"Hold the blue brick up for me, please."
+hold_sponge,speaker,a28,"Lift and keep hold of the yellow sponge, clear of the worktop."
+hold_brick,speaker,a28,Please keep the brick in the air once you've lifted it.
+place_sponge_left,speaker,a28,"Would you place the yellow sponge inside the tray on your left, please?"
+place_sponge_right,speaker,a28,"Would you place the yellow sponge inside the tray on your right, please?"
+place_sponge_left,speaker,a28,The sponge is due in the left tray for this handoff.
+place_sponge_right,speaker,a28,The sponge is due in the right tray for this handoff.
+place_sponge_left,speaker,a28,"For this drop, put the yellow scrub sponge into the left-hand tray."
+place_sponge_right,speaker,a28,"For this drop, put the yellow scrub sponge into the right-hand tray."
+place_sponge_right,speaker,a28,Set the cleaning sponge down inside the right-side tray.
+place_sponge_left,speaker,a28,Pop that porous sponge in the tray at your left.
+place_sponge_right,speaker,a28,Please transfer the yellow sponge into the right receiving tray.
+place_sponge_left,speaker,a28,"Put the sponge in the left tray for pickup, please."
+place_brick_left,speaker,a28,Slide the blue brick into the tray on your left.
+place_brick_right,speaker,a28,Slide the blue brick into the tray on your right.
+place_brick_left,speaker,a28,"Transfer the blue brick to the inside of the left receiving tray, please."
+place_brick_right,speaker,a28,"Put the brick in the tray at your right, cheers."
+place_brick_left,speaker,a28,Would you unload the hard blue block into the left tray for me?
+touch_sponge,speaker,a28,"Would you give the yellow sponge a single light touch, please?"
+touch_brick,speaker,a28,"Would you give the blue brick a single light touch, please?"
+touch_sponge,speaker,a28,Just a quick touch on the sponge would tick this box for me.
+touch_brick,speaker,a28,Just a quick touch on the brick would tick this box for me.
+touch_sponge,speaker,a28,Touch the sponge lightly with the tip of your gripper.
+touch_brick,speaker,a28,Put a finger against the rectangular blue brick briefly and withdraw.
+touch_brick,speaker,a28,Would you please touch the blue brick on its top face and stop there?
+hold_sponge,speaker,a29,I could do with the sponge kept up in the air.
+hold_brick,speaker,a29,I could do with the brick kept up in the air.
+hold_sponge,speaker,a29,How about keeping the sponge up at eye level?
+hold_brick,speaker,a29,How about keeping the brick up at eye level?
+hold_sponge,speaker,a29,A nice steady hold on the raised sponge would suit me fine.
+hold_brick,speaker,a29,A nice steady hold on the raised brick would suit me fine.
+hold_sponge,speaker,a29,"Keep the yellow sponge suspended, please."
+hold_brick,speaker,a29,Raise the blue block and hold steady.
+place_sponge_left,speaker,a29,Pop the sponge in the left tray.
+place_sponge_right,speaker,a29,Pop the sponge in the right tray.
+place_sponge_left,speaker,a29,File the sponge in the tray to your left.
+place_sponge_right,speaker,a29,File the sponge in the tray to your right.
+place_sponge_left,speaker,a29,The tray on the left is short one sponge.
+place_sponge_left,speaker,a29,"Put the washing-up sponge in the left-hand tray, would you?"
+place_sponge_left,speaker,a29,Can you place the sponge inside that tray on the left?
+place_brick_left,speaker,a29,By my reckoning the brick belongs inside the left tray.
+place_brick_right,speaker,a29,By my reckoning the brick belongs inside the right tray.
+place_brick_left,speaker,a29,The left tray could do with that blue block in it.
+place_brick_right,speaker,a29,Tuck the block inside the tray on your right.
+place_brick_right,speaker,a29,Shall we have the blue brick in the right tray this time?
+place_brick_left,speaker,a29,Lay the brick in the left tray for me.
+touch_sponge,speaker,a29,A light touch on the sponge would do nicely.
+touch_brick,speaker,a29,A light touch on the brick would do nicely.
+touch_sponge,speaker,a29,"Give the yellow sponge a little pat, please."
+touch_brick,speaker,a29,Touch a corner of the brick and leave it there.
+touch_brick,speaker,a29,One little pat on the brick is all I need.
+hold_sponge,speaker,a30,I need the sponge kept up off the worktop a minute.
+hold_brick,speaker,a30,I need the brick kept up off the worktop a minute.
+hold_sponge,speaker,a30,"Give the yellow sponge a lift and keep it there, please."
+hold_brick,speaker,a30,"Give the blue brick a lift and keep it there, please."
+hold_brick,speaker,a30,The brick is the one that wants keeping up out of the way.
+hold_sponge,speaker,a30,"Keep the sponge up for me after you pick it off the bench, cheers."
+place_sponge_left,speaker,a30,Pop the yellow sponge into the tray on the left.
+place_sponge_right,speaker,a30,Pop the yellow sponge into the tray on the right.
+place_sponge_left,speaker,a30,That sponge belongs in the left tray for this round.
+place_sponge_right,speaker,a30,That sponge belongs in the right tray for this round.
+place_sponge_left,speaker,a30,"Left-hand tray for the sponge, cheers."
+place_sponge_right,speaker,a30,"Have the yellow sponge sitting inside the right tray for me, would you?"
+place_sponge_left,speaker,a30,Stow the yellow sponge in the tray to the left.
+place_sponge_right,speaker,a30,The sponge has a home in that right-hand tray.
+place_brick_left,speaker,a30,Send the brick into the tray to your left.
+place_brick_right,speaker,a30,Send the brick into the tray to your right.
+place_brick_left,speaker,a30,The blue brick is due in the tray on the left for handover.
+place_brick_right,speaker,a30,The blue brick is due in the tray on the right for handover.
+place_brick_left,speaker,a30,Could you set the blue brick down inside the left tray?
+place_brick_right,speaker,a30,Could you set the blue brick down inside the right tray?
+place_brick_right,speaker,a30,Ease the blue brick into the tray on the right.
+place_brick_right,speaker,a30,I should be able to find the brick in the right tray after break.
+place_brick_right,speaker,a30,"The right-hand tray, please, with the brick inside."
+place_brick_left,speaker,a30,Put the brick inside the receiving tray to your left.
+touch_sponge,speaker,a30,Give the sponge one quick tap for me.
+touch_brick,speaker,a30,Give the brick one quick tap for me.
+touch_sponge,speaker,a30,A wee tap on the yellow sponge would do me.
+touch_brick,speaker,a30,A wee tap on the blue brick would do me.
+touch_sponge,speaker,a30,"A single tap on the sponge, thanks."
+touch_brick,speaker,a30,"A single tap on the brick, thanks."
+touch_brick,speaker,a30,Brush the tip of your gripper against the side of the brick.
+touch_brick,speaker,a30,Could you touch only the blue brick for a second?
+touch_brick,speaker,a30,We'd be sorted with a single tap on the brick where it is.
+touch_sponge,speaker,a30,I'd be happy with one soft tap on the sponge as it sits.
+touch_sponge,speaker,a30,"Touch the yellow sponge just the once, cheers."
+hold_brick,speaker,a31,What I need is the block suspended in your grip.
+hold_sponge,speaker,a31,The sponge would be easier to inspect held up in your gripper.
+hold_brick,speaker,a31,Please keep the blue brick lifted.
+hold_sponge,speaker,a31,Keep the washing sponge up in the air for a bit.
+hold_brick,speaker,a31,The blue block needs to stay up in your grasp.
+hold_sponge,speaker,a31,Hold the sponge up nice and steady please.
+place_sponge_right,speaker,a31,Slide the sponge into the tray to your right.
+place_sponge_left,speaker,a31,Set the sponge down inside the left tray for me.
+place_brick_left,speaker,a31,I'd prefer the blue block inside the tray on the left.
+place_brick_right,speaker,a31,I'd prefer the blue block inside the tray on the right.
+place_brick_left,speaker,a31,Lay the brick in the left tray please.
+place_brick_right,speaker,a31,Put the brick away on the right in the open tray.
+place_brick_left,speaker,a31,Transfer the brick to the inside of the left bin.
+touch_sponge,speaker,a31,Give my wash sponge a single tap.
+touch_sponge,speaker,a31,Touch the sponge once for me.
+touch_brick,speaker,a31,Can you tap the brick in place once?
+hold_sponge,speaker,a32,My preference is to have the yellow sponge raised and kept in your grip.
+hold_brick,speaker,a32,My preference is to have the blue brick raised and kept in your grip.
+hold_sponge,speaker,a32,Having the lemon sponge suspended in your gripper would give me some space.
+hold_brick,speaker,a32,Having the indigo block suspended in your gripper would give me some space.
+hold_sponge,speaker,a32,Keep a grip on that honey-colored sponge once you've raised it.
+hold_brick,speaker,a32,Suspend the blue brick in your grip.
+hold_sponge,speaker,a32,Pick up the yellow sponge and keep it above the table please.
+place_sponge_left,speaker,a32,"Left-hand tray, sponge inside please."
+place_sponge_right,speaker,a32,The right tray is where I'd like the yellow sponge to end up.
+place_sponge_right,speaker,a32,Can you deposit the yellow sponge in the right-side bin?
+touch_sponge,speaker,a32,A light touch against the honey-colored sponge would do it.
+touch_brick,speaker,a32,A light touch against the cobalt brick would do it.
+touch_sponge,speaker,a32,Can you touch the edge of the yellow sponge please?
+touch_brick,speaker,a32,A tap on the blue brick is all I need from you.
+touch_sponge,speaker,a32,Brush the top of the yellow sponge lightly with the gripper.
+touch_brick,speaker,a32,Could you tap the upper face of the cobalt brick?

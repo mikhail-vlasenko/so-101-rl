@@ -174,6 +174,13 @@
 - Rehearse prompt-switch snapshots from the loaded-start desk policy at a
   fixed update budget. Compare resetting the GRU with keeping physical
   history and replacing the goal, scoring losses before valid release.
+- Test [movement sharing and visual focus](research/language_everyday_report.md)
+  with asymmetric 3D reaches. Pair a Cartesian reflection with a policy
+  trained in the native frame. Randomize tray offsets during training, then
+  hold out directions of displacement and measure suspended carries.
+- Compare a low-grip correction toward the table with zero vertical velocity
+  after contact. Track height violations, grip retention at the deadline
+  and whether the arm can still lift when requested.
 - Collect human requests independently of the [synthetic speakers](research/language_dataset_report.md).
   Compare a local rewrite-or-clarify front end with direct dense goals on
   matched layouts. Measure wrong lifts, abstentions and lost deliveries.

@@ -99,8 +99,12 @@ class Policy(nn.Module):
             return F.normalize(self.raw(text * 32), dim=-1) * 3
         return self.encoder(text) * 3
 
+    def query_goal(self, text: Tensor, z: Tensor):
+        return z
+
     def forward(self, obs: Tensor, proprio: Tensor, text: Tensor, hidden: Tensor | None):
         z = self.goal(text)
+        query_goal = self.query_goal(text, z)
         cnn = self.cnn
         x = obs.float() / 128 - 1
         if self.cfg.vision == "film":
@@ -122,7 +126,7 @@ class Policy(nn.Module):
             p = proprio[:, t]
             visual = maps[:, t]
             if self.query is not None:
-                q = self.query(torch.cat((z, p, hidden), -1)).reshape(-1, 4, 4)
+                q = self.query(torch.cat((query_goal, p, hidden), -1)).reshape(-1, 4, 4)
                 if self.cfg.vision == "cross":
                     weights = (q @ keys[:, t] * 0.5).softmax(-1)
                     visual = weights @ values[:, t]

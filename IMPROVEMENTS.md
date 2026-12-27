@@ -4,6 +4,15 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-27 · Sharing movements across desk requests
+
+- [Tripling practice on 24 goals](research/language_everyday_report.md#how-much-motor-practice-helps)
+  raised ordinary success from 43.7% to 68.4% on the 2.5D wrist desk.
+- [Sharing motion and retrieving visual goals](research/language_everyday_report.md#fresh-execution-check)
+  with the same reader and longer budget raised fresh omitted deliveries
+  from 40.5% to 73.8% and cut wrong lifts across tasks from 731 to 70.
+  Low-grip retention fell from 24.5% to 22.6%. Mirroring assumes desk symmetry.
+
 ## 2026-12-27 · Reading varied desk instructions
 
 - [Swapping a distilled reader into the frozen skip actor](research/language_dataset_report.md#physical-verification)

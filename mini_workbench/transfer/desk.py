@@ -261,10 +261,14 @@ class Desk:
         # and one second at 15 Hz. Its tray axis maps to X on this desk.
         if self.strict_hold:
             hold &= np.abs(self.subject[:, 0]) <= HOLD_RADIUS
-        good = (self.place & settled) | hold | touch
+        good, required = self.condition(settled, hold, touch)
         self.streak[active] = np.where(good[active], self.streak[active] + 1, 0)
+        self.win |= (self.streak >= required) & ~self.wrong
+        self.done |= self.win | self.wrong | ((self.verb == TOUCH) & closing)
+
+    def condition(self, settled, hold, touch):
+        good = (self.place & settled) | hold | touch
         required = np.where(self.verb == TOUCH, 2, SETTLE)
         if self.strict_hold:
             required[self.verb == HOLD] = HOLD_TICKS
-        self.win |= (self.streak >= required) & ~self.wrong
-        self.done |= self.win | self.wrong | ((self.verb == TOUCH) & closing)
+        return good, required
