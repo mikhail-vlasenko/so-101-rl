@@ -174,9 +174,12 @@
 - Rehearse prompt-switch snapshots from the loaded-start desk policy at a
   fixed update budget. Compare resetting the GRU with keeping physical
   history and replacing the goal, scoring losses before valid release.
-- Test varied action wording at fixed motor budget with held-out human
-  requests. Pair unseen nouns with the same layouts and measure wrong
-  lifts separately from failures to reach or release.
+- Collect human requests independently of the [synthetic speakers](research/language_dataset_report.md).
+  Compare a local rewrite-or-clarify front end with direct dense goals on
+  matched layouts. Measure wrong lifts, abstentions and lost deliveries.
+- Replicate the BGE-base matched and partial losses with a new combination
+  held out for selection. Measure confusion between objects on the same
+  side alongside withheld-pair accuracy and physical delivery.
 
 - Isolate the contribution of the [two RGB queries](research/transfer_rerun.md)
   from their instruction encoding. Hold the verb, noun and side residuals,

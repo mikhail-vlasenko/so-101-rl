@@ -1,0 +1,164 @@
+ca177aaf9f611d3908928e9ea6c751115947507db4ed82e0819c63398ae14a9c
+The seed’s opening “ca177aaf” feels clipped and practical, while “e9ea6c751” has a softer, looping sound; that mix gives this speaker a brisk workshop voice, occasional winding explanations, plain object-and-motion vocabulary, small self-repairs, dry idioms, and courteous requests that can turn blunt when precision matters.
+A|-|-|Could you keep the yellow sponge raised?|Would you keep the blue brick raised?
+A|-|-|Might you hold the yellow sponge aloft for a moment?|Might you hold the blue brick aloft for a moment?
+A|i|i|Would it be possible to leave the yellow sponge up in the air?|Would it be possible to leave the blue brick up in the air?
+A|-|-|Please, could you keep the yellow sponge suspended there?|Please, could you keep the blue brick suspended there?
+A|n|n|Don't lower the yellow sponge; keep it lifted.|Don't lower the blue brick; keep it lifted.
+A|i|i|Any chance of holding the yellow sponge up until I say otherwise?|Any chance of holding the blue brick up until I say otherwise?
+A|v|v|Lift the yellow sponge and keep it hanging steady while I check the space below.|Lift the blue brick and keep it hanging steady while I check the space below.
+A|i|i|Could you do me the favor of keeping the yellow sponge raised and still?|Could you do me the favor of keeping the blue brick raised and still?
+A|t|t|hold yellow sponge up n keep there pls|hold blue brick up n keep there pls
+A|i|i|Would you be able to suspend the yellow sponge until I get back?|Could you leave the blue brick floating there until I get back?
+A|c|c|Raise the yellow sponge—no, just keep it up where it is.|Raise the blue brick—no, just keep it up where it is.
+A|m|m|Keep the yellow sponge on its little perch in midair.|Keep the blue brick on its little perch in midair.
+A|i|i|Could I trouble you to hold the yellow sponge above the tray line?|Would you mind holding the blue brick above the tray line?
+A|v|v|Bring the yellow sponge upward, then maintain that height without setting it down while I look.|Bring the blue brick upward, then maintain that height without setting it down while I look.
+A|n|n|Please don't set the yellow sponge down; leave it hanging.|Please don't set the blue brick down; leave it hanging.
+A|-|-|Could you keep the yellow sponge in the air for me?|Could you keep the blue brick in the air for me?
+A|c|c|Hold the yellow sponge up—actually, keep it there, thanks.|Hold the blue brick up—actually, keep it there, thanks.
+A|t|t|yellow sponge up, stay holding pls|blue brick up, stay holding pls
+B|-|-|Put the yellow sponge in the left tray.|Put the yellow sponge in the right tray.
+B|-|-|Could you place the yellow sponge in the left tray?|Could you place the yellow sponge in the right tray?
+B|v|v|Move the yellow sponge over and set it inside the left tray, please.|Move the yellow sponge over and set it inside the right tray, please.
+B|t|t|yellow sponge -> left tray pls|yellow sponge -> right tray pls
+B|n|n|Don't use the right tray; set the yellow sponge in the left tray.|Don't use the left tray; set the yellow sponge in the right tray.
+B|c|c|Put the yellow sponge in the right tray—sorry, left tray.|Put the yellow sponge in the left tray—sorry, right tray.
+B|i|i|Would you mind leaving the yellow sponge in the left-hand tray?|Would you mind leaving the yellow sponge in the right-hand tray?
+B|-|-|Set the yellow sponge down inside the left tray.|Set the yellow sponge down inside the right tray.
+B|m|m|Park the yellow sponge in the left tray.|Park the yellow sponge in the right tray.
+B|v|v|Take the yellow sponge across to the left side and put it into that tray.|Take the yellow sponge across to the right side and put it into that tray.
+B|-|-|Might you transfer the yellow sponge to the tray on your left?|Might you transfer the yellow sponge to the tray on your right?
+B|t|t|drop sponge in left tray, thx|drop sponge in right tray, thx
+B|n|n|Leave the right tray empty and put the yellow sponge in the left tray.|Leave the left tray empty and put the yellow sponge in the right tray.
+B|c|c|The left tray, please—no, wait, the right tray for the yellow sponge.|The right tray, please—no, wait, the left tray for the yellow sponge.
+B|v|v|Carry the yellow sponge to the left tray and settle it within the rim.|Carry the yellow sponge to the right tray and settle it within the rim.
+B|i|i|Could I get the yellow sponge placed in the left tray?|Could I get the yellow sponge placed in the right tray?
+B|-|-|Rest the yellow sponge in the left tray.|Rest the yellow sponge in the right tray.
+B|-|-|Nest the yellow sponge in the left tray.|Nest the yellow sponge in the right tray.
+C|-|-|Put the blue brick into the left tray.|Put the blue brick into the right tray.
+C|-|-|Could you move the blue brick into the left tray?|Could you move the blue brick into the right tray?
+C|t|t|blue brick in left tray pls|blue brick in right tray pls
+C|v|v|Carry the blue brick across the work area and place it inside the left tray.|Carry the blue brick across the work area and place it inside the right tray.
+C|n|n|Don't put the blue brick in the right tray; use the left tray.|Don't put the blue brick in the left tray; use the right tray.
+C|c|c|Set the blue brick in the right tray—no, the left tray.|Set the blue brick in the left tray—no, the right tray.
+C|i|i|Would you mind setting the blue brick down in the left-hand tray?|Would you mind setting the blue brick down in the right-hand tray?
+C|m|m|Let the blue brick dock in the left tray.|Let the blue brick dock in the right tray.
+C|-|-|Place the blue brick inside the left tray.|Place the blue brick inside the right tray.
+C|i|i|Any chance you could deliver the blue brick to the tray on your left?|Any chance you could deliver the blue brick to the tray on your right?
+C|v|v|Pick up the blue brick, travel to the left side, and lower it into the tray there.|Pick up the blue brick, travel to the right side, and lower it into the tray there.
+C|t|t|brick -> left tray, thx|brick -> right tray, thx
+C|n|n|Keep the left tray clear; put the blue brick in the right tray.|Keep the right tray clear; put the blue brick in the left tray.
+C|c|c|The right tray is the target—sorry, I mean the left—for the blue brick.|The left tray is the target—sorry, I mean the right—for the blue brick.
+C|i|i|Could I trouble you to leave the blue brick in the left tray?|Could I trouble you to leave the blue brick in the right tray?
+C|m|m|Park the blue brick in the left tray and call it settled.|Park the blue brick in the right tray and call it settled.
+C|-|-|Rest the blue brick in the right tray.|Rest the blue brick in the left tray.
+C|-|-|Set the blue brick in the left tray and leave it there.|Set the blue brick in the right tray and leave it there.
+D|-|-|Touch only the yellow sponge.|Touch only the blue brick.
+D|n|n|Do not touch the blue brick; touch only the yellow sponge.|Do not touch the yellow sponge; touch only the blue brick.
+D|-|-|Could you give just the yellow sponge a light touch?|Could you give just the blue brick a light touch?
+D|t|t|touch sponge only, no lift|touch brick only, no lift
+D|v|v|Make contact with the yellow sponge and leave it where it is.|Make contact with the blue brick and leave it where it is.
+D|c|c|Touch the blue brick—no, the yellow sponge only.|Touch the yellow sponge—no, the blue brick only.
+D|m|m|Give the yellow sponge a quick hello with one fingertip.|Give the blue brick a quick hello with one fingertip.
+D|-|-|Tap the yellow sponge once, without moving it.|Tap the blue brick once, without moving it.
+D|i|i|Would you mind making contact with only the yellow sponge?|Would you mind making contact with only the blue brick?
+D|v|v|Reach over, touch the yellow sponge, and withdraw without lifting either object.|Reach over, touch the blue brick, and withdraw without lifting either object.
+D|n|n|No lifting or shifting; touch only the yellow sponge.|No lifting or shifting; touch only the blue brick.
+D|t|t|just tap sponge, leave put|just tap brick, leave put
+D|i|i|Could I get a single gentle touch on the yellow sponge, nothing else?|Could I get a single gentle touch on the blue brick, nothing else?
+D|c|c|Press the yellow sponge—actually, just touch its surface.|Press the blue brick—actually, just touch its surface.
+D|-|-|Brush the yellow sponge lightly with your gripper.|Brush the blue brick lightly with your gripper.
+D|m|m|Knock softly on the yellow sponge's door, then stop.|Knock softly on the blue brick's door, then stop.
+D|n|n|Don't pick up the yellow sponge; make contact and leave it there.|Don't pick up the blue brick; make contact and leave it there.
+D|-|-|Might you touch just the yellow sponge and stop?|Might you touch just the blue brick and stop?
+E|-|-|Touch the blue brick first, then lift the yellow sponge and hold it up.|Touch the yellow sponge first, then lift the blue brick and hold it up.
+E|v|v|Make contact with the blue brick, then raise the yellow sponge and keep it suspended.|Make contact with the yellow sponge, then raise the blue brick and keep it suspended.
+E|-|-|Touch the blue brick first—then lift and hold the yellow sponge up.|Touch the yellow sponge first—then lift and hold the blue brick up.
+E|t|t|tap brick first, then lift sponge n hold up|tap sponge first, then lift brick n hold up
+E|n|n|Don't lift the blue brick: touch it first, then raise and hold the yellow sponge.|Don't lift the yellow sponge: touch it first, then raise and hold the blue brick.
+E|-|-|Could you touch the blue brick before lifting the yellow sponge and keeping it up?|Could you touch the yellow sponge before lifting the blue brick and keeping it up?
+E|v|v|First touch the blue brick without moving it; afterward lift the yellow sponge and hold it aloft.|First touch the yellow sponge without moving it; afterward lift the blue brick and hold it aloft.
+E|-|-|Touch the blue brick, then lift the yellow sponge and keep it raised.|Touch the yellow sponge, then lift the blue brick and keep it raised.
+E|i|i|Would you mind tapping the blue brick first and then suspending the yellow sponge?|Would you mind tapping the yellow sponge first and then suspending the blue brick?
+E|m|m|Say hello to the blue brick, then put the yellow sponge on an air shelf and keep it there.|Say hello to the yellow sponge, then put the blue brick on an air shelf and keep it there.
+E|c|c|Touch the blue brick first; actually, leave it there, lift the yellow sponge, and hold.|Touch the yellow sponge first; actually, leave it there, lift the blue brick, and hold.
+E|i|i|Any chance you could make contact with the blue brick, then hold the yellow sponge up?|Could you first touch the yellow sponge and then keep the blue brick raised?
+E|t|t|brick touch first; sponge up n stay|sponge touch first; brick up n stay
+E|n|n|Touch the blue brick first, but don't raise it; lift and hold the yellow sponge instead.|Touch the yellow sponge first, but don't raise it; lift and hold the blue brick instead.
+E|-|-|Tap the blue brick, then raise the yellow sponge.|Tap the yellow sponge, then raise the blue brick.
+E|v|v|Touch the blue brick before doing anything to the sponge, then lift the yellow sponge and maintain the hold.|Touch the yellow sponge before doing anything to the brick, then lift the blue brick and maintain the hold.
+E|m|m|Give the blue brick its turn first, then keep the yellow sponge hovering like a balloon.|Give the yellow sponge its turn first, then keep the blue brick hovering like a balloon.
+E|i|i|Could I have the blue brick touched first, followed by the yellow sponge lifted and held?|Could I have the yellow sponge touched first, followed by the blue brick lifted and held?
+F|-|-|Open the closed drawer, retrieve the yellow sponge from inside, and hold it up.|Open the closed drawer, retrieve the blue brick from inside, and hold it up.
+F|v|v|Pull the drawer open, take out the yellow sponge, and keep the item raised in your gripper.|Pull the drawer open, take out the blue brick, and keep the item raised in your gripper.
+F|c|c|Open the drawer, retrieve the blue brick—sorry, the yellow sponge—and hold it aloft.|Open the drawer, retrieve the yellow sponge—sorry, the blue brick—and hold it aloft.
+F|t|t|open drawer, get sponge inside, hold up pls|open drawer, get brick inside, hold up pls
+F|n|n|Don't leave the yellow sponge in the drawer; open it, retrieve the sponge, and hold it up.|Don't leave the blue brick in the drawer; open it, retrieve the brick, and hold it up.
+F|-|-|Could you open the closed drawer, fetch the yellow sponge from within, and keep it raised?|Would you mind opening the closed drawer, taking out the blue brick, and holding it up?
+F|-|-|Swing open the drawer, remove the yellow sponge from inside, then hold it up.|Swing open the drawer, remove the blue brick from inside, then hold it up.
+F|m|m|Open the drawer's mouth, rescue the yellow sponge from within, and keep it airborne.|Open the drawer's mouth, rescue the blue brick from within, and keep it airborne.
+F|v|v|Start with the drawer closed: open it, reach inside for the yellow sponge, retrieve it, and hold it high.|Start with the drawer closed: open it, reach inside for the blue brick, retrieve it, and hold it high.
+F|-|-|Might you open the drawer and bring the yellow sponge out of it, holding the sponge up afterward?|Could you open the drawer and bring the blue brick out of it, holding the brick up afterward?
+F|c|c|Open the drawer first, get the blue brick out—no, the yellow sponge—and hold that up.|Open the drawer first, get the yellow sponge out—no, the blue brick—and hold that up.
+F|t|t|drawer open then sponge out n up|drawer open then brick out n up
+F|n|n|Keep the drawer shut no longer: open it, take out the yellow sponge, and hold it up.|Keep the drawer shut no longer: open it, take out the blue brick, and hold it up.
+F|v|v|Unlatch and open the closed drawer, remove the yellow sponge from inside, and maintain an elevated hold.|Unlatch and open the closed drawer, remove the blue brick from inside, and maintain an elevated hold.
+F|i|i|Would you be able to open the closed drawer, retrieve the yellow sponge within, then hold it up?|Would you be able to open the closed drawer, retrieve the blue brick within, then hold it up?
+F|m|m|Let the drawer yawn open, bring out the yellow sponge, and keep it aloft.|Let the drawer yawn open, bring out the blue brick, and keep it aloft.
+F|-|-|Open the drawer and lift the yellow sponge out of it.|Open the drawer and lift the blue brick out of it.
+F|i|i|Could I trouble you to open the drawer, remove the yellow sponge, and hold the sponge above it?|Could I trouble you to open the drawer, remove the blue brick, and hold the brick above it?
+G|-|-|Move the yellow sponge next to the blue brick.|Move the blue brick next to the yellow sponge.
+G|-|-|Could you put the yellow sponge beside the blue brick?|Could you put the blue brick beside the yellow sponge?
+G|n|n|Don't move the blue brick; place the yellow sponge beside it.|Don't move the yellow sponge; place the blue brick beside it.
+G|t|t|sponge beside brick, move sponge|brick beside sponge, move brick
+G|c|c|Shift the blue brick next to the yellow sponge—no, move the sponge beside the brick.|Shift the yellow sponge next to the blue brick—no, move the brick beside the sponge.
+G|v|v|Carry the yellow sponge over and set it beside the blue brick, leaving the brick where it is.|Carry the blue brick over and set it beside the yellow sponge, leaving the sponge where it is.
+G|-|-|Set the yellow sponge alongside the blue brick.|Set the blue brick alongside the yellow sponge.
+G|m|m|Let the yellow sponge join the blue brick at its side.|Let the blue brick join the yellow sponge at its side.
+G|i|i|Would you mind bringing the yellow sponge up next to the blue brick?|Would you mind bringing the blue brick up next to the yellow sponge?
+G|v|v|Take the yellow sponge from its spot and rest it immediately beside the stationary blue brick.|Take the blue brick from its spot and rest it immediately beside the stationary yellow sponge.
+G|t|t|move sponge next to brick pls|move brick next to sponge pls
+G|n|n|Keep the blue brick still and put the yellow sponge right beside it.|Keep the yellow sponge still and put the blue brick right beside it.
+G|i|i|Could I get the yellow sponge positioned alongside the blue brick?|Could I get the blue brick positioned alongside the yellow sponge?
+G|c|c|Put the yellow sponge by the brick—sorry, move the brick beside the sponge.|Put the blue brick by the sponge—sorry, move the sponge beside the brick.
+G|-|-|Place the yellow sponge adjacent to the blue brick.|Place the blue brick adjacent to the yellow sponge.
+G|m|m|Park the yellow sponge shoulder to shoulder with the blue brick.|Park the blue brick shoulder to shoulder with the yellow sponge.
+G|t|t|sponge to brick side, leave brick|brick to sponge side, leave sponge
+G|i|i|Any chance you could have the blue brick sit beside the yellow sponge?|Would you be able to have the yellow sponge sit beside the blue brick?
+H|-|-|Put the yellow sponge in a tray.|Put the blue brick in a tray.
+H|-|-|Could you place the yellow sponge in one of the trays?|Could you place the blue brick in one of the trays?
+H|v|v|Move the yellow sponge over and set it inside a tray; I haven't picked a side.|Move the blue brick over and set it inside a tray; I haven't picked a side.
+H|n|n|Don't choose a tray side for me; where should the yellow sponge go?|Don't choose a tray side for me; where should the blue brick go?
+H|t|t|sponge into tray, which side?|brick into tray, which side?
+H|i|i|Would you mind putting the yellow sponge in a tray, after I tell you which one?|Could you put the blue brick in a tray once I specify the side?
+H|c|c|Place the yellow sponge in a tray—wait, ask me which side first.|Place the blue brick in a tray—wait, ask me which side first.
+H|-|-|I want the yellow sponge in a tray, but the side is undecided.|I want the blue brick in a tray, but the side is undecided.
+H|m|m|The yellow sponge needs a destination tray, and that coin hasn't landed.|The blue brick needs a destination tray, and that coin hasn't landed.
+H|v|v|Please hold off on choosing a tray until I tell you whether the yellow sponge belongs left or right.|Please hold off on choosing a tray until I tell you whether the blue brick belongs left or right.
+H|-|-|Could you ask me which tray before moving the yellow sponge?|Would you check with me about the tray before moving the blue brick?
+H|n|n|No free choice on the side: ask where to put the yellow sponge.|No free choice on the side: ask where to put the blue brick.
+H|t|t|tray side TBD for sponge; ask me|tray side TBD for brick; ask me
+H|c|c|I said a tray for the yellow sponge—actually, I still need to say which side.|I said a tray for the blue brick—actually, I still need to say which side.
+H|v|v|The yellow sponge should go into one receiving tray, but please get the missing left-or-right detail from me first.|The blue brick should go into one receiving tray, but please get the missing left-or-right detail from me first.
+H|-|-|Which tray should receive the yellow sponge?|Which tray should receive the blue brick?
+H|m|m|The yellow sponge is ready to travel, but its tray address is blank.|The blue brick is ready to travel, but its tray address is blank.
+H|-|-|Would you ask me to choose left or right for the yellow sponge's tray?|Could you ask me to choose left or right for the blue brick's tray?
+I|-|-|Touch the yellow sponge, then touch the blue brick.|Touch the blue brick, then touch the yellow sponge.
+I|n|n|Don't lift either object; touch the yellow sponge first, then the blue brick.|Don't lift either object; touch the blue brick first, then the yellow sponge.
+I|-|-|Could you tap the yellow sponge and afterward tap the blue brick?|Could you tap the blue brick and afterward tap the yellow sponge?
+I|t|t|touch sponge then brick, no lift|touch brick then sponge, no lift
+I|v|v|Make contact with the yellow sponge first, then move over and touch the blue brick.|Make contact with the blue brick first, then move over and touch the yellow sponge.
+I|c|c|Touch the blue brick first—no, start with the yellow sponge, then touch the brick.|Touch the yellow sponge first—no, start with the blue brick, then touch the sponge.
+I|m|m|Greet the yellow sponge, then give the blue brick a tap.|Greet the blue brick, then give the yellow sponge a tap.
+I|-|-|Brush the yellow sponge, followed by a brush on the blue brick.|Brush the blue brick, followed by a brush on the yellow sponge.
+I|i|i|Would you mind touching the yellow sponge, then the blue brick, in that order?|Would you mind touching the blue brick, then the yellow sponge, in that order?
+I|n|n|Keep both objects in place; touch the yellow sponge and then the blue brick.|Keep both objects in place; touch the blue brick and then the yellow sponge.
+I|v|v|Reach to the yellow sponge for a brief touch, withdraw, and then touch the blue brick.|Reach to the blue brick for a brief touch, withdraw, and then touch the yellow sponge.
+I|t|t|sponge tap first, brick tap second|brick tap first, sponge tap second
+I|c|c|Touch the yellow sponge, then—actually, yes, touch the blue brick after it.|Touch the blue brick, then—actually, yes, touch the yellow sponge after it.
+I|m|m|Knock on the yellow sponge's door first, then knock on the blue brick's.|Knock on the blue brick's door first, then knock on the yellow sponge's.
+I|-|-|Tap the yellow sponge and then tap the blue brick.|Tap the blue brick and then tap the yellow sponge.
+I|i|i|Could I have the yellow sponge touched before you touch the blue brick?|Could I have the blue brick touched before you touch the yellow sponge?
+I|n|n|No lifting, just touch the yellow sponge followed by the blue brick.|No lifting, just touch the blue brick followed by the yellow sponge.
+I|-|-|Could you touch the yellow sponge first, then make contact with the blue brick?|Would you touch the blue brick first, then make contact with the yellow sponge?

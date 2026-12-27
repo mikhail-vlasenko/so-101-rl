@@ -152,18 +152,9 @@ def collect(policy: Policy, codes: Tensor, omit: int, seed: int, n: int, beta: f
     )
 
 
-def fit(job: Job):
-    torch.set_num_threads(1)
-    start = monotonic()
-    cfg = GRID[job.name]
-    policy = Policy(cfg, job.seed)
-    if cfg.language == "slots":
-        codes = slots()[:, None].expand(-1, cfg.size, -1)
-    else:
-        codes = features()
-        if cfg.language != "raw":
-            reader = probe.load(cfg.language, job.seed, job.omit, cfg.size)
-            policy.encoder.load_state_dict(reader.encoder.state_dict())
+def optimize(policy: Policy, codes: Tensor, seed: int, omit: int):
+    """Train a prepared policy with the common corrective imitation schedule."""
+    cfg = policy.cfg
     opt = torch.optim.AdamW(
         [
             {
@@ -175,8 +166,8 @@ def fit(job: Job):
         ],
         lr=0.003,
     )
-    rng = torch.Generator().manual_seed(job.seed)
-    demo = collect(policy, codes, job.omit, job.seed * 1000, WORLDS * 2, 1.0)
+    rng = torch.Generator().manual_seed(seed)
+    demo = collect(policy, codes, omit, seed * 1000, WORLDS * 2, 1.0)
     for r in range(ROUNDS):
         rate = 0.003 * min(1.0, 2 * (1 - r / ROUNDS))
         opt.param_groups[0]["lr"] = rate
@@ -184,9 +175,7 @@ def fit(job: Job):
         data = (
             demo
             if r == 0
-            else collect(
-                policy, codes, job.omit, job.seed * 1000 + r, WORLDS, max(0.0, 0.45 - r * 0.08)
-            )
+            else collect(policy, codes, omit, seed * 1000 + r, WORLDS, max(0.0, 0.45 - r * 0.08))
         )
         policy.train()
         for u in range(UPDATES):
@@ -207,6 +196,21 @@ def fit(job: Job):
             loss.backward()
             torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0, error_if_nonfinite=True)
             opt.step()
+
+
+def fit(job: Job):
+    torch.set_num_threads(1)
+    start = monotonic()
+    cfg = GRID[job.name]
+    policy = Policy(cfg, job.seed)
+    if cfg.language == "slots":
+        codes = slots()[:, None].expand(-1, cfg.size, -1)
+    else:
+        codes = features()
+        if cfg.language != "raw":
+            reader = probe.load(cfg.language, job.seed, job.omit, cfg.size)
+            policy.encoder.load_state_dict(reader.encoder.state_dict())
+    optimize(policy, codes, job.seed, job.omit)
     seconds = round(monotonic() - start, 3)
     torch.save({"actor": policy.state_dict(), "seconds": seconds}, job.path)
     return job.run, seconds

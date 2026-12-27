@@ -1,0 +1,172 @@
+472cfff79033e0194ccc3933c9bfeb2712e334fc2cb96736ccdead81dc2c706d
+472c makes me a retired bus clerk covering maths club, fff7 gives me brisk register and terse tally notes, 9033 brings long conditional sentences and polite hints, e019 favours solid geometry vocabulary, and c706 lends me the idiom by my reckoning and a habit of correcting myself with make that.
+A|i|i|I could do with the sponge kept up in the air.|I could do with the brick kept up in the air.
+A|int|int|Need yellow held up pls, no setting down.|Need blue held up pls, no setting down.
+A|iv|iv|If the back row is to count the faces, I'll need the scrubber raised and kept there.|If the back row is to count the faces, I'll need the parallelepiped raised and kept there.
+A|ic|ic|I'd like the blue one, make that the yellow one, kept off the table in your grip.|I'd like the yellow one, make that the blue one, kept off the table in your grip.
+A|i|i|How about keeping the sponge up at eye level?|How about keeping the brick up at eye level?
+A|inv|inv|The children need the scrubber up in your grasp for a while, so don't let go.|The children need the parallelepiped up in your grasp for a while, so don't let go.
+A|it|it|Wanted for sums, yellow one held up steady pls.|Wanted for sums, blue one held up steady pls.
+A|i|i|A nice steady hold on the raised sponge would suit me fine.|A nice steady hold on the raised brick would suit me fine.
+A|iv|iv|By my reckoning we can start as soon as you've got the scrubber up and you're holding it still.|By my reckoning we can start as soon as you've got the parallelepiped up and you're holding it still.
+A|-|ct|Keep the yellow sponge suspended, please.|Blue down, sorry, up & held.
+A|cv|-|Pick up the brick, no, the sponge, and keep your grip while I read these out.|Raise the blue block and hold steady.
+A|t|iv|Scrubber up + stay put.|It would help if you kept the brick in the air till the last child has had a look.
+A|nv|-|Don't put the sponge back down once you've lifted it.|Hold the parallelepiped up for the group, please.
+A|-|c|Lift and keep hold of the yellow one above the desk.|Get the sponge, I mean the brick, up and keep it there.
+A|iv|t|I'd be glad of a hand keeping the scrubber raised while we do the estimates.|Hold blue up pls.
+A|t|nv|Sponge up, keep grip.|Lift that solid blue one for me and don't lower it when the bell goes.
+A|c|i|Hold the yellow one low, make that high, and keep it there.|Could we have the parallelepiped suspended in your grasp for a minute?
+A|-|v|Raise the porous one and hold it clear of the surface.|Take the brick up to a height the little ones can see and keep it at that height.
+B|-|-|Pop the sponge in the left tray.|Pop the sponge in the right tray.
+B|ct|ct|Yellow to right, correction left tray.|Yellow to left, correction right tray.
+B|iv|iv|We'd be ready to count if the scrubber were in the tray on the left.|We'd be ready to count if the scrubber were in the tray on the right.
+B|n|n|No brick please, just put the sponge in the left tray.|No brick please, just put the sponge in the right tray.
+B|t|t|Left tray for scrubber pls.|Right tray for scrubber pls.
+B|v|v|When you get to the yellow one, could you settle it inside the left tray for me?|When you get to the yellow one, could you settle it inside the right tray for me?
+B|c|c|Into the left tray with the brick, sorry, the sponge.|Into the right tray with the brick, sorry, the sponge.
+B|in|in|I need the scrubber in the left tray, not the right.|I need the scrubber in the right tray, not the left.
+B|-|-|File the sponge in the tray to your left.|File the sponge in the tray to your right.
+B|t|iv|Yellow in L tray.|It'll save us a trip round the table if you put the sponge into the right tray.
+B|i|-|The tray on the left is short one sponge.|Slide the yellow piece into the right-hand tray.
+B|cv|t|I've given you the wrong side for the scrubber, make that inside the left tray.|Scrubber to R tray thx.
+B|-|nc|Put the washing-up sponge in the left-hand tray, would you?|Left tray, I beg your pardon, right tray for the sponge, don't use the left.
+B|nv|i|Please don't leave the yellow one on the rim when you put it in the left tray.|I'd like the scrubber tucked inside the tray on the right.
+B|i|v|How about the scrubber in the left tray for a start?|Take the sponge over to the right and see that it lands inside the tray there.
+B|-|t|Can you place the sponge inside that tray on the left?|Right tray gets yellow pls.
+B|v|-|For the second lot of sums, move the yellow sponge into the tray we've got on the left.|Deposit the scrubber in the right tray.
+B|t|c|Scrubber into left tray asap.|Put the blue one, make that the yellow one, in the right tray.
+C|i|i|By my reckoning the brick belongs inside the left tray.|By my reckoning the brick belongs inside the right tray.
+C|nv|nv|Don't miss the tray on the left when you drop the blue block in.|Don't miss the tray on the right when you drop the blue block in.
+C|t|t|Parallelepiped in L tray.|Parallelepiped in R tray.
+C|cv|cv|I said the right tray for the brick but I meant put it in the left.|I said the left tray for the brick but I meant put it in the right.
+C|-|-|Would you put the blue solid into the tray at left?|Would you put the blue solid into the tray at right?
+C|iv|iv|If we're going to use the old tally sheet, I'll want the parallelepiped in the left tray.|If we're going to use the old tally sheet, I'll want the parallelepiped in the right tray.
+C|ct|ct|Sponge, scratch that, brick to left tray pls.|Sponge, scratch that, brick to right tray pls.
+C|n|n|Set the brick inside the left tray without moving the sponge.|Set the brick inside the right tray without moving the sponge.
+C|-|-|In the left tray with that parallelepiped, please.|In the right tray with that parallelepiped, please.
+C|v|t|Could you pick out the blue one and put it in the tray that's on the left?|Brick into right tray ta.
+C|i|c|The left tray could do with that blue block in it.|Put the parallelepiped on the right tray, more precisely inside it.
+C|t|iv|Left tray, blue in.|It would be a help to have the brick in the tray to the right before they come in.
+C|-|n|Transfer the parallelepiped to the left-hand tray.|Don't use the left tray for the blue one, use the right.
+C|c|-|Send the brick to the right, make that into the left tray.|Tuck the block inside the tray on your right.
+C|nv|i|When you put the parallelepiped in the left tray please don't leave a corner sticking out.|Shall we have the blue brick in the right tray this time?
+C|t|v|Blue brick to L tray pls.|Take the parallelepiped and put it in the tray to the right while I sort these pencils.
+C|-|ct|Lay the brick in the left tray for me.|Left, oops R tray for blue.
+C|iv|-|I'd be much obliged if you'd get the blue solid into the tray on the left.|Into the right tray goes the parallelepiped, please.
+D|t|t|One tap yellow pls.|One tap blue pls.
+D|-|-|Just touch the scrubber.|Just touch the parallelepiped.
+D|nv|nv|Make contact with the sponge and don't pick it up when you do.|Make contact with the brick and don't pick it up when you do.
+D|c|c|Tap the blue one, sorry, just tap the yellow one.|Tap the yellow one, sorry, just tap the blue one.
+D|i|i|A light touch on the sponge would do nicely.|A light touch on the brick would do nicely.
+D|v|v|As soon as I finish the register, would you give the scrubber a single tap and stop there?|As soon as I finish the register, would you give the parallelepiped a single tap and stop there?
+D|nt|nt|Touch only, yellow, no grab.|Touch only, blue, no grab.
+D|c|c|Lift the sponge, I mean just touch it.|Lift the brick, I mean just touch it.
+D|iv|iv|I'd like one touch on the scrubber so the children can tell which one I mean.|I'd like one touch on the parallelepiped so the children can tell which one I mean.
+D|-|it|Give the yellow sponge a little pat, please.|Need blue tapped once.
+D|cv|-|I was going to say pick up the scrubber but just a tap will do.|Touch a corner of the brick and leave it there.
+D|t|nv|Sponge tap only thx.|Don't shift the parallelepiped when you touch it for me.
+D|i|c|How about one quick dab on the yellow one?|Just touch the sponge, make that the block.
+D|n|v|Touch the sponge without taking hold.|For the exercise where we count edges, tap the blue brick once and leave it at that.
+D|-|t|Brush the surface of the scrubber lightly.|Parallelepiped, quick tap pls.
+D|v|i|Could you touch the yellow piece just once while they watch your hand?|One little pat on the brick is all I need.
+D|ct|-|Grab, correction tap only, sponge.|Give the blue one a gentle touch.
+D|in|cv|I'd like the scrubber touched and nothing more.|I put down two taps for the parallelepiped, sorry, give it just one.
+E|t|t|Tap blue then hold yellow up pls.|Tap yellow then hold blue up pls.
+E|v|v|Once you've touched the parallelepiped, lift the scrubber and keep it raised.|Once you've touched the scrubber, lift the parallelepiped and keep it raised.
+E|n|n|Don't lift the sponge and hold it up until you've tapped the brick.|Don't lift the brick and hold it up until you've tapped the sponge.
+E|iv|iv|I'd like a touch on blue followed by yellow held up where we can see it.|I'd like a touch on yellow followed by blue held up where we can see it.
+E|ct|ct|Tap sponge, sorry brick, then sponge up & held.|Tap brick, sorry sponge, then brick up & held.
+E|v|v|Start by touching the parallelepiped and finish by holding the scrubber up for the class.|Start by touching the scrubber and finish by holding the parallelepiped up for the class.
+E|nv|nv|Just tap the blue one, don't lift that one, then raise the yellow one and keep hold.|Just tap the yellow one, don't lift that one, then raise the blue one and keep hold.
+E|c|c|Hold up the sponge after two taps, make that one tap, on the brick.|Hold up the brick after two taps, make that one tap, on the sponge.
+E|i|i|Could we have a tap on the parallelepiped first and the scrubber kept up in the air second?|Could we have a tap on the scrubber first and the parallelepiped kept up in the air second?
+E|-|v|Touch blue before holding yellow up.|When the sponge has had a little tap from you, get the brick up and keep it there.
+E|v|t|Give the brick a pat, then pick up the sponge and keep it in your grasp above the desk.|Scrubber touch first, parallelepiped up steady pls.
+E|it|nv|Need blue tapped then yellow held high.|Don't mix up the order, touch the yellow piece and then keep the blue piece raised.
+E|cv|-|After touching the parallelepiped put the scrubber down, sorry, lift it and keep it up.|Tap the sponge before raising and holding the brick.
+E|nv|i|No grabbing the brick, just touch it and then hold the sponge up for me.|How about a pat on yellow followed by a steady hold on blue up in the air?
+E|t|cv|Parallelepiped tap then scrubber up, keep grip.|Touch the brick first, no, touch the sponge first and then lift the brick and hold it there.
+E|iv|t|It'd help if you could keep the yellow one raised after you've made contact with the blue one.|Yellow tap, blue lift + hold.
+E|-|v|Tap the block and then hold up the sponge.|Before you raise the parallelepiped and keep it in view up there, please touch the scrubber.
+E|v|-|Would you first touch the parallelepiped and then keep the scrubber up while we do a show of hands?|Give the sponge a tap then hold the blue one high.
+F|v|v|Open the drawer, take the sponge out and hold it up for us.|Open the drawer, take the brick out and hold it up for us.
+F|nt|nt|Drawer open pls, scrubber out & held up, no putting down.|Drawer open pls, parallelepiped out & held up, no putting down.
+F|iv|iv|The yellow one's shut in the drawer and I'd like you to open it up and hold that piece up here for me.|The blue one's shut in the drawer and I'd like you to open it up and hold that piece up here for me.
+F|c|c|Pull the drawer open and hold up the brick, make that the sponge, from inside.|Pull the drawer open and hold up the sponge, make that the brick, from inside.
+F|t|t|Open drawer, lift yellow out + keep up.|Open drawer, lift blue out + keep up.
+F|nv|nv|Don't leave the scrubber shut away, open the drawer and bring the scrubber out and hold it high.|Don't leave the parallelepiped shut away, open the drawer and bring the parallelepiped out and hold it high.
+F|v|v|Would you hold up the sponge that's inside the drawer once you've slid the drawer open?|Would you hold up the brick that's inside the drawer once you've slid the drawer open?
+F|ct|ct|Open drawer, blue, oops yellow out and held high pls.|Open drawer, yellow, oops blue out and held high pls.
+F|i|i|How about opening that drawer and holding up the scrubber from in there?|How about opening that drawer and holding up the parallelepiped from in there?
+F|v|t|Pull out the drawer far enough to get the sponge out and keep the sponge raised for the back row.|Open drawer & hold up brick inside pls.
+F|i|nv|I'd be glad of the yellow one held high out of that drawer once you open it.|Open the drawer and raise the blue piece out of it, don't lower the piece again.
+F|t|iv|Drawer open, scrubber out, hold high.|I could do with a look at the parallelepiped so I'd like you to open the drawer and hold it up out of there.
+F|cv|-|Open the drawer for the sponge and hand it over, I mean hold it up yourself once it's out.|Slide open the drawer and hold up the brick from within.
+F|nv|ct|Open the drawer but don't just leave the yellow one in there, lift it out and keep it raised.|Drawer open then sponge, correction brick, out + held up.
+F|-|v|Get the drawer open and hold up the scrubber from inside.|The blue block's in the drawer so pull the drawer open, fetch the block out and keep it up in the air.
+F|it|c|Need drawer opened & sponge from inside held up.|Open the drawer and hold the parallelepiped from it low, make that high.
+F|v|i|Can you open up the drawer where the yellow piece is kept and hold that piece up clear of the drawer?|Could we have the drawer opened and the brick lifted out and kept up?
+F|t|v|Open drawer pls, hold up scrubber out of there.|For the last problem, slide the drawer open and take out the parallelepiped to hold up till we're done.
+G|n|n|Don't move the brick, put the sponge beside it.|Don't move the sponge, put the brick beside it.
+G|t|t|Shift yellow next to blue pls.|Shift blue next to yellow pls.
+G|cv|cv|Put the scrubber behind the parallelepiped, sorry, I meant alongside the parallelepiped.|Put the parallelepiped behind the scrubber, sorry, I meant alongside the scrubber.
+G|-|-|Over by the brick is where to put the sponge, right next to it.|Over by the sponge is where to put the brick, right next to it.
+G|i|i|I'd like the yellow one moved up beside the blue one.|I'd like the blue one moved up beside the yellow one.
+G|nv|nv|Leave the parallelepiped where it is and set the scrubber next to it, not on top.|Leave the scrubber where it is and set the parallelepiped next to it, not on top.
+G|ct|ct|Move blue, oops yellow, alongside blue.|Move yellow, oops blue, alongside yellow.
+G|iv|iv|It would help with the comparison if you'd bring the sponge over to sit beside the brick.|It would help with the comparison if you'd bring the brick over to sit beside the sponge.
+G|-|-|Park the scrubber alongside the parallelepiped.|Park the parallelepiped alongside the scrubber.
+G|t|v|Sponge across to brick, side by side.|Keeping the yellow one in place, would you set the blue block down next to it for me?
+G|im|-|The scrubber needs to come over and keep the parallelepiped company right beside it.|Slide the brick up beside the sponge.
+G|v|ct|Take the yellow piece along to where the blue one is and set the yellow down beside the blue.|Scrubber stays, blue behind, make that beside scrubber.
+G|c|in|Set the sponge on the brick, I beg your pardon, beside the brick.|I want the brick moved next to the sponge without disturbing the sponge.
+G|-|t|Place the scrubber immediately beside the parallelepiped.|Blue over next to yellow thx.
+G|nv|i|Don't bring the block over here, take the sponge to the block and put the sponge next to it.|How about moving the parallelepiped into the spot alongside the scrubber?
+G|t|v|Move yellow beside blue asap.|Could you take the brick to the sponge and leave the brick right by its side while we measure?
+G|iv|-|For what I've got in mind I'd need the scrubber shifted next to the parallelepiped.|Bring the blue piece over beside the yellow.
+G|-|m|Put the sponge flush alongside the brick.|Give the parallelepiped a new home right next door to the scrubber.
+H|v|v|I thought I'd marked which tray to put the sponge in, could you get the sponge into the proper tray?|I thought I'd marked which tray to put the brick in, could you get the brick into the proper tray?
+H|t|t|Yellow to assigned tray pls.|Blue to assigned tray pls.
+H|n|n|Put the scrubber in the correct tray, don't guess.|Put the parallelepiped in the correct tray, don't guess.
+H|c|c|Put the brick, make that the sponge, into the tray.|Put the sponge, make that the brick, into the tray.
+H|-|-|Would you set the yellow piece in its tray?|Would you set the blue piece in its tray?
+H|int|int|Need scrubber in tray, no guessing side.|Need parallelepiped in tray, no guessing side.
+H|v|v|When you put the sponge away, please see that it goes into the tray I've got in mind.|When you put the brick away, please see that it goes into the tray I've got in mind.
+H|ct|ct|Yellow onto, correction into, tray.|Blue onto, correction into, tray.
+H|i|i|The scrubber ought to be in the designated tray by now.|The parallelepiped ought to be in the designated tray by now.
+H|t|iv|Sponge into tray ta.|I'd be grateful if the block could go into the tray for our group before the others arrive.
+H|-|n|Pop the scrubber into the proper tray for me.|Don't leave the blue one out, put it in its tray.
+H|iv|t|I need the yellow one in a particular tray and I've forgotten to tell you which.|Parallelepiped to usual tray pls.
+H|nc|-|Put the sponge by the tray, no, inside the tray.|Take the brick over and put it in the tray for this round.
+H|i|cv|Could we have the scrubber in the tray we're meant to use?|I said on the table but I meant put the blue one in the tray.
+H|v|it|Please move the sponge into the tray that goes with the number I've drawn.|Need brick in correct tray.
+H|t|i|Yellow into proper tray thx.|By my reckoning it's time the parallelepiped went in its tray.
+H|in|v|I'd like the sponge in its allotted tray, no improvising.|Can you deposit the brick in the tray we're using for today's first set of sums?
+H|-|ct|Set the scrubber down inside the required tray.|Sponge, sorry blue block to tray pls.
+I|t|t|Tap yellow then blue pls.|Tap blue then yellow pls.
+I|nv|nv|Touch the sponge first and the brick next, don't lift either.|Touch the brick first and the sponge next, don't lift either.
+I|i|i|How about a tap on the scrubber followed by one on the parallelepiped?|How about a tap on the parallelepiped followed by one on the scrubber?
+I|c|c|Touch blue first, sorry, yellow first and blue second.|Touch yellow first, sorry, blue first and yellow second.
+I|v|v|When you finish tapping the sponge, go straight on to tapping the brick for me.|When you finish tapping the brick, go straight on to tapping the sponge for me.
+I|nt|nt|Scrubber then parallelepiped, taps only no lifts.|Parallelepiped then scrubber, taps only no lifts.
+I|-|-|Give the brick a tap after touching the sponge.|Give the sponge a tap after touching the brick.
+I|iv|iv|It would suit my tally if you touched the yellow one and then touched the blue one.|It would suit my tally if you touched the blue one and then touched the yellow one.
+I|ct|ct|Tap parallelepiped, scratch that, tap scrubber then parallelepiped.|Tap scrubber, scratch that, tap parallelepiped then scrubber.
+I|-|iv|Touch the sponge before you touch the block.|I'd like two touches in all with the blue one getting the first and the yellow one the second.
+I|t|nv|Yellow tap, blue tap in that order.|Please don't pick anything up as you touch the parallelepiped and then the scrubber.
+I|v|c|Starting with the scrubber and finishing with the parallelepiped, give each a light tap as I count.|Touch the brick last, I mean first, then touch the sponge.
+I|n|t|Tap the sponge then the brick without lifting either.|Blue then yellow, one tap apiece pls.
+I|i|-|One pat on yellow and another on blue in that order would do me.|Touch the parallelepiped followed by the scrubber.
+I|cv|it|I had the block down first but make that a touch on the sponge and then one on the block.|Need brick tapped before sponge tap.
+I|t|v|Scrubber 1st, parallelepiped 2nd, touch each.|Once you've made contact with the blue piece, do the same with the yellow piece please.
+I|iv|-|Could we have a tap on the sponge to start us off and a tap on the brick to finish?|Pat the brick first and the sponge next.
+I|-|nc|Touch yellow and then give blue a tap.|Tap the scrubber, no, tap the parallelepiped then the scrubber, no lifting.
+J|n|n|Hold the sponge up, don't just tap it.|Just tap the sponge, don't hold it up.
+J|ct|ct|Yellow touch only, correction lift + hold up.|Yellow lift + hold up, correction touch only.
+J|in|in|I'd like the scrubber held up instead of just touched, no mere tap.|I'd like the scrubber just touched instead of held up, no more than a tap.
+J|nv|nv|When I say sponge, hold it up for me and don't settle for a touch.|When I say sponge, settle for a touch and don't hold it up for me.
+K|c|c|Touch the brick, make that hold it up.|Hold the brick up, make that touch it.
+K|nt|nt|Blue hold up pls, don't just tap.|Blue just tap pls, don't hold up.
+K|nv|nv|For the parallelepiped, don't stop at a tap, hold it up.|For the parallelepiped, stop at a tap, don't hold it up.
+K|in|in|It's the lift and hold up I want for the brick, not the quick touch.|It's the quick touch I want for the brick, not the lift and hold up.

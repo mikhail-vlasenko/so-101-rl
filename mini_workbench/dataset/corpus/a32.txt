@@ -1,0 +1,172 @@
+58b5911d296c74bad953bab7e3317d5f005d94aa77bedff625d55758dec9dc76
+58b5 picks a bassist messaging from a basement rehearsal, 911d gives her clipped lowercase texts with bursts of chatty full sentences, 296c leans on canary, cobalt and rack-room words, and 9dc76 brings dry little asides, occasional please and audible second thoughts.
+A|i|i|I need the scrubber in your grip above the table for a minute.|I need the cuboid in your grip above the table for a minute.
+A|in|in|The canary sponge needs to stay up in your grip, nowhere near the tabletop.|The cobalt brick needs to stay up in your grip, nowhere near the tabletop.
+A|i|i|It'd help to have the scourer hanging from your gripper.|It'd help to have the cuboid hanging from your gripper.
+A|it|it|need yellow foam up off the deck in ur grip|need blue block up off the deck in ur grip
+A|i|i|I could use the scrubber up where I can see it, still in your hand.|I could use the cuboid up where I can see it, still in your hand.
+A|in|in|We need the scrubber kept up in your grasp without setting it back down.|We need the cuboid kept up in your grasp without setting it back down.
+A|i|i|My preference is to have the yellow sponge raised and kept in your grip.|My preference is to have the blue brick raised and kept in your grip.
+A|iv|iv|The scourer is hard to see behind that cable, so it'd be good to have it up in your grip for a while.|The cuboid is hard to see behind that cable, so it'd be good to have it up in your grip for a while.
+A|i|i|Having the lemon sponge suspended in your gripper would give me some space.|Having the indigo block suspended in your gripper would give me some space.
+A|ct|v|lower the yellow sponge wait scratch that lift it n keep it up|Raise the blue solid block a bit and hang on to it there while I untangle the lead.
+A|n|t|Pick the scrubber up and don't let go.|cobalt brick off table + hold
+A|-|nc|Keep a grip on that honey-colored sponge once you've raised it.|Set the blue brick back down actually no, keep it raised in your grip.
+A|v|-|Lift the yellow sponge as if you're showing it to me and keep a grip on it until I come over.|Raise the cuboid and keep holding it there.
+A|t|i|grab foam sponge n hold above tabletop pls|Would be good to see some space between the cobalt brick and the table while you've got it in your grip.
+A|c|n|Lift the sponge and put it down, wait, just keep holding it up.|Don't bring the block back to the surface once you've picked it up.
+A|-|v|Give the scourer a lift and keep it up.|I have my hands on the tuning pegs, can you raise the blue block and keep a hold of it?
+A|iv|-|That yellow sponge is hidden from where I'm sitting and I'd like it up in your hand for a bit.|Suspend the blue brick in your grip.
+A|-|i|Pick up the yellow sponge and keep it above the table please.|A steady grip with the cuboid clear of the surface would be ideal right now.
+B|-|-|Set the scrubber down inside the tray to the left.|Set the scrubber down inside the tray to the right.
+B|n|n|Keep the scourer off the table by placing it inside the left-hand tray.|Keep the scourer off the table by placing it inside the right-hand tray.
+B|c|c|Put the yellow sponge by the tray, sorry, inside the one to the left.|Put the yellow sponge by the tray, sorry, inside the one to the right.
+B|t|t|lemon sponge in L bin pls|lemon sponge in R bin pls
+B|i|i|The yellow sponge belongs in the basin on the left for this.|The yellow sponge belongs in the basin on the right for this.
+B|n|n|Don't leave the scrubber loose, put it into the left receptacle.|Don't leave the scrubber loose, put it into the right receptacle.
+B|v|v|When you've got the yellow sponge, carry it to the left side and lower it into the tray there.|When you've got the yellow sponge, carry it to the right side and lower it into the tray there.
+B|-|-|Drop the scourer inside the left caddy.|Drop the scourer inside the right caddy.
+B|n|n|Put the yellow sponge into the left tray, nowhere else.|Put the yellow sponge into the right tray, nowhere else.
+B|v|t|Get the honey-colored sponge into the open tray on the left while I sort this pedal cable.|scrubber to right tray thx
+B|i|-|An empty tabletop would be nice, with the yellow sponge tucked into the tray leftward.|Park the sponge inside the righthand pan.
+B|-|ic|Bring the scrubber over to the left and set it inside that tray.|I'd like the right tray empty, wait, I actually need the yellow sponge inside it.
+B|c|v|Into the tray on the left goes the sponge, sorry, the yellow sponge specifically.|Can you take the yellow sponge off the worktop and put it in the tray over on the right so that I have space?
+B|t|n|foam to lft tray asap|No balancing on the lip, put the scrubber properly inside the right tray.
+B|-|i|Left-hand tray, sponge inside please.|The right tray is where I'd like the yellow sponge to end up.
+B|n|-|I said left. Put the yellow sponge in that tray and don't leave it sitting beside the tray.|Stow the scourer in the pan on the far right.
+B|iv|-|I'd like the sponge inside the tray on the left before I start messing with the amp again.|Can you deposit the yellow sponge in the right-side bin?
+B|-|c|Lay the scrubber in the left tray.|Move the foam sponge right of the tray, hang on, inside the tray on the right.
+C|-|-|Drop the cuboid into the tray on the left.|Drop the cuboid into the tray on the right.
+C|n|n|The blue brick goes inside the left bin, so don't leave it on the deck.|The blue brick goes inside the right bin, so don't leave it on the deck.
+C|t|t|cobalt block in lft pan plz|cobalt block in rt pan plz
+C|i|i|I'd rather have the cuboid sitting inside the tray on the left.|I'd rather have the cuboid sitting inside the tray on the right.
+C|c|c|Set the blue block beside, no, inside the left tray.|Set the blue block beside, no, inside the right tray.
+C|n|n|Don't put the cuboid on a rim. Lower it into the left basin.|Don't put the cuboid on a rim. Lower it into the right basin.
+C|v|v|Take the navy brick across to the left side and let it go once you've lowered it into that tray.|Take the navy brick across to the right side and let it go once you've lowered it into that tray.
+C|-|-|Tuck the blue brick into the lefthand caddy.|Tuck the blue brick into the righthand caddy.
+C|i|i|Inside the pan on the left is where I need the cuboid.|Inside the pan on the right is where I need the cuboid.
+C|t|v|left bin gets blue brick pls|Put the blue block in the open tray to your right and then get clear so I can see where it ended up.
+C|n|i|Don't keep the cuboid in your grip after lowering it into the tray to the left.|It'd suit me if the cobalt brick lived inside that tray on the right for now.
+C|iv|-|Could really use this spot clear, so I'd like the blue brick inside the dish on the left.|Slip the cuboid into the right tray.
+C|-|ct|Place the solid blue brick into the lefthand pan.|blue brick by right bin sry in right bin
+C|c|-|Move the blue block toward the left pan, I mean let it come to rest inside.|Get the cuboid fully inside the right-hand tub.
+C|-|n|Can you bring the blue block around and set it into the tray on the left?|In the tray at right with the blue brick, don't just push it up to the side.
+C|i|t|The blue brick's home for now is inside the tray on the left.|right tray for cuboid thx
+C|-|v|Fill the left tray with the cuboid, please.|When you're done carrying the cobalt block, set it in the tray on the right and leave it there.
+C|v|-|Get the blue brick over to the left, then set it down inside the tray once you're there.|In the right basin, set down the blue brick.
+D|-|-|Make brief contact with the scrubber, just a touch.|Make brief contact with the cuboid, just a touch.
+D|n|n|Don't shift the yellow sponge at all. Touch the top.|Don't shift the blue brick at all. Touch the top.
+D|c|c|Grip the scourer, actually just touch it.|Grip the cuboid, actually just touch it.
+D|it|it|need a lil tap on yellow sponge|need a lil tap on blue block
+D|n|n|Touch the scrubber once without picking it up.|Touch the cuboid once without picking it up.
+D|i|i|A light touch against the honey-colored sponge would do it.|A light touch against the cobalt brick would do it.
+D|v|v|Touch the sponge gently, then pull the gripper clear as soon as you make contact.|Touch the solid block gently, then pull the gripper clear as soon as you make contact.
+D|t|t|just touch scourer pls|just touch cuboid pls
+D|n|n|One touch on the yellow sponge, no lifting.|One touch on the blue brick, no lifting.
+D|n|v|Tap the scrubber but leave it exactly where it sits.|Touch the blue brick with the tip of your gripper and pull back when you feel it make contact.
+D|c|-|Push the sponge, hang on, make contact only.|Just give the corner of the cuboid a light touch.
+D|iv|t|I only need a little touch on the yellow sponge to check where the arm stops.|tap cobalt block once thx
+D|-|nc|Can you touch the edge of the yellow sponge please?|Grab the blue block, wait no, touch the side only.
+D|t|i|quick touch on scrubber ty|A tap on the blue brick is all I need from you.
+D|v|n|Bring the hand right up to the sponge, touch the face nearest you and back off.|Don't close the gripper on the cuboid. Just make contact.
+D|-|ct|Brush the top of the yellow sponge lightly with the gripper.|blue brick pinch sry just touch
+D|it|-|need you to touch sponge only rq|Could you tap the upper face of the cobalt brick?
+D|-|iv|Light contact at the scourer's corner please.|I need the blue block touched once so I can see the gripper get there from where I'm standing.
+E|-|-|Touch the cuboid first, then lift and hold the scrubber.|Touch the scrubber first, then lift and hold the cuboid.
+E|n|n|Don't lift the blue brick. Touch it first and then pick up the yellow sponge and keep it raised.|Don't lift the yellow sponge. Touch it first and then pick up the blue brick and keep it raised.
+E|c|c|Start by grabbing, sorry, tapping the cuboid, then raise the scourer and keep it up.|Start by grabbing, sorry, tapping the scourer, then raise the cuboid and keep it up.
+E|t|t|tap cobalt block then yellow sponge up n hold|tap yellow sponge then cobalt block up n hold
+E|iv|iv|What I'd like is a touch on the blue brick, and once that's done, the yellow sponge up in your grip.|What I'd like is a touch on the yellow sponge, and once that's done, the blue brick up in your grip.
+E|n|n|Tap the cuboid before moving over to pick up the scrubber. Don't set the scrubber back down.|Tap the scrubber before moving over to pick up the cuboid. Don't set the cuboid back down.
+E|v|v|Once you've made contact with the blue block, bring the yellow sponge up off the table and keep holding it there.|Once you've made contact with the yellow sponge, bring the blue block up off the table and keep holding it there.
+E|-|-|First touch the solid blue brick. Next, raise and hold the yellow sponge.|First touch the yellow sponge. Next, raise and hold the solid blue brick.
+E|t|t|touch cuboid 1st then lift + hold scourer|touch scourer 1st then lift + hold cuboid
+E|c|iv|Tap the blue block and then touch the sponge, wait, lift the sponge and keep it suspended.|I need a brush against the yellow sponge to start with, followed by the cobalt brick lifted and kept in your gripper.
+E|v|n|When you're done tapping the cuboid, get a grip on the scrubber and keep it raised while I walk back downstairs.|No raising the blue brick until you've briefly touched the yellow sponge. Once the brick is up, stay there and hold it.
+E|t|-|blue brick touch, yellow sponge raise n keep up pls|Make light contact with the scourer and follow that by lifting the cuboid and keeping it suspended.
+E|in|c|I need the blue brick touched first and the sponge held up next, without putting it back on the deck.|Touch the yellow sponge first and put the blue block in the tray, scratch that, raise the block and keep it in your grip.
+E|-|v|Lightly tap the indigo block before you pick up the lemon sponge and keep it up.|Give the yellow sponge a quick touch. When the gripper is clear, lift the blue block and hold it where I can see it.
+E|-|ct|After a quick touch on the cuboid, lift the scrubber and hold it off the surface.|tap sponge then drop block sry raise blue block n hold
+E|iv|-|It would help if the arm gave the blue brick a touch before holding the yellow sponge up for me.|First thing is a tap on the sponge. Then get the cuboid up and leave it in your grasp.
+E|n|t|Just touch the cobalt block, don't pick it up. Go for the sponge after that and keep it raised.|scourer needs touch 1st, cuboid lifted n held after
+E|v|i|Can you tap the blue brick and then lift that yellow sponge and keep a decent grip on it while it's off the deck?|It'd be good to see the sponge get a touch and then have the navy brick hanging in your grip.
+F|-|-|Open the drawer and take out the scrubber. Lift it up and hold it there.|Open the drawer and take out the cuboid. Lift it up and hold it there.
+F|n|n|Don't leave the scourer in the drawer. Pull the drawer open, lift the scourer out and keep it raised.|Don't leave the cuboid in the drawer. Pull the drawer open, lift the cuboid out and keep it raised.
+F|c|c|Open the drawer and touch, sorry, take out the yellow sponge and hold it up.|Open the drawer and touch, sorry, take out the blue brick and hold it up.
+F|t|t|open drawer get yellow sponge out n keep raised|open drawer get cobalt brick out n keep raised
+F|i|i|I need that scrubber held up out of the drawer once you've opened it.|I need that cuboid held up out of the drawer once you've opened it.
+F|n|n|Pull the drawer open, get the sponge up out of it and don't set it down.|Pull the drawer open, get the blue block up out of it and don't set it down.
+F|v|v|Slide the drawer open so you can get to the scrubber, then take it out and keep it raised in your grip until I come over.|Slide the drawer open so you can get to the cuboid, then take it out and keep it raised in your grip until I come over.
+F|-|-|Open that drawer and hold the scourer up after taking it out, please.|Open that drawer and hold the cuboid up after taking it out, please.
+F|iv|iv|With the drawer still shut I can't see the yellow sponge, so I could use it held up in your hand after you open the drawer and fish it out.|With the drawer still shut I can't see the blue brick, so I could use it held up in your hand after you open the drawer and fish it out.
+F|t|c|drawer open, scrubber out, keep up pls|Take the blue brick out of the drawer once you've opened it and put it on top, sorry, keep it up in your grip.
+F|v|t|Could you open the drawer and reach in for the yellow sponge, then raise it out of there and keep holding it while I get my glasses?|cuboid's in drawer. open n pull it out, hold up
+F|ic|n|I'd like a tap on the drawer, actually open it and hold the yellow sponge up once you've pulled it out.|Open the drawer to bring the cobalt brick up out of it. Don't put the brick down.
+F|n|i|Open the drawer, get the yellow sponge out and hold it up without resting it on anything.|I need the blue brick out in the open and still up in your hand. It's inside the drawer, which needs opening first.
+F|-|v|Pull out the drawer, extract the scourer and keep it suspended.|After you slide the drawer open, pull the block out and keep it up so I can get a look at the blue face.
+F|i|-|The sponge needs to come out of that closed drawer, then stay raised in your hand.|Open the shut drawer, reach for the cuboid, raise it out and hold.
+F|ct|n|open drawer put yellow sponge back sry take it out n keep raised|Don't rest the blue brick on the edge. Open the drawer and lift the brick right out and keep it up in your grip.
+F|n|-|Take the scrubber out after opening the drawer and keep it raised, no setting it aside.|Could you slide the drawer out and hold the cobalt brick up outside it?
+F|iv|-|My fingers are tied up with this cable knot, so I need you to open the drawer and get the sponge out and hold it up where I can check it.|Get the drawer open and lift the navy brick clear, keeping it in your grasp.
+G|-|-|Set the scrubber down alongside the cuboid.|Set the cuboid down alongside the scrubber.
+G|n|n|Don't move the blue brick. Bring the yellow sponge over beside it.|Don't move the yellow sponge. Bring the blue brick over beside it.
+G|t|t|park scourer next to cuboid pls|park cuboid next to scourer pls
+G|ic|ic|I'd like the sponge on the blue brick, wait, beside the blue brick.|I'd like the blue brick on the sponge, wait, beside the sponge.
+G|n|n|Leave the cuboid where it is and put the scrubber right by it without stacking them.|Leave the scrubber where it is and put the cuboid right by it without stacking them.
+G|v|v|Once you've got the cobalt brick in sight, pick up the yellow sponge and set it down beside the brick.|Once you've got the yellow sponge in sight, pick up the cobalt brick and set it down beside the sponge.
+G|i|i|The scrubber needs to end up next to where the cuboid is now.|The cuboid needs to end up next to where the scrubber is now.
+G|c|c|Bring the lemon sponge over on top of, sorry, right beside the navy brick.|Bring the navy brick over on top of, sorry, right beside the lemon sponge.
+G|-|-|Put the scourer alongside the stationary blue brick.|Put the blue brick alongside the stationary scourer.
+G|v|t|Clear the spot the yellow sponge is occupying by setting the sponge next to the blue brick that's sitting there.|blue block goes by scrubber thx
+G|in|-|The cobalt brick can't move from that spot, so I'd like the yellow sponge brought next to it.|Bring the cuboid over to the sponge and set the cuboid alongside it.
+G|-|nc|Tuck the scrubber right up by the cuboid.|Put the little brick atop the sponge, no, beside the yellow sponge. Don't bump it.
+G|c|v|Move the yellow sponge away from the blue block, I meant move it right next to the block.|Could you pick up the blue brick and set it next to the sponge so I have room to reach the amp plug?
+G|t|n|by that blue brick, drop yellow foam pls|Don't touch the scourer. Set the cuboid down next to it.
+G|n|i|Leave the blue block alone and slide the yellow sponge over until it's beside the block.|I'd like the cobalt brick closer to the yellow sponge, close enough to be right beside it.
+G|-|ct|Take the scourer over and land it at the side of the brick.|cuboid across from sponge wait right alongside sponge
+G|iv|-|If I'm gonna get this lead laid out I'd like the scrubber moved over by the cuboid first.|Move the blue brick into the space next to the yellow sponge.
+G|v|-|Carry the yellow sponge over to where the cobalt brick is and put the sponge immediately to one side of the brick.|Next to the scrubber, deposit the cuboid.
+H|-|-|Please put the scrubber inside the tray.|Please put the cuboid inside the tray.
+H|i|i|I need the yellow sponge set down in the pan.|I need the blue brick set down in the pan.
+H|n|n|Don't leave the scourer on the surface. Put it in the basin.|Don't leave the cuboid on the surface. Put it in the basin.
+H|c|c|By the tray with the yellow sponge, sorry, in the tray.|By the tray with the blue brick, sorry, in the tray.
+H|t|t|scrubber in tray pls|cuboid in tray pls
+H|v|v|Once I've got these leads out of your way, carry the lemon sponge over and lower it into the tray.|Once I've got these leads out of your way, carry the cobalt block over and lower it into the tray.
+H|n|n|Set the scrubber fully inside the caddy, not on the edge.|Set the cuboid fully inside the caddy, not on the edge.
+H|-|-|Drop the yellow sponge into the receiving dish.|Drop the blue brick into the receiving dish.
+H|iv|iv|It would help me clear a bit of room for my hands if the scourer went in the tray.|It would help me clear a bit of room for my hands if the cuboid went in the tray.
+H|t|c|tray for the foam sponge thx|Take the solid blue block to the tray, actually put it down inside.
+H|i|n|I'd like the yellow sponge to end up inside the bin.|Keep the cuboid off the bare table. It goes in the pan.
+H|n|-|Don't just sit the scrubber alongside. Lower it into the tray.|Can you load the cobalt brick into the tray?
+H|-|iv|Get the honey-colored sponge from the deck into the tray please.|I'd have more room for my bag if the blue block were in the tray already.
+H|ct|-|set scourer near tub actually inside pls|Into the open tray goes the cuboid, please.
+H|v|t|Can you lift the yellow sponge clear of the worktop and then set it in the tray once you're above it?|blue brick in the bin rq
+H|-|n|Get the yellow sponge stashed inside the pan.|No parking the blue brick beside the tray. Put it in.
+H|iv|-|I need the scrubber off this spot so I'd like to have it in the tray from here on.|Set the cuboid down in the basin gently.
+H|n|v|Put the yellow sponge inside the tray. No need to keep holding it afterwards.|Hang on till I move, then take the blue brick from where it's sitting and set it into the tray.
+I|-|-|Touch the scrubber before touching the cuboid.|Touch the cuboid before touching the scrubber.
+I|n|n|Tap the yellow sponge and then the blue brick. Don't pick either up.|Tap the blue brick and then the yellow sponge. Don't pick either up.
+I|c|c|Pinch, sorry, touch the scourer and then touch the cuboid.|Pinch, sorry, touch the cuboid and then touch the scourer.
+I|t|t|yellow foam tap 1st then blue brick tap|blue brick tap 1st then yellow foam tap
+I|i|i|I need a light touch on the scrubber followed by one on the cuboid.|I need a light touch on the cuboid followed by one on the scrubber.
+I|n|n|Just touch the yellow sponge then the cobalt brick, no lifting.|Just touch the cobalt brick then the yellow sponge, no lifting.
+I|v|v|After your gripper has touched the scrubber, move it over and make contact with the cuboid.|After your gripper has touched the cuboid, move it over and make contact with the scrubber.
+I|-|-|Give me a tap on the lemon sponge followed by a tap on the indigo brick.|Give me a tap on the indigo brick followed by a tap on the lemon sponge.
+I|n|n|Don't touch the cuboid before you've touched the scourer. Then touch the cuboid too.|Don't touch the scourer before you've touched the cuboid. Then touch the scourer too.
+I|c|t|Touch the yellow sponge then lift the blue brick, wait, just touch the blue brick.|cuboid gets first tap scrubber second pls
+I|v|n|Go to the yellow sponge and tap its edge, then when you've got the gripper clear, touch the face of the blue brick.|Don't grip either thing. A touch on the blue brick first and a touch on the sponge next will do.
+I|t|iv|scrubber touch then cobalt brick touch thx|I'd like the gripper to brush the cuboid first and then touch the scourer so I can check both clearances.
+I|-|c|A tap on the foam sponge first, then tap the solid blue block.|Start with the blue brick and then grab the yellow sponge, sorry, touch both in that order.
+I|in|-|I want contact with the scrubber first and the cuboid second, without lifting anything.|Could you touch the cobalt block and follow it with a touch to the yellow sponge?
+I|-|v|Once you've tapped the yellow sponge, tap the blue brick.|Make contact with the cuboid, then pull back so you can go over and tap the scrubber lightly.
+I|iv|n|I'd like a tap on the scourer and then on the cuboid while I watch the arm move across.|No grabbing. Start with a touch to the indigo brick. Finish with a touch to the lemon sponge.
+I|n|ct|Wait to touch the blue brick until after the tap on the yellow sponge. Touch the brick after that.|touch blue block after foam sry blue block FIRST then touch yellow foam
+I|v|-|Use the tip of your gripper to touch the yellow sponge, then bring it across to the blue block and touch it once.|Touch the cuboid first, the scrubber next.
+J|n|n|Don't just touch the scourer. Raise it and keep holding it.|Just touch the scourer. Don't raise it or keep holding it.
+J|nc|nc|Touch and lift the yellow sponge, actually skip the touch-only bit and keep it up once you lift it.|Touch and lift the yellow sponge, actually skip the lift and just touch it.
+J|n|n|Lift the scrubber and hold it up, even if a touch would do. No touching alone.|Touch the scrubber alone. No lifting it up or holding it.
+J|nt|nt|yellow foam lift n hold, touch only won't do|yellow foam touch only, no lift n hold
+K|n|n|Don't merely touch the cuboid. Lift it and keep it raised.|Merely touch the cuboid. Don't lift it or keep it raised.
+K|nc|nc|Touch the blue brick only, no, lift it and keep hold.|Lift the blue brick and keep hold, no, touch it only.
+K|nt|nt|cobalt block up n held, not just a tap|cobalt block just a tap, not up n held
+K|n|n|Hold the block up after you've lifted it. Don't finish with a mere touch.|Finish after a mere touch to the block. Don't lift it and hold it up.

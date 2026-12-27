@@ -4,6 +4,16 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-27 · Reading varied desk instructions
+
+- [Swapping a distilled reader into the frozen skip actor](research/language_dataset_report.md#physical-verification)
+  raised indirect holds from 41.5% to 81.0% across five seeds on synthetic
+  English. Wrong lifts on omitted placements with unseen nouns increased
+  from 662 to 967 of 1,440. The gain is specific to interpreting holds.
+- [BGE-base with a linear probe](research/language_dataset_report.md#embedders-order-and-objectives)
+  raised exact offline accuracy on unseen nouns from 35.0% to 64.7% over
+  BGE-small. Ordered double touches still scored only 46.3%.
+
 ## 2026-12-27 · Checking the tray rim before a completion signal
 
 - **[Independent 64² wrist check](research/language_followup_report.md#what-improved-p_done).**

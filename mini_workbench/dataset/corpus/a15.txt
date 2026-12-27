@@ -1,0 +1,172 @@
+42070d5ed1f5136bcb77be508246c2ffb289d0b313bece104018ac4099a1bca1
+4207 puts a weary parent on night feeds, 0d5e gives them laundry and bottle vocabulary, d1f5 short whispered fragments and backtracking, 136b dry sleep idioms, cb77 a matey British register and be50 sporadic fussy courtesy.
+A|i|i|I need the sponge kept up off the counter.|I need the brick kept up off the counter.
+A|in|in|Yellow needs keeping up, no setting down.|Blue needs keeping up, no setting down.
+A|it|it|Could do with sponge held up pls|Could do with brick held up pls
+A|ic|ic|I want blue, sorry yellow, kept raised.|I want yellow, sorry blue, kept raised.
+A|i|i|A steady hold up high on the sponge would help.|A steady hold up high on the brick would help.
+A|iv|iv|While I shake these crumbs out I'd like the yellow one kept well clear of the worktop in your grip.|While I shake these crumbs out I'd like the blue one kept well clear of the worktop in your grip.
+A|i|i|What I need is the scrubber staying up in your hand.|What I need is the block staying up in your hand.
+A|in|in|I'd rather you kept the sponge lifted without lowering it.|I'd rather you kept the brick lifted without lowering it.
+A|it|it|Need yellow held up til I'm back|Need blue held up til I'm back
+A|-|t|Lift the sponge and stay there, love.|brick up & hold
+A|ic|n|It's the block I need kept high, hang on, the sponge.|Don't let blue down once you've lifted it.
+A|v|i|Mind the bottle rack as you raise the yellow sponge and keep it there for me.|The brick could do with being held up a while.
+A|t|cv|sponge up n keep up|Grab the yellow thing, no sorry, lift the blue brick and hang on to it while I mop.
+A|i|-|A raised sponge in your grip would suit me fine.|Keep that solid one hoisted please.
+A|n|i|Raise yellow, don't put it back yet.|I'd sleep easier with blue held up.
+A|-|t|Keep the washing-up sponge suspended, nice and steady.|lift blck + stay up
+A|ivm|-|Baby's out for the count so I'd appreciate a really quiet lift and hold on the sponge.|Pick the brick up and keep it raised.
+A|c|iv|Lift and hold blue, make that yellow.|Until I get a tea towel under there I need the block up in your hand.
+B|-|-|Pop the sponge in the left tray.|Pop the sponge in the right tray.
+B|nt|nt|yellow in left tray not right pls|yellow in right tray not left pls
+B|i|i|The sponge belongs in the tray on the left.|The sponge belongs in the tray on the right.
+B|c|c|Right, sorry, left tray for the scrubber.|Left, sorry, right tray for the scrubber.
+B|v|v|Will you slip the yellow one into the left tray as quietly as you can while I settle him?|Will you slip the yellow one into the right tray as quietly as you can while I settle him?
+B|t|t|sponge into L tray|sponge into R tray
+B|n|n|Don't drop the sponge, ease it into the left tray.|Don't drop the sponge, ease it into the right tray.
+B|-|-|In the tray to the left with yellow, please.|In the tray to the right with yellow, please.
+B|ic|ic|I need the brick, I mean sponge, in the left tray.|I need the brick, I mean sponge, in the right tray.
+B|t|-|left tray gets spnge|Can you put yellow away in the right-hand tray?
+B|iv|t|If we're going to get any sleep tonight I'd like that scrubber tucked away in the tray on the left.|sponge > right tray ta
+B|-|nv|Settle yellow inside the left-hand tray.|Leave the brick alone and put the sponge in the right tray, don't rush.
+B|c|i|Send blue to the left tray, sorry, yellow.|Right tray's where I want the washing-up sponge.
+B|n|v|No clattering the tray on the left putting yellow in.|Before I go up could you get the sponge into the tray over on the right for me?
+B|-|c|Lay the sponge in the left tray gently.|Tray on my left, scratch that, right, put yellow in there.
+B|i|-|I'd be glad of the sponge in the left tray.|Into the right tray goes the scrubber please.
+B|vm|t|The little one's gone down at last so sneak the sponge into the left tray for me.|stick yelow in right tray
+B|-|iv|Transfer the porous one to the left tray.|It'd help if that yellow sponge were inside the right tray by the time I come down.
+C|t|t|blue to left tray thx|blue to right tray thx
+C|-|-|Lower the brick into the tray on the left.|Lower the brick into the tray on the right.
+C|nc|nc|Right, no, left tray for blue.|Left, no, right tray for blue.
+C|iv|iv|If you've a hand free I'd like the block in the left tray before I start on the bottles.|If you've a hand free I'd like the block in the right tray before I start on the bottles.
+C|-|-|Put the solid rectangle in the left-hand tray.|Put the solid rectangle in the right-hand tray.
+C|n|n|Brick into the left tray without a bang, please.|Brick into the right tray without a bang, please.
+C|i|i|There's a spot for blue inside the left tray.|There's a spot for blue inside the right tray.
+C|ct|ct|sponge sry brick into left tray|sponge sry brick into right tray
+C|-|-|Over to the left and into the tray with the block.|Over to the right and into the tray with the block.
+C|i|v|I was hoping for the brick in the left tray.|Once the kettle clicks off could you lay blue in the right tray really slowly?
+C|t|-|block in L tray asap|Tuck the brick into the tray to your right.
+C|v|c|Please take the blue one and get it into the left tray before the toddler sees it.|Right shelf, sorry, right tray, slide the block in.
+C|n|it|Blue goes in the left tray, no bouncing it in.|need brick stowed in rt tray
+C|-|i|Mindfully now, place the brick inside the left tray.|I'd sooner have that block in the tray on the right.
+C|c|-|Tray on the right, make that left, take blue there and put it in.|Right-hand tray for the blue brick, gently does it.
+C|t|n|left tray for blu block|Don't wake her getting the brick into the right tray.
+C|-|iv|Nestle the brick in the tray to the left.|If you could manage to get the blue block into the right tray I'd be ever so grateful.
+C|iv|-|It'd save me putting the baby down if the block were packed away in the left tray.|Set blue inside the tray on the right, love.
+D|-|-|Just graze the sponge please.|Just graze the brick please.
+D|n|n|Touch yellow without moving it.|Touch blue without moving it.
+D|t|t|1 soft tap on sponge|1 soft tap on brick
+D|ic|ic|I only need a touch on blue, sorry, yellow.|I only need a touch on yellow, sorry, blue.
+D|v|v|If you can do it quietly enough to let him sleep give the scrubber one light tap.|If you can do it quietly enough to let him sleep give the block one light tap.
+D|-|-|Make gentle contact with the yellow one only.|Make gentle contact with the blue one only.
+D|n|n|No grabbing, just brush the sponge.|No grabbing, just brush the brick.
+D|it|it|need a lil dab on yellow|need a lil dab on blue
+D|-|-|Feel the top of the sponge once.|Feel the top of the brick once.
+D|t|i|tap spnge only|A light touch on the brick would do me.
+D|v|-|The baby's only just settled so be really gentle when you touch the yellow thing and leave it there.|Pat blue very lightly.
+D|c|n|Touch the block, sorry, the sponge, that's all.|Don't shift the brick a millimetre, just touch it.
+D|-|t|Give yellow the slightest touch.|blue block quick tap pls
+D|i|v|All I'm after is contact with the sponge.|Could you reach across and just touch the brick where I can see your hand?
+D|n|c|Tap the scrubber, don't press down.|One touch of yellow, hang about, blue instead.
+D|t|-|soft poke on yellow ta|Run a fingertip lightly over the blue brick.
+D|-|iv|Touch the sponge and leave well alone.|I'd like one tiny tap on the block while I listen on the monitor.
+D|i|-|A brief pat on the sponge would be lovely.|Barely touch that solid one, love.
+E|-|-|Tap blue then lift and hold yellow.|Tap yellow then lift and hold blue.
+E|t|t|touch brick > sponge up + hold|touch sponge > brick up + hold
+E|n|n|Don't lift blue, touch it then keep yellow raised.|Don't lift yellow, touch it then keep blue raised.
+E|iv|iv|What I'd like before I go upstairs is a gentle touch on the block followed by the sponge held up steady.|What I'd like before I go upstairs is a gentle touch on the sponge followed by the block held up steady.
+E|c|c|Pat yellow, sorry blue, then lift and hold yellow.|Pat blue, sorry yellow, then lift and hold blue.
+E|-|-|Brush the brick first then keep the sponge lifted.|Brush the sponge first then keep the brick lifted.
+E|nt|nt|tap blue then hoist yellow n don't lower|tap yellow then hoist blue n don't lower
+E|i|i|I'd like blue touched first then yellow held up.|I'd like yellow touched first then blue held up.
+E|v|v|Once you've touched the brick could you pick up the sponge and keep it there till I've finished rinsing?|Once you've touched the sponge could you pick up the brick and keep it there till I've finished rinsing?
+E|t|-|blue tap then yellow lift n hold pls|Feel the scrubber first, next raise the block and stay put.
+E|-|ic|Touch the block before lifting and holding the sponge.|I need yellow tapped then yellow, sorry, blue kept up.
+E|v|t|Mind the cups as you reach over to tap the brick and then keep the sponge up in your grip.|touch spnge then hold brick high
+E|i|n|I'd settle for a tap on blue then yellow kept elevated.|Don't squeeze yellow, just touch it then lift blue and hang on.
+E|c|-|Touch the sponge, wait, the brick first then keep the sponge up.|After a pat on yellow please keep blue raised.
+E|-|iv|Give blue a dab then hold yellow up high.|It would help if you touched the sponge and afterwards held the blue block clear of the counter for me.
+E|n|t|Touch blue then raise yellow without letting go.|tap yellow 1st then brick up and hold
+E|it|v|need block touched then scrubber held up thx|When I say go touch the yellow one and then lift the brick and keep it in the air.
+E|v|-|As soon as you've made contact with the brick lift the sponge gently and hold it up while I look underneath.|Graze the sponge then hoist the block and hold.
+F|-|-|Open the drawer and hold up the sponge you find inside.|Open the drawer and hold up the brick you find inside.
+F|t|t|drawer open > yellow out + held up|drawer open > blue out + held up
+F|nv|nv|Don't let the drawer rattle when you open it to get the sponge out and hold it up.|Don't let the drawer rattle when you open it to get the brick out and hold it up.
+F|ic|ic|I need the drawer opened and blue, sorry yellow, taken out and kept raised.|I need the drawer opened and yellow, sorry blue, taken out and kept raised.
+F|-|-|Slide the drawer open, fish out the sponge and hold it high.|Slide the drawer open, fish out the brick and hold it high.
+F|i|i|I'd like the drawer pulled open and yellow lifted out and held up.|I'd like the drawer pulled open and blue lifted out and held up.
+F|n|n|Open up the drawer, lift out the scrubber and don't lower it.|Open up the drawer, lift out the block and don't lower it.
+F|t|t|open drawr lift sponge out keep up pls|open drawr lift brick out keep up pls
+F|v|v|Could you ease that drawer open and once you have the sponge out keep it up where I can see it?|Could you ease that drawer open and once you have the brick out keep it up where I can see it?
+F|t|-|pull drawer open + hold yellow up out of there|Get the drawer open and keep the brick raised above it.
+F|v|c|The runners squeak so take your time opening the drawer then bring the sponge out and keep it raised.|Open the cupboard, sorry drawer, lift blue out and hold up.
+F|-|it|Draw the drawer out, fetch yellow and hold it up.|need drawer open n block out held high
+F|i|v|I'd appreciate you opening the drawer and holding the sponge up out of it.|Once you've slid the drawer open take out the blue brick and hold it up until I nod.
+F|c|n|Open that drawer and hold up the block from inside, I mean the sponge.|No banging please, open the drawer and hold blue up out of there.
+F|n|-|Pull the drawer open and raise yellow out without putting it down.|Pull the drawer open and hold up the brick from inside.
+F|-|iv|Open drawer, remove sponge, keep raised.|I'm hoping you'll open the drawer and get the block out for me to look at while you hold it up.
+F|iv|t|It'd save my back if you opened the drawer and held the yellow sponge up clear of it for a bit.|open drawer take blu out keep lifted
+F|-|-|Please open the drawer and keep the scrubber lifted out of it.|Slide open the drawer, bring out blue and keep it high.
+G|-|-|Move yellow alongside blue.|Move blue alongside yellow.
+G|n|n|Don't shift the brick, set the sponge beside it.|Don't shift the sponge, set the brick beside it.
+G|t|t|slide spnge next to block pls|slide block next to spnge pls
+G|iv|iv|I'd be grateful if you could bring yellow over to sit next to blue while I've got my hands full.|I'd be grateful if you could bring blue over to sit next to yellow while I've got my hands full.
+G|c|c|Move blue, sorry yellow, over beside blue.|Move yellow, sorry blue, over beside yellow.
+G|-|-|By the brick please, put the sponge there.|By the sponge please, put the brick there.
+G|n|n|Set yellow next to blue, not on top.|Set blue next to yellow, not on top.
+G|i|i|I need the scrubber brought alongside the block.|I need the block brought alongside the scrubber.
+G|t|t|pop yellow nxt to blue ta|pop blue nxt to yellow ta
+G|v|i|When you get a second could you put the sponge down right next to where the brick is now?|I'd like blue moved up beside yellow.
+G|-|t|Carry yellow over and set it beside the block.|brick over by sponge pls right beside
+G|ic|-|I'd like the brick, I mean the sponge, moved next to the brick.|Lay the block alongside the scrubber.
+G|t|v|shift yellow to beside blue thx|If the little lad stirs go slowly as you set blue down beside the sponge.
+G|-|c|Take the sponge across to sit beside blue.|Next to blue, sorry next to yellow, put the brick there.
+G|n|i|Leave blue be, don't move anything but yellow over beside it.|It'd suit me to have the block brought next to yellow.
+G|iv|n|As I'm stuck under a sleeping child I'd love the sponge moved over to the side of the brick.|Don't scrape blue along, lift and set it beside yellow.
+G|-|t|Scoot the scrubber up next to the brick.|move blk next to sponge
+G|m|-|Park yellow right alongside blue please.|Beside the yellow sponge is where to put the brick.
+H|-|-|Put the sponge in the tray please.|Put the brick in the tray please.
+H|t|t|yellow to tray pls|blue to tray pls
+H|n|n|In the tray with the scrubber, not beside it.|In the tray with the block, not beside it.
+H|iv|iv|I'd like the sponge in the tray by the time I've got the last bottle washed and dried.|I'd like the brick in the tray by the time I've got the last bottle washed and dried.
+H|c|c|Put blue, sorry yellow, in the tray.|Put yellow, sorry blue, in the tray.
+H|-|-|Slip the yellow one into the tray.|Slip the blue one into the tray.
+H|n|n|Don't make a racket putting the sponge in the tray.|Don't make a racket putting the brick in the tray.
+H|i|i|The tray's where I need yellow.|The tray's where I need blue.
+H|t|t|tray for sponge thx|tray for brick thx
+H|i|-|The scrubber belongs inside the tray.|Set the blue block down in the tray.
+H|v|t|Could you get yellow off the counter and into the tray while I sort out this mess?|brick into tray asap
+H|-|ic|Tuck the sponge away in the tray.|I want blue in the sink, sorry, the tray.
+H|t|v|spnge in tray ta|As soon as she's back to sleep would you take the brick across and lay it quietly in the tray?
+H|c|-|Sponge in the bowl, make that the tray.|Gently now, lower blue into the tray.
+H|n|i|No splashing, pop the sponge into the tray.|I'd be happier with the block in the tray.
+H|-|nt|Into the tray goes yellow, love.|blue in tray don't drop pls
+H|iv|-|It'd be a help if the washing-up sponge were in the tray when I come back down.|Can you transfer the brick to the tray?
+H|t|iv|send yellow to tray plz|I could do with blue tucked inside the tray before the twins come looking for it.
+I|-|-|Touch yellow then blue gently.|Touch blue then yellow gently.
+I|nt|nt|tap sponge then brick no lifting pls|tap brick then sponge no lifting pls
+I|ic|ic|I need blue, sorry yellow, touched first then blue.|I need yellow, sorry blue, touched first then yellow.
+I|v|v|When I turn the monitor up give the scrubber a tiny tap and then do the same to the block.|When I turn the monitor up give the block a tiny tap and then do the same to the scrubber.
+I|t|t|touch order sponge > brick|touch order brick > sponge
+I|n|n|Don't move either, just pat yellow then blue.|Don't move either, just pat blue then yellow.
+I|-|-|After touching the sponge touch the brick.|After touching the brick touch the sponge.
+I|i|i|I'd like a light tap on blue after one on yellow.|I'd like a light tap on yellow after one on blue.
+I|-|-|Brush the block only after brushing the sponge.|Brush the sponge only after brushing the block.
+I|t|iv|yellow tap 1st blue tap 2nd|Before you so much as touch the sponge I want you to touch the brick very gently.
+I|v|-|The baby's drifting off so make those touches really soft, yellow to start with then blue.|Tap the brick followed by the scrubber, please.
+I|c|it|Touch the block first, scratch that, sponge first then block.|need blue then yellow tapped ta
+I|-|n|Feel the sponge and next the blue brick.|No picking up, touch blue before yellow.
+I|i|c|A tap on yellow followed by one on blue would help.|Pat yellow, hang on, blue first and yellow second.
+I|nt|-|no grabs just touch sponge then block thx|Start by touching the solid one then touch the sponge.
+I|-|iv|One dab on the scrubber then another on the brick.|I'd appreciate it if you'd touch blue and then touch yellow as quietly as you possibly can.
+I|iv|t|I'd like you to touch the sponge first and once you've done that just touch the block for me.|tap blue nxt tap yellow
+I|-|-|Tap yellow before you tap blue, love.|Make contact with the brick then the sponge.
+J|n|n|Don't just touch yellow, lift and hold it.|Just touch yellow, don't lift and hold it.
+J|n|n|A lift and hold on the sponge, not a tap.|A tap on the sponge, not a lift and hold.
+J|nc|nc|Touch the scrubber, no, keep it raised.|Keep the scrubber raised, no, touch it.
+J|nt|nt|sponge up n held pls not just touched|sponge just touched pls not up n held
+K|n|n|Don't stop at a tap on blue, hold it up.|Stop at a tap on blue, don't hold it up.
+K|nc|nc|Just brush the brick, no sorry, lift and hold.|Lift and hold the brick, no sorry, just brush it.
+K|in|in|I need the block kept raised, not just touched.|I need the block just touched, not kept raised.
+K|nt|nt|blue brick lift + hold not tap thx|blue brick tap not lift + hold thx
