@@ -122,6 +122,10 @@
   (mapping arbitrary user prompts and multi-step instructions into the motor
   policy's dense/structured task interface, gated on `p_done` between steps),
   with an independent task scorer and adversarial hold/place/synonym checks.
+- Train in-episode task switches without resetting GRU state and at varied
+  pre-completion ticks (not gated on `p_done`), so the policy decouples
+  switching from `p_done` accuracy, preserves world/grasp memory across handoffs,
+  and handles both loaded continuations and mid-task interrupts cleanly.
 
 ## After wrist lift
 
