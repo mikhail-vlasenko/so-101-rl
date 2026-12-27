@@ -339,8 +339,7 @@ class LiftEnv:
         if self.sort:
             state = torch.cat([state, self.sort.command], 1)
         info = torch.stack([self.grasp, self.touch, self.free, self.success,
-                            self.streak/self.required,
-                            torch.full_like(self.streak, self.tick)/self.limit], 1)
+                            self.streak/self.required], 1)
         xyz = self.xyz
         if self.machine:
             xyz = torch.where(self.machine.wait[:, None] > 0, self.machine.center, xyz)

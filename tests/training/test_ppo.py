@@ -45,6 +45,30 @@ def test_gae_terminal_deadlines_and_normalization(padded):
     torch.testing.assert_close(adv, (raw-raw.mean())/raw.std())
 
 
+def test_timeout_bootstraps_only_nonterminal_worlds():
+    p = SimpleNamespace(gamma=.5, gae_lambda=.5)
+    # World 0: timed out (live on final tick, terminal=False) -> bootstraps next_val.
+    # World 1: succeeded on final tick (live on final tick, terminal=True) -> no bootstrap.
+    # World 2: succeeded on tick 0 (padded on tick 1) -> no bootstrap, ignores NaN next_val.
+    rew = torch.tensor([[1., 1., 1.], [2., 2., torch.nan]])
+    val = torch.tensor([[2., 2., 2.], [4., 4., torch.nan]])
+    valid = torch.tensor([[True, True, True], [True, True, False]])
+    terminal = torch.tensor([False, True, True])
+    next_val = torch.tensor([10., 10., torch.nan])
+    ret, _ = targets(rew, val, valid, p, next_val=next_val, terminal=terminal)
+    # Tick 1: world 0 = 2 + 0.5*10 = 7; world 1 = 2; world 2 = 0.
+    # Tick 0: world 0 = 2 + (1 + 0.5*4 - 2) + 0.25*(7 - 4) = 3.75;
+    #         world 1 = 2 + (1 + 0.5*4 - 2) + 0.25*(2 - 4) = 2.50;
+    #         world 2 = 1.0 (terminated on tick 0).
+    expected = torch.tensor([[3.75, 2.5, 1.0], [7.0, 2.0, 0.0]])
+    torch.testing.assert_close(ret, expected)
+    # Fixed-horizon (valid=None, terminal=None) bootstraps all worlds from next_val.
+    fixed_ret, _ = targets(torch.tensor([[1., 1.], [2., 2.]]),
+                           torch.tensor([[2., 2.], [4., 4.]]),
+                           None, p, next_val=torch.tensor([10., 6.]))
+    torch.testing.assert_close(fixed_ret, torch.tensor([[3.75, 3.25], [7.0, 5.0]]))
+
+
 def test_single_live_tick_cannot_estimate_variance():
     p = SimpleNamespace(gamma=.5, gae_lambda=.5)
     with pytest.raises(ValueError, match="two live ticks"):
@@ -163,8 +187,16 @@ def test_named_metrics_mask_finished_worlds():
     env = Rollout()
     env.w = w
     net = Policy(w, 24, 51)
+    with torch.no_grad():
+        net.critic[-1].weight.zero_()
+        net.critic[-1].bias.fill_(10.)
     learner = PPO(net, w.ppo)
     batch, metrics = learner.collect(env)
+    # World 0 terminated on tick 0 (reward 2, no bootstrap -> return 2).
+    # World 1 timed out after tick 1 (reward 1 + gamma * 10 -> return 1 + 9.9 = 10.9).
+    returns = batch["value_target"].view(2, 2)
+    assert returns[0, 0].item() == pytest.approx(2.0)
+    assert returns[1, 1].item() == pytest.approx(1.0 + w.ppo.gamma * 10.0)
     assert batch["rgb"].shape == (4, w.size//2, w.size//2, 3)
     torch.testing.assert_close(batch["rgb"], net.prepare(env.frames[:-1].flatten(0, 1)))
     assert metrics["success"] == metrics["short"] == metrics["grasp"] == .5
