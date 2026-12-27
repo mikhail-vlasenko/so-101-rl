@@ -121,6 +121,11 @@
   positions, the offset drawer handle and the open drawer interior. Replay
   grasps with the fitted drives and reject unreachable object orientations.
 
+- Evaluate a local LLM/VLM English-to-command front end on the 4090 workstation
+  (mapping arbitrary user prompts and multi-step instructions into the motor
+  policy's dense/structured task interface, gated on `p_done` between steps),
+  with an independent task scorer and adversarial hold/place/synonym checks.
+
 ## After wrist lift
 
 - Start wrist pick-and-place with one fixed bin. Score release,
