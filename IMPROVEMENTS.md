@@ -1,470 +1,131 @@
 # What helped the SO-101
 
-This history tracks changes worth carrying into future experiments. Each entry
-compares against its own baseline. Gains across rows can overlap, especially
-when a faster start leaves more time for harder training.
+High-signal changes worth carrying into future experiments. Routine runs,
+bugfixes, and implementation details live in Git history and `research/`.
+Each bullet records baseline → outcome, key caveats, and evidence links.
 
-## 2026-12-26 · Single-CNN Lift auxiliary geometry, separate clipping, and step-based LR
+## Lift: architecture, PPO & exploration
 
-- **Restoring the training-only 8-dim alignment head on the single-CNN GRU recovered ~3× faster workspace learning and jumped Full DR lift success from 9.4% to 60.0%.**
-  All four controlled Colab L4 runs used `recipe=staged_drive`, seed 31951,
-  25M active steps, step-based linear LR decay (`3.5e-4 → 8e-5`), separate
-  actor/encoder vs. critic gradient clipping, and identical 512-world held-out
-  evaluations on seed 918731:
+- **2026-12-26 · Training-only 8-dim aux geometry head on single-CNN GRU.**
+  Adding `net.geometry` (`geometry_weight=0.35`, gripper-local 3D alignment
+  regression from `visual`, unused at inference) accelerated `staged_drive`
+  workspace convergence ~3× (90% gate at **8.76M** vs. missed at 25M) and
+  raised Full DR eval from **48/512 (9.4%) → 307/512 (60.0%)** (nominal
+  `81.4% → 87.1%`, seed 31951, 25M steps, L4). A GRU skip alone gave no gain
+  (`34/512 = 6.6%`) and was dropped, keeping a pure `CNN → GRU → actor` path
+  with no memory bypass. On this single-CNN architecture, **adaptive spread
+  beat global spread** (`307/512 = 60.0%` vs. `277/512 = 54.1%`, 3.1M steps
+  earlier to the workspace gate), reversing the old 2-CNN result. Single seed
+  so far; omitted on `sort`, `sensors_only`, and `drawer_visual`.
+  Evidence: [geom-skip](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-geomskip-step-s31951),
+  [global](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-geomskip-global2-s31951),
+  [skip-only](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-skiponly-s31951),
+  [no-geom](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-steplr-s31951).
+- **2026-12-26 · Step-based LR and separate actor/critic gradient clipping.**
+  Replaced wall-clock LR decay with step/update-based `lr_fraction` (never
+  reading `elapsed/seconds`) and clipped policy/encoder gradients separately
+  from critic gradients (stopping ~60-norm value gradients from shrinking
+  ~0.3–1.0 policy gradients). Retired KL-adaptive LR after A/B runs showed
+  AR(1) `kl_cond/kl_marg` swings ~10× across regimes (`0.12×` smooth → `1.2×`
+  under Full DR) and shared-LR throttling starved the CNN/GRU/critic.
+  Evidence: [research/ppo_fixes.html](research/ppo_fixes.html).
+- **2026-12-20 · Old 2-CNN exploration sweep (qualified by 2026-12-26).**
+  On the retired 2-CNN residual net (seed 31951, 30 min A100), global spread
+  ([30749996](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-snellius-30749996):
+  **321/512 = 62.7%** Full DR, `466/512` nominal) and independent noise
+  ([30749998](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-snellius-30749998):
+  `314/512 = 61.3%`) beat adaptive spread
+  ([30749280](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-snellius-30749280):
+  `188/512 = 36.7%`, rising to `334/512 = 65.2%` after +1 h continuation
+  [30749995](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-snellius-30749995));
+  narrow `σ=0.16` missed the gate (`56/512`). Unequal full-DR update counts.
+- **2026-12-19 · Pre-success tick cost + staged curriculum.**
+  Capping pre-success dense reward at zero removed stalling (`8.40` vs.
+  `6.64` discounted reward); staging close → workspace → DR took Lift from
+  **0/16** runs solving full difficulty from scratch to **465/512** nominal /
+  **77/512** DR ([30749111](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-snellius-30749111),
+  [research/wrist.md](research/wrist.md#starting-with-the-final-reward-and-full-randomization)).
+  Longer close starts (34–69 mm vs. 19–42 mm) accelerated early workspace
+  transfer (`8.87% → 23.52%` by update 30, closing by update 100).
+- **2026-12-19 · Correlated AR(1) exploration (`ρ=0.9`) & wider fine-tune spread.**
+  On frozen failed continuations, `ρ=0.9` rescued **191/2,840** vs.
+  **49/2,840** independent; `6×` spread during fine-tuning raised lifts
+  `63.35% → 78.39%` (`76.99%` global, 11% more active steps;
+  [research/wrist.md](research/wrist.md#frozen-gru-exploration-audit)).
 
-  | Run | GRU Skip | Aux Geom (`0.35`) | Spread | 90% WS Gate | Full DR (`level=1`) | Nominal (`dr_off`) | Full DR (`dr_on`) |
-  |---|:---:|:---:|:---:|---:|---:|---:|---:|
-  | [geom-skip-step-lr](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-geomskip-step-s31951) | Yes | Yes | Adaptive | **8.76M** | **14.04M** | 446/512 (87.1%) | **307/512 (60.0%)** |
-  | [geom-skip-global-spread](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-geomskip-global2-s31951) | Yes | Yes | Global | 11.89M | 17.17M | 445/512 (86.9%) | 277/512 (54.1%) |
-  | [skip-only-step-lr](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-skiponly-s31951) | Yes | No (`0`) | Adaptive | Missed | Never | 422/512 (82.4%) | 34/512 (6.6%) |
-  | [single-cnn-step-lr](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-steplr-s31951) | No | No | Adaptive | Missed | Never | 417/512 (81.4%) | 48/512 (9.4%) |
-  | [pre-ppo-control](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-pre-ppo-s31951) (old PPO) | No | No | Adaptive | Missed | Never | 451/512 (88.1%) | 65/512 (12.7%) |
+## Multi-task Workbench
 
-  - **Aux geometry did the work; GRU skip was dropped.** Adding only the GRU
-    skip (`skip-only-step-lr`) gave no speedup or DR gain (`6.6%` vs `9.4%`),
-    so only the training-only 8-dim alignment head (`net.geometry`, unused at
-    inference) was merged onto `master`, keeping a pure CNN → GRU → actor path
-    with no memory bypass. Even matched at 18.3M steps, `geom-skip-step-lr`
-    reached 41.6% Full DR training success vs. 27.0% for the matched old 2-CNN
-    adaptive baseline [30749280](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-snellius-30749280)
-    (which ended at 188/512 = 36.7% Full DR).
-  - **Adaptive spread stayed default.** Unlike on the old 2-CNN network,
-    adaptive spread beat global spread on the single-CNN architecture (+5.9 pp
-    Full DR, 3.1M steps earlier to the workspace gate, lower drop rate and
-    table impulse).
-  - **Scope and trade-offs:** Single seed (`31951`) so far; `net.geometry`
-    supervises the visual encoder only during training on Lift (omitted on
-    `sort`, `sensors_only`, and `drawer_visual` where the sponge is hidden).
-  - **Step-based LR over KL-adaptive LR:** Wall-clock LR decay was replaced
-    with step/update-based `lr_fraction` (using `total_steps`, `updates`, or
-    `ppo.lr_steps`). KL-adaptive LR was retired after A/B runs showed AR(1)
-    `kl_cond / kl_marg` shifts ~10× across regimes (`0.12×` during smooth early
-    reaching to `1.2×` under noisy Full DR) and shared-LR throttling starved
-    the CNN/GRU/critic. Both `ppo/kl` and `ppo/marginal_kl` remain logged;
-    actor/encoder and critic gradients are clipped separately.
+- **2026-12-24 · 10-command Workbench on single-CNN 2-layer GRU + segmentation.**
+  Adding mask supervision to the 2-layer curriculum raised 60 min A100 success
+  **3,139 → 4,035/4,800** and all-10 paired starts **0 → 209/480** while
+  reducing active steps `34.7M → 27.8M` (seed 241, fixed sensors/dynamics),
+  but `far_sponge` remained **1/720**
+  ([research/multitask.md](research/multitask.md#single-cnn-on-a100),
+  [research/one_cnn.csv](research/one_cnn.csv)).
+- **2026-12-21 / 2026-12-23 · Goal-conditioned object readout (retired architecture).**
+  Selecting object features after shared vision lifted 6-command all-six
+  paired starts **0 → 464/480** (4090) and **0 → 446/480** (A100), and unseen
+  `brick_right` holdout **153 → 372/480**, though other holdouts remained weak
+  (`6–56%`, single seed, fixed dynamics;
+  [research/multitask.md](research/multitask.md),
+  [research/multitask_snellius.csv](research/multitask_snellius.csv)).
+- **2026-12-21 · Layout curriculum on Workbench sorting.**
+  Mastering fixed tray sides before swapping raised sort success
+  **766 → 946/1,152** (seed 43, ~24M steps, fixed dynamics), but swapped
+  orange stayed `0/192` ([research/sort_layout.csv](research/sort_layout.csv)).
 
-## 2026-12-24 · Ten Workbench commands on A100
+## Drawer retrieval & Sponge machine
 
-- **[A two-layer GRU with curriculum and segmentation solved the most commands](research/multitask.md#single-cnn-on-a100).**
-  At seed 241 and 60 minutes, adding mask supervision to the two-layer
-  curriculum raised final success from 3,139 to 4,035 of 4,800 trials.
-  It reduced active steps from 34.7M to 27.8M. Only this setting solved
-  all ten commands on any paired starts (209/480). The policy still
-  succeeded just once in 720 requests for the farther sponge.
-  [Run counts and W&B links](research/one_cnn.csv) include the separate
-  six-command comparisons, where the older object readout retained an
-  advantage on unseen brick right.
+- **2026-12-20 · Visual drawer retrieval from lift parent (`30749996`).**
+  Visible handle masks + privileged critic + episodic novelty solved
+  **256/256** (vs. `0/256` no-bonus at default LR and `0/256` sensor-only
+  critic, seed 49201; [30762168](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-snellius-30762168)),
+  though slower LR (`8e-5 → 3e-5`) also solved `256/256` without a bonus
+  ([30762891](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-snellius-30762891)).
+  A 10 min no-bonus 2 s-hold fine-tune raised deadline retention
+  `73 → 1,023/1,024` (fixed layout, sim-only;
+  [research/visual_results.md](research/visual_results.md)).
+- **2026-12-20 · Correlated lift transfer & milestone rewards in drawer.**
+  Training from scratch gave `0` pinches; transferring `30749996` with
+  `ρ=0.9` + `1.7×` spread retrieved `1,024 / 0 / 1,022` of `1,024` across
+  three seeds vs. `0` for `ρ=0`. Milestone rewards raised 9 min 3-seed mean
+  `57.8% → 99.4%`, and two-stage 2 s-hold fine-tuning retained `9,204/9,216`
+  (fixed layout, separate 30 min parent cost;
+  [research/drawer.md](research/drawer.md)).
+- **2026-12-20 · Sponge machine transfer, rehearsal & memory caution.**
+  Resetting exploration (`reset_spread=true`) or adding `set_down=2` unlocked
+  lift → deposit transfer (`0/128 → 126/128` and `120/128` at 10 s;
+  [research/sponge_machine.csv](research/sponge_machine.csv)). Raising deposit
+  rehearsal `12.5% → 50%` retained `109/128` vs. `6/128` deposits at the
+  delivery gate (`322` vs. `194` updates;
+  [research/sponge_retention.csv](research/sponge_retention.csv)). Single-tray
+  practice from an early parent learned both sides (`61/64` left, `59/64`
+  right), whereas late left-only parents stayed locked left (`0/64` right;
+  [research/sponge_single_tray.csv](research/sponge_single_tray.csv)). Under
+  the old residual net (which had memory-bypass paths), supervised GRUs
+  decoded the destination on `128/128` trials (`64/128` after reset) yet still
+  placed **347/347** transfers left — showing hidden-state decoding alone does
+  not prove causal memory control
+  ([research/sponge_rule.csv](research/sponge_rule.csv)).
 
-## 2026-12-23 · Multitask transfer on A100
+## Sim-to-real dynamics & throughput
 
-- **[Object selection helped unseen brick right](research/multitask.md#a100-holdouts-checked-on-23-december).**
-  At seed 241 with 48 minutes of training, the object readout raised
-  held-out brick-right success from 153/480 to 372/480. Transfer still
-  varied sharply by instruction. The sponge-left holdout lifted the target
-  469 times but completed only 50 deliveries, compared with 467 when
-  trained on all commands. The [run counts](research/multitask_snellius.csv)
-  cover one training seed with different active step counts.
-
-## 2026-12-21 · Direct multitask control
-
-- **[Select object features after shared vision](research/multitask.md).**
-  On an RTX 4090, one GRU policy trained on all six direct commands
-  improved from 1,398 to 2,862 wins in 2,880 trials. The number of
-  starts solving every instruction rose from **0 to 464 of 480**.
-  The original policy solved only one of 1,440 far-target trials.
-  Both used seed 241, about 21.1M active steps, both object orders,
-  fixed sensors and dynamics. The new readout adds parameters and
-  removes the direct subject input to the controller. Transfer to
-  withheld placements varied across two seeds, reaching 85–97% on
-  brick right and 27–56% on sponge left. The remaining omissions at
-  seed 241 scored only 6% on brick left and 55% on sponge right.
-  Some successful policies also disturbed the other object. See [the full counts](research/multitask.csv)
-  and [the separate placement replays](research/multitask_placements.csv).
-  In [48-minute A100 comparisons](research/multitask_snellius.csv) at the
-  same seed, all-six success was 0/480 with the original architecture,
-  194/480 with the position curriculum and 446/480 with the readout.
-  Active step counts differed across these wall-time runs.
-
-## 2026-12-21 · Workbench sorting
-
-- **[Practice both delivery directions before swapping tray colors](research/sort_layout.csv).**
-  Starting from identical GRU-128 weights on a local RTX 4090, training
-  on fixed sides until both colors cleared 80% for a ten-update window,
-  then increasing tray swaps to 50% over 100 updates, raised held-out
-  success from [766/1,152](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-local-sort-gru128-s43)
-  to [946/1,152](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-local-sort-layout-gru128-s43).
-  The layout ramp began at update 140 and finished at 239. Both runs
-  used seed 43, about 24M active steps, fixed sensors and dynamics,
-  the same reward and goal-independent visual encoders. Both final
-  policies were scored with the same evaluator on 384 starts repeated
-  for hold, teal and orange. Each layout contributed 192 starts.
-  Following both tray instructions from one start rose from **0 to
-  185/384**, all on the original layout. After swapping, the curriculum
-  policy scored 189/192 for teal but **0/192 for orange**, including
-  zero orange wins with sampled actions. Wrong placements fell from
-  384 to 190, while timeouts rose from 2 to 16. The intermediate
-  checkpoints use a separate evaluation seed. This single-seed gain
-  leaves one color and side combination unsolved.
-
-## 2026-12-20 · Workbench
-
-- **[Keep nearby obstacles visible](tests/env/test_wrist_clipping.py).**
-  In a drawer pose with the pull bar 13 mm from the wrist camera, the
-  20 mm near plane made the center pixels show the floor. A 0.2 mm near
-  plane in the shared lift scene restored the handle before and during
-  lens contact. This changes rendering, leaves collision geometry alone
-  and trades some distant depth precision for close visibility. Tested
-  with CPU MuJoCo and EGL, without a training comparison.
-- **[Score placements against the actual drawer interior](tests/env/test_workbench.py).**
-  In Search seed 31, the symmetric footprint check rejected a released
-  sponge 1 mm inside the front wall. Measuring each wall separately and
-  allowing soft contact with the destination walls accepts that pose and
-  a 0.1 mm front contact. A temporary corner crossing no longer cancels
-  carriage while the center stays inside. A settled placement still needs
-  full footprint clearance within 0.5 mm for walled containers, floor
-  support and gripper withdrawal. The initial fix covered Workbench only.
-- **[Share release checks with the sponge machine](tests/env/test_sponge_machine.py).**
-  The Warp machine previously treated tray walls like fingers. A regression
-  with 0.1 mm soft contact at both the partition and base now registers
-  release in all eight worlds. Table support alone cannot qualify.
-  [Scalar and batch tests](tests/env/test_placement.py) also check transient
-  rim crossings and stale carries. This changes the machine scoring rule,
-  so re-evaluate older checkpoints before comparing edge placements.
-  Drawer retrieval still requires an opening and sustained lift.
-- **[Lower Workbench container walls](tests/env/test_workbench.py).**
-  Replaced 53 mm boxes in Search and Arrange with 12 mm trays. Sampled
-  open-jaw descents reached object height without striking a rim at both
-  Search positions on seeds 2, 6, 26 and 31. These kinematic checks do
-  not establish grasp success. Search still starts with both objects
-  outside the wrist view, but a shallower rim can reveal them sooner.
-
-## 2026-12-20 · Sponge machine
-
-- **[Practice with one visible drawer on either side](research/sponge_single_tray.csv).**
-  Job 30762032 learned delivery from the center to the available drawer
-  on **61/64 left and 59/64 right** held-out starts. Its parent 30759286
-  had only begun delivery training. Starting from the later left-only
-  policy 30760107 gave 63/64 left and **0/64 right** in delivery practice,
-  or 60/64 left and 0/64 right starting directly with round trips.
-  The original lift parent 30749996 picked up every output but made no
-  deliveries. All ran for 37 minutes on A100s with 10 s episodes, reset
-  exploration and one seed. These comparisons vary the parent’s training
-  history, including its horizon. The visible drawer makes this a test of
-  choosing an available side. Neither color memory nor a full round trip
-  was required for the 120/128 delivery score.
-
-- **[Test what the GRU encodes separately from where it places](research/sponge_rule.csv).**
-  From 30762032, all three 53-minute A100 runs restored both drawers,
-  increased inherited exploration widths by 1.5× and shaped return
-  progress toward the requested side during rule training. They shared
-  one training seed, 10 s episodes, eight processing ticks and 16 held-out
-  starts per case. **All 347 completed transfers went left** across the
-  three intact policies. The direct PPO control scored 63/128. With
-  explicit supervision of five GRU units, starting directly on the rule
-  scored 61/128 and practicing transfers first scored 64/128.
-  At the output pickup, the designated destination unit predicted the
-  correct side on **123/123 and 128/128** eligible trials respectively.
-  Clearing the GRU at deposit reduced that to **59/123 and 64/128**.
-  Visible color stayed perfectly decodable. This demonstrates retained
-  information in the supervised GRUs without a corresponding change in
-  drawer choice. The direct supervised run completed only 93 placements
-  and failed to place in all 32 trials of cases 1 and 7, inflating its accuracy
-  conditional on completion. Score all starts and inspect side counts.
-  Both waves used the placement implementation at `4770dad`, before
-  the concurrent Workbench contact and camera changes.
-
-- **[Reset exploration when transferring the lift GRU](research/sponge_machine.csv).**
-  From lift job 30749996, keeping learned action spreads led to **0/128**
-  held-out deposits after 30 minutes at both episode lengths. Both policies
-  carried the sponge over the machine in at least 110 trials but never
-  touched its floor there. With `lift.ppo.reset_spread=true` (initial
-  standard deviation 0.32), the first checkpoints passing the rolling
-  training gate deposited **126/128 at 10 s** and **117/128 at 30 s**.
-  The original reward, 128 worlds and eight episodes per minibatch were
-  shared. One seed, no DR, A100s. Shorter episodes allowed more updates.
-- **Check retention after delivery practice.** With 12.5% deposit rehearsal,
-  the 10 s run trained delivery for 178 updates, delivered 86/128 from the
-  center and retained just 35/128 deposits. The 30 s run had 30 delivery
-  updates, delivered 11/128 and retained 97/128 deposits. Solver limits
-  were flagged in 46/128 of the latter delivery trials. These are separate
-  single-leg scores. Neither run tested the color rule. Job 30760104
-  (`2b7c22f`) replayed deposits at promotion and at the end on the same
-  seed. The delivery scores come from the training jobs’ final evaluations.
-- **[Reward setting down the sponge](research/sponge_retention.csv).**
-  On the same 10 s setup with the inherited spread, adding
-  `lift.machine.reward.set_down=2` took deposits from 0/128 to **120/128**
-  at promotion. Job 30759937 finished with 94/128 deliveries but retained
-  only 26/128 deposits. This optional reward leaves acceptance unchanged.
-- **[Rehearse deposits more often during delivery](research/sponge_retention.csv).**
-  Starting from 30759680, increasing rehearsal from 12.5% to 50% retained
-  **109/128** deposits versus **6/128** at the delivery gate. Reaching
-  that gate took 322 updates versus 194. The higher rehearsal run
-  completed 117/128 transfers after 35 minutes but had yet to enter rule
-  training. These single-seed comparisons use job 30761140 (`2b7c22f`)
-  to evaluate deposits at each policy’s own gate, with unequal training time.
-- **[Continue delivery into full transfers](research/sponge_transfer.csv).**
-  From 30759680, another 35 minutes of 10 s episodes with 12.5%
-  rehearsal completed **121/128** two-leg transfers in held-out trials.
-  From 30759286, another 40 minutes with 30 s episodes and a fresh
-  exploration reset completed **119/128**. Both always chose the left
-  drawer. They got **63 and 62** trials correct, respectively, versus
-  **63 and 61** when the GRU was cleared at deposit. Cases 0, 3, 5 and 6
-  require the left drawer. Every completed placement in those cases
-  was correct and all other placements were wrong.
-  The policies had only 90 and 12 updates at full rule strength. This
-  is evidence of a one-sided strategy, leaving memory capacity unresolved.
-  Initial states and cases matched across resets, though solver flags
-  and even some first-leg outcomes varied. Small differences between
-  these paired scores should be treated cautiously.
-
-## 2026-12-20 · Wrist PPO memory
-
-- **[Pool wrist frames once and reuse encoder features](research/ppo_memory.csv).**
-  In five staged GRU updates per revision on an RTX 4090, the float32
-  rollout buffer fell from **3.52 to 0.88 GiB** (512 worlds × 150 ticks).
-  Peak PyTorch allocation fell from **6.59 to 3.16 GiB**, measured with
-  `torch.cuda.max_memory_allocated()` per update including collection.
-  This excludes Warp allocations. GPU load varied during the comparison,
-  so the timings cannot establish a speedup or predict training quality.
-  [Matched CPU checks](tests/training/test_ppo.py) cover shared segmentation
-  gradients and all three image modes. Only `area2` reduces frame storage.
-
-## 2026-12-20 · Training and evaluation metrics
-
-- **[Use one success measure per evaluation condition](tests/snellius/test_wandb.py).**
-  Lift audits previously emitted counts converted to fractions under
-  `eval/mean/ten` and full episodes used `eval/policy/success`. The W&B
-  logger now reports `eval/success` at the training deadline across tasks.
-  A test with 50% success by the deadline, 75% over the full episode and
-  87.5% nominal keeps all three scores distinct. Existing W&B histories
-  retain their previous keys. This changes reporting only.
-- **[Keep panel training independent of saved weights](tests/panel/test_policy_panel.py).**
-  The old form inferred a recipe from partial settings. A local CPU check
-  on 21 final policies found 17 exploration changes, including six shortened
-  holds and one critic mismatch. The panel now accepts fresh training,
-  evaluation and video rendering. Explicit transfers remain available by CLI.
-
-## 2026-12-20 · Visual exploration in the closed drawer
-
-- **[Combine visible masks, a privileged critic and episodic novelty](conf/recipe/drawer_visual.yaml).**
-  From [global-spread lift](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749996),
-  [job 30762168](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30762168)
-  retrieved **256/256** after 19m55s on one A100. With identical masks,
-  [no bonus](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30762169)
-  opened zero drawers and [a fresh sensor critic](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30762170)
-  opened 107 but retrieved none. Same seed 49201, default learning rate
-  and evaluation seed 7849. The successful policy had no table strikes
-  but 74 solver flags. The result is specific to this learning rate and
-  training seed. The 30-minute lift parent is a separate training cost.
-  The critic comparison changes both inputs and initialization. Visible
-  handle labels are a perception prior. The wrist bonus has no event
-  labels and the original delayed external reward is unchanged.
-- **[Slower PPO also solved it without a bonus](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30762891).**
-  On the same parent and training seed, 0.00008 → 0.00003 with the split
-  masks and privileged critic also retrieved **256/256** with zero table
-  strikes and 57 solver flags. The [matched sensor-only run](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30757883)
-  opened 49 and retrieved none. With novelty difference the same change
-  took retrievals from [0/256](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30757888)
-  to [197/256](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30762876).
-  This supports the supervision package on this seed. It does not show
-  that exploration requires a curiosity bonus or isolate the effect of
-  the handle mask.
-- **[Extend the hold after retrieval](research/visual_results.md).**
-  On desktop seed 31951, the default-rate episodic policy retrieved
-  1,021/1,024 at 20 minutes but held only 73 at the deadline. Ten more
-  minutes without the bonus at a lower learning rate, requesting a two-second
-  hold, gave 1,024 retrievals and 1,023 retained on those starts. On two
-  further evaluation seeds it retrieved 2,046/2,048 and retained 2,038.
-  Fixed cabinet and sponge layout, simulator only. One training lineage
-  with three changes made together. The lift parent took a separate
-  30 minutes.
-
-## 2026-12-20 · Drawer retrieval
-
-- **[Transfer the lift GRU with correlated exploration](research/drawer.md#initial-spread-and-correlated-noise).**
-  From scratch, even progress rewards that taught 256/256 openings gave
-  zero pinches in 30 minutes. From the global lift checkpoint, PPO with
-  the original delayed reward and 1.7× the learned exploration widths
-  retrieved 1,024, 0 and 1,022 of 1,024 on three seeds at ρ = 0.9.
-  Independent noise gave zero across those seeds. One correlated run
-  used an A100 while the others used H100s.
-- **[Reward the first crossing of progress thresholds](research/drawer.md#matched-global-spread-comparison).**
-  At about nine minutes, the three-seed mean rose from 57.8% with
-  delayed reward alone to 99.4% with fixed milestone rewards and 99.1%
-  with visit decay. Both supply intermediate task knowledge. With no
-  explicit progress reward, Dirichlet uncertainty reached 100% retrieval
-  by 30 minutes but only 88.9% retention at the deadline. The effect
-  depended on the lift parent and training seed.
-- **[Train a longer hold after learning to retrieve](research/drawer.md#recommended-fixed-budget).**
-  On the desktop, the first 14 minutes with decaying rewards left 915
-  of 1,024 sponges held at 20 s. A further 15 minutes without bonuses
-  at a lower learning rate and a two-second hold raised this to 1,023.
-  Starting with a two-second hold failed on that seed. The resulting
-  policy retrieved and retained 3,071 of 3,072 on three other sets.
-  Across three first-stage seeds the same schedule retrieved 9,207
-  of 9,216 and retained 9,204.
-  This uses a separate 30-minute lift parent, a fixed cabinet and a
-  fixed initial sponge position in simulation.
-
-## 2026-12-20 · Snellius desktop
-
-- **[Restore the terminal after it closes](snellius/README.md#automatic-terminal-recovery-on-the-desktop).**
-  Losing the Ghostty window twice prompted a recovery test. With the optional
-  timer active, detaching the viewer reopened one window on the same SSH
-  process. The running job remained accessible. An attached window suppressed
-  duplicates. This covers a lost viewer while tmux and SSH are still alive.
-
-## 2026-12-20 · Wrist-camera lift
-
-- **[Use one motor calibration across RGB tasks](training.md#lift-training-with-mujoco-warp-and-torchrl).**
-  Previously the ordinary GRU and transformer used the older XML dynamics
-  unless explicitly overridden. All RGB recipes and replays now use the
-  [validated bare-arm fit](#matching-the-arm-and-camera), including when
-  randomization is off. [CPU and Warp checks](tests/env/review_lift_geometry.py)
-  matched every raw motor command over 12 ticks at each of three payloads.
-  Independent gravity estimates produced up to 0.00127 rad of setpoint drift.
-  Replaying an older policy now measures it on this calibration.
-- **[Bake the fit into the shared XML](so101/so101.xml).** The SB3 environments
-  previously kept the older drive and RGB runs patched the compiled model.
-  [Replaying the recorded session](tests/sysid/test_session_fit.py) directly
-  from XML reproduced the fitted joint errors of **0.503° RMS** on 21 fitting
-  trajectories and **0.412° RMS** on two held-out trajectories. The controller
-  uses the matching servo profile throughout. Startup was checked on a fake
-  bus. Powered performance with the current packet timing remains unverified.
-
-- **[Keep the transformer's history during evaluation](training.md#transformer-memory-check-on-the-local-rtx-4090).**
-  Clearing the cache every tick gave **393/512** ten-second lifts on nominal
-  workspace starts. Keeping the same policy's cache gave **478/512**.
-  Both lifted all 512 easy starts. With full randomization the counts were
-  **60 and 84** before training on that variation. Training through 71%
-  of the randomization ramp raised full-randomization lifts to **144/512**
-  with history, while nominal lifts fell to **459/512**. This single-seed
-  check uses two layers of up to 150 cached keys and values per head. It
-  tests history use within each checkpoint and leaves the GRU comparison open.
-
-### Exploration with the fitted arm
-
-**A simpler global spread learned fastest on this seed.** We changed one
-setting at a time from B (adaptive spread, initial σ = 0.32, ρ = 0.9).
-Each GRU trained from scratch for 30 minutes on one A100 with seed 31951,
-the original 19–42 mm starts and the same shared initial weights. The gate
-is 90% workspace lifts in training. Each evaluation used mean actions for
-10 s on 512 matched starts per condition (seed 918731), without scripts or
-demonstrations. Recoveries count lifts after an empty closure and reopening.
-
-| Run | Easy gate | Workspace gate | Updates at full DR | Nominal lifts | Full DR lifts | Recovered / retried at full DR |
-|---|---:|---:|---:|---:|---:|---:|
-| [B](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749280) | 1m57s | 20m43s | 15 | 449 | 188 (36.7%) | 13 / 43 |
-| [Global spread](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749996) | 2m06s | 17m34s | 57 | 466 | 321 (62.7%) | 42 / 96 |
-| [Independent noise](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749998) | 3m48s | 19m31s | 33 | 464 | 314 (61.3%) | 19 / 65 |
-| [Narrow start, σ = 0.16](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749999) | 1m42s | Missed | 0 | 466 | 56 (10.9%) | 0 / 70 |
-
-- **Correlation helped early.** At ten minutes, B averaged 64.7% lifts over
-  ten training updates versus 43.9% with independent noise.
-  Independent noise then passed the workspace gate sooner and finished ahead
-  of B. The [frozen-policy result](research/wrist.md#frozen-gru-exploration-audit)
-  shows improved discovery after a miss. It does not establish a general
-  training advantage.
-- **Earlier progress bought more practice under DR.** Over just the first
-  15 full-DR updates, training lifts already averaged 26.7% for B, 40.8%
-  for global spread and 44.6% for independent noise. Learning rates still
-  differed because they decayed with time. Narrow spread finished at 88.75%
-  in workspace training and never saw DR. The top two policies differ by
-  only seven held-out lifts and change two settings relative to each other.
-- **[Continue training at full DR](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749995).**
-  Another hour raised B from **188 to 334 lifts (36.7% to 65.2%)**. On the
-  same 512 starts it gained 167 lifts and lost 21. Recoveries rose from 13
-  to 33, while nominal lifts slipped from 449 to 445. This continuation
-  kept the policy, learned spread and auxiliary decoder, with a fresh Adam
-  optimizer and training seed 31952. Training lifts rose from 55.3% at
-  30 minutes to 59.9% at 60 minutes. The extra hour had diminishing returns.
-
-## 2026-12-20 · Panel run history
-
-- **[Keep run links across restarts](tests/panel/test_panel_runner.py).**
-  Previously a panel restart lost every run URL and could reuse a log filename.
-  SQLite now preserves launch details and exit codes beside the logs. Two
-  startup checks recovered all 118 existing log files with their exit codes.
-  Those older runs are read-only because the command echoes lack the original
-  form values. A restart still stops live jobs and never reattaches to a process.
-
-## 2026-12-19 · Wrist-camera lift
-
-### Learning the task from scratch
-
-- **[Reward finishing the lift](training.md#reward-on-early-termination).**
-  A secure partial lift for 15 ticks used to pay **8.40** discounted reward
-  versus **6.64** for finishing in six. A per-tick cost now caps reward before
-  success at zero. This removes an incentive to stall when success ends the
-  episode. We changed the starts too, so the training gain is shared.
-- **[Learn above the sponge first](training.md#gradual-lift-curriculum).**
-  Start with basic reach, grip and lift rewards, nominal sensors and no
-  domain randomization (DR). At 90% lifts over ten training updates, replace
-  close starts with workspace starts over 25 updates. At 90% again, gradually
-  add extra shaping and DR over 100 updates.
-  [All 16 runs starting at full difficulty](research/wrist.md#starting-with-the-final-reward-and-full-randomization)
-  finished with zero evaluation lifts. With the new reward and curriculum,
-  [B](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749111)
-  reached 90% workspace training success in **26 min 41 s**, then scored
-  **465/512 nominal** and **77/512 full DR** without demonstrations or
-  scripted retries. Budgets differed. B is the 32 × 32 RGB GRU with
-  state-dependent spread starting at 0.32 and noise correlation 0.9.
-- **[Give the easy stage a longer approach](training.md#varying-the-initial-approach).**
-  Starting 34–69 mm above sponge center with wider position and yaw variation,
-  up from 19–42 mm, raised lifts in the first ten workspace updates from
-  **3.34% to 5.53%**. By workspace update 30 the trailing rates were **8.87%
-  and 23.52%**. On this one seed the easy stage took 23 s longer and the
-  gap largely closed by 100 workspace updates.
-
-### Finding useful actions
-
-- **[Keep exploration noise correlated across ticks](research/wrist.md#frozen-gru-exploration-audit).**
-  At the same 6× spread, independent noise rescued **49/2,840** failed
-  continuations. Correlated noise (ρ = 0.9) rescued **191/2,840**. This
-  diagnostic intervened after a miss with frozen weights on 284 failed
-  starts × 10 draws. [Short fine-tuning at low spread](research/wrist.md#learning-the-exploration-spread)
-  showed little lift gain from correlation alone.
-- **[Widen exploration when fine-tuning](research/wrist.md#wider-initial-exploration).**
-  With correlation fixed at 0.9 and learned state-dependent spread, multiplying
-  the checkpoint spread by six once raised mean-action lifts from **63.35%
-  to 78.39%**. Recoveries after empty closure rose from **8.7 to 31.3** per
-  1,024 starts. Most of the gain came from better first attempts. Global
-  spread at 6× also reached **76.99%**. Across three seeds, wider adaptive
-  exploration used 11% more active steps at equal update counts. Evaluation
-  allowed 10 s without scripted actions.
-
-### Matching the arm and camera
-
-- **Fit the drive at the actual servo settings.** We recorded 23 bare-arm
-  trajectories at [speed 1500 and acceleration 254](sysid_logs/sessions/20261219-230156-123663/fit.json).
-  Across [six coordinated motions](sysid_logs/sessions/20261219-230156-123663/coordinated_validation.json),
-  simulated versus recorded joint angle error fell from **3.26° to 0.49° RMS**
-  over shoulder pan, shoulder lift and elbow. This measures replay accuracy
-  without the wrist assembly. Real-arm lifting remains unverified.
-- **Train with the fitted drive and vary the dynamics.** In 30 minutes on one
-  A100, [original B](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749111)
-  reached the 90% workspace threshold at update 323 (26 min 41 s).
-  [Fitted B](https://wandb.ai/mvlasenko/robot-arm/runs/wrist-snellius-30749280)
-  reached it at update 256 (20 min 43 s). Replaying both on the fitted arm
-  gave **81 → 188 lifts out of 512** with full DR and **436 → 449** nominally.
-  Both used the original close starts and seed 31951. The new run also varied
-  motor and payload parameters and reached full DR sooner. These results
-  cannot isolate the acceleration setting.
-- **[Train with camera and control delays](research/wrist.md#timing-randomization).**
-  On 2,048 delayed starts, fine-tuning raised 10 s lifts from **87.6% to
-  90.2%** and reduced mean sliding from **50.3 to 42.8 mm**. Table contact
-  rose from 51.2% to 54.2%. This earlier controller used scripted recovery
-  in both evaluations and assumed delay ranges.
-
-### Running experiments
-
-- **[Move batched physics to MuJoCo Warp](research/warp-bench.md#existing-environments-and-matched-physics).**
-  The RTX 4090 replayed **992,890 lift steps/s** at 8,192 worlds versus
-  **51,885** on 16 CPU threads. The 19.1× speedup covers physics replay
-  only. Rendering, inference and PPO have separate costs.
-- **[Allow more constraint rows](training.md#constraint-capacity-during-wrist-training).**
-  Increasing capacity from 384 to 768 rows per world cost **0.2%** in
-  median rollout time across six paired RTX 4090 batches, within timing
-  variation. If a batch still overflows, training logs it and discards
-  that batch without advancing PPO or the curriculum. Evaluation still
-  rejects overflows.
+- **2026-12-19 / 2026-12-20 · Bare-arm motor SysID baked into `so101/so101.xml`.**
+  Fitting speed 1500 / accel 254 on 23 bare-arm trajectories cut coordinated
+  replay error from **3.26° → 0.49° RMS**
+  ([coordinated_validation.json](sysid_logs/sessions/20261219-230156-123663/coordinated_validation.json))
+  and raised fitted-arm Lift Full DR **81 → 188/512** (`30749111 → 30749280`).
+  Loaded wrist payload and real-arm lifting remain unverified.
+- **2026-12-19 · Latency randomization.**
+  Fine-tuning with camera/encoder/command delays raised delayed 10 s lifts
+  `87.6% → 90.2%` and cut sliding `50.3 → 42.8 mm` (table contact rose
+  `51.2% → 54.2%`; earlier scripted-recovery eval, assumed delay ranges;
+  [research/wrist.md](research/wrist.md#timing-randomization)).
+- **2026-12-19 / 2026-12-20 · MuJoCo Warp, `area2` pooling & constraint headroom.**
+  Moving batched physics to Warp sped up 4090 lift replay **19.1×**
+  (`51.9k → 992.9k` steps/s at 8,192 worlds;
+  [research/warp-bench.md](research/warp-bench.md#existing-environments-and-matched-physics)).
+  Pooling `area2` frames once cut rollout buffer `3.52 → 0.88 GiB` and peak
+  PyTorch VRAM `6.59 → 3.16 GiB`
+  ([research/ppo_memory.csv](research/ppo_memory.csv)). Doubling constraint
+  capacity (`384 → 768` rows) cost `0.2%` rollout time.
