@@ -4,6 +4,16 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-27 · Recovery scoring on the local desk
+
+- **[Measuring from the drop separated recovery speed from completion](research/transfer_review.md#recovery-depends-on-both-the-clock-and-the-phase).**
+  With the same frozen rehearsal and geometry policies, delaying the drop
+  until halfway through transport cut delivery by episode tick 40 from
+  2,491/2,560 to 1/2,560. Allowing 40 ticks after the drop gave 99.9%
+  early and 57.0% halfway, with 99.8% and 56.3% on fresh layouts. This
+  longer test conditions on actual drops and costs extra simulation ticks.
+  Keep the original deadline to measure task speed alongside it.
+
 ## 2026-12-26 · Local wrist-camera transfer study
 
 - **[Rehearsing missed grips and drops improved recovery](research/transfer_report.md#can-a-single-policy-recover).**

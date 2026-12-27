@@ -109,15 +109,19 @@
   drops and joint feedback delays on the same held-out placements.
 
 - Run the [six-command wrist comparison](research/transfer_report.md#recommended-first-3d-comparison)
-  with the current object readout and independent item and destination
-  readouts. Hold each placement out in turn and separate travel direction
-  from rim clearance, release and withdrawal on identical starts.
+  with the current shared CNN, historical object readout and separate item
+  and destination readouts under matched supervision. Track wrong lifts by
+  requested object and distance. Hold each placement out in turn and
+  separate travel direction from rim clearance, release and withdrawal.
 - Compare wrist PPO with and without disturbances during training. Cross
-  this with geometry and grip supervision. Test dropped objects on omitted
-  combinations and record actual drops, successful retries and clean wins.
+  this with geometry and grip supervision. Vary drop phase on omitted
+  combinations and score regrasp and delivery by episode deadline and by
+  elapsed time from each actual drop. Compare clean wins on matched starts.
 - Replay a frozen 3D controller with exact instruction fields and a learned
-  text reader. Use matched hold and placement requests with the same noun,
-  check verb and destination predictions, and score the full centered hold.
+  text reader. Inject parsed fields into actor inputs only and verify that
+  wrong nouns and sides still fail against the requested goal. Use matched
+  hold and placement requests with the same noun, check verb and destination
+  predictions, and score the full centered hold.
 
 - Compare matched direct-instruction policies with a penalty for moving
   the unrequested object. Report placement wins and displacement split by
@@ -155,6 +159,13 @@
   limit. Decide whether to include a synchronized real camera and cloud insert.
 
 ## Mini-workbench exploration
+
+- Add regression tests for [tray motion and stale grasp distance](research/transfer_review.md#simulator-and-evidence-checks).
+  Restrict tray shifts to placements, recompute nearest-object distance after
+  shoves and compare retrained policies with the archived controls.
+- Validate the recipe, revision and feature cache before resuming a transfer
+  run. Publish completed checkpoints atomically and reject incomplete or
+  duplicate experiment cells before archiving.
 
 - Compare a learned estimate of which item is covered with the exact
   membership features on the language desk. Pair identical pickup requests
