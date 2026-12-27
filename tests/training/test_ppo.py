@@ -174,6 +174,7 @@ def test_named_metrics_mask_finished_worlds():
     assert metrics["handle_touch"] == 1. and metrics["drawer_open"] == .5
     stats = learner.update(torch.optim.Adam(net.parameters()), batch)
     assert stats["std"] > 0 and stats["kl"] >= 0 and stats["marginal_kl"] >= 0 and stats["loss"].isfinite()
+    assert stats["geometry_loss"].isfinite() and stats["geometry_loss"] >= 0
 
 
 def test_per_task_advantage_normalization_balances_unequal_reward_scales():
@@ -279,3 +280,16 @@ def test_rehearsal_works_with_privileged_critic_and_fixed_horizon():
     learner.rehearsal.remember(batch, torch.tensor([1., 4., 2., 3.]))
     stats = learner.update(torch.optim.Adam(net.parameters(), lr=w.ppo.lr), batch)
     assert stats["imitation_mse"].isfinite() and stats["archive_return"].item() == pytest.approx(3.5)
+
+
+def test_geometry_head_scoping_and_checkpoint_transfer():
+    lift = Policy(config(["recipe=staged"]).lift, 24, 51)
+    assert lift.geometry is not None
+    assert Policy(config(["recipe=staged", "lift.ppo.geometry_weight=0"]).lift, 24, 51).geometry is None
+    assert Policy(config(["recipe=sort"]).lift, 28, 56).geometry is None
+    assert Policy(config(["recipe=drawer_visual"]).lift, 24, 54).geometry is None
+    # Transfer cleanly between geometry-supervised lift and zero-geometry targets.
+    child = Policy(config(["recipe=staged", "lift.ppo.geometry_weight=0"]).lift, 24, 51)
+    assert child.initialize(lift.state_dict()) == "transfer"
+    reloaded = Policy(config(["recipe=staged"]).lift, 24, 51)
+    assert reloaded.initialize(child.state_dict()) == "transfer"

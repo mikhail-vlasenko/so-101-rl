@@ -61,8 +61,8 @@ class Policy(nn.Module):
         self.rgb_size = rgb_size(w.size, self.mode)
         if self.rgb_size % 4 or min(n.channels, n.hidden, n.layers, *n.actor, *n.critic) < 1:
             raise ValueError("Use a multiple of four for RGB size and positive network dimensions")
-        if not 0 <= p.noise_rho < 1 or not 0 < p.spread_min < p.spread_max:
-            raise ValueError("Invalid exploration settings")
+        if not 0 <= p.noise_rho < 1 or not 0 < p.spread_min < p.spread_max or p.geometry_weight < 0:
+            raise ValueError("Invalid exploration or auxiliary supervision settings")
         self.drawer = drawer.enabled(w)
         self.machine = sponge_machine.enabled(w)
         self.sensors_only = self.drawer and w.drawer.sensors_only
@@ -86,6 +86,10 @@ class Policy(nn.Module):
         if self.spread is not None:
             nn.init.zeros_(self.spread.weight)
             nn.init.zeros_(self.spread.bias)
+        self.geometry = (
+            nn.Sequential(nn.Linear(VISUAL_FEATURES, 128), nn.SiLU(), nn.Linear(128, 8))
+            if not self.sensors_only and "sort" not in w and p.geometry_weight else None
+        )
         self.critic = nn.Sequential(*dense_layers(critic_dim, n.critic, nn.ELU, 1))
 
     def episode(self):
@@ -131,6 +135,10 @@ class Policy(nn.Module):
             weights["logstd"] = self.logstd.detach().clone()
         if self.spread is not None and "spread.weight" not in weights:
             weights.update({"spread."+k: v for k, v in self.spread.state_dict().items()})
+        if self.geometry is None:
+            weights = {k: v for k, v in weights.items() if not k.startswith("geometry.")}
+        elif "geometry.0.weight" not in weights:
+            weights.update({"geometry."+k: v for k, v in self.geometry.state_dict().items()})
         fresh_critic = self.sensors_only and weights["critic.0.weight"].shape != self.critic[0].weight.shape
         if fresh_critic:
             # A privileged lift value function has no corresponding sensor inputs.

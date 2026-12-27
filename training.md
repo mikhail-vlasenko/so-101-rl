@@ -341,8 +341,10 @@ A transferred actor may have a fresh critic. Compare `exploration`,
 `memory_supervision`, `curriculum_type`, `latency_enabled`,
 `domain_randomization`, `sensor_randomization` and `motor_randomization`.
 The original nested configuration retains the actual strengths and ranges.
-Current policies log `geometry_supervision=false`. This filter distinguishes
-historical runs that trained a separate grasp geometry predictor.
+`geometry_supervision=true` when the training-only 8-dim gripper-local
+alignment head (`lift.ppo.geometry_weight > 0`) supervises the wrist CNN
+encoder (enabled on Lift; omitted on `sort`, `sensors_only`, and
+`drawer_visual`).
 
 | Question | Shared charts |
 |---|---|

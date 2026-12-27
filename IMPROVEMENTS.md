@@ -4,6 +4,45 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-26 · Single-CNN Lift auxiliary geometry, separate clipping, and step-based LR
+
+- **Restoring the training-only 8-dim alignment head on the single-CNN GRU recovered ~3× faster workspace learning and jumped Full DR lift success from 9.4% to 60.0%.**
+  All four controlled Colab L4 runs used `recipe=staged_drive`, seed 31951,
+  25M active steps, step-based linear LR decay (`3.5e-4 → 8e-5`), separate
+  actor/encoder vs. critic gradient clipping, and identical 512-world held-out
+  evaluations on seed 918731:
+
+  | Run | GRU Skip | Aux Geom (`0.35`) | Spread | 90% WS Gate | Full DR (`level=1`) | Nominal (`dr_off`) | Full DR (`dr_on`) |
+  |---|:---:|:---:|:---:|---:|---:|---:|---:|
+  | [geom-skip-step-lr](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-geomskip-step-s31951) | Yes | Yes | Adaptive | **8.76M** | **14.04M** | 446/512 (87.1%) | **307/512 (60.0%)** |
+  | [geom-skip-global-spread](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-geomskip-global2-s31951) | Yes | Yes | Global | 11.89M | 17.17M | 445/512 (86.9%) | 277/512 (54.1%) |
+  | [skip-only-step-lr](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-skiponly-s31951) | Yes | No (`0`) | Adaptive | Missed | Never | 422/512 (82.4%) | 34/512 (6.6%) |
+  | [single-cnn-step-lr](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-steplr-s31951) | No | No | Adaptive | Missed | Never | 417/512 (81.4%) | 48/512 (9.4%) |
+  | [pre-ppo-control](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-pre-ppo-s31951) (old PPO) | No | No | Adaptive | Missed | Never | 451/512 (88.1%) | 65/512 (12.7%) |
+
+  - **Aux geometry did the work; GRU skip was dropped.** Adding only the GRU
+    skip (`skip-only-step-lr`) gave no speedup or DR gain (`6.6%` vs `9.4%`),
+    so only the training-only 8-dim alignment head (`net.geometry`, unused at
+    inference) was merged onto `master`, keeping a pure CNN → GRU → actor path
+    with no memory bypass. Even matched at 18.3M steps, `geom-skip-step-lr`
+    reached 41.6% Full DR training success vs. 27.0% for the matched old 2-CNN
+    adaptive baseline [30749280](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-snellius-30749280)
+    (which ended at 188/512 = 36.7% Full DR).
+  - **Adaptive spread stayed default.** Unlike on the old 2-CNN network,
+    adaptive spread beat global spread on the single-CNN architecture (+5.9 pp
+    Full DR, 3.1M steps earlier to the workspace gate, lower drop rate and
+    table impulse).
+  - **Scope and trade-offs:** Single seed (`31951`) so far; `net.geometry`
+    supervises the visual encoder only during training on Lift (omitted on
+    `sort`, `sensors_only`, and `drawer_visual` where the sponge is hidden).
+  - **Step-based LR over KL-adaptive LR:** Wall-clock LR decay was replaced
+    with step/update-based `lr_fraction` (using `total_steps`, `updates`, or
+    `ppo.lr_steps`). KL-adaptive LR was retired after A/B runs showed AR(1)
+    `kl_cond / kl_marg` shifts ~10× across regimes (`0.12×` during smooth early
+    reaching to `1.2×` under noisy Full DR) and shared-LR throttling starved
+    the CNN/GRU/critic. Both `ppo/kl` and `ppo/marginal_kl` remain logged;
+    actor/encoder and critic gradients are clipped separately.
+
 ## 2026-12-24 · Ten Workbench commands on A100
 
 - **[A two-layer GRU with curriculum and segmentation solved the most commands](research/multitask.md#single-cnn-on-a100).**
