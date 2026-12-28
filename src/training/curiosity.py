@@ -23,15 +23,16 @@ class GatedBNRND:
     shut off automatically once the policy solves the task reliably.
     """
 
-    def __init__(self, cfg, state_dim, device, seed):
+    def __init__(self, cfg, state_dim, device, seed, *, num_groups=1):
         if cfg.method != "rnd_bn_gated":
             raise ValueError(f"Unknown generic curiosity method {cfg.method}")
-        if (state_dim < 1 or cfg.weight <= 0 or cfg.cap <= 0 or not 0 < cfg.gate_sr <= 1
+        if (state_dim < 1 or num_groups < 1 or cfg.weight <= 0 or cfg.cap <= 0 or not 0 < cfg.gate_sr <= 1
                 or cfg.gate_window < 1 or cfg.width < 1 or cfg.features < 1
                 or cfg.lr <= 0 or cfg.batch < 1 or cfg.epochs < 1
                 or not 0 < cfg.update_proportion <= 1):
             raise ValueError("Invalid GatedBNRND curiosity settings")
         self.cfg = cfg
+        self.num_groups = num_groups
         self.device = torch.device(device)
         self.generator = torch.Generator(device=self.device).manual_seed(seed + 10_000)
         # Build and initialize on CPU inside fork_rng without disturbing caller RNGs.
@@ -58,21 +59,43 @@ class GatedBNRND:
         self.obs_mean = torch.zeros(state_dim, device=self.device)
         self.obs_m2 = torch.zeros(state_dim, device=self.device)
         self.obs_count = 0
-        self.history = torch.zeros(cfg.gate_window, device=self.device)
-        self.success_count = 0
+        self.history = torch.zeros(num_groups, cfg.gate_window, device=self.device)
+        self.group_counts = torch.zeros(num_groups, dtype=torch.long, device=self.device)
 
-    def gate(self):
-        """Current linear success gate in [0, 1] as a device scalar tensor."""
-        if self.success_count == 0:
-            return torch.ones((), device=self.device)
-        n = min(self.success_count, len(self.history))
-        rolling_sr = self.history[:n].mean()
+    def gates(self):
+        """Per-group linear success gates in [0, 1] as a (num_groups,) device tensor."""
+        n = self.group_counts.clamp(max=self.history.size(1))
+        rolling_sr = torch.where(n > 0, self.history.sum(1) / n.clamp_min(1), 0.0)
         return (1.0 - rolling_sr / self.cfg.gate_sr).clamp(0.0, 1.0)
 
-    def observe_success(self, success_rate):
-        """Record the rollout's training success rate without forcing a host sync."""
-        self.history[self.success_count % len(self.history)] = success_rate
-        self.success_count += 1
+    def gate(self):
+        """Current mean linear success gate in [0, 1] across observed groups."""
+        seen = self.group_counts > 0
+        if not seen.any():
+            return torch.ones((), device=self.device)
+        return self.gates()[seen].mean()
+
+    def observe_success(self, success_rate, *, wins=None, groups=None):
+        """Record rollout success rate (scalar or per goal group) without host sync."""
+        if groups is None or self.num_groups == 1:
+            slot = self.group_counts[0] % self.history.size(1)
+            self.history[0, slot] = success_rate
+            self.group_counts[0] += 1
+            return
+        if wins is None:
+            raise ValueError("Per-group success tracking requires per-episode wins")
+        w = wins.to(device=self.device, dtype=self.history.dtype)
+        g = groups.to(device=self.device, dtype=torch.long)
+        totals = torch.zeros(self.num_groups, dtype=self.history.dtype, device=self.device)
+        counts = torch.zeros(self.num_groups, dtype=self.history.dtype, device=self.device)
+        totals.scatter_add_(0, g, w)
+        counts.scatter_add_(0, g, torch.ones_like(w))
+        present = counts > 0
+        rates = totals / counts.clamp_min(1)
+        slots = self.group_counts % self.history.size(1)
+        rows = torch.arange(self.num_groups, device=self.device)
+        self.history[rows, slots] = torch.where(present, rates, self.history[rows, slots])
+        self.group_counts += present.long()
 
     def _update_obs_stats(self, x):
         n = x.size(0)
@@ -96,7 +119,7 @@ class GatedBNRND:
         std = (var + 1e-4).sqrt()
         return ((x - self.obs_mean) / std).clamp(-5.0, 5.0)
 
-    def score(self, trace, valid=None):
+    def score(self, trace, valid=None, *, groups=None):
         """Score live post-step physics states (T, N, D) and fit predictor."""
         live = torch.ones(trace.shape[:2], dtype=torch.bool, device=trace.device) if valid is None else valid
         raw_obs = trace[live]
@@ -113,9 +136,17 @@ class GatedBNRND:
             prediction_loss = err.mean()
             std = err.std(correction=0).clamp_min(1e-6)
             norm = ((err - err.mean()) / std).clamp(0.0, self.cfg.cap)
-            gate = self.gate()
+            if groups is None or self.num_groups == 1:
+                gate = self.gate()
+                scale = gate
+            else:
+                g = groups.expand_as(live) if groups.ndim == 1 else groups
+                if g.shape != live.shape:
+                    raise ValueError("Curiosity groups must match rollout shape")
+                scale = self.gates()[g[live].to(device=self.device, dtype=torch.long)]
+                gate = scale.mean()
             bonus = torch.zeros(trace.shape[:2], dtype=trace.dtype, device=trace.device)
-            bonus[live] = self.cfg.weight * gate * norm
+            bonus[live] = self.cfg.weight * scale * norm
         if not first_batch:
             self._update_obs_stats(raw_obs)
         with torch.enable_grad():

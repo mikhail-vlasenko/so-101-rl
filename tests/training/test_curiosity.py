@@ -68,6 +68,29 @@ def test_gated_bn_rnd_is_causal_masked_and_gates_down_with_success():
     assert rnd.gate().item() == pytest.approx(0.8)
 
 
+def test_gated_bn_rnd_per_group_gates_independently():
+    torch.manual_seed(29)
+    cfg = generic_settings(gate_sr=0.5, gate_window=2, update_proportion=1.0, width=32, features=16)
+    rnd = GatedBNRND(cfg, state_dim=6, device="cpu", seed=11, num_groups=3)
+    trace = torch.randn(4, 6, 6)
+    valid = torch.ones(4, 6, dtype=torch.bool)
+    # Worlds 0..2 run group 0 (easy), worlds 3..5 run group 1 (hard); group 2 is unseen holdout.
+    groups = torch.tensor([0, 0, 0, 1, 1, 1]).expand(4, 6).clone()
+    wins = torch.tensor([True, True, True, False, False, False])
+    for _ in range(2):
+        rnd.observe_success(wins.float().mean(), wins=wins, groups=groups[-1])
+    torch.testing.assert_close(rnd.gates(), torch.tensor([0.0, 1.0, 1.0]))
+    # Mean gate averages only seen groups (0 and 1 -> 0.5), ignoring unseen group 2.
+    assert rnd.gate().item() == pytest.approx(0.5)
+    # World 0 switches from solved group 0 -> unsolved group 1 at tick 2.
+    groups[2:, 0] = 1
+    bonus, _, mean_gate = rnd.score(trace, valid, groups=groups)
+    assert (bonus[:2, 0] == 0).all() and (bonus[:, 1:3] == 0).all()
+    assert bonus[:, 3:].sum() > 0
+    assert (bonus[2:, 0] >= 0).all()
+    assert mean_gate.item() == pytest.approx(14 / 24)
+
+
 def test_counts_only_reward_first_visit_and_decay():
     cfg = settings("counts")
     cfg.prior = 1

@@ -272,6 +272,7 @@ class PPO:
         if env.terminate:
             valid = torch.cat([torch.ones_like(done[:1]), ~done[:-1]])
             rew.masked_fill_(~valid, 0)
+        groups = torch.stack(commands) if commands else None
         training_reward = rew
         curiosity_gate = None
         if self.curiosity:
@@ -280,12 +281,11 @@ class PPO:
                     images, net.prepare(env.rgb), act, valid)
             elif rnd_gated:
                 bonus, prediction_loss, curiosity_gate = self.curiosity.score(
-                    torch.stack(rnd_trace), valid)
+                    torch.stack(rnd_trace), valid, groups=groups)
             else:
                 bonus, prediction_loss = self.curiosity.score(
                     state, act, torch.stack(trace), valid, env.drawer.threshold/env.drawer.travel)
             training_reward = rew + bonus
-        groups = torch.stack(commands) if commands else None
         terminal = done[-1] if env.terminate else None
         returns, advantage = targets(training_reward, val, valid, self.p,
                                      center_by_tick=self.p.center_by_tick, groups=groups,
@@ -307,7 +307,11 @@ class PPO:
             batch["done_target"] = torch.stack(done_targets).flatten()
         metrics = episodes.score(env, first_event(won), first_event(done), env.limit)
         if rnd_gated:
-            self.curiosity.observe_success(metrics["success"])
+            self.curiosity.observe_success(
+                metrics["success"],
+                wins=won[-1] if env.sort else None,
+                groups=env.sort.goal if env.sort else None,
+            )
         rewards = rew.sum(0)
         if env.machine:
             main = ~env.machine.rehearsal
