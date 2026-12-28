@@ -294,12 +294,13 @@ lift:
   input_mode: area2  # average 2x2 sensor pixels, or native for full resolution
   network:
     channels: 32  # all three convolutions
+    visual_features: 128  # vision readout width entering the GRU
     hidden: 256   # GRU width
     layers: 1
     actor: [128]
     critic: [256, 256]
     goal_embed: 0        # 0 keeps raw goal vector; >0 projects dense goal via L2-norm Linear * 3
-    goal_vision: none    # none (Flatten->128) or queries (time-parallel 8x8 spatial attention)
+    goal_vision: none    # none (Flatten->visual_features) or queries (time-parallel 8x8 spatial attention)
     goal_queries: 8      # spatial attention heads when goal_vision=queries
     goal_skip: false     # concatenate projected goal directly into actor and done heads
   init_decoder: null

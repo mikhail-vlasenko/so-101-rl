@@ -12,8 +12,9 @@ from src.policy.settings import config
 @pytest.mark.parametrize("channels,hidden,layers", [(32, 128, 1), (16, 64, 2), (64, 512, 3)])
 def test_network(channels, hidden, layers):
     w = config([f"lift.network.channels={channels}", f"lift.network.hidden={hidden}",
-                f"lift.network.layers={layers}"]).lift
+                f"lift.network.layers={layers}", "lift.network.visual_features=256"]).lift
     net = Policy(w, 12, 24)
+    assert net.gru.input_size == 256 + 12
     decoder = Segmentation(net)
     rgb, state = torch.rand(6, w.size, w.size, 3), torch.rand(6, 12)
     actions, _, _, final = net(rgb, state, steps=3)[:4]

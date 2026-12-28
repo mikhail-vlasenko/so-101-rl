@@ -37,7 +37,7 @@ def dense_layers(inputs, widths, activation, outputs):
 
 class Encoder(nn.Sequential):
     """The second convolution supplies the training-only segmentation decoder."""
-    def __init__(self, channels, size, *, flatten=True):
+    def __init__(self, channels, size, *, flatten=True, features=VISUAL_FEATURES):
         layers = [
             nn.Conv2d(3, channels, 3, 2, 1), nn.SiLU(),
             nn.Conv2d(channels, channels, 3, 1, 1), nn.SiLU(),
@@ -46,8 +46,8 @@ class Encoder(nn.Sequential):
         if flatten:
             layers.extend([
                 nn.Flatten(),
-                nn.Linear(channels*(size//4)**2, VISUAL_FEATURES),
-                nn.LayerNorm(VISUAL_FEATURES), nn.SiLU(),
+                nn.Linear(channels*(size//4)**2, features),
+                nn.LayerNorm(features), nn.SiLU(),
             ])
         super().__init__(*layers)
 
@@ -76,7 +76,7 @@ class SpatialQueries(nn.Module):
     Conditions queries on (goal, motor) rather than the previous GRU state so
     the recurrent backbone keeps full fused cuDNN nn.GRU speed across rollouts.
     """
-    def __init__(self, channels, grid_size, cond_dim, num_queries):
+    def __init__(self, channels, grid_size, cond_dim, num_queries, *, features=VISUAL_FEATURES):
         super().__init__()
         self.channels = channels
         self.num_queries = num_queries
@@ -87,8 +87,8 @@ class SpatialQueries(nn.Module):
         self.register_buffer("coords", coords, persistent=False)
         self.query = nn.Linear(cond_dim, num_queries*channels)
         self.out = nn.Sequential(
-            nn.Linear(num_queries*(channels+2), VISUAL_FEATURES),
-            nn.LayerNorm(VISUAL_FEATURES), nn.SiLU())
+            nn.Linear(num_queries*(channels+2), features),
+            nn.LayerNorm(features), nn.SiLU())
 
     def forward(self, feat, cond):
         flat = feat.flatten(2).transpose(1, 2)
@@ -107,7 +107,8 @@ class Policy(nn.Module):
             raise ValueError("Use GRU memory and native or area2 wrist RGB")
         self.mode = w.input_mode
         self.rgb_size = rgb_size(w.size, self.mode)
-        if self.rgb_size % 4 or min(n.channels, n.hidden, n.layers, *n.actor, *n.critic) < 1:
+        visual_features = n.visual_features if "visual_features" in n else VISUAL_FEATURES
+        if self.rgb_size % 4 or min(n.channels, visual_features, n.hidden, n.layers, *n.actor, *n.critic) < 1:
             raise ValueError("Use a multiple of four for RGB size and positive network dimensions")
         if (not 0 <= p.noise_rho < 1 or not 0 < p.spread_min < p.spread_max
                 or p.geometry_weight < 0 or p.done_weight < 0
@@ -139,12 +140,13 @@ class Policy(nn.Module):
         self.rho = p.noise_rho
         self.bounds = math.log(p.spread_min), math.log(p.spread_max)
         self.goal_proj = nn.Linear(goal_dim, goal_embed) if goal_embed else None
-        self.image = Encoder(n.channels, self.rgb_size, flatten=goal_vision == "none")
+        self.image = Encoder(n.channels, self.rgb_size, flatten=goal_vision == "none", features=visual_features)
         self.queries = (
-            SpatialQueries(n.channels, self.rgb_size//4, self.z_dim+self.motor_dim, goal_queries)
+            SpatialQueries(n.channels, self.rgb_size//4, self.z_dim+self.motor_dim, goal_queries,
+                           features=visual_features)
             if goal_vision == "queries" else None
         )
-        gru_in = VISUAL_FEATURES + self.motor_dim + self.z_dim
+        gru_in = visual_features + self.motor_dim + self.z_dim
         self.gru = nn.GRU(gru_in, n.hidden, n.layers)
         head_dim = n.hidden + (self.z_dim if self.goal_skip else 0)
         self.actor = nn.Sequential(*dense_layers(head_dim, n.actor, nn.SiLU, 6), nn.Tanh())
@@ -158,7 +160,7 @@ class Policy(nn.Module):
             nn.init.zeros_(self.spread.weight)
             nn.init.zeros_(self.spread.bias)
         self.geometry = (
-            nn.Sequential(nn.Linear(VISUAL_FEATURES, 128), nn.SiLU(), nn.Linear(128, 8))
+            nn.Sequential(nn.Linear(visual_features, 128), nn.SiLU(), nn.Linear(128, 8))
             if not self.sensors_only and "sort" not in w and p.geometry_weight else None
         )
         self.done = nn.Linear(head_dim, 1) if p.done_weight else None
