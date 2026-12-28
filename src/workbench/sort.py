@@ -113,6 +113,19 @@ class Sort:
                 raise ValueError("In-episode prompt switching requires at least two atomic goals")
             if not 1 <= self.switch_min_ticks <= self.switch_max_ticks < env.limit:
                 raise ValueError("switch_ticks must fit strictly inside the episode horizon")
+        self.adaptive_sampling = bool(w.sort.get("adaptive_sampling", False))
+        self.adaptive_min_share = float(w.sort.get("adaptive_min_share", 0.25))
+        self.adaptive_window = int(w.sort.get("adaptive_window", 10))
+        if not 0.0 < self.adaptive_min_share <= 1.0 or self.adaptive_window < 1:
+            raise ValueError("adaptive_min_share must lie in (0, 1] and adaptive_window >= 1")
+        if self.adaptive_sampling:
+            self.adaptive_history = torch.zeros(
+                (len(self.allowed), self.adaptive_window), device=env.q.device)
+            self.adaptive_counts = torch.zeros(
+                len(self.allowed), dtype=torch.long, device=env.q.device)
+            self.pair_counts = torch.full(
+                (len(self.allowed),), env.n // (2*len(self.allowed)),
+                dtype=torch.long, device=env.q.device)
         if uses_controls(w):
             if not self.is_chain and not 0 <= w.sort.mix_start < w.sort.mix_end <= 1:
                 raise ValueError("Expected 0 <= mix_start < mix_end <= 1")
@@ -160,14 +173,83 @@ class Sort:
         body[:, 4:6] = 0.
         body[:, 6] = yaw.sin()
 
+    def _pair_counts(self, n):
+        """Allocate reset pairs across allowed goals by rolling failure rate."""
+        total_pairs = n // 2
+        num_goals = len(self.allowed)
+        uniform_pairs = total_pairs // num_goals
+        min_pairs = max(1, round(self.adaptive_min_share * uniform_pairs))
+        extra_pairs = total_pairs - num_goals * min_pairs
+        if extra_pairs == 0 or not (self.adaptive_counts > 0).any():
+            return torch.full((num_goals,), uniform_pairs, dtype=torch.long, device=self.training_ids.device)
+        seen = self.adaptive_counts.clamp(max=self.adaptive_window)
+        sr = torch.where(seen > 0, self.adaptive_history.sum(1) / seen.clamp_min(1), 0.0)
+        weights = (1.0 - sr).clamp_min(0.0)
+        if weights.sum() <= 0:
+            weights = torch.ones_like(weights)
+        probs = weights / weights.sum()
+        quotas = probs * extra_pairs
+        floors = quotas.floor().long()
+        remainder = int(extra_pairs - floors.sum().item())
+        if remainder > 0:
+            order = torch.argsort(quotas - floors.float(), descending=True, stable=True)
+            floors[order[:remainder]] += 1
+        return floors + min_pairs
+
+    def observe(self, env):
+        """Update rolling per-goal success rates for adaptive reset sampling."""
+        if not self.adaptive_sampling or env.audit:
+            return
+        dev = self.training_ids.device
+        num_all = len(self.goals)
+        wins = env.success.to(dtype=self.adaptive_history.dtype)
+        clean = (~self.switched).to(dtype=self.adaptive_history.dtype)
+        clean_wins = torch.zeros(num_all, dtype=wins.dtype, device=dev).scatter_add_(0, self.goal, wins * clean)
+        clean_cnt = torch.zeros(num_all, dtype=wins.dtype, device=dev).scatter_add_(0, self.goal, clean)
+        all_wins = torch.zeros(num_all, dtype=wins.dtype, device=dev).scatter_add_(0, self.goal, wins)
+        all_cnt = torch.zeros(num_all, dtype=wins.dtype, device=dev).scatter_add_(0, self.goal, torch.ones_like(wins))
+        # Prefer unswitched starts so mid-episode switches do not skew base goal rates.
+        c_wins = clean_wins[self.training_ids]
+        c_cnt = clean_cnt[self.training_ids]
+        a_wins = all_wins[self.training_ids]
+        a_cnt = all_cnt[self.training_ids]
+        use_clean = c_cnt > 0
+        counts = torch.where(use_clean, c_cnt, a_cnt)
+        present = counts > 0
+        rates = torch.where(use_clean, c_wins, a_wins) / counts.clamp_min(1)
+        slots = self.adaptive_counts % self.adaptive_window
+        rows = torch.arange(len(self.allowed), device=dev)
+        self.adaptive_history[rows, slots] = torch.where(present, rates, self.adaptive_history[rows, slots])
+        self.adaptive_counts += present.long()
+
     def reset(self, env):
         # Each pair shares a goal. Flip only the second member of selected
         # pairs, equally often for every instruction, including HOLD.
         case = torch.randperm(env.n, device=env.q.device)
-        pairs = env.n // (2*len(self.allowed))
-        # Interactions always balance both slot orders, even in isolated starts.
-        self.flips = pairs if self.controls else round(self.layout_level*pairs)
-        layout = (case % 2) * (case // (2*len(self.allowed)) < self.flips)
+        if self.adaptive_sampling and not env.audit:
+            pair_counts = self._pair_counts(env.n)
+            self.pair_counts = pair_counts
+            dev = env.q.device
+            total_pairs = env.n // 2
+            pair_goal_pos = torch.repeat_interleave(
+                torch.arange(len(self.allowed), device=dev), pair_counts)
+            offsets = pair_counts.cumsum(0) - pair_counts
+            pair_rank = torch.arange(total_pairs, device=dev) - offsets[pair_goal_pos]
+            pair_flips = pair_counts if self.controls else (self.layout_level * pair_counts.float()).round().long()
+            pair_mixed = (self.layout_level * pair_counts.float()).round().long()
+            pair_id = case // 2
+            goal_pos = pair_goal_pos[pair_id]
+            rank = pair_rank[pair_id]
+            self.flips = int(pair_flips.sum().item())
+            layout = (case % 2) * (rank < pair_flips[goal_pos]).long()
+            mixed_base = rank < pair_mixed[goal_pos]
+        else:
+            pairs = env.n // (2*len(self.allowed))
+            # Interactions always balance both slot orders, even in isolated starts.
+            self.flips = pairs if self.controls else round(self.layout_level*pairs)
+            layout = (case % 2) * (case // (2*len(self.allowed)) < self.flips)
+            goal_pos = (case // 2) % len(self.allowed)
+            mixed_base = case // (2*len(self.allowed)) < round(self.layout_level*pairs)
         self.swap = torch.zeros_like(layout) if self.direct else layout
         for side, ids in enumerate(self.trays):
             self.rgba[:, ids, :3] = self.colors[self.swap ^ side, None]
@@ -175,7 +257,7 @@ class Sort:
             self.pair.place(self, layout)
         else:
             self.place_object(env.sponge, env.half)
-        goal = self.training_ids[case // 2 % len(self.allowed)]
+        goal = self.training_ids[goal_pos]
         self.initial_goal = goal.clone()
         self.switch_pending = torch.zeros_like(goal, dtype=torch.bool)
         self.switched = torch.zeros_like(goal, dtype=torch.bool)
@@ -186,8 +268,7 @@ class Sort:
             self.switch_pending = torch.rand(env.n, device=env.q.device) < self.switch_prob
             # Uniformly sample a distinct second goal from allowed atomic goals.
             offset = torch.randint(1, len(self.allowed), (env.n,), device=env.q.device)
-            pos = (case // 2) % len(self.allowed)
-            self.next_goal = self.training_ids[(pos + offset) % len(self.allowed)]
+            self.next_goal = self.training_ids[(goal_pos + offset) % len(self.allowed)]
             pre = torch.rand(env.n, device=env.q.device) < self.switch_pre_prob
             ticks = torch.randint(
                 self.switch_min_ticks, self.switch_max_ticks + 1, (env.n,), device=env.q.device)
@@ -198,7 +279,7 @@ class Sort:
                 self.show_sponge = torch.ones_like(goal, dtype=torch.bool)
                 self.show_brick = torch.ones_like(goal, dtype=torch.bool)
             else:
-                mixed = (case // (2*len(self.allowed)) < round(self.layout_level*pairs)) | self.switch_pending
+                mixed = mixed_base | self.switch_pending
                 self.show_sponge = mixed | ((self.objects[goal] == 0) & ~self.drawer_goals[goal] & ~self.switch_goals[goal])
                 self.show_brick = mixed | (self.objects[goal] == 1)
                 # Preserve the original camera proposal center. Park unused bodies
@@ -453,9 +534,17 @@ class Sort:
             if (self.chain_lengths >= 3).any():
                 three = self.chain_lengths[self.goal] >= 3
                 metrics["chain_stage2"] = ((self.max_stage >= 2) & three).sum()/three.sum().clamp_min(1)
+            rates = []
             for i in self.allowed:
                 mask = self.goal == i
-                metrics[self.names[i]+"_success"] = (env.success & mask).sum()/mask.sum()
+                rate = (env.success & mask).sum()/mask.sum()
+                metrics[self.names[i]+"_success"] = rate
+                rates.append(rate)
+            if self.adaptive_sampling:
+                metrics["mean_goal_success"] = torch.stack(rates).mean()
+                shares = self.pair_counts.float() / self.pair_counts.sum()
+                metrics["adaptive_min_share"] = shares.min()
+                metrics["adaptive_max_share"] = shares.max()
             metrics["solver_limit"] = (env.overflow != 0).float().mean()
             return metrics
         if self.pair:
@@ -474,15 +563,23 @@ class Sort:
                 swapped = (layout == 1) & self.placement
                 if swapped.any():
                     metrics["swapped_success"] = (env.success & swapped).sum()/swapped.sum()
+        rates = []
         for i in self.allowed:
             name = self.names[i]
             mask = self.initial_goal == i
             if mask.any():
-                metrics[name+"_success"] = (env.success & mask).sum()/mask.sum()
+                rate = (env.success & mask).sum()/mask.sum()
+                metrics[name+"_success"] = rate
+                rates.append(rate)
                 if self.goals[i].relation in ("hold", "inside"):
                     metrics[name+"_lift"] = (self.picked & mask).sum()/mask.sum()
                 else:
                     metrics[name+"_touch"] = (self.initial_touched & mask).sum()/mask.sum()
+        if self.adaptive_sampling and rates:
+            metrics["mean_goal_success"] = torch.stack(rates).mean()
+            shares = self.pair_counts.float() / self.pair_counts.sum()
+            metrics["adaptive_min_share"] = shares.min()
+            metrics["adaptive_max_share"] = shares.max()
         if self.switch_prob > 0:
             metrics["switch_rate"] = self.switched.float().mean()
             if self.switched.any():

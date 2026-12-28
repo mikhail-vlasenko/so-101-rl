@@ -471,3 +471,88 @@ def test_post_success_handoff_keeps_loaded_grip_and_resets_advisory_label(scene)
     assert task.post_switched.all() and (reward >= task.r.complete).all()
     assert not task.done_target(scene).any() and not task.done.any()
     assert scene.grasp.all() and torch.equal(before, scene.q)
+
+
+def test_adaptive_sampling_reallocates_pairs_preserves_balance_and_ignores_audit():
+    cfg = config([
+        "recipe=interactions", "lift.worlds=160", "lift.curriculum.enabled=true",
+        "lift.sort.adaptive_sampling=true", "lift.sort.adaptive_min_share=0.25",
+        "lift.sort.adaptive_window=4",
+    ])
+    w, n = cfg.lift, cfg.lift.worlds
+    model = lift_scene(w).compile()
+    with wp.ScopedDevice("cpu"):
+        m = mjw.put_model(model, batch_sizes={"geom_rgba": n, "geom_size": n})
+        q = torch.tensor(model.qpos0, dtype=torch.float32).repeat(n, 1)
+        obj = model.geom("cube_geom").id
+        start = int(model.joint("cube_joint").qposadr[0])
+        env = SimpleNamespace(
+            w=w, n=n, q=q, v=torch.zeros(n, model.nv), obj=obj,
+            half=wp.to_torch(m.geom_size)[:, obj], model=model, m=m,
+            height=cfg.lift_env.target_height, audit=False, ee=torch.zeros(n, 3),
+            sponge=q[:, start:start+7], targets=wp.full(n, obj, dtype=int),
+            success=torch.zeros(n, dtype=torch.bool), overflow=torch.zeros(n, dtype=torch.int),
+        )
+        task = Sort(env, np.full(model.ngeom, -1, np.int32), TRAY, TRAY_WALL)
+        task.layout_level = 1.
+        # Before any observations, allocation is strictly uniform (8 pairs = 16 worlds per goal).
+        task.reset(env)
+        assert (task.pair_counts == 8).all()
+        for i in task.allowed:
+            mask = task.goal == i
+            assert mask.sum() == 16
+            assert task.pair.order[mask].sum() == 8
+
+        # Master the 4 fixture goals while leaving the 6 object goals at 0%.
+        fixtures = {task.atomic_index[k] for k in ("drawer_open", "drawer_close", "switch_high", "switch_low")}
+        is_fixture = torch.tensor([int(g) in fixtures for g in task.goal])
+        env.success = is_fixture.clone()
+        # Even if switched episodes into fixtures fail, clean unswitched starts keep fixture SR = 1.0.
+        first_fixture = is_fixture.nonzero()[0, 0]
+        task.switched[first_fixture] = True
+        env.success[first_fixture] = False
+        task.observe(env)
+
+        # Next reset drops mastered fixtures to the floor (min_pairs = 2 -> 4 worlds each)
+        # and shifts the remaining 72 pairs across the 6 failing object goals (12 pairs = 24 worlds each).
+        task.layout_level = 0.5
+        task.reset(env)
+        assert int(task.pair_counts.sum()) == n // 2
+        for idx, goal_id in enumerate(task.allowed):
+            mask = task.goal == goal_id
+            expected_pairs = 2 if goal_id in fixtures else 12
+            assert int(task.pair_counts[idx]) == expected_pairs
+            assert int(mask.sum()) == 2 * expected_pairs
+            # Exact 50/50 near/far slot balance preserved for every goal.
+            assert int(task.pair.order[mask].sum()) == expected_pairs
+
+        # Unweighted mean_goal_success and share bounds are reported in metrics().
+        env.success = torch.tensor([int(g) in fixtures for g in task.goal])
+        row = task.metrics(env)
+        assert row["mean_goal_success"].item() == pytest.approx(0.4)
+        assert row["adaptive_min_share"].item() == pytest.approx(2 / 80)
+        assert row["adaptive_max_share"].item() == pytest.approx(12 / 80)
+
+        # When every goal reaches 100% SR across the rolling window, allocation returns to uniform.
+        for _ in range(task.adaptive_window):
+            env.success = torch.ones(n, dtype=torch.bool)
+            task.observe(env)
+        task.reset(env)
+        assert (task.pair_counts == 8).all()
+
+        # Audit mode always stays uniform and ignores observe().
+        env.audit = True
+        env.success = torch.zeros(n, dtype=torch.bool)
+        task.observe(env)
+        task.reset(env)
+        for i in task.allowed:
+            assert (task.goal == i).sum() == 16
+
+
+def test_adaptive_sampling_rejects_invalid_settings(scene):
+    for override in ("lift.sort.adaptive_min_share=0.0", "lift.sort.adaptive_min_share=1.5",
+                     "lift.sort.adaptive_window=0"):
+        cfg = config(["recipe=interactions", "lift.worlds=40", "lift.sort.adaptive_sampling=true", override])
+        scene.w = cfg.lift
+        with pytest.raises(ValueError, match="adaptive_min_share"):
+            Sort(scene, np.full(scene.model.ngeom, -1, np.int32), TRAY, TRAY_WALL)

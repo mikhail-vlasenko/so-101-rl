@@ -138,6 +138,7 @@ def train(out, cfg):
             stats = learner.update(opt, batch, decoder, weight)
             del batch
             if env.sort:
+                env.sort.observe(env)
                 metrics.update(env.sort.metrics(env))
             metrics.update(stats)
             metrics_row = scalars(metrics)

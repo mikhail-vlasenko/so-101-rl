@@ -9,6 +9,9 @@ lift:
   sort:
     xy_jitter: [0.03, 0.018]  # metres either side of the table center
     yaw_jitter: 0.45          # radians about the narrow-side grasp
+    adaptive_sampling: false  # reallocate reset pairs by rolling per-goal failure rate
+    adaptive_min_share: 0.25  # minimum fraction of uniform pair share kept per goal
+    adaptive_window: 10       # rolling update window for per-goal success rates
     reward: ${workbench.reward}
   worlds: 384
   curriculum:
