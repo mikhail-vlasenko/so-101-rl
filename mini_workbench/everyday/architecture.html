@@ -1,0 +1,370 @@
+<section id="architecture" aria-labelledby="wrist-title">
+  <div class="kicker">10 · Everyday wrist policy · 28 Dec 2026</div>
+  <h2 id="wrist-title">From a sentence to a wrist command</h2>
+  <p>One dense goal guides vision, memory and both decisions. The 2.5D desk runs at <b>15 Hz</b> with a
+    <b>128-unit GRU</b> and <b>8 visual queries</b>. This is the 191,414-parameter actor from the
+    <a href="language_capacity_report.md">clean capacity study</a>.</p>
+  <div class="net-panel">
+    <div class="net-bar">
+      <div role="group" aria-label="Network view">
+        <button data-view="actor" aria-pressed="true">Actor</button>
+        <button data-view="stop" aria-pressed="false">Done verifier</button>
+        <button data-view="train" aria-pressed="false">Training</button>
+        <button data-view="replay" aria-pressed="false">Tick replay</button>
+      </div>
+      <a href="#layer-index">All layers ↓</a>
+    </div>
+    <div id="net-map">
+      <div class="net-scroll"><div class="net-circuit"></div></div>
+      <div class="net-detail" aria-live="polite"></div>
+      <p class="net-caption"></p>
+    </div>
+    <div id="net-replay" hidden>
+      <div class="net-bar">
+        <div role="group" aria-label="Recorded instruction">
+          <button data-case="0" aria-pressed="true">Place</button>
+          <button data-case="1" aria-pressed="false">Carry</button>
+        </div>
+        <strong id="net-prompt"></strong>
+      </div>
+      <div class="net-tiles">
+        <div>Wrist RGB<canvas id="rgb32" width="32" height="32"></canvas>32 × 32</div>
+        <div>Sampled RGB<canvas id="rgb16" width="16" height="16"></canvas>16 × 16</div>
+        <div>Query × map<canvas id="attn" width="8" height="8"></canvas>8 × 8</div>
+        <div>GRU state<canvas id="hidden128" width="16" height="8"></canvas>128 units</div>
+        <div>Proposed command<div id="net-cmd"></div></div>
+      </div>
+      <div id="net-pose"></div>
+      <div id="net-chart"></div>
+      <div class="net-controls">
+        <button id="net-prev" aria-label="Previous tick">−</button>
+        <input id="net-tick" aria-label="Observation tick" type="range" min="0" max="40" value="24">
+        <button id="net-next" aria-label="Next tick">+</button>
+        <output for="net-tick"></output>
+      </div>
+      <div id="net-readout"></div>
+      <p class="net-caption"></p>
+    </div>
+  </div>
+  <details id="layer-index">
+    <summary>All layers, tensor shapes and training signals</summary>
+    <p>Shapes describe one request or one tick. Batch and time axes are implicit. All linear layers have a bias.
+      The actor total excludes BGE, the separately fitted reader and the optional verifier.</p>
+    <h3>01 &nbsp; Input and visual attention</h3>
+    <dl>
+      <div id="net-rgb"><dt>Wrist RGB</dt><dd>
+        <b>32 × 32 × 3 → 16 × 16 × 3 → 64 × 12.</b> The hand-centered camera covers a half-width of 75 + 1.16 × hand height in millimeters.
+        Keep rows and columns 1, 3, …, 31. Flatten non-overlapping 2 × 2 RGB patches in an 8 × 8 grid. Convert bytes to floats with <code>x / 128 − 1</code>.
+        Fingers and carried objects can occlude the view.</dd></div>
+      <div id="net-goal"><dt>Goal reader</dt><dd>
+        <b>Prompt → BGE-small → 384 → 24.</b> Once per instruction, take the unit [CLS] vector, subtract the training mean, multiply by 32, apply Linear(384, 24) and L2-normalize to <i>g</i>.
+        Freeze this 9,240-parameter projection during motor training. The actor uses <b>z = 3g</b> for query generation, fusion and both skip connections. The verifier takes unscaled <i>g</i>.</dd></div>
+      <div id="net-bge"><dt>Frozen BGE-small</dt><dd>
+        <b>BAAI/bge-small-en-v1.5.</b> WordPiece tokens with [CLS], [SEP] and padding. Add word (30,522 × 384), absolute position (512 × 384) and type (2 × 384) embeddings, then LayerNorm.
+        Each of 12 BERT blocks projects Q, K and V separately from 384 to 384, splits into 12 heads of 32, computes masked softmax(QK^T / √32)V, concatenates and projects 384 → 384.
+        Add the residual and LayerNorm. Linear 384 → 1,536 → GELU → Linear 1,536 → 384, residual and LayerNorm. Dropout is off in evaluation. Use the last hidden state at [CLS], without the pooler.</dd></div>
+      <div id="net-motor"><dt>Motor feedback</dt><dd>
+        <b>p = 3 + 1 + 4 = 8.</b> Round hand XYZ to 4 mm and divide by 100 mm. Round jaw opening to 0.05. Append the previous clipped XYZ and jaw command, initially zero.
+        Queries and verifier use p directly. Fusion uses 2p. Object coordinates, the starting object position and true grasp state stay outside the actor.</dd></div>
+      <div id="net-prevstate"><dt>Previous memory</dt><dd>
+        <b>h[t−1] · 128 values.</b> Initially all zeros. The previous GRU output feeds both the query generator and the recurrent gates. This is the learned history available for requests such as returning an item to its initial position.</dd></div>
+      <div id="net-patch"><dt>Patch CNN</dt><dd>
+        <b>812 parameters.</b> Apply the same Linear(12, 32) → SiLU → Linear(32, 12) to all 64 patches. This implements a 2 × 2 stride-2 convolution and a 1 × 1 projection. Split the last axis into eight motion channels and four independent class logits. The goal enters after this step.</dd></div>
+      <div id="net-pool"><dt>Spatial pooling</dt><dd>
+        <b>64 × 8 → 8 × 3.</b> At normalized patch centers u = (x, y), set w = sigmoid(feature) × exp(−2(x² + y²)).
+        For each map use mass m = Σw and emit <code>[2Σ(wu)/(m + 0.1), 0.35 ln(1 + m)]</code>. Each triple gives two image coordinates and strength. No object or side is assigned to a map.</dd></div>
+      <div id="net-mask"><dt>Mask logits</dt><dd>
+        <b>64 × 4.</b> Each patch predicts background, sponge, brick and shared tray logits. The pixel loss teaches the shared CNN.
+        At inference only the optional verifier reads these predictions. No mask labels or class logits are concatenated into the action path.</dd></div>
+      <div id="net-query"><dt>Query generator</dt><dd>
+        <b>10,304 parameters.</b> Concatenate [z, p, h[t−1]] = 24 + 8 + 128. Linear(160, 64) → reshape 8 × 8 → row softmax.
+        Each query assigns weights across the eight pooled maps. The current image supplies the values. Weights depend on language, motor feedback and prior memory.</dd></div>
+      <div id="net-mix"><dt>Mix maps</dt><dd>
+        <b>[8 × 8] @ [8 × 3] → 8 × 3.</b> Multiply each query’s weights by the eight position and strength triples. Flatten the resulting eight weighted triples to 24 numbers. The matrix in Tick replay shows these weights, with one query per row.</dd></div>
+    </dl>
+    <h3>02 &nbsp; Recurrent controller and outputs</h3>
+    <dl>
+      <div id="net-fuse"><dt>Fusion MLP</dt><dd>
+        <b>35,648 parameters.</b> Concatenate [2 × mixed visual features, 2p, z] = 24 + 8 + 24. Linear(56, 192) → SiLU → Linear(192, 128) → SiLU.
+        The resulting vector x[t] is the current input to the GRU.</dd></div>
+      <div id="net-gru"><dt>GRU cell</dt><dd>
+        <b>99,072 parameters.</b> Separate biased projections of x[t] and h[t−1] from 128 → 384 each. Split each projection into reset, update and candidate blocks (128 each), denoted x and h below.
+        <code>r = σ(x_r + h_r)</code>, <code>u = σ(x_u + h_u)</code>, <code>n = tanh(x_n + r × h_n)</code>.
+        Using elementwise products, the new state <b>h[t] = (1 − u) × n + u × h[t−1]</b> feeds three heads, the verifier and the next tick.</dd></div>
+      <div id="net-action"><dt>Action</dt><dd>
+        <b>30,148 parameters.</b> Concatenate [h[t], z] → Linear(152, 192) → SiLU → Linear(192, 4). Clip each value to [−1, 1] before execution.
+        The four commands change XYZ by up to 30, 30 and 22 mm and jaw opening by up to 0.41 per tick. The desk updates contact, pose and RGB. The clipped command returns in p on the next tick.</dd></div>
+      <div id="net-done"><dt>Actor Done</dt><dd>
+        <b>14,785 parameters.</b> A separate [h[t], z] → Linear(152, 96) → SiLU → Linear(96, 1) yields logit ℓ.
+        Apply sigmoid for p_done. The actor-only gate checks this probability before applying the proposed action. The optional verifier also receives ℓ / 6.</dd></div>
+      <div id="net-geometry"><dt>Geometry</dt><dd>
+        <b>645 parameters.</b> Linear(128, 5) reads h[t] alone. Regress two hand-relative XY pairs in units of 100 mm for the requested item and destination, plus a scalar for holding the correct item. Destination targets are zero outside placement-type tasks. The verifier reads these predictions. They do not feed the control head.</dd></div>
+    </dl>
+    <h3>03 &nbsp; Optional Done verifier and independent scoring</h3>
+    <dl>
+      <div id="net-reduce"><dt>Mask features</dt><dd>
+        <b>8 × 8 × 4 → 4 × 4 × 3 → 48.</b> Apply softmax over four predicted classes per patch, discard background, then average non-overlapping 2 × 2 groups of patches. Flatten in row, column, class order.</dd></div>
+      <div id="net-evidence"><dt>Verifier input</dt><dd>
+        <b>128 + 8 + 5 + 1 + 24 + 48 = 214.</b> Join the new GRU state, motor input p, predicted geometry, ℓ / 6, unit goal g and pooled foreground probabilities in that order. These are available when the actor proposes its command. At inference, the verifier has no access to future frames or judge labels.</dd></div>
+      <div id="net-risk"><dt>Risk verifier</dt><dd>
+        <b>16,929 parameters.</b> Linear(214, 64) → SiLU → Linear(64, 48) → SiLU → Linear(48, 1) → sigmoid. This feedforward model uses the actor’s recurrent memory. A second MLP with the same shape trained on cross-entropy alone was a comparison. Only the risk model supplies the veto.</dd></div>
+      <div id="net-veto"><dt>Agreement</dt><dd>
+        <b>s = min(p_done, p_risk).</b> The fixed veto requires both probabilities to pass the threshold on each of the same three frames.
+        The optional monitor never edits a command or the actor’s hidden state.</dd></div>
+      <div id="net-gate"><dt>First stop</dt><dd>
+        <b>s &gt; 0.90 for three consecutive observations.</b> Start the counter at zero, reset it on any miss and latch only the first crossing. Check observations 0 through 40, including the frame after the last action. No crossing means timeout. The actor-only comparison uses the same rule on p_done.</dd></div>
+      <div id="net-judge"><dt>Physical judge</dt><dd>
+        <b>Independent of the network.</b> Use the requested task, contact history, poses, grip and dwell rules to label current physical success.
+        Count a stop as valid only if the label is true on the first signal. Evaluation keeps moving to measure any physical win and subsequent loss. A later success cannot repair an incorrect stop.</dd></div>
+    </dl>
+    <h3>04 &nbsp; Who teaches each layer?</h3>
+    <dl>
+      <div id="net-readerfit"><dt>Reader supervision</dt><dd>
+        <b>420 prompts per fit.</b> Each of 21 practiced requests has 20 training phrases. A training-only Linear(24, 14) reads 5g and splits into 9 verb, 2 object and 3 side scores. Sum the matching scores for each of 24 legal requests.
+        Task cross-entropy plus 2 × MSE between pairwise goal cosines and rescaled label overlap trains the reader. Overlap is twice the fraction of matching fields minus one. AdamW, 320 updates, batch 128. No discrete prediction passes into the actor.</dd></div>
+      <div id="net-teacher"><dt>Corrective examples</dt><dd>
+        <b>40-step sequences.</b> A teacher with true scene state supplies four action targets for each observed state. Keep 768 demonstrations. Collect 384 new sequences per later round, choosing the teacher with probability max(0, 0.45 − 0.08r) in round r, starting at r = 1.
+        The actor supplies the other actions. One update in four always samples the original demonstrations.</dd></div>
+      <div id="net-loss"><dt>Actor losses</dt><dd>
+        <b>Corrective imitation.</b> Mean action MSE + 0.25 × geometry MSE on valid steps, plus 0.5 × mask cross-entropy and 0.1 × current-completion binary cross-entropy on all steps.
+        Compare each patch’s four logits to all four sampled pixel labels, weighting background by 0.1. Motion, geometry and Done gradients flow through time and the visual path. Mask loss updates the patch CNN directly.</dd></div>
+      <div id="net-update"><dt>Actor updates</dt><dd>
+        <b>48 rounds × 100 AdamW updates.</b> Train on batches of 48 full trajectories with gradient norm clipped at 1. The rate starts at 0.003 and decays linearly over the second half to 0.000125.
+        Five longer runs kept that final rate to 9,600 updates. The verifier study used the frozen 4,800-update actors.</dd></div>
+      <div id="net-riskfit"><dt>Verifier loss</dt><dd>
+        <b>5,376 supported rollouts per fit.</b> Train 600 AdamW updates on batches of 48 with current-truth binary cross-entropy. For the last 300 updates subtract 0.35 × expected first-stop utility.
+        Soft hazard q = σ(2 × (logit − ln 9)). Weight each tick’s utility (+1 valid, −12 invalid) by q times the product of prior (1 − q). Silence earns zero. This surrogate trains a single soft first stop. The actual decision uses the three-frame rule.</dd></div>
+    </dl>
+  </details>
+  <p class="net-links">Source &nbsp; <a href="../mini_workbench/everyday/fit.py">Reader</a> ·
+    <a href="../mini_workbench/transfer/pixels.py">Pixels</a> ·
+    <a href="../mini_workbench/followup/policy.py">Actor</a> ·
+    <a href="../mini_workbench/followup/train.py">Imitation</a> ·
+    <a href="../mini_workbench/everyday/completion.py">Verifier</a> ·
+    <a href="../mini_workbench/everyday/decision.py">Gate</a> ·
+    <a href="../mini_workbench/everyday/task.py">Task rules</a> ·
+    <a href="everyday_capacity/trace.json">Trace</a></p>
+</section>
+<script type="application/json" id="wrist-data">__WRIST_TRACE__</script>
+<script>
+(() => {
+  const root = document.querySelector('#architecture');
+  const get = selector => root.querySelector(selector);
+  const graph = get('.net-circuit');
+  const detail = get('.net-detail');
+  const colors = {
+    vision:['#006e68','#eaf6f4'], goal:['#25569d','#edf4ff'], state:['#75448d','#f7f1fa'],
+    motor:['#a34423','#fff3eb'], core:['#344a5c','#f0f4f7'], judge:['#806000','#fff8db']
+  };
+  const views = {
+    actor: {
+      initial:'query',
+      caption:'Choose a block for details. Dots mark branches. Blue carries the goal, orange carries motor feedback and purple carries memory. Both dashed loops advance one tick. The clipped command also returns as the last four values of p.',
+      // Each block is [layer, left, top, width, signal type, shape, optional label].
+      nodes:[
+        ['rgb',18,28,180,'vision','32² → 16² → 64×12'],
+        ['goal',18,136,180,'goal','BGE → 384 → 24'],
+        ['motor',18,244,180,'motor','XYZ, jaw, a[t−1]'],
+        ['prevstate',18,352,180,'state','h[t−1] · 128'],
+        ['patch',261,28,174,'vision','12 → 32 → 8 + 4'],
+        ['pool',495,28,154,'vision','64×8 → 8×3'],
+        ['query',261,244,174,'core','160 → 8×8'],
+        ['mix',495,244,154,'vision','8×3 → 24'],
+        ['fuse',710,244,156,'core','56 → 192 → 128'],
+        ['gru',710,352,156,'state','128 + 128 → 128'],
+        ['mask',919,28,146,'vision','64×4 → verifier'],
+        ['action',919,136,146,'motor','152 → 192 → 4'],
+        ['done',919,244,146,'goal','152 → 96 → 1'],
+        ['geometry',919,352,146,'state','128 → 5']
+      ],
+      // All paths point from producer to consumer. White underlays bridge unrelated wires.
+      wires:[
+        ['motor','M1065 171H1074V6H6V279H18',true],['motor','M6 63H18'],
+        ['vision','M198 63H261'],['vision','M435 63H495'],
+        ['vision','M349 28V18H991V28'],['vision','M572 98V244'],
+        ['goal','M198 171H896V157H919'],['goal','M896 171V265H919'],
+        ['goal','M230 171V259H261'],['goal','M761 171V244'],
+        ['motor','M198 279H261'],['motor','M212 279V224H728V244'],
+        ['state','M198 387H710'],['state','M230 387V299H261'],
+        ['core','M435 279H495'],['vision','M649 279H710'],
+        ['core','M788 314V352'],
+        ['state','M866 387H919'],['state','M882 387V188H919'],['state','M882 294H919'],
+        ['state','M788 422V444H108V422',true]
+      ],
+      dots:[['motor',6,63],['goal',230,171],['goal',761,171],['goal',896,171],['motor',212,279],
+            ['state',230,387],['state',882,387],['state',882,294]],
+      labels:[
+        ['motor',171,21,'clip → desk → next observation'],['goal',360,161,'z = 3g · 24'],['goal',810,161,'goal skip'],
+        ['motor',380,216,'p · 8'],['state',443,378,'previous state'],
+        ['state',443,448,'h[t] → next tick'],['vision',786,52,'4 class logits / patch'],
+        ['vision',613,131,'triples'],['state',892,411,'h[t]']
+      ]
+    },
+    stop: {
+      initial:'evidence',
+      caption:'The verifier is optional. Only the judge can see physical truth. Its label scores the first signal after the decision. Neither score changes the recorded trajectory.',
+      nodes:[
+        ['gru',18,18,169,'state','h[t] · 128','Current state'],
+        ['motor',18,104,169,'motor','p · 8'],
+        ['geometry',18,190,169,'state','predictions · 5'],
+        ['goal',18,276,169,'goal','g · 24','Unit goal'],
+        ['mask',18,362,169,'vision','8×8×4'],
+        ['reduce',229,362,160,'vision','4×4×3 → 48'],
+        ['done',229,18,160,'goal','ℓ → sigmoid'],
+        ['evidence',229,190,160,'core','concat → 214'],
+        ['risk',444,190,175,'state','214 → 64 → 48 → 1'],
+        ['veto',675,190,159,'core','min of scores'],
+        ['gate',885,190,175,'motor','> 0.90 × 3 ticks'],
+        ['judge',885,362,175,'judge','valid or false']
+      ],
+      wires:[
+        ['state','M187 53H206V202H229'],
+        ['motor','M187 139H196V214H229'],
+        ['state','M187 225H229'],['goal','M187 311H208V246H229'],
+        ['vision','M187 397H229'],['vision','M309 362V260'],
+        ['goal','M309 88V190'],['goal','M389 53H754V190'],
+        ['core','M389 225H444'],['state','M619 225H675'],
+        ['core','M834 225H885'],['motor','M972 260V362'],
+        ['judge','M499 397H885',true]
+      ],
+      dots:[],
+      labels:[['goal',338,144,'ℓ / 6'],['goal',550,43,'actor probability'],
+        ['vision',338,315,'48'],['state',533,173,'verifier score'],
+        ['motor',905,316,'first tick'],['judge',681,386,'task + physical history · scoring only']]
+    },
+    train: {
+      initial:'loss',
+      caption:'Follow the rows in order. Solid arrows carry examples or predictions. Dashed arrows carry gradients. Each stage freezes the model it inherits. Physical labels and teacher actions enter only as supervision or during data collection.',
+      nodes:[
+        ['bge',18,46,186,'goal','420 prompts → 384'],
+        ['goal',267,46,179,'goal','384 → 24'],
+        ['readerfit',518,46,201,'goal','24 → 9 + 2 + 3','Task + overlap loss'],
+        ['teacher',18,192,186,'judge','state → targets','Teacher & desk'],
+        ['update',267,192,179,'core','Queries + skip','Recurrent actor'],
+        ['loss',518,192,201,'motor','4 + 5 + 64×4 + 1'],
+        ['judge',818,192,226,'judge','scene → truth labels'],
+        ['evidence',18,338,186,'core','frozen actor → 214','Recorded features'],
+        ['risk',267,338,179,'state','214 → 64 → 48 → 1'],
+        ['riskfit',518,338,201,'state','BCE + first stop']
+      ],
+      wires:[
+        ['goal','M204 81H267'],['goal','M446 81H518'],['goal','M619 46V31H357V46',true],
+        ['goal','M357 116V192'],
+        ['core','M204 227H267'],['motor','M290 192V153H137V192'],['core','M446 227H518'],
+        ['motor','M615 192V169H399V192',true],
+        ['judge','M818 227H719'],['judge','M118 262V284H617V262'],
+        ['core','M357 262V320H114V338'],
+        ['core','M204 373H267'],['state','M446 373H518'],
+        ['judge','M930 262V373H719'],
+        ['state','M617 408V436H357V408',true]
+      ],
+      labels:[['goal',94,31,'01   LANGUAGE'],['goal',410,142,'freeze g'],['motor',215,143,'actor actions'],
+        ['goal',882,84,'No actor gradient to reader'],
+        ['core',90,175,'02   MOTION'],['judge',488,302,'teacher actions'],
+        ['state',84,304,'03   VERIFIER'],['judge',817,363,'current truth'],
+        ['state',486,428,'update verifier only']],
+      dots:[]
+    }
+  };
+  function inspect(id) {
+    const entry = get('#net-' + id);
+    detail.innerHTML = '<dl style="margin:0">' + entry.innerHTML + '</dl>';
+    graph.querySelectorAll('button').forEach(el => el.setAttribute('aria-pressed', el.dataset.layer === id));
+  }
+  function show(view) {
+    const replay = view === 'replay';
+    get('#net-map').hidden = replay;
+    get('#net-replay').hidden = !replay;
+    root.querySelectorAll('[data-view]').forEach(el => el.setAttribute('aria-pressed', el.dataset.view === view));
+    if (replay) return renderTick();
+    const {nodes,wires,dots,labels,initial,caption} = views[view];
+    const markers = Object.entries(colors).map(([key,[color]]) =>
+      `<marker id="wa-${key}" markerWidth="6" markerHeight="6" refX="5.6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="${color}"/></marker>`);
+    const paths = wires.map(([key,path,dash]) =>
+      `<path d="${path}" stroke="white" stroke-width="6"/><path d="${path}" stroke="${colors[key][0]}" stroke-width="1.8" stroke-dasharray="${dash ? '5 4':'none'}" marker-end="url(#wa-${key})"/>`);
+    const joints = dots.map(([key,x,y]) => `<circle cx="${x}" cy="${y}" r="3.6" fill="${colors[key][0]}"/>`);
+    const notes = labels.map(([key,x,y,label]) => `<text text-anchor="middle" x="${x}" y="${y}" fill="${colors[key][0]}">${label}</text>`);
+    graph.innerHTML = `<svg viewBox="0 0 1080 458" aria-hidden="true"><defs>${markers.join('')}</defs><g fill="none" stroke-linejoin="round">${paths.join('')}</g>${joints.join('')}${notes.join('')}</svg>`;
+    for (const [id,x,y,w,key,shape,label] of nodes) {
+      const node = document.createElement('button');
+      node.className = 'net-node';
+      node.dataset.layer = id;
+      node.style.cssText = `left:${x/10.8}%;top:${y/4.58}%;width:${w/10.8}%;height:${70/4.58}%;--wire:${colors[key][0]};--tint:${colors[key][1]}`;
+      node.textContent = label || get('#net-' + id + ' dt').textContent;
+      const dimensions = document.createElement('span');
+      dimensions.textContent = shape;
+      node.append(dimensions);
+      node.onclick = () => inspect(id);
+      graph.append(node);
+    }
+    get('#net-map .net-caption').textContent = caption;
+    get('.net-scroll').scrollLeft = 0;
+    inspect(initial);
+  }
+  get('.net-bar a').onclick = () => {get('#layer-index').open = true};
+  root.querySelectorAll('[data-view]').forEach(btn => btn.onclick = () => show(btn.dataset.view));
+  const trace = JSON.parse(document.getElementById('wrist-data').textContent);
+  const slider = get('#net-tick');
+  let example = 0;
+  function paint(id, pixel) {
+    const canvas = get('#' + id);
+    const ctx = canvas.getContext('2d');
+    for (let y=0; y<canvas.height; y++) {
+      for (let x=0; x<canvas.width; x++) {
+        ctx.fillStyle = pixel(x,y);
+        ctx.fillRect(x,y,1,1);
+      }
+    }
+  }
+  function chart(frames,t) {
+    const x = i => i * 25;
+    const line = (key,color) => {
+      const pts = frames.map((f,i) => x(i) + ',' + (105 - 100*f[key]));
+      return `<polyline points="${pts.join(' ')}" fill="none" stroke="${color}" stroke-width="2.5" vector-effect="non-scaling-stroke"/>`;
+    };
+    const truth = frames.map((f,i) => f.valid ? `<rect x="${x(i)-12.5}" width="25" height="112" fill="#d9f1e7"/>` : '');
+    get('#net-chart').innerHTML = `<svg viewBox="-4 0 1008 112" preserveAspectRatio="none" role="img" aria-label="Actor and veto probabilities across 41 observations. Green indicates physical success.">
+      ${truth.join('')}<path d="M0 15H1000" stroke="#65737c" stroke-dasharray="5 4"/>
+      ${line('actor',colors.goal[0])}${line('veto',colors.state[0])}
+      <path d="M${x(t)} 0v112" stroke="#101d26" stroke-width="2.5"/></svg>`;
+  }
+  function renderTick() {
+    const run = trace.examples[example], t = +slider.value, f = run.frames[t];
+    get('#net-prompt').textContent = '“' + run.prompt + '”';
+    get('#net-prev').disabled = t === 0;
+    get('#net-next').disabled = t === 40;
+    get('.net-controls output').textContent = `Tick ${t} / 40 · ${(t/15).toFixed(2)} s`;
+    const pixel = (x,y) => 'rgb(' + trace.palette[f.rgb[32*y+x]] + ')';
+    paint('rgb32',pixel);
+    paint('rgb16',(x,y) => pixel(2*x+1,2*y+1));
+    paint('attn',(x,y) => `hsl(176 85% ${96 - 77*f.query[y][x]}%)`);
+    paint('hidden128',(x,y) => {
+      const h = f.state[16*y+x];
+      return `hsl(${h<0 ? 18 : 212} 64% ${96 - 60*Math.abs(h)}%)`;
+    });
+    get('#net-cmd').innerHTML = f.action.map((a,i) =>
+      `<div>${['X','Y','Z','Jaw'][i]}<i><b style="left:${50+50*Math.min(a,0)}%;width:${50*Math.abs(a)}%;background:${a<0?colors.motor[0]:colors.goal[0]}"></b></i>${a.toFixed(2)}</div>`).join('');
+    const m = f.motor;
+    get('#net-pose').textContent = `Measured XYZ (${m.slice(0,3).map(v=>Math.round(v*100)).join(', ')}) mm   ·   Jaw ${m[3].toFixed(2)}   ·   Previous command [${m.slice(4).map(v=>v.toFixed(2)).join(', ')}]`;
+    chart(run.frames,t);
+    const status = key => {
+      const first = run[key];
+      if (first < 0 || first > t) return t===40 ? 'timeout' : 'waiting';
+      return (run.frames[first].valid ? 'valid' : 'false') + ' stop at ' + first;
+    };
+    get('#net-readout').innerHTML =
+      `<span>Actor ${f.actor.toFixed(3)} · ${status('actor')}</span><span>Veto ${f.veto.toFixed(3)} · ${status('veto')}</span><b>Judge · ${f.valid?'complete':'incomplete'}</b>`;
+    get('#net-replay .net-caption').textContent =
+      `Recorded at 4,800 updates · seed ${trace.seed} · omission ${trace.omit} · bank ${trace.bank} · scene ${trace.scene}. Both requests start in the same scene. Dark teal means higher query weight. In the GRU and command views, blue is positive and orange is negative. Green shading marks success. The dashed line marks 0.90. The purple veto line covers the blue actor line where equal. The simulation continues after either signal. Tick 40 is read only.`;
+  }
+  root.querySelectorAll('[data-case]').forEach(btn => btn.onclick = () => {
+    example = +btn.dataset.case;
+    root.querySelectorAll('[data-case]').forEach(el => el.setAttribute('aria-pressed',el===btn));
+    renderTick();
+  });
+  slider.oninput = renderTick;
+  get('#net-prev').onclick = () => {slider.stepDown();renderTick()};
+  get('#net-next').onclick = () => {slider.stepUp();renderTick()};
+  show('actor');
+})();
+</script>

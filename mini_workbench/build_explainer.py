@@ -1,8 +1,8 @@
 """Build the concise, graph-first HTML explainer for the Mini-Workbench study.
 
 Generates ``research/mini_workbench_explainer.html`` directly from the saved
-Stage 1 and Stage 2 benchmark JSON files using crisp inline vector SVGs
-(no bulky data tables — raw numbers stay in ``research/mini_workbench*.csv``).
+Stage 1 and Stage 2 benchmarks and the everyday wrist architecture fragment.
+The recorded trace lives in research/everyday_capacity/trace.json.
 """
 
 from __future__ import annotations
@@ -1125,12 +1125,18 @@ def build_explainer(
         for m in goal_s2["methods"]
     }
 
+    module = Path(__file__).resolve().parent
+    trace = (module.parent / "research/everyday_capacity/trace.json").read_text()
+    architecture = (module / "everyday/architecture.html").read_text().replace(
+        "__WRIST_TRACE__", trace.strip().replace("<", r"\u003c")
+    )
+
     doc = f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mini-Workbench · Sparse Compositional Exploration Explainer</title>
+<title>Mini-Workbench · Exploration and wrist policy architecture</title>
 <style>
 :root {{
   --paper:#f8f7f1;
@@ -1199,13 +1205,13 @@ footer {{padding:20px 0 34px;font-size:12.5px;color:var(--muted)}}
 @media (max-width:860px) {{
   .hero-grid,.grid-3,.metrics {{grid-template-columns:1fr}}
 }}
-</style>
+{(module / "everyday/architecture.css").read_text()}</style>
 </head>
 <body>
 
 <header>
   <div class="wrap">
-    <div class="brand">Mini-Workbench RL <span>Sparse Compositional Exploration · 26 Dec 2026</span></div>
+    <div class="brand">Mini-Workbench RL <span><a href="#architecture">Wrist network ↓</a></span></div>
     <nav>
       <a href="#setup">0. Setup</a>
       <a href="#rnd">1. RND</a>
@@ -1223,7 +1229,7 @@ footer {{padding:20px 0 34px;font-size:12.5px;color:var(--muted)}}
 
 <main class="wrap">
   <div class="hero">
-    <div class="kicker">390-Run Local Study · Skill-Transfer, Flat Curricula &amp; Goal Representations</div>
+    <div class="kicker">26 Dec 2026 · 390-Run Local Study · Skill-Transfer, Flat Curricula &amp; Goal Representations</div>
     <div class="hero-grid">
       <div>
         <h1>Composing atomic skills under <em>sparse rewards</em></h1>
@@ -1460,6 +1466,7 @@ footer {{padding:20px 0 34px;font-size:12.5px;color:var(--muted)}}
       </div>
     </div>
   </section>
+  {architecture}
 </main>
 
 <footer>

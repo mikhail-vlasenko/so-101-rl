@@ -1,0 +1,70 @@
+#architecture, #layer-index {scroll-margin-top:96px}
+#architecture {--blue:#25569d;--plum:#75448d;--rust:#a34423}
+.net-panel, #layer-index {margin-top:16px;background:white;border:1px solid var(--rule);border-radius:7px}
+.net-panel {overflow:hidden}
+.net-bar,.net-bar div,.net-controls,#net-readout {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.net-bar {padding:12px 16px;justify-content:space-between;border-bottom:1px solid var(--rule);font-size:14px}
+.net-panel button {line-height:1.3;font-family:inherit;font-size:14px;font-weight:600;color:var(--ink);background:white;border:1px solid var(--rule);border-radius:5px;padding:7px 13px;cursor:pointer}
+.net-panel button:hover {border-color:var(--sea)}
+.net-bar button[aria-pressed=true] {color:white;background:var(--ink);border-color:var(--ink)}
+.net-panel button:disabled {opacity:.45;cursor:default}
+.net-scroll {overflow-x:auto}
+.net-circuit {position:relative;aspect-ratio:1080/458;min-width:920px;container-type:inline-size}
+.net-circuit svg {position:absolute;inset:0}
+.net-circuit text {font:12px var(--mono);paint-order:stroke;stroke:white;stroke-width:6px;stroke-linejoin:round}
+.net-panel .net-node {position:absolute;display:grid;align-content:center;justify-items:start;padding:0 0 0 1.15cqw;text-align:left;background:var(--tint);border:1px solid color-mix(in srgb,var(--wire) 45%,white);border-left:4px solid var(--wire);font-size:1.48cqw;line-height:1.5;color:var(--ink)}
+.net-node span {font:1.23cqw/1.55 var(--mono);color:var(--wire)}
+.net-panel .net-node:is(:hover,[aria-pressed=true]) {border-color:var(--wire);box-shadow:0 0 0 2px var(--wire)}
+.net-detail {padding:14px 21px;background:#f6f9f8;border-block:1px solid var(--rule);font-size:14px;min-height:96px}
+#architecture dt {font-weight:700;color:var(--sea)}
+#architecture dd {margin:3px 0 0}
+.net-caption,.net-links,#net-pose {font:12px/1.5 var(--mono);color:var(--muted);padding:10px 16px}
+.net-links {padding-left:0}
+#layer-index {padding:14px 18px;font-size:14px}
+#layer-index summary {cursor:pointer;font-weight:bold;font-size:16px}
+#layer-index p {margin-top:10px}
+#layer-index h3 {margin:24px 0 5px}
+#layer-index dl {margin:0}
+#layer-index dl div {padding:10px 0;border-top:1px solid var(--rule);display:grid;grid-template-columns:175px 1fr}
+#layer-index dd {margin:0}
+#net-replay .net-bar {justify-content:start;gap:18px}
+#net-prompt {font:23px/1.2 var(--serif)}
+.net-tiles {display:grid;grid-template-columns:repeat(3,1fr) 1.7fr 2fr;gap:24px;padding:18px 22px 4px;text-align:center}
+.net-tiles>div {font:12px/1.6 var(--mono);color:var(--muted)}
+.net-tiles canvas {width:100%;display:block;image-rendering:pixelated;margin:7px 0}
+#net-cmd>div {display:grid;grid-template-columns:28px auto 49px;align-items:center;gap:9px;margin:12px 0}
+#net-cmd i {display:block;position:relative;background:#edf1f2;height:11px;border-radius:2px}
+#net-cmd i:after {content:"";position:absolute;left:50%;top:-3px;height:17px;border-left:1px solid var(--ink)}
+#net-cmd b {display:block;position:absolute;height:100%}
+#net-chart {margin:0 22px;border-block:1px solid var(--rule)}
+#net-chart svg {width:100%;height:118px}
+.net-controls {margin:10px 17px;flex-wrap:nowrap}
+.net-controls input {flex:1;min-width:50px;accent-color:var(--ink)}
+.net-controls output,#net-readout {font:13px var(--mono)}
+#net-readout {padding:8px 18px;gap:14px;background:#f6f9f8;line-height:1.5}
+#net-readout span:first-child {color:var(--blue)}
+#net-readout span:nth-child(2) {color:var(--plum)}
+@media(max-width:1000px) {
+  .net-scroll {scrollbar-color:var(--sea) var(--sea-soft)}
+  .net-tiles {grid-template-columns:repeat(3,1fr);gap:12px}
+  .net-tiles>div:last-child {grid-column:span 2}
+  #layer-index dl div {display:block}
+}
+@media(min-width:1050px) {#architecture, #layer-index {scroll-margin-top:52px}}
+@media(max-width:700px) {
+  header {position:static}
+  #architecture,#layer-index {scroll-margin-top:0}
+  .net-bar {padding:10px}
+  .net-bar button {padding:6px 8px;font-size:12px}
+  .net-scroll:before {content:"Scroll sideways to follow the arrows →";display:block;position:sticky;left:0;padding:8px 12px 0;font:11px var(--mono);color:var(--muted)}
+  .net-tiles {padding:12px}
+  #net-prompt {font-size:20px}
+  #net-cmd>div {gap:4px;margin:4px 0}
+  .net-controls output {font-size:11px}
+  #net-readout {gap:6px}
+}
+@media print {
+  .net-circuit {min-width:0}
+  .net-panel,.net-node {print-color-adjust:exact}
+  #layer-index::details-content {content-visibility:visible}
+}

@@ -1,6 +1,6 @@
 # How much do capacity, practice and a second Done check buy us?
 
-28 December 2026 · [Learning curves](#had-training-plateaued) · [Done](#can-we-trust-the-first-done-signal) · [Protocol](#what-changed-in-training) · [Reproduction](../mini_workbench/everyday/__init__.py)
+28 December 2026 · [Interactive network and replay](mini_workbench_explainer.html#architecture) · [Learning curves](#had-training-plateaued) · [Done](#can-we-trust-the-first-done-signal) · [Protocol](#what-changed-in-training) · [Reproduction](../mini_workbench/everyday/__init__.py)
 
 **The controller benefited from more capacity.** On the clean 2.5D desk, widening the controller and vision network raised success from 68.8% to 75.8% at equal practice. The larger model still completed only 18.5% of requests for combinations excluded from training. This study uses dense language conditioning throughout, with no left/right mirroring, label-based action routing or nearest-example lookup.
 
