@@ -66,9 +66,11 @@
 - Verify temperature, overload protection and torque limits on each servo,
   check supply headroom and test the stop procedure before powered rollouts.
   Start clear of fixtures and table edges.
-- Verify the per-servo protection current, overload threshold and torque
-  ceilings against the mounted hardware. Replace the provisional all-servo
-  check with measured values if needed. Follow the
+- Test whether enabling LeRobot's gripper-style overload protection
+  (`protection_current=250`, `overload_torque=25`) across all arm servos hurts
+  normal rollouts on the real arm (starting from live readback via
+  `real.diagnostics.read_kp`). If it doesn't trip or degrade motion during
+  normal lifts, enable it on the arm and enforce it in preflight. Follow the
   [frozen rollout bench checklist](research/frozen_wrist_rollout_report.md#bench-checklist)
   and compare the ten-packet policy stream against measured response.
 

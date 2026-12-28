@@ -11,7 +11,7 @@ from mujoco_warp._src.math import quat_to_mat
 from src.policy.model import ANGLE_SCALE, ERROR_SCALE, motor_state
 from src.tasks import drawer, lift, sponge_machine
 from src.sim.drive import Drive
-from src.sim.contacts import contacts, grasped, OUTER_JAW, PULL_BAR, TRAY, TRAY_WALL
+from src.sim.contacts import contacts, grasped, PULL_BAR, TRAY, TRAY_WALL
 from src.sim.reset import Workspace
 from src.sim.sensors import SceneLighting, SensorNoise
 from src.sim.dynamics import Dynamics, dynamics_batches
@@ -141,8 +141,6 @@ class LiftEnv:
         for i, names in enumerate([FIXED_JAW_NAMES, MOVING_JAW_NAMES]):
             for name in names:
                 jaw[model.geom(name).id] = i
-        for name in ("gripper", "moving_jaw_so101_v1"):
-            jaw[(model.geom_bodyid == model.body(name).id) & (jaw == -1)] = OUTER_JAW
         self.obj = model.geom("cube_geom").id
         # The captured physics graph keeps this address. Change its contents
         # at reset so contact loads, geometry labels and hold checks agree.

@@ -307,8 +307,8 @@ class Sort:
         parts = []
         if self.pair:
             for pose in self.pair.poses:
-                # Parked objects are absent. Suppress solver-scale differences
-                # and the quaternion double cover before RND standardization.
+                # Parked objects are absent. Canonicalize quaternion sign
+                # before RND standardization.
                 quat = torch.where(pose[:, 3:4] < 0, -pose[:, 3:], pose[:, 3:])
                 state = torch.cat([pose[:, :3]*5, quat], 1)
                 parts.append(state.masked_fill(pose[:, :1] > 1., 0.))
@@ -318,7 +318,7 @@ class Sort:
             d = self.controls.drawer
             parts.append(torch.stack([d.position/d.travel, d.velocity,
                                       self.controls.z/TRAVEL, self.controls.speed], 1))
-        return torch.cat(parts, 1).round(decimals=3) if parts else None
+        return torch.cat(parts, 1) if parts else None
 
     def step(self, env, flags):
         c, r = self.c, self.r

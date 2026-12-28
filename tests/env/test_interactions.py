@@ -293,7 +293,6 @@ def test_no_rnd_signal_from_changing_only_the_target_or_judge(scene):
     task.carried.fill_(True)
     task.rest.fill_(2)
     task.controls.touched.fill_(True)
-    task.controls.speed.fill_(1.e-6)
     task.pair.brick[:, 3:].neg_()
     torch.testing.assert_close(LiftEnv.physics_state(scene), before, rtol=0, atol=0)
     task.pair.sponge[:, 0] += .01

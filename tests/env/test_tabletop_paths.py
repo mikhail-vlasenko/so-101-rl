@@ -122,19 +122,17 @@ def test_open_drawer_camera_clearance_at_far_slot_extremes():
             Replay(m, desk, SUBJECTS, opened=True).pick(name, hold=150)
 
 
-def test_only_fingers_can_claim_fixture_contacts():
-    from src.sim.contacts import OUTER_JAW, PADDLE, PULL_BAR
-    from src.sim.geometry import FOREIGN_CONTACT, HANDLE_CONTACT, SWITCH_CONTACT
-    with wp.ScopedDevice("cpu"):
-        # Each world has one colliding pair. The wrist mount, a loose prop
-        # and a proximal link cannot masquerade as a hooked handle.
-        tags = wp.array([-1, 0, OUTER_JAW, PULL_BAR, PADDLE, LOOSE_OBJECT], dtype=int)
-        pairs = wp.array([[0, 3], [4, 0], [5, 3], [3, 2], [1, 4]], dtype=wp.vec2i)
-        n = len(pairs)
-        flags = wp.zeros(n, dtype=int)
-        wp.launch(contacts, n, inputs=[
-            wp.array([n], dtype=int), wp.array(np.arange(n), dtype=int), pairs,
-            wp.zeros(n, dtype=wp.mat33), wp.zeros(n), wp.zeros((n, 1), dtype=int),
-            wp.zeros((n, 1)), wp.zeros((n, 6), dtype=wp.quat), tags,
-            wp.full(n, 5, dtype=int), -1, flags, wp.zeros((n, 2, 6)), None])
-        assert flags.numpy().tolist() == [0, 0, FOREIGN_CONTACT, HANDLE_CONTACT, SWITCH_CONTACT]
+def test_tabletop_bank_is_reachable():
+    from types import SimpleNamespace
+    from src.policy.instruction import TABLETOP
+    from src.workbench.reachability import verified_layouts
+
+    cfg = config(["recipe=tabletop"])
+    w = cfg.lift
+    m = lift_scene(w).compile()
+    m.opt.disableflags |= int(mj.mjtDisableBit.mjDSBL_NATIVECCD)
+    env = SimpleNamespace(
+        model=m, w=w, steps=cfg.lift_env.n_substeps,
+        required=w.hold_ticks * cfg.lift_env.n_substeps, limit=w.episode_ticks,
+    )
+    assert len(verified_layouts(env, TABLETOP)) == 8

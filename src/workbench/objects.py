@@ -31,10 +31,10 @@ class Objects:
         if not self.sizes[0, :, 2].max() < self.wrong_height < env.height:
             raise ValueError("Wrong-object height must distinguish rest from a pickup")
         if self.expanded:
-            from src.workbench.reachability import verified_layouts
+            from src.workbench.layouts import candidates
             if env.w.curriculum.enabled or any(c.xy_jitter) or c.yaw_jitter:
-                raise ValueError("Use the verified four-object bank without jitter or isolation")
-            bank = verified_layouts(env, self.names)
+                raise ValueError("Use the four-object bank without jitter or isolation")
+            bank = tuple(candidates(env.model, self.names))
             self.layouts = env.q.new_tensor([entry.poses for entry in bank])
             self.trays = env.q.new_tensor([entry.trays for entry in bank])
             self.mounts = env.q.new_tensor([entry.mount for entry in bank])

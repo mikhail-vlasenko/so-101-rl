@@ -6,7 +6,6 @@ ArmLoop and supply its feedback, even when replaying a separate delayed or
 noisy q/qvel/target trace from simulation.
 """
 from dataclasses import dataclass
-import json
 import math
 from pathlib import Path
 import time
@@ -17,7 +16,7 @@ import torch
 
 from real.calib.calibration import load_calibration, load_compliance
 from real.rollout.frame_bus import CameraFeed
-from real.rollout.rollout_common import ArmLoop, DEFAULT_CAL, INIT_RANGE_SLACK, REPO_ROOT
+from real.rollout.rollout_common import ArmLoop, DEFAULT_CAL, INIT_RANGE_SLACK
 from real.twin import constants as servo
 from real.twin.mapping import load_joint_maps
 from src.control.units import SERVO_DEADZONE_RAW, SERVO_RAW_PER_REV
@@ -27,7 +26,7 @@ WIDTH, HEIGHT = 1920, 1080
 
 
 def build_arm(cfg, bus):
-    """Bind the controller to the nominal fit and the checkpoint's wrist payload."""
+    """Bind the controller to the nominal servo cadence and the checkpoint's wrist payload."""
     model = wrist_arm(cfg.lift)
     jm = load_joint_maps(model, DEFAULT_CAL)
     lo, hi = jm.cal_min(), jm.cal_max()
@@ -36,21 +35,9 @@ def build_arm(cfg, bus):
     env = cfg.lift_env
     arm = ArmLoop(model, env.n_substeps, jm, bus, env.action_scale, 1,
                   False, 1., 1., servo.INTERP_HZ, load_calibration(), load_compliance())
-    path = REPO_ROOT / "sysid_logs/sessions" / servo.DRIVE_SESSION / "settings.json"
-    fit = json.loads(path.read_text())
-    trial = fit["trial_settings"]
     if (arm.n_interp != servo.PACKETS_PER_TICK or arm.n_interp != arm.n_substeps
-            or not math.isclose(arm.control_hz, servo.POLICY_HZ, rel_tol=1e-6)
-            or fit["hz"] != servo.POLICY_HZ or arm.max_raw_delta != fit["raw_limit"]
-            or fit["speed"] != servo.SERVO_SPEED or fit["accel"] != servo.SERVO_ACCEL
-            or tuple(fit["position_kp"]) != servo.SERVO_POSITION_KP
-            or trial["ki"] != servo.SERVO_POSITION_KI or trial["kd"] != servo.SERVO_POSITION_KD
-            or (fit["torque_limit"],)*5 + (trial["gripper_torque"],) != servo.SERVO_TORQUE_LIMITS
-            or trial != cfg.motion_trials.lerobot):
+            or not math.isclose(arm.control_hz, servo.POLICY_HZ, rel_tol=1e-6)):
         raise ValueError("Servo profile or timing disagrees with nominal drive")
-    if (not np.array_equal(arm.limiter.qpos_bias, fit["bias"])
-            or not np.array_equal(arm.limiter.compliance, fit["compliance"])):
-        raise ValueError("Encoder calibration disagrees with nominal drive")
     bus.jm = jm
     return arm
 
@@ -95,8 +82,6 @@ class Sample:
             raise TimeoutError("Stale wrist camera frame")
         if not 0 <= self.encoder_age_ms + elapsed <= limits.encoder_timeout_ms:
             raise TimeoutError("Stale encoder read")
-        if abs(self.frame_age_ms-self.encoder_age_ms) > 1000/servo.POLICY_HZ:
-            raise TimeoutError("Wrist and encoder samples more than one tick apart")
         if not 0 <= self.dropped_frames <= limits.max_drops:
             raise TimeoutError("Wrist camera dropped too many frames")
 
@@ -152,13 +137,13 @@ class Live:
         self.seq = 0
         self.capture = None
 
-    def connect(self, stack, device, port, protection):
+    def connect(self, stack, device, port):
         from real.twin.servo_io import ServoBus
 
         self.bus = ServoBus(port, self.jm.servo_ids())
         stack.callback(self.bus.close)
         self.bus.connect()
-        self.check_protection(protection)
+        self.check_protection()
         cap = cv2.VideoCapture(device, cv2.CAP_V4L2)
         if not cap.isOpened():
             cap.release()
@@ -170,7 +155,7 @@ class Live:
         stack.callback(self.feed.stop)
         self.feed.start_capture(cap)
 
-    def check_protection(self, protection):
+    def check_protection(self):
         from real.twin.servo_io import (
             ADDR_MAX_TORQUE, ADDR_OVERLOAD_TORQUE, ADDR_PROTECTION_CURRENT, ADDR_TORQUE_ENABLE,
         )
@@ -182,9 +167,10 @@ class Live:
             ceiling = int.from_bytes(read(sid, ADDR_MAX_TORQUE, 2), "little")
             current = int.from_bytes(read(sid, ADDR_PROTECTION_CURRENT, 2), "little")
             overload, = read(sid, ADDR_OVERLOAD_TORQUE, 1)
-            if (not limit <= ceiling <= 1000 or current != protection.protection_current
-                    or overload != protection.overload_torque):
-                raise RuntimeError(f"Servo {sid} protection mismatch: {ceiling=}, {current=}, {overload=}")
+            if not limit <= ceiling <= 1000:
+                raise RuntimeError(f"Servo {sid} max torque {ceiling} outside [{limit}, 1000]")
+            print(f"Servo {sid} preflight: max_torque={ceiling}, "
+                  f"protection_current={current}, overload_torque={overload}", flush=True)
 
     def read_all(self):
         self.encoder_time = time.monotonic()

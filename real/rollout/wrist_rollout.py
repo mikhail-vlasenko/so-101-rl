@@ -218,7 +218,7 @@ def main(argv=None):
     with ExitStack() as stack:
         log = stack.enter_context(path.open("x"))
         if args.live:
-            source.connect(stack, args.camera, args.port, cfg.motion_trials.lerobot)
+            source.connect(stack, args.camera, args.port)
         arm.boot()
         completed = False
         try:

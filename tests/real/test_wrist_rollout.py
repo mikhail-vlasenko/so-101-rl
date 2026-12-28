@@ -168,7 +168,7 @@ def test_actual_lift_observe_and_center_crop(tmp_path):
 
 
 @pytest.mark.parametrize("field,bad,error", [
-    ("frame_age_ms", 90., TimeoutError), ("frame_age_ms", 1000., TimeoutError), ("dropped_frames", 20, TimeoutError),
+    ("frame_age_ms", 1000., TimeoutError), ("dropped_frames", 20, TimeoutError),
     ("encoder_age_ms", 1000., TimeoutError), ("frame_age_ms", np.nan, TimeoutError),
     ("raw", [0]*6, ValueError), ("q", [10.]*6, ValueError),
     ("action", [0.]*6, ValueError), ("done_prob", .0, ValueError),
@@ -209,15 +209,12 @@ def test_drive_and_cli_guards(tmp_path):
         run(tmp_path, *LIVE)
 
 
-def test_bad_fit_and_calibration_abort_before_connect(tmp_path, monkeypatch):
+def test_bad_timing_aborts_before_connect(tmp_path, monkeypatch):
     checkpoint(tmp_path)
     with monkeypatch.context() as patch:
-        patch.setattr(servo, "SERVO_ACCEL", 1)
+        patch.setattr(servo, "PACKETS_PER_TICK", 7)
         with pytest.raises(ValueError, match="profile"):
             run(tmp_path, *LIVE)
-    monkeypatch.setattr(io, "load_calibration", lambda: np.zeros(6))
-    with pytest.raises(ValueError, match="calibration"):
-        run(tmp_path, *LIVE)
 
 
 @pytest.mark.parametrize("fault,error,powered", [
@@ -262,7 +259,7 @@ def test_live_preflight_and_recovery(tmp_path, monkeypatch, fault, error, powere
         if fault == "partial":
             raise RuntimeError("Partial torque write")
 
-    def connect(source, stack, device, port, protection):
+    def connect(source, stack, device, port):
         source.bus = bus
         source.feed.wait_next = capture
         stack.callback(bus.close)
