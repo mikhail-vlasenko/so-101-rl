@@ -234,3 +234,11 @@
   policy) for off-policy Discrete SAC on 5-step `double_lock_pick_place` to
   isolate why single-Q `SAC + RND` discovered only 1/5 fixed and 2/5 randomized
   seeds.
+
+## Infrastructure
+
+- Rename the top-level `lift:` Hydra config namespace to a task-neutral name
+  (e.g. `train:`) across `conf/`, `src/`, `panel/`, and tests while keeping
+  boundary compatibility when loading older saved `config.yaml` checkpoints.
+  Update W&B config/schema publishing (`src/metrics/schema.py`,
+  `src/metrics/wandb.py`) and existing W&B runs/dashboards to match.
