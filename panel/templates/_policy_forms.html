@@ -43,13 +43,12 @@
     </div>
     <details class="advanced" id="curriculum">
       <summary>Gradual curriculum</summary>
-      <p class="muted">Begin above the sponge with nominal sensors. Once the last {{ defaults.curriculum.window_updates }} training updates reach the required lift rate, fade out close starts. Reach that rate again on workspace starts to introduce the selected rewards, randomization and delays.</p>
+      <p class="muted">Begin across the workspace with nominal sensors. Once the last {{ defaults.curriculum.window_updates }} training updates reach the required lift rate, introduce the selected rewards, randomization and delays.</p>
       <fieldset class="pair">
         <label>Curriculum<select name="lift.curriculum.enabled">
           <option value="">Use recipe settings</option><option value="true">Gradual</option><option value="false">Off</option>
         </select></label>
         <label>Required lift rate (0–1)<input type="number" min="0.000001" max="1" step="any" name="lift.curriculum.threshold" placeholder="{{ defaults.curriculum.threshold }}"></label>
-        <label>Close-start fade in updates (0 to skip, otherwise at least 2)<input type="number" min="0" name="lift.curriculum.easy_start_updates" placeholder="{{ defaults.curriculum.easy_start_updates }}"></label>
         <label>Reward and DR ramp in updates<input type="number" min="2" name="lift.curriculum.ramp_updates" placeholder="{{ defaults.curriculum.ramp_updates }}"></label>
       </fieldset>
     </details>

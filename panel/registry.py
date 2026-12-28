@@ -26,7 +26,7 @@ PANEL_ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = Path(os.environ["SO101_PANEL_PROJECT"]) if "SO101_PANEL_PROJECT" in os.environ else PANEL_ROOT
 RECIPES = {
     "staged": "Staged lift · GRU",
-    "staged_drive": "Staged GRU · Closer starts and motor DR",
+    "staged_drive": "Staged GRU · Motor and payload DR",
     "direction": "Workbench · hold, left or right",
     "selection": "Workbench · choose the object",
     "interactions": "Workbench · drawer, switch and sorting",
@@ -96,7 +96,6 @@ SCRIPTS: tuple[ScriptSpec, ...] = (
             ArgSpec("lift.total_steps", "int", "Active steps instead of time"),
             ArgSpec("lift.curriculum.enabled", "choice", "Gradual curriculum", choices=("true", "false")),
             ArgSpec("lift.curriculum.threshold", "float", "Required lift rate (0–1)"),
-            ArgSpec("lift.curriculum.easy_start_updates", "int", "Updates to fade close starts"),
             ArgSpec("lift.curriculum.ramp_updates", "int", "Updates to reach full shaping and DR"),
             ArgSpec("lift.seed", "int", "Training seed"),
             ArgSpec("lift.ppo.lr", "float", "Learning rate"),

@@ -278,14 +278,17 @@ def test_interactions_filters_and_goal_metrics():
 
 
 def test_done_head_and_generic_curiosity_wandb_keys():
-    cfg = run_config(run_settings(
-        "staged", "lift.ppo.done_weight=0.1", "lift.curiosity.method=rnd_bn_gated"))
+    cfg = run_config(run_settings("staged", "lift.ppo.done_weight=0.1"))
     assert cfg["task"] == "lift"
     assert cfg["done_supervision"] is True
     assert cfg["exploration"] == "rnd_bn_gated"
     base = run_config(run_settings("staged"))
     assert base["done_supervision"] is False
-    assert base["exploration"] == "none"
+    assert base["exploration"] == "rnd_bn_gated"
+    no_curiosity = run_config(run_settings("staged", "lift.curiosity.method=none"))
+    assert no_curiosity["exploration"] == "none"
+    assert run_config(run_settings("drawer_visual"))["exploration"] == "episodic"
+    assert run_config(run_settings("curious"))["exploration"] == "none"
     mapped = training_metrics(dict(
         done_loss=0.12, done_valid_stop=0.6, done_false_stop=0.05,
         done_precision=0.923, curiosity_gate=0.4, bonus=0.03), "lift")

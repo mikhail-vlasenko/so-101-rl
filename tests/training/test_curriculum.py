@@ -24,7 +24,6 @@ from sysid.fitted_drive import ARM_FIT
 def staged():
     return config(["lift.curriculum.threshold=0.90", "lift.curriculum.window_updates=2",
                    "lift.curriculum.ramp_updates=2",
-                   "lift.curriculum.easy_start_updates=2",
                    "lift.worlds=16", "lift.horizon=8", "lift.episode_ticks=8",
                    "lift.ppo.batch=128", "lift.ppo.epochs=1", "lift.dr.scale=0.8",
                    "lift.bank_size=256"])
@@ -35,6 +34,7 @@ def test_training_defaults_to_staged_gru():
     validate(w)
     assert w == config(["recipe=staged"]).lift
     assert w.memory == "gru" and w.curriculum.enabled
+    assert w.curiosity.method == "rnd_bn_gated"
     assert w.worlds*w.episode_ticks % w.ppo.batch == 0
     assert w.ppo.batch % w.episode_ticks == 0
     assert w.init_checkpoint is None and w.init_decoder is None
@@ -61,19 +61,27 @@ def test_fixed_motor_model(recipe):
     w = cfg.lift
     assert "drive_fit" not in w and "drive_session" not in w
     assert w.dynamics.scale == (1. if recipe in ("staged_drive", "continue_drive") else 0.)
+    expected_curiosity = "none" if recipe in ("curious", "drawer_visual") else "rnd_bn_gated"
+    assert w.curiosity.method == expected_curiosity
 
 
 @pytest.mark.parametrize("override", ["lift.drive_fit=null", "lift.start=close", "lift.gru=true",
                                       "lift.transformer=true", "lift.ppo.base_lr_ratio=0.1",
                                       "lift.ppo.desired_kl=0.015",
-                                      "lift.network.extra_convs=1", "lift.alignment=true"])
+                                      "lift.network.extra_convs=1", "lift.alignment=true",
+                                      "lift.curriculum.easy_start_updates=0",
+                                      "lift.curriculum.approach_range=[0,1]",
+                                      "lift.curriculum.approach_noise=[0,0,0]",
+                                      "lift.cube_noise=[0,0,0]",
+                                      "lift.arm_noise=[0,0,0,0,0,0]",
+                                      "lift.cube_xy_yaw=[0,0,0]"])
 def test_removed_training_overrides_are_rejected(override):
     with pytest.raises(ConfigCompositionException):
         config([override])
 
 
 def test_rolling_training_success():
-    w = config(["lift.curriculum.easy_start_updates=0", "lift.curriculum.window_updates=2",
+    w = config(["lift.curriculum.window_updates=2",
                 "lift.curriculum.threshold=0.75", "lift.curriculum.ramp_updates=4"]).lift
     schedule = Curriculum(w)
     assert schedule.observe(1, .25) is None
@@ -86,26 +94,11 @@ def test_rolling_training_success():
     assert schedule.level(7) == schedule.level(8) == 1.
 
 
-def test_fresh_window_after_easy_starts():
-    schedule = Curriculum(staged().lift)
-    rates = []
-    counts = []
-    for i, success in enumerate([1., 1., 1., .5, 1., 1.], 1):
-        counts.append(schedule.easy_count(i))
-        rates.append(schedule.observe(i, success))
-    assert counts == [16, 16, 8, 0, 0, 0]
-    assert rates == [None, 1., None, None, .75, 1.]
-    assert schedule.easy_passed_at == 2 and schedule.passed_at == 6
-    assert schedule.level(6) == 0 and schedule.level(7) == .5
-
-
 def test_dynamics_recipe_and_continuation_paths(monkeypatch, tmp_path):
     from pathlib import Path
     monkeypatch.delenv("SLURM_SUBMIT_DIR", raising=False)
     w = config(["recipe=staged_drive"]).lift
     assert w.dynamics.scale == 1.
-    assert w.curriculum.approach_range == [0., 1.]
-    assert w.curriculum.approach_noise == w.cube_noise
     assert w.init_checkpoint is None and w.init_decoder is None
     child = config(["lift.parent_job=12", "recipe=continue_drive"]).lift
     assert Path(child.init_checkpoint) == Path("outputs/policies/snellius-12/final.pt")
@@ -156,8 +149,7 @@ def test_one_budget():
 
 
 @pytest.mark.parametrize("key,value", [("threshold", 0), ("threshold", 1.1), ("window_updates", 0),
-                                       ("ramp_updates", 1), ("window_updates", 1.5),
-                                       ("easy_start_updates", 1), ("easy_start_updates", -1)])
+                                       ("ramp_updates", 1), ("window_updates", 1.5)])
 def test_bad_schedule(key, value):
     w = staged().lift
     w.curriculum[key] = value
@@ -169,36 +161,21 @@ gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA wr
 
 
 @gpu
-def test_mixed_starts():
+def test_workspace_starts():
     cfg = staged()
     w = cfg.lift
     w.worlds = 256
     setup(w.seed)
     env = LiftEnv(copy.deepcopy(cfg))
     apply_level(env, w, 0.)
-    for k in (256, 128, 0):
-        env.easy_count = k
-        env.reset()
-        assert (env.workspace.visible_pixels(env) >= w.workspace.min_pixels).all()
-        assert not wp.to_torch(env.workspace.blocked).any()
-        assert not env.success.any() and not env.grasp.any()
-        assert (env.half[:k] == env.workspace.nominal).all()
-        assert (env.base_z[:k] == env.half[:k, 2]).all()
-        assert (env.sponge[:k, 4:6] == 0).all()
-        delta = env.ee[:k]-env.xyz[:k]
-        if k:
-            print("Approach offset (mm)", torch.quantile(delta*1000,
-                  torch.tensor([0., .5, 1.], device="cuda"), dim=0).tolist())
-            assert (delta[:, 2] > .025).all()
-            assert .04 < delta[:, 2].median() < .06
-            assert (delta[:, 2] < .08).all()
-            assert (delta[:, :2].norm(dim=1) < .06).all()
-            assert (env.xyz[:k, :2].std(0) > .009).all()
-        if k < env.n:
-            assert env.xyz[k:, 1].std() > .03
-            assert (env.half[k:] != env.workspace.nominal).any()
-    audit = LiftEnv(cfg, evaluation=True)
-    assert audit.easy_count == 0 and audit.xyz[:, 1].std() > .03
+    env.reset()
+    assert (env.workspace.visible_pixels(env) >= w.workspace.min_pixels).all()
+    assert not wp.to_torch(env.workspace.blocked).any()
+    assert not env.success.any() and not env.grasp.any()
+    assert env.xyz[:, 1].std() > .03
+    assert (env.half != env.workspace.nominal).any()
+    audit_env = LiftEnv(cfg, evaluation=True)
+    assert audit_env.xyz[:, 1].std() > .03
 
 
 @pytest.fixture
@@ -223,7 +200,6 @@ def test_tick_cost_applies_until_success(held_ticks):
     setup(w.seed)
     env = LiftEnv(copy.deepcopy(cfg))
     apply_level(env, w, 0.)
-    env.easy_count = w.worlds
     env.reset()
     r = env.w.reward
     for tick in range(1, w.hold_ticks+2):
@@ -273,23 +249,22 @@ def test_staged_training(tmp_path, held_ticks):
     pytest.importorskip("torchrl")
     cfg = staged()
     w = cfg.lift
-    w.total_steps = 7*w.worlds*w.hold_ticks-1
+    w.total_steps = 4*w.worlds*w.hold_ticks-1
     out = tmp_path/"staged"
     train(out, cfg)
     rows = [json.loads(line) for line in (out/"train.jsonl").read_text().splitlines()]
-    assert [r["easy_fraction"] for r in rows] == [1., 1., .5, 0., 0., 0., 0.]
-    assert [r.get("easy_success") for r in rows] == [1.]*3 + [None]*4
-    assert [r.get("workspace_success") for r in rows] == [None]*2 + [1.]*5
-    assert [r["curriculum_level"] for r in rows] == [0., 0., 0., 0., 0., .5, 1.]
-    assert [r["rolling_success"] for r in rows if "rolling_success" in r] == [1.]*4
+    assert [r["curriculum_level"] for r in rows] == [0., 0., .5, 1.]
+    assert [r["stage"] for r in rows] == ["workspace", "workspace", "ramp", "target"]
+    assert [r["rolling_success"] for r in rows if "rolling_success" in r] == [1.]*3
+    assert all("easy_fraction" not in r for r in rows)
     assert len(held_ticks) == len(rows)*w.episode_ticks
     assert rows[-2]["steps"] < w.total_steps <= rows[-1]["steps"]
-    assert (out/"step2.pt").exists() and (out/"step5.pt").exists()
+    assert (out/"step2.pt").exists()
     assert saved_config(out).lift.reward == w.reward
     assert saved_config(out).lift.dr.scale == .8
     summary = json.loads((out/"curriculum.json").read_text())
-    assert summary["easy_passed_at"] == 2 and summary["final_easy_fraction"] == 0.
-    assert summary["passed_at"] == 5 and summary["full_target_reached"]
+    assert summary["passed_at"] == 2 and summary["full_target_reached"]
+    assert "easy_passed_at" not in summary
 
 
 @gpu

@@ -6,6 +6,35 @@ Each bullet records baseline → outcome, key caveats, and evidence links.
 
 ## Lift: architecture, PPO & exploration
 
+- **2026-12-28 · Generic clean-state `Gated BN-RND` replaces close starts (now default).**
+  Starting directly across the full workspace with training-only batch-normalized
+  RND on clean simulator physics state (`lift.curiosity.method=rnd_bn_gated`,
+  linearly gated to zero at `rolling_sr >= 0.50`) set a new Full DR lift record
+  on `staged_drive` (`31.1M` steps, L4, `eval_seed=918731`, seed 31951):
+  **428/512 (83.6%)** Full DR / **93.4%** nominal (`74.6%` worst-group `tall`,
+  `0.74 N·s` table impulse, `50%` Full DR at `12.41M`, gate closed at `4.84M`),
+  beating both the previous record with close starts (`boot-s31951`: `79.3%` DR /
+  `90.6%` nom / `15.28M` to 50%) and matched no-RND workspace starts
+  (`no-easy-base`: `76.6%` DR / `90.8%` nom / `1.64 N·s` / `17.52M` to 50%).
+  Keeping close starts alongside `Gated BN-RND` closed the curiosity gate early
+  on trivial starts (`0.92M`) and hurt (`76.6%` / `71.3%` DR). Close starts were
+  retired and `rnd_bn_gated` made the default across non-sensor-only tasks.
+  Evidence:
+  [no-easy-rnd-s31951](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-noeasy-rnd-31m-s31951) vs.
+  [no-easy-base-s31951](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-noeasy-base-31m-s31951),
+  [done-rnd-s31951](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-done-rnd-31m-s31951),
+  [done-rnd-s42](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-done-rnd-31m-s42).
+- **2026-12-28 · Single linear advisory `p_done` head (pure BCE, no VLM).**
+  Supervising a single linear completion logit (`lift.ppo.done_weight=0.1`,
+  positive from the first completed `hold_tick`, zero RL reward or early-stop
+  hook) achieved **95.7–97.6%** held-out precision and **1.4–2.5%** false stops
+  (`45.9–66.4%` valid stops) across Full DR lift runs (`threshold=0.90`,
+  `streak=1`), while improving hold cleanliness (`done-only` vs. `boot-s31951`:
+  `78.5%` vs. `79.3%` DR, impulse `0.69` vs. `1.62 N·s`, `12.20M` vs. `15.28M`
+  to 50% DR). Advisory only; recall on Full DR still leaves ~20–35% of wins
+  unstopped. Evidence:
+  [done-only-s31951](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-done-31m-s31951),
+  [no-easy-rnd-s31951](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-lift-noeasy-rnd-31m-s31951).
 - **2026-12-27 · Time-blind critic + timeout truncation bootstrapping.**
   Removing `tick/limit` from `privileged` in `LiftEnv.observe()` and
   bootstrapping $\gamma V(s_{T+1})$ for non-terminal timeouts in `targets()`
@@ -97,6 +126,17 @@ Each bullet records baseline → outcome, key caveats, and evidence links.
 
 ## Drawer retrieval & Sponge machine
 
+- **2026-12-28 · Sparse 2-step drawer retrieval solved with default `Gated BN-RND` + `p_done`.**
+  Transferring a `done-only` lift parent (`s31951`) into unassisted drawer
+  retrieval with zero drawer-specific reward shaping (`done_weight=0.1` +
+  `rnd_bn_gated`, seed 49201, L4) reached **256/256 (100.0%)** held-out success
+  (`dr_on` mean & sampled, `99.6%` `dr_off`), **100.0%** `done_valid_stop`,
+  **0.0%** `done_false_stop` / table contact / empty closures (`90%` train at
+  `6.86M` steps, gate closed at `5.09M`); seed 49202 reached `95.7%` train
+  (`96.7%` `done_precision`) by `7.71M`. Sim-only, fixed drawer layout.
+  Evidence:
+  [drawer-rnd-s49201](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-drawer-rnd-s49201),
+  [drawer-rnd-s49202](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-drawer-rnd-s49202).
 - **2026-12-20 · Visual drawer retrieval from lift parent (`30749996`).**
   Visible handle masks + privileged critic + episodic novelty solved
   **256/256** (vs. `0/256` no-bonus at default LR and `0/256` sensor-only

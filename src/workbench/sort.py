@@ -98,7 +98,6 @@ class Sort:
                           if self.direct or self.goals[i].destination]
         self.hold_radius = w.sort.hold_radius if self.direct else None
         if (env.n % (2*len(self.allowed)) or w.drawer.enabled or c.enabled
-                or (w.curriculum.enabled and w.curriculum.easy_start_updates)
                 or w.latency.enabled or w.dr.scale or w.dynamics.scale or w.hiwonder.enabled
                 or w.workspace.size_jitter or not w.mount.enabled or not w.episode_ticks):
             raise ValueError("Use balanced pairs for every training goal and fixed sensors and dynamics")

@@ -539,27 +539,21 @@ python -m src.train --run outputs/policies/staged-steps \
 
 Use `lift.curriculum.enabled=false` to train at the target settings from the first update.
 
-1. Start just above a flat, nominal-size sponge. Jitter the arm, sponge
-   position and yaw using the curriculum ranges in `config.yaml`. Keep the
-   workspace camera, real pixel visibility and contact rejection checks.
-   Use the basic reach, grip, lift, success and effort weights in
-   `lift.curriculum.basic`. Lighting and sensors are nominal. Delay,
-   clutter, table, sliding and alignment terms are off.
-2. At 90% lift success, linearly replace close starts with random workspace
-   starts over 25 updates. Each batch contains a fixed count of each kind,
-   rounded to the nearest world. Set `lift.curriculum.easy_start_updates=0`
-   to begin directly with workspace starts.
-3. Begin a fresh success window on the first fully random workspace batch.
-   Once that window reaches 90%, blend the reward weights and increase
-   noise, delays and visual variation together over 100 updates. Both ramps
-   are one-way and keep the optimizer, KL-adaptive LR controller and exploration parameters.
+1. Start across the random workspace with nominal sensors and lighting,
+   using the basic reach, grip, lift, success and effort weights in
+   `lift.curriculum.basic` and success-gated BN-RND (`lift.curiosity.method=rnd_bn_gated`)
+   on clean simulator physics state. Delay, clutter, table, sliding and
+   alignment terms are off.
+2. Once the rolling 10-update workspace lift window reaches 90%, blend the
+   reward weights and increase noise, delays and visual variation together
+   over 100 updates. The ramp is one-way and keeps the optimizer and
+   exploration parameters.
 
-Both gates count lifts across the last 10 complete training batches,
+The gate counts lifts across the last 10 complete training batches,
 with one episode per world even if a lift ends early. The preset therefore
-requires 4,608 lifts in 5,120 episodes at each gate. A lift requires a
-continuous 0.4 s hold by the deadline. Mixed batches contribute to PPO
-only. Each promotion saves `stepN.pt`. The gates reuse noisy rollouts
-without extra evaluation, demonstrations or scripted actions.
+requires 4,608 lifts in 5,120 episodes. A lift requires a continuous 0.4 s
+hold by the deadline. Promotion saves `stepN.pt`. The gate reuses noisy
+rollouts without extra evaluation, demonstrations or scripted actions.
 
 The clock starts after setup. Alternatively,
 `lift.total_steps` counts active training transitions, excluding padding
@@ -568,18 +562,16 @@ the target, so it can exceed the target by less than one rollout.
 `lift.updates` is a separate fixed-update option. Either count overrides
 the time budget. No budget is restarted or extended to finish the ramp.
 
-`train.jsonl` records `easy_fraction`, `easy_success` and `workspace_success`
-for the groups present, the applied reward and DR fraction as
-`curriculum_level`, and `rolling_success` once a window fills.
-`curriculum.json` records `easy_passed_at`, `passed_at` for the workspace
-gate, and the final fractions. The saved `config.yaml` describes the target
-environment. Evaluation uses workspace starts even before either gate opens.
+`train.jsonl` records the applied reward and DR fraction as
+`curriculum_level`, `stage` (`workspace`, `ramp`, `target`), and
+`rolling_success` once the window fills. `curriculum.json` records
+`passed_at` and the final level. The saved `config.yaml` describes the
+target environment.
 
 ### Fitted-arm runs and paired evaluation
 
-The [staged_drive preset](conf/recipe/staged_drive.yaml) reproduces the original
-19–42 mm approach and the motor and payload randomization ramp. The regular
-staged preset keeps its longer approach and fixed motor and payload parameters.
+The [staged_drive preset](conf/recipe/staged_drive.yaml) adds the motor and
+payload randomization ramp on top of the default staged lift preset.
 The [continuation](conf/recipe/continue_drive.yaml) starts at full difficulty,
 loads the policy and auxiliary decoder and starts fresh Adam at 0.00008.
 It uses the staged_drive preset's exploration settings. Repeat any changes to
@@ -629,21 +621,12 @@ For paths of equal length this shifts all returns equally. Delaying an
 otherwise identical finish now incurs extra costs and discounts the bonus.
 Rewards for the original fixed-horizon setup stay unchanged.
 
-### Varying the initial approach
+### Historical close-start pilots (retired)
 
-The staged trainer draws a coefficient from `lift.curriculum.approach_range`
-along the line between the two legacy arm poses, with the original joint
-jitter. Coefficients above one extend the approach past `arm_high`.
-`lift.curriculum.approach_noise` gives the half-ranges for x, y and yaw.
-The first recipe on Snellius (`4a1b799`) is reproduced by adding
-`lift.curriculum.approach_range=[0,1] lift.curriculum.approach_noise=[0.007,0.014,0.08]`.
-Standalone close starts are available only when evaluating historical weights.
-New runs use the workspace and can sample close starts through the curriculum.
-
-Two ten-minute RTX 4090 pilots used the staged recipe, seed 31951, the
-same initial weights and 512 worlds per update. The measured gripper
-height is relative to the sponge center. Each workspace rate is the
-trailing ten updates at the indicated number of workspace-only batches.
+Close starts were retired after clean-state `Gated BN-RND` from full workspace
+starts outperformed close-start curricula on Full DR lift (see
+[IMPROVEMENTS.md](IMPROVEMENTS.md)). For historical context, two ten-minute RTX
+4090 pilots had compared close-start heights (seed 31951, 512 worlds):
 
 | Start | Easy gate | First 10 | After 30 | After 50 | After 100 | Final nominal | Final full DR |
 |---|---:|---:|---:|---:|---:|---:|---:|

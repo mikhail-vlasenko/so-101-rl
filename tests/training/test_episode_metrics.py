@@ -57,11 +57,11 @@ def test_sustained_milestones_ignore_early_curriculum_success():
 
 
 def test_progress_tracks_active_schedule_and_omits_fixed_conditions():
-    w = config(["recipe=staged", "lift.curriculum.easy_start_updates=2"]).lift
+    w = config(["recipe=staged"]).lift
     lift = Curriculum(w)
-    assert lift.position(1., 0.)["curriculum_progress"] == 0
-    assert lift.position(0., 0.)["curriculum_progress"] == .5
-    assert lift.position(0., 1.)["curriculum_progress"] == 1
+    assert lift.position(0.) == dict(curriculum_progress=0., stage="workspace")
+    assert lift.position(.5) == dict(curriculum_progress=.5, stage="ramp")
+    assert lift.position(1.) == dict(curriculum_progress=1., stage="target")
     w = config(["recipe=single_tray", "lift.machine.window_updates=1"]).lift
     schedule = Schedule(w.machine)
     assert schedule.progress == 0

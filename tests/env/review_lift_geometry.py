@@ -259,19 +259,6 @@ def test_workspace_geometry(env):
     torch.testing.assert_close(env.half, half)
 
 
-def test_curriculum_approach():
-    env = LiftEnv(scene())
-    env.easy_count = env.n
-    env.reset()
-    assert (env.ee[:, 2] > 2*env.base_z).all()
-    assert (env.xyz[:, :2]-env.center[:2]).abs().le(env.noise[:2]).all()
-    assert (env.half.std(0) == 0).all()
-    before = env.rgb.clone()
-    env.xyz[:, 0] += env.w.shift_m
-    env.render()
-    assert ((env.rgb-before).abs().sum(dim=(1, 2, 3)) > 1).all()
-
-
 def test_table_normals():
     """Sum loaded points in either geom order, ignoring the sponge and positive gaps."""
     wp.set_device("cuda:0")
@@ -297,10 +284,26 @@ def test_table_normals():
 
 def test_table_and_drag_costs():
     cfg = scene("lift.reward.table=0.1", "lift.reward.table_per_n=0.05",
-                "lift.reward.slide_per_m=10", "lift.curriculum.approach_range=[0,1]")
+                "lift.reward.slide_per_m=10")
     env = LiftEnv(cfg)
-    env.easy_count = env.n
     env.reset()
+    # Position the arm directly above a flat nominal sponge so lowering hits
+    # the table and drags the sponge within the 20-tick probe.
+    env.half.copy_(env.workspace.nominal.expand_as(env.half))
+    env.workspace.resize(env)
+    env.base_z.fill_(float(env.workspace.nominal[2]))
+    env.xyz[:, 0] = 0.218
+    env.xyz[:, 1] = 0.0
+    env.xyz[:, 2] = env.base_z
+    yaw = torch.full((env.n,), 0.76, device="cuda")
+    env.sponge[:, 3:] = torch.stack([yaw.cos(), torch.zeros_like(yaw), torch.zeros_like(yaw), yaw.sin()], 1)
+    q, raw = env._pose_bank(np.array([list(cfg.lift.arm_low)])).chunk(2, 1)
+    q, raw = q.expand(env.n, -1).contiguous(), raw.expand(env.n, -1).contiguous()
+    env.q[:, env.joints] = q
+    wp.to_torch(env.d.act).copy_(q)
+    wp.to_torch(env.d.ctrl).copy_(q)
+    env.drive.reset(q, raw)
+    env.render()
     r = cfg.lift.reward
     env.step(torch.zeros_like(env.actions))
     assert not env.table_contact.any() and not env.table_peak_n.any()

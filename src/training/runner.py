@@ -97,7 +97,6 @@ def train(out, cfg):
     steps = 0
     skipped = 0
     level = 0.
-    easy_fraction = None
     with WandbLogger(out, cfg.wandb) as wb, (out / 'train.jsonl').open('w') as log:
         while True:
             fraction = progress(w, iteration, steps, elapsed, longest)
@@ -105,7 +104,6 @@ def train(out, cfg):
                 break
             next_iteration = iteration+1
             if curriculum:
-                env.easy_count = curriculum.easy_count(next_iteration)
                 next_level = curriculum.level(next_iteration)
                 if env.sort:
                     if env.sort.controls:
@@ -166,22 +164,14 @@ def train(out, cfg):
                 promoted = iteration == curriculum.passed_at
             elif curriculum:
                 level = next_level
-                k = env.easy_count
-                easy_fraction = k/w.worlds
-                metrics_row["easy_fraction"] = easy_fraction
-                if k:
-                    metrics_row["easy_success"] = env.success[:k].float().mean().item()
-                if k < w.worlds:
-                    metrics_row["workspace_success"] = env.success[k:].float().mean().item()
                 metrics_row["curriculum_level"] = level
-                metrics_row.update(curriculum.position(easy_fraction, level))
+                metrics_row.update(curriculum.position(level))
                 rate = curriculum.observe(iteration, metrics_row["success"])
                 if rate is not None:
                     metrics_row["rolling_success"] = rate
-                promoted = iteration in (curriculum.easy_passed_at, curriculum.passed_at)
+                promoted = iteration == curriculum.passed_at
                 if promoted:
-                    ramp = "workspace starts" if env.easy_count else "reward and DR"
-                    print(f"Ramping {ramp} after update {iteration} "
+                    print(f"Ramping reward and DR after update {iteration} "
                           f"with {rate:.2%} training success", flush=True)
             now = perf_counter()-start
             capacity = env.n*env.limit
@@ -207,8 +197,7 @@ def train(out, cfg):
     if weight:
         torch.save(decoder.state_dict(), out/'segmentation.pt')
     if curriculum:
-        summary = dict(easy_passed_at=curriculum.easy_passed_at, final_easy_fraction=easy_fraction,
-                       passed_at=curriculum.passed_at, final_level=level,
+        summary = dict(passed_at=curriculum.passed_at, final_level=level,
                        full_target_reached=level == 1., updates=iteration, steps=steps)
         (out/"curriculum.json").write_text(json.dumps(summary, indent=2)+"\n")
         print("Curriculum", summary, flush=True)

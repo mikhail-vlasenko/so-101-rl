@@ -114,13 +114,11 @@ class Workspace:
                 break
         else:
             raise RuntimeError("Failed to draw strictly ordered sponge sides")
-        half[:env.easy_count] = self.nominal
         env.half.copy_(half)
         self.resize(env)
 
         face = torch.randint(len(self.tilts), (n,), device="cuda")
         env.base_z = half.gather(1, self.vertical[face, None]).squeeze(1)
-        env.base_z[:env.easy_count] = self.nominal[2]
         env.xyz[:, 2] = env.base_z
         # Compose a uniform world yaw with one of the CPU lift's six rest tilts.
         angle = (torch.rand(n, device="cuda")-0.5)*math.pi
@@ -148,13 +146,13 @@ class Workspace:
         elif env.drawer:
             xyz = env.drawer.target.expand(env.n, -1)
         else:
-            xyz = env.xyz[env.easy_count:]
+            xyz = env.xyz
             xy = self.xy_low + torch.rand_like(xyz[:, :2])*(self.xy_high-self.xy_low)
             xyz[:, :2] = torch.where(move[:, None], xy, xyz[:, :2])
         xyz1 = torch.cat([xyz, torch.ones_like(xyz[:, :1])], 1)
         local = (xyz1 @ self.transforms).view(len(xyz), -1, 3)
         in_view = local[:, :, :2].abs().amax(2) < -local[:, :, 2]*self.tangent
-        radius = self.radius[env.easy_count:, None]
+        radius = self.radius[:, None]
         in_view &= local.square().sum(2) > (radius+self.cfg.camera_clearance).square()
         scores = torch.rand(in_view.shape, device="cuda")
         proposed = scores.masked_fill(~in_view, -1).argmax(1)
@@ -176,20 +174,10 @@ class Workspace:
         env.rc.render_seg.fill_(True)
         retry = torch.ones(env.n, dtype=torch.bool, device="cuda")
         move = retry
-        # PPO shuffles episodes. Keep the two groups contiguous for batched
-        # proposals and preserve each world's group across rejection sampling.
-        k = env.easy_count
         starts = env.bank.new_zeros((env.n, env.bank.size(1)))
         for attempt in range(1, self.cfg.max_attempts+1):
-            if k:
-                close, xy, quaternion = env.close_starts(k)
-                mask = retry[:k, None]
-                starts[:k] = torch.where(mask, close, starts[:k])
-                env.xyz[:k, :2] = torch.where(mask, xy, env.xyz[:k, :2])
-                env.sponge[:k, 3:] = torch.where(mask, quaternion, env.sponge[:k, 3:])
-            if k < env.n:
-                proposed, unseen = self._workspace_proposal(env, move[k:])
-                starts[k:] = torch.where(retry[k:, None], proposed, starts[k:])
+            proposed, unseen = self._workspace_proposal(env, move)
+            starts = torch.where(retry[:, None], proposed, starts)
             q, raw = starts.chunk(2, 1)
             env.q[:, env.joints] = q
             env.render()
@@ -198,9 +186,7 @@ class Workspace:
             wp.launch(_blocked, env.d.naconmax, inputs=[
                 env.d.nacon, env.d.contact.worldid, env.d.contact.geom,
                 env.obj, pair.geom if pair else -1, support, self.blocked])
-            move = wp.to_torch(self.blocked) != 0
-            if k < env.n:
-                move[k:] |= unseen
+            move = (wp.to_torch(self.blocked) != 0) | unseen
             if env.drawer:
                 pixels = (self.seg[..., 0] == env.drawer.handle).sum(1)
                 move |= self.visible_pixels(env) > 0

@@ -15,8 +15,6 @@ lift:
     goal_skip: true
   ppo:
     done_weight: 0.1
-  curiosity:
-    method: rnd_bn_gated
   sort:
     goal_encoder: bge_small
     switch_prob: 0.25

@@ -239,7 +239,7 @@ lift:
   # Task-agnostic training-only curiosity on clean simulator physics state.
   # Methods: none, rnd_bn_gated (batch-normalized RND gated by rolling success).
   curiosity:
-    method: none
+    method: rnd_bn_gated
     weight: 0.04
     cap: 3.0
     gate_sr: 0.50
@@ -269,11 +269,6 @@ lift:
     enabled: true
     threshold: 0.90  # fraction of training episodes with a successful hold
     window_updates: 10  # require one complete rolling window before ramping
-    easy_start_updates: 25  # fade close starts after passing. Set 0 to start across the workspace.
-    # Sample farther along the arm_low to arm_high approach. [0, 1] and
-    # ${lift.cube_noise} reproduce the first above-sponge curriculum.
-    approach_range: [0.65, 2.2]
-    approach_noise: [0.020, 0.024, 0.30]  # sponge x, y (m) and yaw (rad) half-ranges
     ramp_updates: 100  # after passing, linearly approach the configured reward and DR
     basic: &lift_basic
       reach: 0.08
@@ -383,12 +378,10 @@ lift:
     joint_high: [1.25, 0.9, 1.45, 1.65, 2.6, 1.1]
     camera_clearance: 0.01  # m above table and beyond the sponge bounding sphere
     min_camera_down: 0.35   # cosine with world down
-  # The close-start reference also sets the joint observation origin.
+  # Reference joint origin for policy observations.
   arm_low: [0, -0.236, 0.587, 1.22, 0, 0.60]
+  # Neutral high-wrist IK seed used by scene reachability tests.
   arm_high: [0, -0.29, 0.47, 1.39, 0, 0.68]
-  arm_noise: [0.038, 0.008, 0.008, 0.012, 0.06, 0.055]
-  cube_xy_yaw: [0.218, 0, 1.52]
-  cube_noise: [0.007, 0.014, 0.08]
   shift_m: 0.014
   shift_tick: 3
   reward:

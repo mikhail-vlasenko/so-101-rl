@@ -1,4 +1,4 @@
-"""Success-gated ramps for the start distribution, then reward and DR.
+"""Success-gated ramps for reward and DR from workspace starts.
 
 The saved settings are the destination. Only the live simulator's
 private copy changes, between complete rollouts, leaving PPO, optimizer
@@ -28,8 +28,6 @@ def validate(w):
         raise ValueError("Expected a positive integer for lift.curriculum.window_updates")
     if type(c.ramp_updates) is not int or c.ramp_updates < 2:
         raise ValueError("A gradual ramp requires at least two updates")
-    if type(c.easy_start_updates) is not int or c.easy_start_updates < 0 or c.easy_start_updates == 1:
-        raise ValueError("Choose zero or at least two lift.curriculum.easy_start_updates")
 
 
 def progress(w, iteration, steps, elapsed, longest):
@@ -72,34 +70,16 @@ class Curriculum:
         self.settings = w.curriculum
         self.worlds = w.worlds
         self.lifts = deque(maxlen=self.settings.window_updates)
-        self.easy_passed_at = None
         self.passed_at = None
-
-    def easy_count(self, iteration):
-        length = self.settings.easy_start_updates
-        if not length:
-            return 0
-        if self.easy_passed_at is None:
-            return self.worlds
-        remaining = max(0, length - (iteration - self.easy_passed_at))
-        return round(self.worlds*remaining/length)
 
     def level(self, iteration):
         if self.passed_at is None:
             return 0.
         return min(1., (iteration-self.passed_at)/self.settings.ramp_updates)
 
-    def position(self, easy_fraction, level):
-        # One equal interval per enabled transition, independent of gate wait time.
-        easy = self.settings.easy_start_updates > 0
-        progress = (1-easy_fraction+level)/2 if easy else level
-        if easy_fraction:
-            stage = "close" if easy_fraction == 1 else "mixed"
-        elif not level:
-            stage = "workspace"
-        else:
-            stage = "target" if level == 1 else "ramp"
-        return dict(curriculum_progress=progress, stage=stage)
+    def position(self, level):
+        stage = "target" if level == 1 else "ramp" if level else "workspace"
+        return dict(curriculum_progress=level, stage=stage)
 
     def sort_position(self, level):
         stage = "target" if level == 1 else "mix_layouts" if level else "fixed_layout"
@@ -119,9 +99,6 @@ class Curriculum:
         return rate
 
     def observe(self, iteration, success):
-        easy = self.easy_count(iteration)
-        if easy and self.easy_passed_at is not None:
-            return None  # Mixed rollouts count toward neither gate.
         # Every world contributes one episode, regardless of early termination.
         # Recover integer counts from the existing float32 rollout metric.
         self.lifts.append(round(success*self.worlds))
@@ -129,9 +106,5 @@ class Curriculum:
             return None
         rate = sum(self.lifts)/(len(self.lifts)*self.worlds)
         if self.passed_at is None and rate >= self.settings.threshold:
-            if easy:
-                self.easy_passed_at = iteration
-                self.lifts.clear()
-            else:
-                self.passed_at = iteration
+            self.passed_at = iteration
         return rate

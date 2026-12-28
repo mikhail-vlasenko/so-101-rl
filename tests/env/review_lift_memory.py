@@ -15,13 +15,12 @@ import torch
 from src.evaluation.rollout import rollout
 from src.policy.checkpoint import saved_config
 from src.policy.model import policy
-from src.policy.settings import config
 from src.sim.env import LiftEnv, setup
 from src.training.curriculum import apply_level
 
 
 @pytest.mark.skipif("WRIST_MEMORY" not in os.environ, reason="requires a staged checkpoint")
-@pytest.mark.parametrize("stage", ["easy", "workspace", "randomized"])
+@pytest.mark.parametrize("stage", ["workspace", "randomized"])
 @torch.no_grad()
 def test_memory(stage):
     run = Path(os.environ["WRIST_MEMORY"])
@@ -33,17 +32,9 @@ def test_memory(stage):
     assert w.seed != w.eval_seed and w.episode_ticks and w.curriculum.enabled
     cfg.lift_env.max_steps = w.episode_ticks
     setup(w.eval_seed)
-    # Only the training scene builds an above-sponge bank. Regenerate it
-    # from the evaluation seed and score the same continuous hold offline.
-    if stage == "easy":
-        w.seed = w.eval_seed
-        if not w.curriculum.easy_start_updates:
-            # Workspace-only continuations skip building this bank altogether.
-            w.curriculum.easy_start_updates = config().lift.curriculum.easy_start_updates
-    env = LiftEnv(copy.deepcopy(cfg), evaluation=stage != "easy")
+    env = LiftEnv(copy.deepcopy(cfg), evaluation=True)
     if stage != "randomized":
         apply_level(env, w, 0.)
-    env.easy_count = env.n if stage == "easy" else 0
     net = policy(env).eval()
     assert net.gru is not None
     net.load_state_dict(torch.load(checkpoint, weights_only=True))

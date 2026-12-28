@@ -87,8 +87,9 @@ def test_empty_library_and_tools(project, client):
     form = PolicyForm(response, "train")
     assert form.values["recipe"] == "staged"
     assert form.options["recipe"] == set(registry.RECIPES)
-    assert {"lift.curriculum.threshold", "lift.curriculum.easy_start_updates",
+    assert {"lift.curriculum.threshold", "lift.curriculum.ramp_updates",
             "lift.total_steps"} <= form.values.keys()
+    assert "lift.curriculum.easy_start_updates" not in form.values
     for url in ("/runs", "/page/real", "/artifacts", "/page/sim", "/camera", "/page/sysid"):
         assert client.get(url).status_code == 200
 
@@ -178,6 +179,7 @@ def test_retired_actions_and_invalid_overrides_rejected(project, client):
                    "rollout_lift", "rollout_reach", "eval_fast_foundation"):
         assert client.post(f"/api/run/{script}", json={"values": {}}).status_code == 404
     for form in ({"init": "old.pt"}, {"recipe": "continue_drive"}, {"lift.start": "close"},
+                 {"lift.curriculum.easy_start_updates": "0"},
                  {"lift.drive_fit": "other.json"}, {"lift.dynamics.scale": "2"}):
         values = {"run": "outputs/policies/new", **form}
         assert client.post("/api/run/train", json={"values": values}).status_code == 400

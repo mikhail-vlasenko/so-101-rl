@@ -183,22 +183,7 @@ class LiftEnv:
         rng = np.random.default_rng(w.eval_seed if evaluation else w.seed)
         self.workspace = Workspace(self, rng)
         self.desk = Desk(self) if use_desk else None
-        self.easy_count = 0
         self.bank = self._pose_bank(self.workspace.poses)
-        if not evaluation and w.curriculum.enabled and w.curriculum.easy_start_updates:
-            low, high = w.curriculum.approach_range
-            noise = w.curriculum.approach_noise
-            if not 0 <= low < high or len(noise) != 3 or min(noise) < 0:
-                raise ValueError("Invalid approach range or sponge jitter")
-            t = rng.uniform(low, high, size=(w.bank_size, 1))
-            poses = (1-t)*np.array(w.arm_low) + t*np.array(w.arm_high)
-            poses += rng.uniform(-1, 1, poses.shape)*np.array(w.arm_noise)
-            maps = drive.limiter.jm
-            if (poses < maps.xml_low()).any() or (poses > maps.xml_high()).any():
-                raise ValueError("Wrist approach leaves the motor joint range")
-            self.center = torch.tensor(list(w.cube_xy_yaw), device="cuda")
-            self.noise = torch.tensor(list(noise), device="cuda")
-            self.close_bank = self._pose_bank(poses)
         self.origin = torch.tensor(list(w.arm_low), device="cuda")
         self.reset()
         self._advance()
@@ -212,14 +197,6 @@ class LiftEnv:
             self.drive.limiter.reset(pose)
             raw.append(self.drive.limiter.previous_raw)
         return torch.tensor(np.column_stack([poses, raw]), device="cuda", dtype=torch.float32)
-
-    def close_starts(self, n):
-        index = torch.randint(len(self.close_bank), (n,), device="cuda")
-        pose = self.center + self.noise*(2*torch.rand(n, 3, device="cuda")-1)
-        yaw = pose[:, 2]*0.5
-        zero = torch.zeros_like(yaw)
-        quaternion = torch.stack([yaw.cos(), zero, zero, yaw.sin()], 1)
-        return self.close_bank[index], pose[:, :2], quaternion
 
     @property
     def rgb(self):

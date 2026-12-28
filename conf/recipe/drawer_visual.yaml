@@ -10,6 +10,8 @@ drawer:
   masks: handle
   curiosity:
     method: episodic
+curiosity:
+  method: none
 ppo:
   adaptive_spread: false
   init_spread_multiplier: 1.7
