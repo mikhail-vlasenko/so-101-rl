@@ -1,0 +1,172 @@
+370d6a50ac515315409d6bcce8954e450121b661931b2ef117ec46e8c774844c
+37 gives a thirty-something Irish night cleaner; 0d puts them on door duty with a vocabulary of rounds, presses and trolleys; 6a alternates clipped fragments and afterthoughts, 50 gives the odd sure and grand, ac keeps most requests informal and matter-of-fact, and 84 adds the occasional please or audible change of mind.
+A|i|i|I need the sponge kept up off the worktop a minute.|I need the brick kept up off the worktop a minute.
+A|in|in|The scourer needs to stay up off the counter, no setting it back down yet.|The cuboid needs to stay up off the counter, no setting it back down yet.
+A|-|-|Give the yellow sponge a lift and keep it there, please.|Give the blue brick a lift and keep it there, please.
+A|iv|iv|If you're free, I'd like the sponge hanging clear of the bench until I'm through with this end.|If you're free, I'd like the brick hanging clear of the bench until I'm through with this end.
+A|i|i|The one I want you to have up in your grip is the scourer.|The one I want you to have up in your grip is the cuboid.
+A|in|in|I'd rather the sponge didn't go back on the bench once you've picked it up.|I'd rather the brick didn't go back on the bench once you've picked it up.
+A|t|t|Scourer up pls, keep hold.|Cuboid up pls, keep hold.
+A|ic|ic|I'd like the brick, sorry, the sponge lifted and kept off the surface.|I'd like the sponge, sorry, the brick lifted and kept off the surface.
+A|i|i|Is there any chance of having the sponge up clear of the counter for a while?|Is there any chance of having the brick up clear of the counter for a while?
+A|i|i|It'd suit me to have the sponge off the bench and still in your grip when I come back.|The brick is the one that wants keeping up out of the way.
+A|nv|nv|Up with the sponge, and don't lower it when you hear the press door go.|Don't put the brick anywhere once you take it up; just keep a grip on it above the table.
+A|-|t|Pick the scourer up and wait there with it.|Hold brick clear of bench til further notice.
+A|iv|i|I'd be glad of a bit of space under that sponge, if you could keep it lifted while I wipe here.|What I could do with is the cuboid up in your grip for the moment.
+A|c|v|Bring the sponge over—actually, lift it straight up and keep it there.|Take the blue brick off the counter, and when you've a good grip keep it at that height till I say.
+A|i|-|Any use having the scourer suspended till the cloth comes round?|Raise the cuboid and hold it where you stop.
+A|-|in|Keep the sponge up for me after you pick it off the bench, cheers.|I need the brick lifted now and I don't want it landing anywhere yet.
+A|t|c|Yellow sponge up n hold.|Set the brick—hold on, take it up and hold it there instead.
+A|nv|-|Don't rest the scourer against the side once it's lifted; keep it clear in your grip.|Get a hold of the brick and lift it clear of the bench, then stay put.
+B|-|-|Pop the yellow sponge into the tray on the left.|Pop the yellow sponge into the tray on the right.
+B|n|n|Into the left receptacle with the scourer, not on its rim.|Into the right receptacle with the scourer, not on its rim.
+B|i|i|That sponge belongs in the left tray for this round.|That sponge belongs in the right tray for this round.
+B|c|c|Put the sponge on the bench—sorry, into the left-hand tray.|Put the sponge on the bench—sorry, into the right-hand tray.
+B|t|t|Scourer in L tray pls.|Scourer in R tray pls.
+B|nv|nv|Mind you don't leave the sponge beside the tray; tuck it into the one on your left.|Mind you don't leave the sponge beside the tray; tuck it into the one on your right.
+B|-|-|Would you put the sponge inside the receptacle to the left?|Would you put the sponge inside the receptacle to the right?
+B|iv|iv|When you've a second, I'd like the sponge sitting inside the left-hand tray, where I can find it on rounds.|When you've a second, I'd like the sponge sitting inside the right-hand tray, where I can find it on rounds.
+B|-|-|Drop the scourer gently into the left tray there.|Drop the scourer gently into the right tray there.
+B|-|iv|Left-hand tray for the sponge, cheers.|It'd save me a reach if the sponge was in the right receptacle before the next pass.
+B|n|-|Don't leave the yellow sponge out; put it in the left tray.|Pick up the scourer and park it in the tray to your right.
+B|iv|-|That receptacle on the left is where I'm after having the scourer, if you're up to it.|Have the yellow sponge sitting inside the right tray for me, would you?
+B|c|t|Put the sponge underneath—ah sure, into the left tray is grand.|Yellow sponge -> R receptacle.
+B|-|c|Could you slip the sponge into the left receptacle?|Left for the scourer—no, use the tray over on the right.
+B|t|nv|Scourer to L tray thx.|Use the tray on the right for the sponge and make sure it's in the tray, not wedged under it.
+B|v|-|See the left-hand tray? Take the sponge from the counter and leave it inside that one.|Into the right-hand tray goes the scourer, please.
+B|-|i|Stow the yellow sponge in the tray to the left.|The sponge has a home in that right-hand tray.
+B|i|v|I'd be looking for the scourer inside the left tray come handover.|There's a tray towards your right; take the sponge over and set it inside so it's flat.
+C|-|-|Send the brick into the tray to your left.|Send the brick into the tray to your right.
+C|n|n|Don't leave the cuboid on the counter; into the left receptacle with it.|Don't leave the cuboid on the counter; into the right receptacle with it.
+C|i|i|The blue brick is due in the tray on the left for handover.|The blue brick is due in the tray on the right for handover.
+C|c|c|Set the brick by the tray—wait, inside the left tray, please.|Set the brick by the tray—wait, inside the right tray, please.
+C|t|t|Cuboid in L receptacle pls.|Cuboid in R receptacle pls.
+C|nv|nv|Put the brick in the left-hand tray and don't let it sit across the edge.|Put the brick in the right-hand tray and don't let it sit across the edge.
+C|-|-|Could you set the blue brick down inside the left tray?|Could you set the blue brick down inside the right tray?
+C|iv|iv|Before I take the trolley round, I'd like the cuboid safe inside the left tray for me.|Before I take the trolley round, I'd like the cuboid safe inside the right tray for me.
+C|-|-|In the left receptacle with the brick, grand.|In the right receptacle with the brick, grand.
+C|iv|-|The thing I'd need shifted is the brick, and the left tray is where it needs to end up.|Ease the blue brick into the tray on the right.
+C|n|t|Slide the brick into the left tray, not under it.|Cuboid -> R tray, thx.
+C|-|c|Set the cuboid well inside that tray on your left.|Put the brick down on the table—actually, leave it in the right receptacle.
+C|t|nv|Brick to L tray asap.|Don't balance the cuboid on the lip. Set it in the right tray where the base is flat.
+C|-|i|Give the blue brick a spot in the left-hand receptacle, please.|I should be able to find the brick in the right tray after break.
+C|c|-|The cuboid goes on the shelf—sorry, into the left-hand tray.|The right-hand tray, please, with the brick inside.
+C|-|iv|Put the brick inside the receiving tray to your left.|If there's time before the next round, I'd like that blue brick sitting in the tray on your right.
+C|v|-|Take the blue brick off the table and set it down square inside the left tray when you're ready.|Off the counter and into the right tray with the cuboid.
+C|i|v|The left receptacle is ready to take that cuboid.|See the right-hand tray there? Lift the brick over the rim and settle it inside.
+D|-|-|Give the sponge one quick tap for me.|Give the brick one quick tap for me.
+D|n|n|Touch the scourer but don't shift it.|Touch the cuboid but don't shift it.
+D|i|i|A wee tap on the yellow sponge would do me.|A wee tap on the blue brick would do me.
+D|nc|nc|Pick up the sponge—ah no, only touch it, leave it down.|Pick up the brick—ah no, only touch it, leave it down.
+D|t|t|Scourer: touch only pls.|Cuboid: touch only pls.
+D|v|v|Put the tip of your gripper against the sponge for a beat, then take your gripper away again.|Put the tip of your gripper against the brick for a beat, then take your gripper away again.
+D|n|n|Don't pick up the sponge; just make contact with it.|Don't pick up the brick; just make contact with it.
+D|-|-|Could you give the scourer the lightest touch?|Could you give the cuboid the lightest touch?
+D|-|-|A single tap on the sponge, thanks.|A single tap on the brick, thanks.
+D|iv|-|All I need, before the floor dries, is one contact with the scourer right where it sits.|Brush the tip of your gripper against the side of the brick.
+D|t|nv|Tap sponge x1, that's it.|Give the cuboid a little tap, and if your grip starts to close don't carry on with the grab.
+D|c|-|Sponge up for me—sorry, one touch on the sponge is all.|Could you touch only the blue brick for a second?
+D|n|i|A touch on the sponge and no lifting at all, grand.|We'd be sorted with a single tap on the brick where it is.
+D|-|t|Barely graze the top of the scourer, please.|Brick touch n done.
+D|v|nc|Go over to the sponge, make a bit of contact, and pull straight back from the surface.|Go to lift the cuboid—scratch that, don't lift, just touch a corner of it.
+D|i|v|I'd be happy with one soft tap on the sponge as it sits.|If you've room by the edge, put one jaw against the brick and take it straight off again.
+D|-|n|Touch the yellow sponge just the once, cheers.|Tap the blue brick in place without moving it.
+D|nv|-|Touch the sponge where it lies, and don't close the gripper on it even if you're lined up to.|A quick press of your gripper tip on the cuboid, then away.
+E|-|-|Tap the blue brick first, then pick up the yellow sponge and keep it up.|Tap the yellow sponge first, then pick up the blue brick and keep it up.
+E|nv|nv|Touch the cuboid without moving it, then lift the scourer and don't set it down.|Touch the scourer without moving it, then lift the cuboid and don't set it down.
+E|i|i|What I need is a touch on the brick before you raise and hold the sponge.|What I need is a touch on the sponge before you raise and hold the brick.
+E|t|t|Cuboid tap first, scourer up n hold pls.|Scourer tap first, cuboid up n hold pls.
+E|c|c|Go straight for the lift—wait, tap the brick first, then lift and hold the sponge.|Go straight for the lift—wait, tap the sponge first, then lift and hold the brick.
+E|-|-|Could you touch the brick and then hold the sponge up off the counter?|Could you touch the sponge and then hold the brick up off the counter?
+E|n|n|Don't grab the cuboid; tap it and then raise the scourer and keep hold.|Don't grab the scourer; tap it and then raise the cuboid and keep hold.
+E|iv|iv|I'd like the sponge held up off the bench, once there's been a quick touch on the brick to start us off.|I'd like the brick held up off the bench, once there's been a quick touch on the sponge to start us off.
+E|v|v|Brush the brick with the end of your grip, pull away, and then take the sponge up where you can hold it steady.|Brush the sponge with the end of your grip, pull away, and then take the brick up where you can hold it steady.
+E|n|-|Don't lift before you've touched the blue brick. It's the yellow sponge you pick up and keep up after.|A quick touch to the sponge to begin, and finish with the brick raised in your grip.
+E|t|v|Brick tap b4 sponge lift + hold.|Start at the scourer and give it the merest touch, then go to the cuboid and wait with it lifted clear.
+E|iv|n|By the time the trolley comes back I'd like the sponge up in your grip, with the touch to the brick already done first.|No shifting the sponge when you tap it. Move over to the brick next, raise it, and keep it there.
+E|c|t|Sponge up—hold on, give the cuboid its touch first. Then lift that scourer and stay there with it.|Sponge touch 1st, brick lift n keep.
+E|-|c|Only after a tap on the blue brick, lift the sponge and keep it clear of the bench.|First move the scourer—sorry, only touch the scourer first. Now up with the cuboid and keep it there.
+E|v|i|Over to the brick for a wee tap, then back to the sponge to pick it up and keep a hold while I get a cloth.|It's the blue brick I need held off the bench, after you make contact with the yellow sponge.
+E|-|nv|Start by touching the cuboid. Scourer up and held once that's done, cheers.|Don't take the brick up just yet; touch the sponge first, then get the brick clear and hold steady.
+E|i|-|I'll need a touch to the brick before there's any lifting of the sponge, which needs to stay up once you have it.|Tap the yellow sponge where it sits and keep hold of the blue brick above the counter afterwards.
+E|nv|v|Don't put that sponge back down when you've picked it up, and touch the brick first before you go for it.|Can you reach the sponge there? Touch it first and then hold the cuboid off the bench till I say.
+F|-|-|Open the closed drawer, take the sponge out and keep it raised.|Open the closed drawer, take the brick out and keep it raised.
+F|nv|nv|Pull the drawer open, lift the scourer from inside and don't put it down yet.|Pull the drawer open, lift the cuboid from inside and don't put it down yet.
+F|iv|iv|I'd like the sponge that's inside the closed drawer up in your grip, so open the drawer and keep the sponge up once it's out.|I'd like the brick that's inside the closed drawer up in your grip, so open the drawer and keep the brick up once it's out.
+F|t|t|Drawer open, scourer out, hold up pls.|Drawer open, cuboid out, hold up pls.
+F|c|c|Pull the door—sorry, open the drawer and lift the sponge out and keep hold of it up high.|Pull the door—sorry, open the drawer and lift the brick out and keep hold of it up high.
+F|n|n|Open up the drawer and take the sponge up out of it without setting it anywhere.|Open up the drawer and take the brick up out of it without setting it anywhere.
+F|-|-|Could you slide the drawer open and hold the scourer up once you've got it out?|Could you slide the drawer open and hold the cuboid up once you've got it out?
+F|v|v|See the drawer shut there? Open it, reach in for the sponge and hold the sponge up clear once it's outside.|See the drawer shut there? Open it, reach in for the brick and hold the brick up clear once it's outside.
+F|-|-|Open the drawer and raise the yellow sponge out of it. Stay there with the sponge up.|Open the drawer and raise the blue brick out of it. Stay there with the brick up.
+F|n|-|Drawer open first, then lift the sponge from inside and don't lower it again till I ask.|Open that little drawer and take the cuboid out to hold up for me, cheers.
+F|v|t|Give the handle a pull so the drawer opens, then get a grip on the sponge inside and lift it out to hold it up.|Pop drawer, brick out n keep up.
+F|t|nc|Open drawer > scourer out > keep raised.|Get the brick from the press—sorry, open the drawer, take the brick out and don't set it down. Hold it up.
+F|-|iv|Slide open the shut drawer and keep the sponge lifted after you take it out.|I could do with the blue brick out of that closed drawer and still in your grip up above it once you've opened it.
+F|nc|v|Sponge out of the tray—no, open the drawer. Get the sponge out of there and hold it up without putting it down.|When you get the drawer open, take hold of the cuboid inside. Bring it up out of the drawer and wait with it raised.
+F|iv|-|It'd be handy to have the scourer out of the drawer and up where I can see it. Pull the drawer open and keep the scourer raised once you've got it.|Open the drawer, fish the brick out from inside and hold it up.
+F|-|nv|The sponge in the drawer, please. Open the drawer and lift the sponge free to hold it up.|Don't leave the cuboid perched on the open drawer. Pull the drawer open, lift the cuboid out and keep it raised.
+F|v|-|Once you've opened that drawer, you can get at the sponge. Take it out and hold it well clear of the drawer.|For the brick, open the closed drawer and bring the brick up out of there, then hold steady.
+F|-|v|Pull the closed drawer out and keep a hold of the sponge up above it once the sponge is out.|Open that drawer at the handle, take out the brick that's inside, and when the brick is clear of the drawer keep it raised.
+G|-|-|Move the sponge so it sits next to the brick.|Move the brick so it sits next to the sponge.
+G|n|n|Don't shift the cuboid; move the scourer beside it.|Don't shift the scourer; move the cuboid beside it.
+G|i|i|I'd like the yellow sponge moved alongside the blue brick.|I'd like the blue brick moved alongside the yellow sponge.
+G|t|t|Scourer -> beside cuboid pls.|Cuboid -> beside scourer pls.
+G|c|c|Take the sponge to the tray—wait, set the sponge next to the brick instead.|Take the brick to the tray—wait, set the brick next to the sponge instead.
+G|nv|nv|Pick the sponge up and leave it beside the brick, not on top of it.|Pick the brick up and leave it beside the sponge, not on top of it.
+G|-|-|Could you slide the scourer over next to the cuboid?|Could you slide the cuboid over next to the scourer?
+G|iv|iv|It's the sponge needs shifting, so I'd be looking for that next to the brick come the end of the round.|It's the brick needs shifting, so I'd be looking for that next to the sponge come the end of the round.
+G|-|-|Beside the brick is where to set the sponge down.|Beside the sponge is where to set the brick down.
+G|v|t|There's a bit of room beside the brick there. Take the sponge over and sit it down in that space.|Bring brick over beside sponge thx.
+G|t|nv|Scourer moved by cuboid, ta.|Keep the sponge where it is, don't touch it, and set the brick over beside it on the same surface.
+G|n|i|Don't touch the blue brick at all; just pick up the yellow sponge and set it next to the brick.|It'd suit to have the cuboid come across to where the scourer's lying, so they're beside each other.
+G|-|c|Bring the cleaning sponge over to sit alongside the solid brick, would you?|Brick into the tray—ah here, set the brick beside the sponge.
+G|i|-|I want the scourer over by the cuboid for the handover, right beside where the cuboid is now.|Leave the blue brick adjacent to the yellow sponge by moving the brick over.
+G|c|v|Stack the sponge on—sorry, place the sponge beside the brick on the counter.|Pick up the cuboid from where it is and bring it across to the scourer. Set it down side by side with the scourer.
+G|-|n|Scoot the yellow sponge in next to the brick, cheers.|Don't move the yellow sponge around. Bring the blue brick to sit next to it.
+G|iv|-|Any chance of shifting the sponge to the spot alongside the brick while I've the trolley out?|Set the cuboid down directly beside the scourer, please.
+G|nv|iv|Next to the blue brick is grand for the sponge, but don't take the brick along when you make the move.|When you've got a clear swing, I'd like the brick lifted over and settled right next to the sponge.
+H|-|-|Put the yellow sponge in the tray.|Put the blue brick in the tray.
+H|n|n|Into the receptacle with the scourer, not back on the bench.|Into the receptacle with the cuboid, not back on the bench.
+H|i|i|I'll be needing the sponge in the tray before handover.|I'll be needing the brick in the tray before handover.
+H|t|t|Scourer to tray pls.|Cuboid to tray pls.
+H|c|c|Leave the sponge on the trolley—wait, put it inside the tray.|Leave the brick on the trolley—wait, put it inside the tray.
+H|nv|nv|Get the sponge into the tray and don't leave it balanced across the lip.|Get the brick into the tray and don't leave it balanced across the lip.
+H|-|-|Could you put the scourer into the receptacle now?|Could you put the cuboid into the receptacle now?
+H|iv|iv|If you're finished there, I'd be glad to have the sponge put away in the tray so I can clear this counter.|If you're finished there, I'd be glad to have the brick put away in the tray so I can clear this counter.
+H|-|-|Set the sponge down inside the receiving tray, thanks.|Set the brick down inside the receiving tray, thanks.
+H|v|t|When I come back for the trolley, have the sponge put in the tray where it can sit flat on the bottom.|Brick -> receptacle for handover.
+H|t|nv|Yellow sponge into tray asap.|There's no need to leave the brick on the table; take it off there and put it in the tray.
+H|n|iv|Don't set the scourer by the tray. Inside the tray, please.|What I'd like done before I start the next aisle is the cuboid put safely inside the receptacle.
+H|c|-|Put the sponge under—sorry, in the tray, will you?|Settle the brick inside the tray there, cheers.
+H|-|c|Off the worktop and into the receptacle with that sponge.|Bring the cuboid to me—no, tuck it into the receiving tray.
+H|i|-|The scourer is meant to go inside the tray tonight.|Lift the blue brick over the rim of the tray and let it go inside.
+H|-|i|Could you stow the yellow sponge in the tray for me?|I'd be looking to find the brick in the receptacle once the floor is done.
+H|nv|v|Don't leave that sponge on the rim when you put it into the tray. Make sure the whole thing is inside.|Take the cuboid up, move it to the tray and settle it flat inside.
+H|iv|-|For the first bit of the round I'd like the sponge moved off the counter and into the receptacle, if you're set.|Tray for the blue brick, please, with the brick all the way inside.
+I|-|-|Tap the sponge and then tap the brick.|Tap the brick and then tap the sponge.
+I|n|n|Don't lift either; touch the scourer first and the cuboid second.|Don't lift either; touch the cuboid first and the scourer second.
+I|i|i|What I'm after is a touch on the yellow sponge before a touch on the blue brick.|What I'm after is a touch on the blue brick before a touch on the yellow sponge.
+I|t|t|Sponge tap 1st / brick tap 2nd pls.|Brick tap 1st / sponge tap 2nd pls.
+I|c|c|Move the sponge first—sorry, touch the sponge first, then touch the brick.|Move the brick first—sorry, touch the brick first, then touch the sponge.
+I|nv|nv|Start with a touch on the scourer, follow with a touch on the cuboid, and don't close your grip on either.|Start with a touch on the cuboid, follow with a touch on the scourer, and don't close your grip on either.
+I|-|-|Could you give the yellow sponge a tap, followed by a tap on the blue brick?|Could you give the blue brick a tap, followed by a tap on the yellow sponge?
+I|iv|iv|I'd like two touches before I go round again, one on the sponge first and another on the brick after.|I'd like two touches before I go round again, one on the brick first and another on the sponge after.
+I|-|-|Touch the scourer, then make contact with the cuboid, cheers.|Touch the cuboid, then make contact with the scourer, cheers.
+I|v|t|Use the tip of the gripper on the sponge, draw it back, and do the same to the brick a second later.|Tap cuboid b4 tapping scourer, ta.
+I|t|nv|Yellow sponge touch > blue brick touch.|Give the blue brick a tap first and then tap the sponge. Don't shift either one.
+I|i|c|It'd suit me to have the sponge touched first with a single tap to the brick straight after.|Go to the sponge—hold on, give the brick its tap first. Touch the sponge after that.
+I|n|-|No grabbing, please. A touch to the sponge followed by one to the brick will do.|Over to the brick for contact first, and finish with a tap on the sponge.
+I|-|i|Two taps in this order, please. One on the scourer and the next on the cuboid.|I'd be happy once the brick has had a light touch and the sponge has had one after it.
+I|c|v|Touch the scourer and then lift—wait, just touch the cuboid after touching the scourer.|Start at the end of the brick, put the gripper tip against it, and then go to the sponge and touch the top.
+I|nv|-|Don't take anything up, just brush against the sponge first and then give the brick a light tap.|Give the cuboid the first tap of the two and save the next one for the scourer.
+I|-|n|Touch the sponge where it sits, then touch the blue brick where it sits.|Without shifting either from its spot, make contact with the brick and afterwards with the sponge.
+I|iv|-|Before I bring the cloth over I'd like the yellow sponge touched and, once that's done, the blue brick touched as well.|Start with a wee tap on the brick, then another wee tap on the sponge.
+J|n|n|Don't just touch the sponge; lift it and keep it up.|Don't lift the sponge and keep it up; just touch it.
+J|n|n|Touching the scourer alone won't do; I want it lifted and held.|Lifting and holding the scourer won't do; I want it touched alone.
+J|nc|nc|Touch the sponge—no, lift it and hold it up.|Lift the sponge and hold it up—no, touch it.
+J|n|n|Lift and hold the scourer clear, no stopping at a touch.|Stop at a touch on the scourer, no lifting and holding it clear.
+K|n|n|Don't only touch the blue brick. Raise it and hold it there.|Don't raise the blue brick and hold it there. Only touch it.
+K|nc|nc|Tap the cuboid—no, pick it up and keep hold of it up there.|Pick the cuboid up and keep hold of it up there—no, tap it.
+K|n|n|A lift and a hold for the brick, not merely contact.|Merely contact with the brick, not a lift and a hold.
+K|n|n|Keep the cuboid raised after you lift it; don't stop at a tap.|Stop at a tap on the cuboid; don't lift it and keep it raised.

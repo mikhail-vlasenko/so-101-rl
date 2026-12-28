@@ -101,6 +101,38 @@
 
 ## Workbench
 
+- Compare 4,800 and 6,400 updates across all four omitted bindings on the
+  [clean desk](research/language_capacity_report.md#had-training-plateaued).
+  Separate the effect of extra practice from the final learning-rate drop.
+- Fit the [first-stop verifier](research/language_capacity_report.md#can-we-trust-the-first-done-signal)
+  on the 3D actor. Log its signals alongside independent physical labels on
+  held-out simulation and real rollouts before using Done to chain tasks.
+  Track false stops, timeouts and post-stop retention by request.
+
+- Compare [dense queries with a goal skip and FiLM](research/language_followup_report.md#first-warp-comparison)
+  against raw text and structured controls in the fixed-dynamics wrist
+  task. Pair literal and new wording, then test hold-to-place switches
+  with and without loaded starts. Keep completion predictions diagnostic.
+
+- Measure wrist image age, motor feedback age and command response separately.
+  Train with matched delay distributions and compare clean delivery, forced
+  drops and joint feedback delays on the same held-out placements.
+
+- Run the [six-command wrist comparison](research/transfer_report.md#recommended-first-3d-comparison)
+  with the current shared CNN, historical object readout and separate item
+  and destination readouts under matched supervision. Track wrong lifts by
+  requested object and distance. Hold each placement out in turn and
+  separate travel direction from rim clearance, release and withdrawal.
+- Compare wrist PPO with and without disturbances during training. Cross
+  this with geometry and grip supervision. Vary drop phase on omitted
+  combinations and score regrasp and delivery by episode deadline and by
+  elapsed time from each actual drop. Compare clean wins on matched starts.
+- Replay a frozen 3D controller with exact instruction fields and a learned
+  text reader. Inject parsed fields into actor inputs only and verify that
+  wrong nouns and sides still fail against the requested goal. Use matched
+  hold and placement requests with the same noun, check verb and destination
+  predictions, and score the full centered hold.
+
 - Compare matched direct-instruction policies with a penalty for moving
   the unrequested object. Report placement wins and displacement split by
   near and far targets before promoting a new reward.
@@ -147,10 +179,48 @@
 
 ## Mini-workbench exploration
 
-- Add a fast 32×32 agent-centered ("wrist") RGB crop with background clutter
-  and lighting jitter to test raw-pixel vs. inverse-dynamics vs. contrastive
-  temporal-distance (`φ(g) − φ(s)`) features for both curiosity and goal
-  conditioning.
+- Compare an active second view with a time-matched stationary wait on
+  [ambiguous rim releases](research/language_followup_report.md#can-the-wrist-see-the-difference).
+  Charge motion against the deadline and measure both correct pairs and false handoffs.
+- Train a grip-loss check with matched recoveries and compare it with late
+  intent matching. Reserve a separate combination for validation and track
+  worst-pair coverage alongside invalid chain signals.
+- Rehearse prompt-switch snapshots from the loaded-start desk policy at a
+  fixed update budget. Compare resetting the GRU with keeping physical
+  history and replacing the goal, scoring losses before valid release.
+- Test [movement sharing and visual focus](research/language_everyday_report.md)
+  with asymmetric 3D reaches. Pair a Cartesian reflection with a policy
+  trained in the native frame. Randomize tray offsets during training, then
+  hold out directions of displacement and measure suspended carries.
+- Compare a low-grip correction toward the table with zero vertical velocity
+  after contact. Track height violations, grip retention at the deadline
+  and whether the arm can still lift when requested.
+- Collect human requests independently of the [synthetic speakers](research/language_dataset_report.md).
+  Compare a local rewrite-or-clarify front end with direct dense goals on
+  matched layouts. Measure wrong lifts, abstentions and lost deliveries.
+- Replicate the BGE-base matched and partial losses with a new combination
+  held out for selection. Measure confusion between objects on the same
+  side alongside withheld-pair accuracy and physical delivery.
+
+- Isolate the contribution of the [two RGB queries](research/transfer_rerun.md)
+  from their instruction encoding. Hold the verb, noun and side residuals,
+  initialization, minibatches and auxiliary losses fixed across readouts.
+- Replay variable-grip failures after full footprint clearance. Separate
+  premature opening, loss of containment and incomplete withdrawal, then
+  compare correction labels at those states across the four omissions.
+
+- Compare a learned estimate of which item is covered with the exact
+  membership features on the language desk. Pair identical pickup requests
+  across open and closed starts, hide the target during approach and measure
+  unnecessary opening and premature closure.
+- Test whether contrasting touch and grasp on paired layouts improves grip
+  choice for unseen two-step commands. Reserve a fresh set of human-written
+  prompts and color synonyms before tuning.
+
+- Use the [32×32 wrist crop](mini_workbench/transfer/camera.py) to compare
+  raw-pixel, inverse-dynamics and contrastive temporal-distance features for
+  curiosity and goal conditioning. Include same-colored distractors and
+  suppress later views of the tray on paired starts.
 - Test `goal_contrastive` (HILP) and `goal_exemplar` (+ HER) under randomized
   fixture layouts across both stages, and compare terminal-only vs. full-scene
   goal snapshots when intermediate prerequisites are not visible in the final

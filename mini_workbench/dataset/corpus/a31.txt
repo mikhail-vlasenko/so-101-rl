@@ -1,0 +1,172 @@
+e661b2f52639dc1d4a436f0a9ab7f4fab48efd2a6b43499d9c85321e1cbe0bf8
+e661 gives me a home bookkeeper fitting a desk for seated reach, b2f5 a fondness for sorting wells and colour names, 2639 clipped texts alternating with longer conditional sentences, dc1d easygoing polite hints, and 0bf8 the habit of saying handy and revising myself with make that.
+A|i|i|I'd like the yellow one kept up where I can see it.|I'd like the blue one kept up where I can see it.
+A|nt|nt|Scrubber up pls, no setting down.|Cuboid up pls, no setting down.
+A|iv|iv|While I adjust my chair I need you to keep the sponge lifted.|While I adjust my chair I need you to keep the brick lifted.
+A|c|c|Raise the solid one, make that the porous one, and hold it there.|Raise the porous one, make that the solid one, and hold it there.
+A|i|i|It'd be handy to have you holding the scrubber up for me.|It'd be handy to have you holding the cuboid up for me.
+A|nv|nv|Don't put the yellow piece away, lift it and keep it off the desk.|Don't put the blue piece away, lift it and keep it off the desk.
+A|i|i|What I need is the cleaning pad suspended in your grip.|What I need is the block suspended in your grip.
+A|t|t|Lift + hold yellow.|Lift + hold blue.
+A|iv|iv|If you have a hand free, I'd love the soft one kept raised a minute.|If you have a hand free, I'd love the hard one kept raised a minute.
+A|i|-|The sponge would be easier to inspect held up in your gripper.|Please keep the blue brick lifted.
+A|-|iv|Pick up my scrubber and stay put with it in your grasp.|I'm checking my upper reach and could use the cuboid held up for that.
+A|ic|t|I want the block, sorry, the sponge held clear of the worktop.|Blue up, hold steady plz.
+A|t|i|Yellow pad off desk & keep up.|Having you hold the solid piece up would help.
+A|iv|nv|Once I'm sitting back there's a glare so I need the yellow thing held higher in your grip.|Raise the brick for me and don't let it drop back down.
+A|-|ic|Keep the washing sponge up in the air for a bit.|It's the yellow one I need you to hold up, actually make that blue.
+A|inv|-|I can't see the underside unless you keep that scrubber lifted for me.|Get a grip on the cuboid and keep it raised.
+A|v|i|Take the spongy piece up to eye level and keep it there till I'm done.|The blue block needs to stay up in your grasp.
+A|-|iv|Hold the sponge up nice and steady please.|For the next reach check it'd be good if you picked the brick up and kept hold of it above the desk.
+B|-|-|Tuck the cleaning sponge into the left well.|Tuck the cleaning sponge into the right well.
+B|i|i|I'd find the scrubber handy in the leftmost receptacle.|I'd find the scrubber handy in the rightmost receptacle.
+B|ct|ct|Yellow to R tray oops L.|Yellow to L tray oops R.
+B|nv|nv|Don't leave the pad out, pop it in the tray on my left.|Don't leave the pad out, pop it in the tray on my right.
+B|t|t|L bin for sponge pls.|R bin for sponge pls.
+B|iv|iv|When I'm doing bills I like to have the yellow piece stowed in the left tray.|When I'm doing bills I like to have the yellow piece stowed in the right tray.
+B|-|-|Into the left sorting tray with that scrubber please.|Into the right sorting tray with that scrubber please.
+B|n|n|Put the sponge in the left bin, not the right.|Put the sponge in the right bin, not the left.
+B|c|c|File the yellow one in the right tray, sorry, left tray.|File the yellow one in the left tray, sorry, right tray.
+B|i|-|The left-hand tray is where my wash pad belongs.|Slide the sponge into the tray to your right.
+B|-|it|Can you drop the scrubber inside the bin on the left?|Need yellow in RH tray.
+B|v|i|I'm clearing space for my elbows so move the sponge into the left tray for me.|The rightmost receptacle could do with that scrubber in it.
+B|t|v|Sponge > left tray.|Once you've got the yellow one please set it inside the right-hand well.
+B|ic|n|I'd like the porous pad in the right bin, I mean the left.|Don't use the left tray for the sponge, put it in the right one.
+B|-|i|Put away the yellow thing in the tray over on the left.|Could the right tray take the cleaning pad please?
+B|iv|c|Having the scrubber in the leftmost receptacle would save me leaning across when I wipe up.|Send the sponge left, correction, into the right tray.
+B|n|iv|No sponge on the work surface please, stow it in the left bin.|If the yellow pad were in the tray on the right I'd have it within reach.
+B|-|t|Set the sponge down inside the left tray for me.|Scrubber in right bin thx.
+C|t|t|Block into LH tray.|Block into RH tray.
+C|-|-|Could you put the blue one away in the left bin?|Could you put the blue one away in the right bin?
+C|iv|iv|I'd have a little more writing room if you got the cuboid into the leftmost receptacle.|I'd have a little more writing room if you got the cuboid into the rightmost receptacle.
+C|c|c|Brick in the right tray please, make that left.|Brick in the left tray please, make that right.
+C|n|n|Use the left well for the solid piece, not the right.|Use the right well for the solid piece, not the left.
+C|i|i|I'd prefer the blue block inside the tray on the left.|I'd prefer the blue block inside the tray on the right.
+C|-|-|Park the cuboid in my left tray.|Park the cuboid in my right tray.
+C|nt|nt|Blue in left bin, no right bin pls.|Blue in right bin, no left bin pls.
+C|v|v|Before I bring my chair in can you stow the brick in the left-hand tray for me?|Before I bring my chair in can you stow the brick in the right-hand tray for me?
+C|i|c|That left sorting tray is missing its blue piece.|Pop the sponge, sorry the brick, into the tray on the right.
+C|t|-|L tray gets cuboid thx.|Move the hard one over into the right bin.
+C|-|iv|Lay the brick in the left tray please.|I like the blue piece within easy reach and that means inside the rightmost receptacle.
+C|cv|t|I was going to say right bin but let's have the block in the left bin instead.|Cuboid to R tray.
+C|n|i|Don't leave the blue one loose, put it inside the left tray.|It'd be handy to have the brick stored in the well on my right.
+C|-|v|Can you get that solid rectangle into the tray to the left?|There's space in the right tray now so tuck the blue block in there.
+C|iv|-|If the cuboid ends up in the leftmost receptacle I'll have room for the ledger.|Put the brick away on the right in the open tray.
+C|c|n|Right tray for the blue block, wait, left tray please.|No need to keep the cuboid out, drop it into the right bin.
+C|-|i|Transfer the brick to the inside of the left bin.|I'd like blue in the right sorting tray.
+D|n|n|Just touch the sponge, don't shift it.|Just touch the brick, don't shift it.
+D|i|i|A light tap on the yellow one would do me.|A light tap on the blue one would do me.
+D|ct|ct|Tap block sry sponge only.|Tap sponge sry block only.
+D|-|-|Could you just make contact with the scrubber?|Could you just make contact with the cuboid?
+D|v|v|While I watch from my seat give the soft piece one gentle tap and stop.|While I watch from my seat give the hard piece one gentle tap and stop.
+D|t|t|Yellow touch only pls.|Blue touch only pls.
+D|nv|nv|I don't want anything moved so just touch the cleaning pad lightly.|I don't want anything moved so just touch the block lightly.
+D|c|c|Touch the blue, I mean yellow, and that's all.|Touch the yellow, I mean blue, and that's all.
+D|i|i|All I'm after is a touch on the scrubber.|All I'm after is a touch on the cuboid.
+D|-|it|Give my wash sponge a single tap.|Need quick tap on brick pls.
+D|iv|n|To see if the arm reaches the pad I'd like just a bit of contact with it.|Touch the blue piece without picking it up.
+D|t|-|Scrubber tap, then stop thx.|Please graze the top of the cuboid once.
+D|c|iv|Just tap the brick, hang on, make that the sponge.|It'd help if you touched the solid piece and left it at that.
+D|n|v|No lifting, only touch yellow.|As soon as you've made contact with the blue block you're done.
+D|i|c|One little tap on the porous one is plenty.|Brush the soft one lightly, sorry, just brush the hard one.
+D|-|i|Touch the sponge once for me.|A quick touch on the cuboid would be handy.
+D|v|t|I'm listening for contact so give that scrubber a tap and leave it there.|Blue block tap only.
+D|-|-|Just lay a fingertip on the yellow pad please.|Can you tap the brick in place once?
+E|t|t|Tap blue then lift & hold yellow.|Tap yellow then lift & hold blue.
+E|iv|iv|Once you've touched the brick I'd like you to pick up the sponge and hold it up for me.|Once you've touched the sponge I'd like you to pick up the brick and hold it up for me.
+E|n|n|Touch the cuboid without lifting it, then hold the scrubber up.|Touch the scrubber without lifting it, then hold the cuboid up.
+E|c|c|Tap yellow, sorry blue, then lift yellow and keep it up.|Tap blue, sorry yellow, then lift blue and keep it up.
+E|iv|iv|What would help is a tap on the hard one followed by the soft one held up in your grip.|What would help is a tap on the soft one followed by the hard one held up in your grip.
+E|-|-|After a tap on the block keep the sponge raised please.|After a tap on the sponge keep the block raised please.
+E|nv|nv|Don't lift the scrubber until you've touched the cuboid, then keep it raised.|Don't lift the cuboid until you've touched the scrubber, then keep it raised.
+E|t|t|Blue touch 1st, yellow up and hold.|Yellow touch 1st, blue up and hold.
+E|v|v|Give the brick a light touch for my reach check and then hold the cleaning pad up where I can see it.|Give the cleaning pad a light touch for my reach check and then hold the brick up where I can see it.
+E|i|ct|A touch on blue then yellow kept lifted would be handy.|Brick tap oops sponge tap then lift + hold brick.
+E|v|-|Can you make contact with the cuboid first and once that's done raise the scrubber and stay there with it?|Hold the blue one up after touching yellow.
+E|t|iv|Tap block > sponge up & hold pls.|I'm after two things in order, a touch on the pad and the block kept off the desk in your grasp.
+E|c|n|Touch the sponge, wait, the brick first, then keep the sponge lifted.|No picking up yellow, just tap it before you lift and hold blue.
+E|-|v|Brush the solid piece then hold up the porous one.|Start with a light tap on my scrubber and finish with the cuboid raised in your grip.
+E|nv|i|Don't skip the tap on the blue piece before you pick up the yellow one and keep it up.|I'd like the brick held high following a touch on the sponge.
+E|iv|t|It'd save me some effort if you tapped the block and then kept the wash pad lifted for inspection.|Touch soft 1st then hold hard one up thx.
+E|-|cv|Tap the cuboid before lifting and holding the scrubber up.|I said touch blue first but I meant touch yellow first and then raise blue and hold it there.
+E|v|-|When you've touched the brick go ahead and hold the sponge up till I can see under it.|Give yellow a tap followed by a lift and hold on blue.
+F|i|i|I need the scrubber held up out of that closed drawer.|I need the cuboid held up out of that closed drawer.
+F|v|v|Open the drawer and get the yellow piece out for me, then keep it up in your hand.|Open the drawer and get the blue piece out for me, then keep it up in your hand.
+F|nt|nt|Drawer open, sponge out & up, don't put down.|Drawer open, brick out & up, don't put down.
+F|c|c|Pull the drawer open and hold up the block inside, sorry, the sponge.|Pull the drawer open and hold up the sponge inside, sorry, the block.
+F|inv|inv|Since I can't get at the drawer from here I'd like you to open it and hold the soft one up out of it.|Since I can't get at the drawer from here I'd like you to open it and hold the hard one up out of it.
+F|-|-|Please open the drawer and hold the scrubber up clear of it.|Please open the drawer and hold the cuboid up clear of it.
+F|t|t|Open drawer > yellow out > hold up pls.|Open drawer > blue out > hold up pls.
+F|nv|nv|Don't set the sponge on the desk, open the drawer and lift it out and keep it raised.|Don't set the brick on the desk, open the drawer and lift it out and keep it raised.
+F|i|i|Having the cleaning pad lifted out of the shut drawer and held up would help.|Having the block lifted out of the shut drawer and held up would help.
+F|-|v|Can you draw the drawer out and hold up the sponge from inside?|The blue thing's tucked in the drawer so slide it open and keep that piece raised above the rim.
+F|ct|i|Open drawer, lift out blue oops yellow & hold up.|I'd like that cuboid from the closed drawer up in your grasp.
+F|iv|n|If you could open the drawer and keep the scrubber held up outside it I'd have a good view.|Open the drawer and hold the brick up out of it without letting go.
+F|v|t|The wash pad's inside so pull open the drawer and get the pad up where I can see it and hold steady.|Block from shut drawer, lift out + hold up.
+F|nv|cv|No setting down the yellow one once you've opened the drawer and lifted it out.|Open up the drawer for the pad, actually make that the brick, and hold it up clear of the drawer.
+F|i|-|What I need out of the closed drawer is the sponge held up at eye height.|Pull out the drawer please and raise the blue block from inside, keeping it lifted.
+F|t|iv|Drawer open pls, scrubber out and keep raised.|It'd be handy if you opened the drawer and held the cuboid from inside up for me to check.
+F|cv|-|Slide the drawer open and take out the solid piece, I mean the porous one, and hold it up for a bit.|Fetch the brick from the shut drawer and keep it raised.
+F|-|iv|Get the drawer open and lift the yellow pad out and hold it up.|My chair's in the way so I need the drawer opened and the blue one held up out of there.
+G|-|-|Set the sponge beside the brick.|Set the brick beside the sponge.
+G|nt|nt|Move yellow next to blue, don't move blue pls.|Move blue next to yellow, don't move yellow pls.
+G|i|i|I'd like the scrubber brought over alongside the cuboid.|I'd like the cuboid brought over alongside the scrubber.
+G|v|v|Where the block is now there's room beside it so put the pad there.|Where the pad is now there's room beside it so put the block there.
+G|c|c|Shift the hard one, sorry the soft one, up beside the hard one.|Shift the soft one, sorry the hard one, up beside the soft one.
+G|t|t|Yellow nxt to stationary blue.|Blue nxt to stationary yellow.
+G|n|n|Don't disturb the brick, place the sponge right by it.|Don't disturb the sponge, place the brick right by it.
+G|iv|iv|It'd free up some space if the scrubber moved in next to the cuboid.|It'd free up some space if the cuboid moved in next to the scrubber.
+G|-|-|Can you slide yellow over to sit beside blue?|Can you slide blue over to sit beside yellow?
+G|im|v|My block could use the sponge brought over for company.|Keep the pad where it is while you put the blue piece alongside it.
+G|t|i|Pop sponge by brick plz.|I'd find the solid one handy moved right up next to the porous one.
+G|cv|-|Leave yellow in place, other way round actually, keep blue there and put yellow beside it.|Bring the cuboid across to the spot next to the scrubber.
+G|-|t|Put the cleaning pad down just beside the block.|Brick over to sponge side by side thx.
+G|iv|c|If you tucked the scrubber alongside the cuboid I'd have room on this end.|Move the sponge, no, move the brick instead and set it by the sponge.
+G|n|im|Place yellow next to blue without nudging blue.|The blue one needs to go keep the yellow one company right beside it.
+G|v|-|I'm keeping the brick there as a reach marker so set the sponge down next to it.|Could you scoot the block over beside the pad?
+G|-|nv|Move the soft piece to the space alongside the hard one.|Don't shift the scrubber when you're putting the cuboid beside it.
+G|i|-|What I'd like moved over by the blue block is the yellow pad.|Set blue down immediately next to yellow for me.
+H|i|i|The sponge belongs in the tray.|The brick belongs in the tray.
+H|t|t|Yellow to bin pls.|Blue to bin pls.
+H|nv|nv|Don't leave the scrubber on my desk, tuck it into the receptacle.|Don't leave the cuboid on my desk, tuck it into the receptacle.
+H|-|-|Could you put the soft one in the sorting tray?|Could you put the hard one in the sorting tray?
+H|c|c|Put blue, make that yellow, into the tray.|Put yellow, make that blue, into the tray.
+H|iv|iv|I'd be able to get closer if you stowed the sponge in the bin for me.|I'd be able to get closer if you stowed the brick in the bin for me.
+H|n|n|Into the tray with the cleaning pad please, not beside it.|Into the tray with the block please, not beside it.
+H|t|t|Tray for scrubber thx.|Tray for cuboid thx.
+H|v|v|Can you get the yellow piece off the worktop and into the tray before I roll back in?|Can you get the blue piece off the worktop and into the tray before I roll back in?
+H|-|i|Please pop the sponge into the well.|I'd like the block put away in the tray.
+H|it|v|Need yellow in tray asap.|When you clear my writing space put the cuboid in the receptacle please.
+H|v|c|The scrubber's getting in my way so drop it inside the bin.|Send the sponge to the sorting tray, sorry I meant the brick.
+H|i|-|Having the porous one in the tray would be handy.|Lay the blue rectangle in the bin for me.
+H|n|t|Don't keep the sponge out, file it in the tray.|Brick into tray plz.
+H|icv|iv|I was thinking of the blue one but it's the yellow one I want you to put in the tray.|If the hard piece were inside the tray I could reach my keys.
+H|-|n|Can you stow the scrubber in the receptacle?|No leaving blue loose please, put it in the tray.
+H|iv|-|I need the pad in the tray so there's space for my forearm.|Get the brick into the sorting well please.
+H|t|i|Sponge > bin.|The cuboid ought to be inside the tray.
+I|t|t|Tap yellow then blue pls.|Tap blue then yellow pls.
+I|n|n|Touch the sponge before the brick, no lifting.|Touch the brick before the sponge, no lifting.
+I|iv|iv|It'd help me check the reach if you touched the scrubber and then the cuboid.|It'd help me check the reach if you touched the cuboid and then the scrubber.
+I|c|c|Tap blue first, sorry, yellow first then blue.|Tap yellow first, sorry, blue first then yellow.
+I|-|-|Give the soft one a touch followed by the hard one.|Give the hard one a touch followed by the soft one.
+I|nv|nv|Don't pick anything up when you tap the pad and then tap the block.|Don't pick anything up when you tap the block and then tap the pad.
+I|i|i|A tap on yellow before a tap on blue would be handy.|A tap on blue before a tap on yellow would be handy.
+I|t|t|Touch order scrubber > cuboid.|Touch order cuboid > scrubber.
+I|v|v|Once you've made contact with the sponge move over and just touch the brick too.|Once you've made contact with the brick move over and just touch the sponge too.
+I|-|iv|Lightly tap blue after tapping yellow please.|I'd like to see you touch both from where I'm sitting, starting with the brick and finishing with the sponge.
+I|ct|-|Touch block 1st oops pad 1st then block.|Brush the cuboid lightly and follow up with a touch on the scrubber.
+I|i|n|What I need is two touches in order, sponge then brick.|No moving the pieces, just tap the hard one before the soft one.
+I|v|t|Can you start by touching the scrubber and finish by touching the cuboid for me?|Blue tap then yellow tap thx.
+I|n|cv|Tap the yellow piece then the blue without shifting either.|I said sponge first but make the first touch the brick and the second the sponge.
+I|t|i|Tap pad 1st, block 2nd.|One quick touch each starting on blue would do me.
+I|-|v|Please touch both in turn starting with the sponge.|For this check just touch the cuboid and when that's done touch the scrubber.
+I|iv|-|If I could have a tap on the soft one then another on the hard one I'd be set.|Touch the cleaning pad after making contact with the block.
+I|v|ct|Go ahead and touch yellow and once you've done that give blue a light tap.|Tap yellow then blue, scratch that, blue then yellow pls.
+J|n|n|Hold the sponge up, don't just touch it.|Touch the sponge, don't hold it up.
+J|nc|nc|Tap yellow, no, lift and hold it instead.|Lift and hold yellow, no, tap it instead.
+J|in|in|It's a lift and hold I need on the scrubber, not a tap.|It's a tap I need on the scrubber, not a lift and hold.
+J|nt|nt|Pad lift & hold pls, not just a touch.|Pad just a touch pls, no lift & hold.
+K|n|n|Don't stop at a touch on the brick, lift it and hold it up.|Stop at a touch on the brick, don't lift it and hold it up.
+K|int|int|Need blue raised & held, not just touched.|Need blue just touched, not raised & held.
+K|nc|nc|Just touch the cuboid, no wait, hold it up.|Hold the cuboid up, no wait, just touch it.
+K|inv|inv|For the block I don't need a tap, I need you to lift and hold it.|For the block I don't need you to lift and hold it, I need a tap.

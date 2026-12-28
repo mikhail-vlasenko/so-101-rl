@@ -1,0 +1,243 @@
+Pick the {x} up for a moment.
+Would you grab the {x}?
+Can I see the {x} in the air?
+It would help if you raised the {x}.
+Could you hold the {x} still above the bench?
+I need the {x} off this surface.
+Bring the {x} straight up.
+Hold on to the {x} once you pick it up.
+The {x} is the one to lift.
+Don't put the {x} away. Keep it raised.
+Get a grip on the {x} and lift.
+Would you keep the {x} off the ground?
+The {x} needs lifting.
+Lift up the {x}, please.
+Leave the {x} hanging between the jaws.
+Pick up the {x} but don't let go.
+Can the {x} be raised a little?
+I'm trying to clean underneath the {x}. Lift it for me.
+Please grab and hold the {x}.
+How about lifting the {x}?
+Keep the {x} elevated in the middle.
+Don't touch the bins. Pick up the {x}.
+Get the {x} up in the air.
+I want to see under the {x}. Hold it up.
+Could you lift the {x} clear of the table?
+Take hold of the {x} and bring it up.
+I need you to hang onto the {x} in midair.
+No need to sort the {x}. Just pick it up.
+Up with the {x}, please.
+I'd like the {x} raised above the work area.
+Can you suspend the {x} a bit higher?
+Pick up and retain the {x}.
+Grab that {x} and keep your grip as you lift.
+For now, the {x} just needs to be held up.
+Make sure the {x} stays in your grasp above the desk.
+Please keep the {x} lifted until I say otherwise.
+Let's have the {x} in the air.
+I don't want you to release the {x} after you lift it.
+Take the weight of the {x} and hold it clear.
+Get the {x} off the bench, then pause.
+Keep holding the {x} once it's up.
+Bring up the {x} without carrying it away.
+Would you take the {x} in your gripper and raise it?
+Grip the {x} and lift it vertically.
+Can we get the {x} raised?
+I need a steady lift of the {x}.
+Mind picking up the {x} for me?
+Once you have the {x}, keep it above the table.
+The tabletop under the {x} needs wiping. Could you raise it?
+May I have the {x} held in midair?
+Scoop up the {x} and hang on to it.
+I need both trays empty and the {x} lifted.
+Let me see the bottom of the {x}. Pick it up.
+Can you keep the {x} clear of the workbench for a second?
+The {x} should be up in your grip.
+Lift the {x} and wait for further instructions.
+It is important to keep a firm grip on the raised {x}.
+Would you have the {x} hovering above its spot?
+Grab the {x} from the desk and hold tight.
+Leave the bins alone and get the {x} airborne.
+
+Get the {x} into the {d}.
+Could you put away the {x} in the {d}?
+I want the {x} inside the {d}.
+Can you give the {x} a home in the {d}?
+The {x} should be in the {d}.
+Would you bring the {x} to the {d}?
+The {d} is for the {x}.
+Tidy up the {x} by moving it into the {d}.
+Find the {d} and put the {x} there.
+I need you to load the {d} with the {x}.
+Let go of the {x} inside the {d}.
+The {d} needs the {x}, please.
+Could you carry the {x} across to the {d} and release it?
+Put the {x} away. Use the {d}.
+The {x} goes in the {d}, thanks.
+Take the {x}, lift it and set it down inside the {d}.
+Store the {x} in the {d}.
+Let's get the {x} sorted into the {d}.
+The {d} should contain the {x}.
+Please stash the {x} in the {d}.
+When you're done, the {x} should sit in the {d}.
+Put the {x} down in the {d} instead of holding it.
+The {d} is empty. Add the {x}.
+Could we have the {x} in the {d}?
+Relocate the {x} to the {d}.
+Drop off the {x} at the {d}.
+Get the {x} off the desk and put it in the {d}.
+Use the {d} to store the {x}.
+Can you make sure the {x} ends up inside the {d}?
+I need the {x} tucked into the {d}.
+Pick the {x} up, carry it to the {d}, and let go.
+Send the {x} over to the {d}, please.
+Sort the {x} into the {d} for me.
+I was hoping you could place the {x} into the {d}.
+Would you mind putting the {x} in the {d}?
+The {d} is the destination for the {x}.
+Take care of the {x} by leaving it in the {d}.
+Don't just pick up the {x}. Put it away in the {d}.
+Transfer the {x} into the {d}.
+Leave the {x} sitting in the {d}, please.
+I need the {d} to hold the {x}.
+Where should the {x} go? In the {d}, please.
+Settle the {x} in the {d}.
+Could you deliver the {x} into the {d} and back away?
+Move the {x} off the table and into the {d}.
+Please finish with the {x} in the {d}.
+Pack the {x} into the {d}.
+Make the {d} the new location for the {x}.
+I need this desk cleared. The {x} can go in the {d}.
+Would you pop the {x} in the {d}?
+Arrange for the {x} to be in the {d}.
+The {d} has room for the {x}. Put it there.
+Deposit the {x} right inside the {d}.
+Can you make the {d} the final stop for the {x}?
+Let's have the {x} put away in the {d}.
+After lifting the {x}, lower it into the {d} and open up.
+Put the {x} where it belongs, in the {d}.
+I want the {d} filled with the {x}.
+Could you load the {x} into the {d} now?
+Don't stop at lifting the {x}. Leave it in the {d}.
+
+Give the {x} a tap, please.
+Will you touch the {x} for me?
+I just want you to feel the {x}.
+Keep the gripper open and touch the {x}.
+Don't take the {x} away. Just touch it.
+I need a fingertip on the {x}.
+Could you make light contact with the {x}?
+Reach for the {x} and stop when you touch it.
+Can you pat the {x}?
+Fingers on the {x}, please.
+Leave the {x} in place and tap it.
+All you have to do is touch the {x}.
+Make the lightest possible contact with the {x}.
+Is the {x} within reach? Tap it for me.
+Touch the {x} but leave your grip open.
+Let your fingers rest against the {x}.
+Check the {x} with a quick tap.
+The {x} needs a tap.
+Lower the open jaws until they touch the {x}.
+Would you mind touching the {x}?
+Get down to the {x} and touch it gently.
+Please touch the {x} without lifting it.
+I want a little pat on the {x}.
+No gripping this time. Just touch the {x}.
+The {x} is the one I'd like you to tap.
+Don't grab the {x} when you make contact.
+Could you do a touch test on the {x}?
+Leave the {x} where it is and feel its surface.
+I'd like a gentle touch on the {x}.
+Contact the {x} with open fingers.
+Please tap the surface of the {x}.
+Only touch the {x}, no picking up.
+Reach down to the {x} with your fingers spread and touch it.
+Keep the {x} down while you tap it.
+Give the {x} a little poke.
+Make sure you touch the {x} without taking it.
+Touch the top of the {x}.
+Would you check the {x} by touching it?
+Put your open gripper against the {x}.
+Tap the {x} and keep the jaws apart.
+Just a touch on the {x} will do.
+I don't want the {x} moved. Give it a tap.
+Touch the {x} with the tips of your fingers.
+Do a contact check on the {x}.
+Please meet the surface of the {x} with your fingertips.
+Bring your fingers down against the {x}.
+Can you give the {x} a light touch?
+Come down and pat the {x} with an open hand.
+The {x} is staying put. Give it just a touch.
+Brush against the surface of the {x}, please.
+Hold your fingers open as you tap the {x}.
+Could we try a gentle poke on the {x}?
+Would you feel the top of the {x} for me?
+Get a finger onto the {x} without moving it.
+I want contact with the {x} and nothing else.
+No lifting or carrying. Tap the {x}.
+Reach the {x} and make a light touch.
+Please give the {x} a fingertip tap.
+Touch the {x} while leaving it flat on the desk.
+The {x} only needs to be touched.
+
+I need a tap on the {y} and then a lift of the {x}.
+Once you touch the {y}, pick up the {x}.
+Would you tap the {y} before you lift the {x}?
+Raise the {x}, but first touch the {y}.
+Start with a tap on the {y}. Finish by lifting the {x}.
+Can you touch the {y} and then pick up the {x}?
+The {x} comes up after you tap the {y}.
+Before lifting the {x}, give the {y} a touch.
+Touch the {y} lightly. Now hold up the {x}.
+Feel the {y} before grabbing and lifting the {x}.
+First make contact with the {y}, next pick up the {x}.
+I want the {x} raised once you've tapped the {y}.
+Tap the {y}. Pick up the {x}.
+Pat the {y}, then bring the {x} up in the air.
+Tap the {y} gently and follow that by raising the {x}.
+Could you pick up the {x} once you've felt the {y}?
+The {y} gets a tap first. Then the {x} needs lifting.
+Keep the {y} in place as you touch it, then lift the {x}.
+Give the {y} a light tap before taking the {x} off the table.
+Do a touch test on the {y} and then hold up the {x}.
+Make sure you tap the {y} prior to lifting the {x}.
+I'd like the {x} held up after a touch on the {y}.
+After you pat the {y}, raise the {x} and hang on.
+Lift the {x} only after touching the {y} with open fingers.
+Don't pick up the {y}. Tap it and then lift the {x}.
+Could you touch the {y} first and get the {x} airborne next?
+Start at the {y} with a tap and go on to pick up the {x}.
+Once the {y} has been touched, the {x} should be lifted.
+Touch the {y}, followed by a steady lift of the {x}.
+I need the {y} tapped before the {x} gets picked up.
+Tap the {y} with open jaws, then grip and raise the {x}.
+Reach out and touch the {y} before lifting the {x}.
+Let's touch the {y} first, then get the {x} up.
+Feel the surface of the {y}. Next, lift up the {x}.
+For the {y}, a tap. After that, pick up the {x}.
+Tap the {y} and only then lift the {x}.
+A lift of the {x} should follow a tap on the {y}.
+Before grasping and raising the {x}, touch the {y}.
+First pat the {y} and then hold the {x} above the table.
+Make contact with the {y}. Then keep the {x} lifted.
+Raise the {x} once the {y} gets a gentle tap.
+I'd like you to start by touching the {y} and finish with the {x} in the air.
+Leave the {y} down when you tap it. Then pick up the {x}.
+The {x} can be lifted as soon as you've touched the {y}.
+Press lightly on the {y} and then lift up the {x}.
+Don't forget to touch the {y} before you pick up the {x}.
+Give the {y} a touch. After that, keep the {x} raised.
+Get the {x} off the bench after touching the {y}.
+How about a tap on the {y} followed by picking up the {x}?
+I'd like the {x} in your grip up high, but touch the {y} first.
+Check the {y} with a tap. Next, raise the {x}.
+Pick up the {x} as soon as your fingers have touched the {y}.
+A touch on the {y} comes first, then a lift of the {x}.
+Could you start by tapping the {y} and end with the {x} aloft?
+After making light contact with the {y}, grab and lift the {x}.
+Please hold the {x} up once the {y} has been tapped.
+The {y} needs a gentle pat before you raise the {x}.
+Touch the {y} and follow up by bringing the {x} off the surface.
+Before the {x} gets lifted, put a finger on the {y}.
+Don't start on the {x} until you've touched the {y}. Then lift the {x}.

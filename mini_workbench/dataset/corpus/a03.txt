@@ -1,0 +1,164 @@
+ecf73445c5ebeda65dfaf8b6b78fe111066594e7568812f028a9ea886dbcca0c
+ecf7 suggests a prop photographer, 3445 tabletop catalogue work, c5eb favours frame and clearance vocabulary, eda6 alternates clipped shot notes with long lighting explanations, 5dfa puts conditions first, f8b6 borrows stage idioms, b78f keeps a casual register, e111 softens requests with please, and 0665 prompts mid-sentence colour repairs.
+A|i|i|I need the sponge held aloft for this exposure.|I need the brick held aloft for this exposure.
+A|inv|inv|The yellow piece needs to stay up in your grip, no setting down till I call cut.|The blue piece needs to stay up in your grip, no setting down till I call cut.
+A|it|it|Wanted in frame: sponge held midair pls.|Wanted in frame: brick held midair pls.
+A|iv|iv|If we're to get daylight under the sponge, I'll need you holding it up the whole time.|If we're to get daylight under the brick, I'll need you holding it up the whole time.
+A|i|i|How about a steady airborne hold on the scrubber?|How about a steady airborne hold on the block?
+A|icv|icv|I'd like the blue, sorry, yellow prop kept lifted in your hand while I focus.|I'd like the yellow, sorry, blue prop kept lifted in your hand while I focus.
+A|in|in|What I want is the sponge held up without a drop back to the table.|What I want is the brick held up without a drop back to the table.
+A|iv|iv|For the next shot it'd help if you picked up the porous piece and kept it suspended.|For the next shot it'd help if you picked up the solid piece and kept it suspended.
+A|im|im|My hero shot calls for the sponge held high and steady.|My hero shot calls for the brick held high and steady.
+A|t|v|Yellow foam up, hold there pls.|Take the brick up a little and keep your grip steady till I finish the close-up.
+A|v|t|Catch the sponge by one edge and hold it clear of the surface for me.|Blue block. Lift + hold.
+A|n|ic|Keep the scrubber aloft, no release.|I'm after a sustained midair hold on the sponge, make that the brick.
+A|cv|-|Raise the block, wait, the sponge, and stay up with it.|Please keep the blue rectangle suspended in your grasp.
+A|iv|nv|I'm checking the underside so a long steady lift of the yellow sponge would be lovely.|Get the brick off the deck and don't lower it.
+A|-|i|Hold the yellow cleaning pad up for me.|Could we have the blue prop parked in midair in your grip?
+A|tv|v|Grab yellow foam, lift, keep up thru flash.|Once you've raised the solid block, keep it right there in your hand.
+A|i|t|That sponge needs holding above table height.|Brick aloft in gripper pls.
+A|v|n|Would you lift the sponge just enough for a shadow and keep it at that height?|Don't let go of the blue block during a sustained lift.
+B|-|-|Set the sponge inside the tray on the left.|Set the sponge inside the tray on the right.
+B|t|t|Yellow pad to L tray pls.|Yellow pad to R tray pls.
+B|n|n|Put the sponge in the left tray without folding it.|Put the sponge in the right tray without folding it.
+B|c|c|Pop the scrubber in the right tray, sorry, left.|Pop the scrubber in the left tray, sorry, right.
+B|iv|iv|Before we roll again I'd like the yellow foam moved into the left pan.|Before we roll again I'd like the yellow foam moved into the right pan.
+B|v|v|Pick the sponge up by a corner and lay it in the left tray.|Pick the sponge up by a corner and lay it in the right tray.
+B|nv|nv|Don't leave the porous prop out on set, tuck it into the left tray.|Don't leave the porous prop out on set, tuck it into the right tray.
+B|i|i|The sponge belongs in the left tray for this setup.|The sponge belongs in the right tray for this setup.
+B|t|t|Scrub pad inside left tray asap.|Scrub pad inside right tray asap.
+B|v|i|See that open tray on the left? Slip the yellow sponge in there.|I'd love the scrubber transferred to the right-hand tray.
+B|ct|v|Blue, oops yellow to left tray.|For the wide shot, could you take the foam pad off the table and put it in the tray to the right?
+B|-|t|Drop the sponge into the left-hand receptacle please.|Right pan gets yellow pls.
+B|i|nv|We're missing the yellow cleaning sponge from the tray on the left.|Leave the brick alone and settle the sponge inside the right tray.
+B|nv|c|Use the left tray for the foam, don't balance it on the rim.|Send the sponge left, scratch that, into the right tray.
+B|t|-|Left tray load: yellow sponge.|Nestle the cleaning pad in the right-hand pan.
+B|iv|t|If you can get the sponge inside that left tray I'll have my composition.|Yellow into tray R thx.
+B|-|iv|Carry the scrub pad over into the tray at left.|A bit of colour on the right would help so I'd like the sponge in that tray.
+B|v|-|Clear the yellow piece from the foreground by putting it in the left tray.|Please deposit the sponge in the right tray.
+C|-|-|Put the brick in the left pan.|Put the brick in the right pan.
+C|t|t|Blue rectangle into tray L.|Blue rectangle into tray R.
+C|nv|nv|Don't park the block beside the left tray, put it in.|Don't park the block beside the right tray, put it in.
+C|ic|ic|I need the brick inside the right tray, correction, left tray.|I need the brick inside the left tray, correction, right tray.
+C|v|v|When the light comes on, lower the solid prop into the left tray.|When the light comes on, lower the solid prop into the right tray.
+C|i|i|Any chance of getting blue into the left-hand tray?|Any chance of getting blue into the right-hand tray?
+C|n|n|Set the brick inside the left tray without disturbing the sponge.|Set the brick inside the right tray without disturbing the sponge.
+C|ct|ct|Foam, nah brick into left pan.|Foam, nah brick into right pan.
+C|v|v|Take hold of the blue block and drop it into the tray on your left.|Take hold of the blue block and drop it into the tray on your right.
+C|i|v|The left tray could use that blue brick.|For continuity, find the open tray to the right and put the block inside.
+C|t|-|Brick to left tray, stat.|Place the blue piece within the rim of the right tray.
+C|v|t|Move the solid rectangle into the left tray so I can shoot from above.|R tray pls, load brick.
+C|n|iv|Into the left tray with the block, no overhang please.|It'd save a reset if you slipped the brick into the right-hand tray.
+C|c|t|Slide blue into the right, I mean left, tray.|Blue in right pan thx.
+C|-|nv|Transfer the brick to the inside of the tray at left.|Don't put blue back on the table, land it in the tray to the right.
+C|iv|c|For the insert we need you to get the blue block into the left tray before I start.|Put the sponge in the right tray, sorry I meant the brick.
+C|t|-|Left pan: blue prop in.|Could you fill the right tray with the solid block?
+C|v|i|Lift the brick clear of the lip and set it down inside the left tray.|I'm picturing that blue rectangle tucked into the tray on the right.
+D|-|-|Just touch the sponge once.|Just touch the brick once.
+D|n|n|Tap the yellow piece without moving it.|Tap the blue piece without moving it.
+D|t|t|Contact only pls, scrubber.|Contact only pls, block.
+D|iv|iv|All I need for the close shot is for you to make brief contact with the foam pad.|All I need for the close shot is for you to make brief contact with the solid block.
+D|cv|cv|Reach over to blue, sorry yellow, and give it one light tap.|Reach over to yellow, sorry blue, and give it one light tap.
+D|nv|nv|Don't take a grip, just brush the sponge with the tip.|Don't take a grip, just brush the brick with the tip.
+D|m|m|Give the sponge a feather of a touch.|Give the brick a feather of a touch.
+D|i|i|Could we get a single tap on the porous prop?|Could we get a single tap on the solid prop?
+D|t|t|Yellow: quick tap only thx.|Blue: quick tap only thx.
+D|v|t|Let the tip meet the cleaning pad and stop there.|Brick touch, zero pickup pls.
+D|i|n|A little dab on the yellow sponge would do me.|No grab on blue, just contact.
+D|ct|v|Block, er sponge. Tap only.|For the detail shot come in close and lightly touch one corner of the brick.
+D|-|i|Please graze the surface of the scrubber once.|I'm looking for a brief tap against the blue face of the block.
+D|nv|c|Touch the yellow foam and don't go any further.|Poke the sponge lightly, scratch that, the brick.
+D|t|-|One spot of contact w/ sponge.|Give that blue rectangle a gentle pat.
+D|iv|t|If you're ready I'd like a quick touch on yellow and that's all.|Tap solid prop 1x.
+D|-|nv|Can you tap the cleaning sponge in place?|Keep the jaws open and touch the brick, don't shift it.
+D|n|iv|Only brush the pad, no lifting.|What would help here is a touch on the block just as I press the shutter.
+E|v|v|Tap the brick then lift the sponge and hold it up.|Tap the sponge then lift the brick and hold it up.
+E|t|t|Blue touch > yellow lift + hold.|Yellow touch > blue lift + hold.
+E|nv|nv|Touch the block without lifting it, then keep the pad raised in your grip.|Touch the pad without lifting it, then keep the block raised in your grip.
+E|iv|iv|I'd like a tap on the solid piece followed by a steady airborne hold on the porous one.|I'd like a tap on the porous piece followed by a steady airborne hold on the solid one.
+E|cv|cv|Start with a tap on yellow, sorry blue, then hoist yellow and keep it up.|Start with a tap on blue, sorry yellow, then hoist blue and keep it up.
+E|tv|tv|Brush brick 1st, pick up sponge and hold high pls.|Brush sponge 1st, pick up brick and hold high pls.
+E|nv|nv|Once you've touched blue, raise yellow and don't lower it.|Once you've touched yellow, raise blue and don't lower it.
+E|v|v|Before you lift and hold the sponge aloft, tap the brick.|Before you lift and hold the brick aloft, tap the sponge.
+E|i|i|We need contact with the rectangle first and a sustained lift of the scrubber second.|We need contact with the scrubber first and a sustained lift of the rectangle second.
+E|t|iv|Tap block. Foam up & stay.|It would work nicely for the reveal if you touched the sponge first and held the brick up afterwards.
+E|v|t|Can you make fingertip contact with the blue prop and follow through by picking the sponge up and keeping it clear of the deck?|Pad tap then brick aloft in grip thx.
+E|iv|nv|The shot calls for you to brush the brick before taking the yellow pad up and holding it steady.|No pickup till you've touched yellow, then lift blue and keep hold up there.
+E|cv|v|Tap the foam, wait, tap the brick instead, then suspend the foam in your hand.|Give the sponge a pat. Now show me the underside of the block by holding it up.
+E|nv|t|Don't rush the lift of the scrubber, touch the block first and keep the scrubber raised once it's up.|Yellow contact 1st. Blue sustained lift.
+E|t|cv|Touch solid then hold porous up pls.|Tap blue, I mean yellow, before you raise the blue piece and hold it there.
+E|v|i|First give the brick a little poke. For the rest of the exposure hold the sponge in midair.|How about a touch on the cleaning pad followed by the brick held clear of the tabletop?
+E|iv|v|After a soft tap on blue I'd love you to keep yellow lifted till cut.|Reach in to touch the foam, then take the solid rectangle up in your grip and stay there.
+E|v|nv|Let the tip graze the block and only then lift and hold the sponge high.|Touch the sponge, then bring the brick up for me without letting it down.
+F|v|v|Open the closed drawer, get the sponge out and hold it up.|Open the closed drawer, get the brick out and hold it up.
+F|t|t|Drawer open > yellow out + hold aloft pls.|Drawer open > blue out + hold aloft pls.
+F|inv|inv|I need you to pull the drawer open and hold the scrubber from inside up in frame, no setting it down.|I need you to pull the drawer open and hold the block from inside up in frame, no setting it down.
+F|cv|cv|Slide the drawer open and take out the brick, sorry the sponge, then keep it lifted.|Slide the drawer open and take out the sponge, sorry the brick, then keep it lifted.
+F|v|v|Will you open that drawer and bring the porous prop out for a steady midair hold?|Will you open that drawer and bring the solid prop out for a steady midair hold?
+F|nvm|nvm|Pull open the drawer, fish out the foam pad and don't lower it once it's up.|Pull open the drawer, fish out the blue block and don't lower it once it's up.
+F|iv|iv|What I'd like in this take is the drawer opened and the yellow piece lifted out and held high.|What I'd like in this take is the drawer opened and the blue piece lifted out and held high.
+F|tv|tv|Open drawer, grab sponge inside, hold up thru shot.|Open drawer, grab brick inside, hold up thru shot.
+F|v|v|Draw the drawer out till you can reach the sponge in there, then lift it out and hold it aloft.|Draw the drawer out till you can reach the brick in there, then lift it out and hold it aloft.
+F|iv|t|The sponge is tucked away in the drawer so I'll need that opened and the sponge brought out and kept up for camera.|Open drawer. Blue brick out. Hold high pls.
+F|t|v|Pull drawer open, scrubber out & up, stay.|After opening the drawer could you retrieve the solid block from it and hold the block above the table?
+F|nv|iv|Open up the drawer and lift the yellow pad out, keep it airborne without a handoff.|A nice reveal would be you sliding the drawer open and holding the brick from inside up to the lens.
+F|v|ncv|Give the drawer a pull to open it, then take the sponge from inside and keep it suspended.|Open the drawer, bring out yellow, no sorry, blue and hold blue up.
+F|ctv|nv|Open drawer, lift out block, oops pad, hold up pls.|Don't leave the brick in storage, open the drawer and hold the brick up out here.
+F|iv|t|Pull that shut drawer open for me. The foam inside needs lifting out and holding up.|Drawer: slide open. Retrieve brick. Hold aloft thx.
+F|iv|v|Could we have the drawer opened so you can get the cleaning sponge out and keep it up in view?|Start by opening the drawer. Pick up the blue rectangle inside and hold it high outside the drawer.
+F|tv|iv|Open drawer + get yellow piece out, keep raised.|I'd like to see you open the drawer and bring the block inside it up and out for a long hold.
+F|v|nv|Slide open the closed drawer, reach in for the yellow sponge and hold it out in midair.|Open that drawer and raise the brick out of it, don't let it come back down.
+G|-|-|Move the sponge alongside the brick.|Move the brick alongside the sponge.
+G|n|n|Put yellow beside blue without shifting blue.|Put blue beside yellow without shifting yellow.
+G|t|t|Pad over next to block pls.|Block over next to pad pls.
+G|iv|iv|It'd balance the frame if you brought the scrubber over to sit by the brick.|It'd balance the frame if you brought the brick over to sit by the scrubber.
+G|cv|cv|Pick up blue, correction yellow, and set it beside blue.|Pick up yellow, correction blue, and set it beside yellow.
+G|nv|nv|Don't move the solid piece, slide the porous one right alongside it.|Don't move the porous piece, slide the solid one right alongside it.
+G|m|m|Give the sponge a new home next door to the brick.|Give the brick a new home next door to the sponge.
+G|v|v|Leave the block where it is and bring the pad up beside it.|Leave the pad where it is and bring the block up beside it.
+G|t|t|Shift yellow next to blue thx.|Shift blue next to yellow thx.
+G|v|i|For this setup carry the cleaning sponge across and put it down next to the rectangle.|Could we have the brick moved to the sponge's side?
+G|i|t|The foam needs moving over by the block.|Blue to yellow, alongside pls.
+G|ct|v|Slide brick, oops sponge, beside brick.|Hold the position of the yellow piece and tuck the blue one in beside it.
+G|-|nv|Please park yellow right next to the blue block.|Don't stack the brick on the pad, put the brick down beside the pad.
+G|nv|c|Keep blue fixed and bring yellow alongside, no gap needed.|Set the block behind, sorry, beside the scrubber.
+G|t|iv|Sponge to brick's side asap.|I'd get both in focus if you nudged the solid prop over next to the sponge.
+G|iv|-|I'm after a tighter crop so I'd like you to move the yellow foam right beside the brick.|Reposition the brick alongside the cleaning pad.
+G|v|t|Take the scrubber over to the blue piece and lay the scrubber at its side.|Sponge stays. Move block next to sponge pls.
+G|-|v|Can you scoot the pad alongside the solid block?|Use the sponge as your fixed point and set the blue brick down next to it.
+H|-|-|Put the sponge in the tray.|Put the brick in the tray.
+H|t|t|Yellow to tray pls.|Blue to tray pls.
+H|nv|nv|Don't leave the pad out, put it inside the tray.|Don't leave the block out, put it inside the tray.
+H|c|c|Send blue, sorry yellow, to the tray.|Send yellow, sorry blue, to the tray.
+H|iv|iv|Before we change lenses I need the sponge transferred into the tray.|Before we change lenses I need the brick transferred into the tray.
+H|n|n|Set the porous piece in the tray without tipping it.|Set the solid piece in the tray without tipping it.
+H|v|v|Pick up the scrubber and lower it into the tray for me.|Pick up the brick and lower it into the tray for me.
+H|i|i|That yellow prop belongs in the tray.|That blue prop belongs in the tray.
+H|t|t|Tray load: sponge asap.|Tray load: brick asap.
+H|v|i|Take the cleaning pad off the set and drop it in the tray.|I'd like the blue block in the tray now please.
+H|t|v|Foam into pan thx.|When you're done with the close shot, carry the brick over and set it inside the tray.
+H|ic|t|We need the brick, actually the sponge, moved into the tray.|Tray the blue piece pls.
+H|-|nv|Please deposit the yellow sponge in the tray.|No need to rotate the block, just place it in the tray.
+H|nv|c|Don't perch the sponge on the edge, tuck it down inside the tray.|Put yellow into the tray, scratch yellow, I want blue in there.
+H|iv|-|A clear table would help so could we have the pad packed into the tray?|Slide the solid rectangle into the pan.
+H|t|iv|Scrubber to tray, pronto pls.|For the reset it'd be handy if the brick went into the tray.
+H|v|t|Grab the porous yellow piece by the end and put it in the tray.|Block in tray stat.
+H|i|v|Can we get that sponge settled inside the tray?|Please lift the blue brick over the rim so it lands inside the tray.
+I|v|v|Touch the sponge then touch the brick.|Touch the brick then touch the sponge.
+I|t|t|Tap order: yellow > blue.|Tap order: blue > yellow.
+I|nv|nv|Don't lift a thing, tap the pad and then the block.|Don't lift a thing, tap the block and then the pad.
+I|ic|ic|I'd like two taps in order, blue then yellow, sorry, yellow then blue.|I'd like two taps in order, yellow then blue, sorry, blue then yellow.
+I|v|v|Before you touch the brick, give the sponge a light tap.|Before you touch the sponge, give the brick a light tap.
+I|n|n|Brush yellow first and blue second without a pickup.|Brush blue first and yellow second without a pickup.
+I|iv|iv|What I need is contact with the scrubber followed by a tap on the brick while the camera rolls.|What I need is contact with the brick followed by a tap on the scrubber while the camera rolls.
+I|tv|tv|Touch foam 1st, tap block 2nd pls.|Touch block 1st, tap foam 2nd pls.
+I|-|-|Make contact first with the porous piece and next with the solid one.|Make contact first with the solid piece and next with the porous one.
+I|v|t|Come in for a tap on the yellow sponge and finish by touching the blue rectangle.|Brick then sponge, 1 touch each.
+I|i|nv|How about a quick pat on the pad followed by one on the block?|Touch blue before touching yellow and don't close your grip.
+I|ct|v|Tap blue, oops yellow first, blue last pls.|Once you've made contact with the solid piece, reach over and brush the foam.
+I|n|i|No grabbing, just a tap apiece starting with the sponge then the brick.|I'd love a pair of touches in blue to yellow order.
+I|t|cv|Sponge tap > brick tap thx.|Start by touching the cleaning pad, wait, touch the block first and the cleaning pad after.
+I|v|-|Let your tip meet the yellow prop, then use that same tip to tap the blue one.|Please tap first the brick, followed by the sponge.
+I|iv|t|If we can get a touch on the scrubber before a second touch on the block that should do nicely.|Contact sequence pls: solid then porous.
+I|-|v|Give the sponge and then the brick one gentle poke each.|Tap the blue block for the first frame and touch the sponge for the next.
+I|tv|iv|Tap pad then touch block, keep both down pls.|I'd like you to touch the brick and follow that with a brief dab on the yellow sponge.

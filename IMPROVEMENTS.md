@@ -150,3 +150,32 @@ Each bullet records baseline → outcome, key caveats, and evidence links.
   PyTorch VRAM `6.59 → 3.16 GiB`
   ([research/ppo_memory.csv](research/ppo_memory.csv)). Doubling constraint
   capacity (`384 → 768` rows) cost `0.2%` rollout time.
+
+## Mini-workbench: 2.5D language, capacity & completion (imitation)
+
+- **2026-12-28 · Controller width & risk-sensitive `p_done` on the clean 2.5D desk.**
+  Widening the clean dense-goal controller (`64 → 128` GRU, `4 → 8` queries,
+  no mirroring/routing) raised 24-task success **68.8% → 75.8%** at 4,800
+  updates (`78.4%` at 6,400, omitted `18.5%`, wrong lifts `644 → 993 / 61,440`;
+  [research/language_capacity_report.md](research/language_capacity_report.md)).
+  A causal risk-sensitive first-stop veto raised fresh Done precision
+  **87.8% → 96.9%** at the cost of valid stops (`63.6% → 47.2%`, `51.3%`
+  timeouts, omitted precision `46.2%`).
+- **2026-12-27 · Dense spatial queries + goal skip & loaded starts.**
+  Switching late concatenation to anonymous spatial queries + goal skip raised
+  omitted placement in new wording **6.0% → 40.2%** (`81.6%` literal, `0` wrong
+  lifts; [research/language_followup_report.md](research/language_followup_report.md)).
+  Starting 25% of placements already loaded raised clean two-prompt handoffs
+  from `0 → 359 / 2,560`. Note: all 2.5D pixel studies used corrective
+  imitation (DAgger), not PPO; 3D PPO verification remains open.
+- **2026-12-27 · 32-writer English corpus & `BGE-base`.**
+  `BGE-base` + linear projection raised unseen-noun decoding **35.0% → 64.7%**
+  over `BGE-small`, and diverse phrasing raised physical indirect holds
+  **41.5% → 81.0%**, but messy unseen-noun placement stayed weak (`30.1%` vs.
+  `81.5%` canonical literal;
+  [research/language_dataset_report.md](research/language_dataset_report.md)).
+- **2026-12-26 / 2026-12-27 · Drop/latency rehearsal on the 2.5D desk.**
+  Rehearsing missed grips/drops + aux geometry raised forced-drop recovery
+  **0 → 2,471 / 2,560** (early drops) and **37.5% → 66.8%** (halfway drops at
+  equal post-drop time; [research/transfer_report.md](research/transfer_report.md),
+  [research/transfer_rerun.md](research/transfer_rerun.md)).

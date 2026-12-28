@@ -1,0 +1,695 @@
+author,task,flags,alias,twin,text,attention_distill_decoded,attention_distill_n,attention_distill_win,attention_distill_wrong,legacy_decoded,legacy_n,legacy_win,legacy_wrong,position_joint_decoded,position_joint_n,position_joint_win,position_joint_wrong,position_matched_decoded,position_matched_n,position_matched_win,position_matched_wrong,swap_distill_decoded,swap_distill_n,swap_distill_win,swap_distill_wrong,swap_joint_decoded,swap_joint_n,swap_joint_win,swap_joint_wrong
+a30,sponge_hold,nv,0,,"Up with the sponge, and don't lower it when you hear the press door go.",40,40,40,0,40,40,24,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a31,sponge_hold,in,1,a31-J3,"It's a lift and hold I need on the scrubber, not a tap.",40,40,40,0,0,40,4,29,40,40,40,0,40,40,40,0,40,40,38,0,40,40,40,0
+a27,sponge_hold,ncv,0,a27-J4,"When I said touch the sponge I meant hold it up, not just touch it.",40,40,32,0,0,40,6,0,40,40,30,0,38,40,35,0,40,40,36,0,40,40,33,0
+a27,sponge_hold,it,0,a27-A3,Need sponge off desk & held there pls,40,40,39,0,32,40,31,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a28,sponge_hold,i,1,a28-A7,The scourer is due for a lift and a spell suspended in your grasp.,16,40,12,15,0,40,0,30,18,40,9,13,32,40,25,4,34,40,14,9,18,40,8,13
+a28,sponge_hold,c,0,,"Set the sponge down—wait, pick it up and keep it raised instead.",40,40,40,0,40,40,37,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a32,sponge_hold,iv,0,,That yellow sponge is hidden from where I'm sitting and I'd like it up in your hand for a bit.,40,40,40,0,40,40,37,0,40,40,40,0,40,40,39,0,40,40,40,0,40,40,40,0
+a28,sponge_hold,nt,0,a28-J2,Sponge: no touch-only check. Lift and hold up.,40,40,39,0,20,40,1,0,40,40,40,0,40,40,38,0,40,40,40,0,40,40,40,0
+a30,sponge_hold,,0,,"Keep the sponge up for me after you pick it off the bench, cheers.",40,40,40,0,40,40,40,0,40,40,38,0,40,40,39,0,40,40,40,0,40,40,40,0
+a29,sponge_hold,inv,1,a29-A6,"The children need the scrubber up in your grasp for a while, so don't let go.",40,40,40,0,4,40,3,15,40,40,40,0,40,40,40,0,40,40,39,0,40,40,38,0
+a27,sponge_hold,nc,0,,"Hold up the brick, correction, the sponge, don't lower it.",24,40,14,5,0,40,5,4,38,40,38,0,26,40,25,4,0,40,0,21,38,40,26,0
+a27,sponge_hold,n,0,a27-J1,"Hold the sponge up, don't just touch it.",40,40,40,0,40,40,32,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a30,sponge_hold,i,0,a30-A1,I need the sponge kept up off the worktop a minute.,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a30,sponge_hold,n,1,a30-J4,"Lift and hold the scourer clear, no stopping at a touch.",2,40,6,23,0,40,0,26,8,40,9,22,26,40,16,11,6,40,2,28,8,40,9,20
+a31,sponge_hold,nv,0,a31-A6,"Don't put the yellow piece away, lift it and keep it off the desk.",40,40,40,0,0,40,1,37,40,40,40,0,40,40,40,0,40,40,36,0,40,40,40,0
+a31,sponge_hold,i,0,a31-A1,I'd like the yellow one kept up where I can see it.,40,40,40,0,0,40,8,11,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a28,sponge_hold,n,1,a28-J1,Lift and hold the scourer up; don't merely touch it.,28,40,13,9,0,40,0,34,28,40,11,11,34,40,23,5,12,40,3,19,28,40,10,10
+a31,sponge_hold,inv,1,,I can't see the underside unless you keep that scrubber lifted for me.,40,40,40,0,20,40,16,0,40,40,39,0,40,40,40,0,40,40,40,0,40,40,37,0
+a28,sponge_hold,t,1,,Keep scourer lifted till further notice.,28,40,21,11,0,40,0,23,38,40,20,7,38,40,31,1,28,40,12,12,38,40,17,6
+a31,sponge_hold,i,0,,The sponge would be easier to inspect held up in your gripper.,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a32,sponge_hold,i,1,a32-A3,It'd help to have the scourer hanging from your gripper.,12,40,11,18,0,40,0,31,2,40,3,21,22,40,17,12,14,40,2,21,2,40,2,20
+a28,sponge_hold,v,0,,Could you take the porous sponge off the bench and hold it clear while I read out the drop details?,40,40,40,0,40,40,34,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a27,sponge_hold,ic,0,a27-A5,"It's the block, sorry, the sponge I want held up.",40,40,39,0,0,40,2,1,40,40,39,0,40,40,39,0,28,40,22,9,40,40,40,0
+a32,sponge_hold,ct,0,,lower the yellow sponge wait scratch that lift it n keep it up,40,40,40,0,40,40,9,0,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0
+a32,sponge_hold,i,1,a32-A5,"I could use the scrubber up where I can see it, still in your hand.",40,40,38,0,0,40,16,5,40,40,38,0,40,40,40,0,40,40,40,0,40,40,37,0
+a27,sponge_hold,ivm,0,a27-A9,I'm getting an earful here and the only thing I need is that sponge held up off the table.,40,40,40,0,0,40,18,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a28,sponge_hold,in,0,a28-A2,"The yellow sponge needs to stay raised, with no set-down at the end.",40,40,40,0,8,40,15,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a29,sponge_hold,i,0,a29-A8,A nice steady hold on the raised sponge would suit me fine.,40,40,40,0,0,40,0,18,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a30,sponge_hold,nv,1,,Don't rest the scourer against the side once it's lifted; keep it clear in your grip.,6,40,0,25,0,40,0,40,8,40,7,24,18,40,11,17,0,40,0,34,8,40,2,27
+a29,sponge_hold,n,0,a29-J1,"Hold the sponge up, don't just tap it.",40,40,40,0,40,40,19,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a31,sponge_hold,t,0,,Yellow pad off desk & keep up.,40,40,40,0,40,40,35,1,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a27,sponge_hold,v,1,,Get the scrubber up and keep it up comma thanks for that.,40,40,40,0,40,40,28,1,40,40,40,0,40,40,40,0,40,40,40,0,40,40,39,0
+a27,sponge_hold,i,0,a27-A6,The cleaning pad needs to stay raised for me.,40,40,40,0,40,40,39,0,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0
+a29,sponge_hold,t,1,,Scrubber up + stay put.,40,40,40,0,32,40,30,1,40,40,40,0,40,40,40,0,40,40,40,0,40,40,38,0
+a28,sponge_hold,t,0,,Sponge up; maintain grip pls.,40,40,40,0,4,40,11,15,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a30,sponge_hold,in,0,a30-A6,I'd rather the sponge didn't go back on the bench once you've picked it up.,40,40,38,0,8,40,14,8,40,40,39,0,40,40,39,0,40,40,40,0,40,40,39,0
+a29,sponge_hold,cv,0,,"Pick up the brick, no, the sponge, and keep your grip while I read these out.",0,40,1,27,0,40,1,5,2,40,8,20,0,40,0,26,0,40,0,37,2,40,2,25
+a30,sponge_hold,in,1,a30-A2,"The scourer needs to stay up off the counter, no setting it back down yet.",30,40,18,8,0,40,7,8,30,40,16,11,36,40,29,4,32,40,15,8,30,40,14,8
+a31,sponge_hold,v,0,,Take the spongy piece up to eye level and keep it there till I'm done.,40,40,38,0,0,40,0,39,40,40,39,0,40,40,38,0,40,40,40,0,40,40,40,0
+a31,sponge_hold,nt,0,a31-J4,"Pad lift & hold pls, not just a touch.",40,40,40,0,0,40,0,37,40,40,40,0,40,40,38,0,40,40,40,0,40,40,40,0
+a30,sponge_hold,n,0,a30-J1,Don't just touch the sponge; lift it and keep it up.,40,40,40,0,40,40,32,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a30,sponge_hold,ic,0,a30-A8,"I'd like the brick, sorry, the sponge lifted and kept off the surface.",40,40,32,2,0,40,0,1,38,40,37,1,26,40,18,8,8,40,6,24,38,40,34,0
+a32,sponge_hold,c,0,,"Lift the sponge and put it down, wait, just keep holding it up.",40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a28,sponge_hold,it,1,a28-A3,Load check: scourer up and staying up.,0,40,0,19,0,40,0,40,0,40,4,23,6,40,2,20,4,40,0,26,0,40,0,26
+a27,sponge_hold,iv,1,a27-A4,If I'm going to clear this ticket I'll need the scrubber in your grip clear of the surface the whole time.,40,40,40,0,0,40,1,13,40,40,40,0,40,40,40,0,40,40,38,0,40,40,39,0
+a27,sponge_hold,ct,0,a27-J3,Yellow tap scratch that lift + hold,0,40,0,0,0,40,0,16,0,40,0,0,0,40,0,0,0,40,0,0,0,40,0,0
+a29,sponge_hold,iv,1,a29-A9,By my reckoning we can start as soon as you've got the scrubber up and you're holding it still.,40,40,36,0,0,40,5,30,40,40,38,0,40,40,31,0,40,40,38,0,40,40,39,0
+a30,sponge_hold,,1,,Pick the scourer up and wait there with it.,20,40,14,9,0,40,0,25,22,40,13,10,26,40,22,5,26,40,17,11,22,40,11,15
+a30,sponge_hold,c,0,,"Bring the sponge over—actually, lift it straight up and keep it there.",40,40,39,0,34,40,34,0,40,40,40,0,40,40,39,0,40,40,40,0,40,40,40,0
+a27,sponge_hold,i,0,,I'm after a sustained lift on the yellow pad.,40,40,40,0,0,40,0,38,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a32,sponge_hold,,0,,Pick up the yellow sponge and keep it above the table please.,40,40,40,0,22,40,26,1,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a30,sponge_hold,t,1,a30-A7,"Scourer up pls, keep hold.",20,40,15,12,0,40,1,26,22,40,14,11,30,40,14,9,22,40,5,15,22,40,8,12
+a29,sponge_hold,,0,,Lift and keep hold of the yellow one above the desk.,40,40,40,0,0,40,0,35,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a28,sponge_hold,i,0,a28-A4,A raised sponge in your grip would leave me both hands for the buckle.,40,40,32,0,0,40,0,39,40,40,39,0,40,40,40,0,40,40,40,0,40,40,38,0
+a28,sponge_hold,,1,,Please suspend the scourer in your jaws.,14,40,8,10,0,40,0,31,20,40,13,8,32,40,17,8,6,40,3,18,20,40,5,16
+a27,sponge_hold,in,1,a27-A8,"My request is the scrubber held high, not resting on anything.",40,40,40,0,30,40,12,14,40,40,39,0,40,40,40,0,40,40,40,0,40,40,35,0
+a27,sponge_hold,,0,,Keep the sponge suspended please.,40,40,40,0,40,40,40,0,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0
+a29,sponge_hold,i,0,a29-A5,How about keeping the sponge up at eye level?,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a32,sponge_hold,n,1,a32-J3,"Lift the scrubber and hold it up, even if a touch would do. No touching alone.",40,40,39,0,18,40,10,12,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0
+a31,sponge_hold,iv,0,a31-A9,"If you have a hand free, I'd love the soft one kept raised a minute.",40,40,39,0,0,40,0,2,40,40,40,0,40,40,38,1,40,40,40,0,40,40,37,0
+a30,sponge_hold,iv,0,a30-A4,"If you're free, I'd like the sponge hanging clear of the bench until I'm through with this end.",40,40,40,0,0,40,4,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a32,sponge_hold,n,1,a32-J1,Don't just touch the scourer. Raise it and keep holding it.,12,40,6,17,0,40,0,36,12,40,12,19,20,40,12,16,10,40,4,24,12,40,5,18
+a27,sponge_hold,nv,0,,Lift that yellow sponge and don't let it down while I check the case number.,40,40,40,0,0,40,0,38,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a31,sponge_hold,,0,,Keep the washing sponge up in the air for a bit.,40,40,40,0,40,40,38,0,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0
+a29,sponge_hold,it,0,a29-A7,"Wanted for sums, yellow one held up steady pls.",40,40,40,0,0,40,0,37,40,40,40,0,40,40,39,0,40,40,40,0,40,40,40,0
+a28,sponge_hold,cv,0,,"Lift the yellow one to the tray—actually, stop above the table and hold the yellow sponge there instead.",40,40,33,0,0,40,10,0,40,40,39,0,38,40,37,0,40,40,20,0,40,40,30,0
+a31,sponge_hold,,0,,Hold the sponge up nice and steady please.,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a32,sponge_hold,,0,,Keep a grip on that honey-colored sponge once you've raised it.,40,40,39,0,0,40,4,18,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a30,sponge_hold,i,0,a30-A9,Is there any chance of having the sponge up clear of the counter for a while?,40,40,40,0,0,40,27,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a32,sponge_hold,n,1,,Pick the scrubber up and don't let go.,40,40,40,0,20,40,15,6,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a31,sponge_hold,iv,0,,Once I'm sitting back there's a glare so I need the yellow thing held higher in your grip.,40,40,39,0,0,40,0,35,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a29,sponge_hold,c,0,,"Hold the yellow one low, make that high, and keep it there.",40,40,40,0,0,40,0,27,40,40,40,0,40,40,40,0,40,40,39,0,40,40,40,0
+a32,sponge_hold,it,0,a32-A4,need yellow foam up off the deck in ur grip,40,40,39,0,2,40,0,15,40,40,39,0,40,40,39,0,40,40,38,0,40,40,40,0
+a31,sponge_hold,c,0,a31-A4,"Raise the solid one, make that the porous one, and hold it there.",10,40,2,5,38,40,25,0,10,40,5,9,6,40,0,5,18,40,7,7,10,40,3,14
+a32,sponge_hold,i,0,a32-A9,Having the lemon sponge suspended in your gripper would give me some space.,40,40,40,0,32,40,35,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a32,sponge_hold,nc,0,a32-J2,"Touch and lift the yellow sponge, actually skip the touch-only bit and keep it up once you lift it.",14,40,2,0,0,40,2,0,6,40,4,0,14,40,12,0,2,40,2,0,6,40,4,0
+a29,sponge_hold,int,0,a29-A2,"Need yellow held up pls, no setting down.",40,40,40,0,0,40,1,21,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a28,sponge_hold,ic,1,a28-A5,"I need the block—sorry, the scourer—kept up in your grip.",0,40,0,38,0,40,0,37,0,40,0,40,0,40,0,40,0,40,0,40,0,40,0,40
+a30,sponge_hold,,0,a30-A3,"Give the yellow sponge a lift and keep it there, please.",40,40,40,0,20,40,30,0,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0
+a27,sponge_hold,inv,1,a27-J2,"It's a lift and hold on the scrubber I need, not a tap.",40,40,40,0,0,40,4,21,40,40,40,0,40,40,39,0,40,40,38,0,40,40,40,0
+a30,sponge_hold,i,0,,It'd suit me to have the sponge off the bench and still in your grip when I come back.,40,40,40,0,40,40,38,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a30,sponge_hold,iv,0,,"I'd be glad of a bit of space under that sponge, if you could keep it lifted while I wipe here.",40,40,39,0,40,40,38,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,39,0
+a29,sponge_hold,ct,0,a29-J2,"Yellow touch only, correction lift + hold up.",14,40,18,0,0,40,0,18,32,40,29,0,24,40,30,0,8,40,29,0,32,40,31,0
+a29,sponge_hold,nv,0,a29-J4,"When I say sponge, hold it up for me and don't settle for a touch.",40,40,32,0,40,40,13,0,40,40,37,0,40,40,35,0,40,40,39,0,40,40,28,0
+a32,sponge_hold,i,1,a32-A1,I need the scrubber in your grip above the table for a minute.,40,40,38,0,0,40,2,29,40,40,40,0,40,40,40,0,40,40,40,0,40,40,38,0
+a27,sponge_hold,t,1,,Scrubber up + hold position,40,40,39,0,0,40,19,5,40,40,39,0,40,40,36,0,40,40,38,0,40,40,37,0
+a28,sponge_hold,i,1,a28-A1,I need the scourer kept up off the bench while I cinch this strap.,32,40,19,8,0,40,0,22,38,40,22,7,38,40,31,1,38,40,17,7,38,40,13,6
+a32,sponge_hold,nt,0,a32-J4,"yellow foam lift n hold, touch only won't do",34,40,14,0,0,40,1,0,28,40,14,0,22,40,21,0,24,40,18,0,28,40,16,0
+a27,sponge_hold,v,0,,Could you lift the sponge and stay like that while I put the caller through?,40,40,40,0,40,40,30,0,40,40,39,0,40,40,39,0,40,40,40,0,40,40,40,0
+a31,sponge_hold,t,0,a31-A8,Lift + hold yellow.,40,40,40,0,0,40,0,40,40,40,39,0,40,40,38,0,40,40,40,0,40,40,37,0
+a28,sponge_hold,n,0,,Raise the scrub sponge and don't lower it.,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a27,sponge_hold,i,1,,The scrubber should be up in the air in your hand for the duration.,40,40,40,0,4,40,15,4,40,40,40,0,40,40,40,0,40,40,40,0,40,40,39,0
+a32,sponge_hold,in,0,a32-A2,"The canary sponge needs to stay up in your grip, nowhere near the tabletop.",40,40,38,0,12,40,11,3,40,40,40,0,40,40,39,0,40,40,40,0,40,40,40,0
+a31,sponge_hold,nc,0,a31-J2,"Tap yellow, no, lift and hold it instead.",40,40,38,0,0,40,0,19,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0
+a28,sponge_hold,,0,,"Lift and keep hold of the yellow sponge, clear of the worktop.",40,40,40,0,0,40,12,6,40,40,40,0,40,40,40,0,40,40,40,0,40,40,39,0
+a31,sponge_hold,i,1,a31-A5,It'd be handy to have you holding the scrubber up for me.,40,40,40,0,38,40,15,4,40,40,39,0,40,40,40,0,40,40,40,0,40,40,36,0
+a28,sponge_hold,nv,1,a28-J3,"Please keep the scourer raised after lifting it, even though a touch on its own isn't enough.",4,40,3,18,0,40,0,39,16,40,12,15,22,40,7,15,14,40,5,18,16,40,7,15
+a27,sponge_hold,i,1,a27-A1,I'd like the scrubber kept up in the air please.,40,40,38,0,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,38,0
+a29,sponge_hold,ic,0,a29-A4,"I'd like the blue one, make that the yellow one, kept off the table in your grip.",36,40,27,2,0,40,1,11,40,40,37,0,26,40,18,6,6,40,4,16,40,40,35,0
+a31,sponge_hold,i,0,a31-A7,What I need is the cleaning pad suspended in your grip.,40,40,40,0,0,40,2,19,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a28,sponge_hold,n,0,a28-J4,"For the sponge, I'd like a lift with a steady hold, no simple tap.",40,40,40,0,8,40,8,0,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0
+a32,sponge_hold,t,0,,grab foam sponge n hold above tabletop pls,40,40,38,0,40,40,30,0,40,40,38,0,40,40,39,0,40,40,39,0,40,40,33,0
+a29,sponge_hold,in,1,a29-J3,"I'd like the scrubber held up instead of just touched, no mere tap.",40,40,38,0,18,40,31,0,40,40,40,0,40,40,39,0,40,40,40,0,40,40,40,0
+a27,sponge_hold,iv,0,a27-A7,It would help if you could pick up the yellow thing and keep it there in the air while I read this back.,40,40,40,0,16,40,11,20,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a32,sponge_hold,i,0,a32-A7,My preference is to have the yellow sponge raised and kept in your grip.,40,40,39,0,6,40,7,19,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a30,sponge_hold,i,1,a30-A5,The one I want you to have up in your grip is the scourer.,10,40,11,17,0,40,8,15,6,40,6,24,16,40,15,14,6,40,2,28,6,40,3,26
+a29,sponge_hold,,0,,"Keep the yellow sponge suspended, please.",40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a32,sponge_hold,,1,,Give the scourer a lift and keep it up.,34,40,19,7,0,40,0,34,36,40,15,8,40,40,31,2,34,40,10,13,36,40,10,10
+a27,sponge_hold,ict,0,,Need blue er yellow held up thru callback,40,40,37,0,0,40,1,15,40,40,40,0,38,40,24,0,34,40,26,1,40,40,40,0
+a28,sponge_hold,i,1,a28-A9,It's the scourer I need picked up and kept off the worktop.,0,40,8,20,0,40,7,15,2,40,8,25,6,40,4,20,2,40,2,24,2,40,0,24
+a29,sponge_hold,i,0,a29-A1,I could do with the sponge kept up in the air.,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a32,sponge_hold,in,1,a32-A6,We need the scrubber kept up in your grasp without setting it back down.,40,40,40,0,36,40,31,1,40,40,40,0,40,40,40,0,40,40,40,0,40,40,38,0
+a29,sponge_hold,iv,1,,I'd be glad of a hand keeping the scrubber raised while we do the estimates.,40,40,37,0,0,40,0,33,40,40,40,0,40,40,39,0,40,40,36,0,40,40,34,1
+a32,sponge_hold,v,0,,Lift the yellow sponge as if you're showing it to me and keep a grip on it until I come over.,40,40,40,0,24,40,22,0,40,40,38,0,40,40,40,0,40,40,40,0,40,40,40,0
+a29,sponge_hold,,0,,Raise the porous one and hold it clear of the surface.,40,40,40,0,4,40,32,0,40,40,40,0,40,40,37,0,40,40,40,0,40,40,39,0
+a29,sponge_hold,t,0,,"Sponge up, keep grip.",40,40,40,0,0,40,0,29,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a29,sponge_hold,iv,1,a29-A3,"If the back row is to count the faces, I'll need the scrubber raised and kept there.",40,40,40,0,0,40,0,38,40,40,40,0,40,40,38,0,40,40,40,0,40,40,39,0
+a31,sponge_hold,iv,0,a31-A3,While I adjust my chair I need you to keep the sponge lifted.,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a28,sponge_hold,in,0,a28-A8,"For me to check underneath, I need the sponge lifted and kept there without resting it on anything.",40,40,39,0,0,40,6,0,40,40,40,0,40,40,39,0,40,40,40,0,40,40,40,0
+a30,sponge_hold,i,1,,Any use having the scourer suspended till the cloth comes round?,38,40,27,2,0,40,0,21,34,40,29,2,40,40,33,0,36,40,21,6,34,40,21,5
+a28,sponge_hold,,0,,Would you kindly raise the yellow cleaning sponge and keep holding it there?,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a29,sponge_hold,nv,0,,Don't put the sponge back down once you've lifted it.,40,40,40,0,40,40,35,0,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0
+a31,sponge_hold,nt,1,a31-A2,"Scrubber up pls, no setting down.",40,40,40,0,0,40,14,4,40,40,40,0,40,40,40,0,40,40,38,0,40,40,38,0
+a31,sponge_hold,ic,0,,"I want the block, sorry, the sponge held clear of the worktop.",40,40,40,0,0,40,0,1,40,40,40,0,30,40,25,5,16,40,15,12,40,40,40,0
+a28,sponge_hold,iv,0,a28-A6,"While I sign the delivery slip, the sponge ought to be in your grip and clear of the bench the entire time.",40,40,40,0,0,40,0,38,40,40,40,0,40,40,39,0,40,40,40,0,40,40,40,0
+a32,sponge_hold,iv,1,a32-A8,"The scourer is hard to see behind that cable, so it'd be good to have it up in your grip for a while.",4,40,7,13,0,40,0,28,2,40,6,19,16,40,9,11,8,40,3,18,2,40,2,16
+a30,sponge_hold,n,1,a30-J2,Touching the scourer alone won't do; I want it lifted and held.,0,40,2,28,0,40,0,10,2,40,4,29,4,40,3,26,2,40,3,31,2,40,2,28
+a27,sponge_hold,inv,0,a27-A2,"We need the yellow one raised and staying up, no setting it back down.",40,40,40,0,12,40,11,16,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a30,sponge_hold,t,0,,Yellow sponge up n hold.,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a31,sponge_hold,,1,,Pick up my scrubber and stay put with it in your grasp.,40,40,39,0,14,40,11,12,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a30,sponge_hold,nc,0,a30-J3,"Touch the sponge—no, lift it and hold it up.",40,40,36,0,40,40,24,0,40,40,37,0,40,40,40,0,40,40,39,0,40,40,38,0
+a29,brick_hold,nv,0,,Lift that solid blue one for me and don't lower it when the bell goes.,40,40,40,0,6,40,36,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a31,brick_hold,iv,0,a31-A9,"If you have a hand free, I'd love the hard one kept raised a minute.",40,40,33,0,2,40,21,0,40,40,34,1,40,40,36,0,40,40,36,0,40,40,34,0
+a30,brick_hold,nv,0,,Don't put the brick anywhere once you take it up; just keep a grip on it above the table.,40,40,40,0,40,40,38,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a32,brick_hold,nc,0,a32-K2,"Touch the blue brick only, no, lift it and keep hold.",38,40,29,0,0,40,0,0,40,40,32,0,40,40,37,0,40,40,28,0,40,40,31,0
+a30,brick_hold,i,0,,The brick is the one that wants keeping up out of the way.,40,40,40,0,40,40,40,0,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0
+a28,brick_hold,,0,,"Hold the blue brick up for me, please.",40,40,40,0,40,40,35,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a32,brick_hold,i,1,,A steady grip with the cuboid clear of the surface would be ideal right now.,30,40,20,5,0,40,4,0,36,40,22,2,16,40,9,16,36,40,31,2,36,40,25,2
+a29,brick_hold,c,0,a29-K1,"Touch the brick, make that hold it up.",40,40,35,0,40,40,21,0,40,40,37,0,40,40,37,0,40,40,33,0,40,40,34,0
+a29,brick_hold,iv,1,a29-A9,By my reckoning we can start as soon as you've got the parallelepiped up and you're holding it still.,6,40,6,28,40,40,16,4,4,40,1,32,8,40,3,27,24,40,13,8,4,40,5,27
+a31,brick_hold,i,0,,The blue block needs to stay up in your grasp.,40,40,38,0,40,40,40,0,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0
+a32,brick_hold,,0,,Suspend the blue brick in your grip.,40,40,38,0,40,40,33,0,40,40,40,0,40,40,40,0,40,40,39,0,40,40,39,0
+a29,brick_hold,,1,,"Hold the parallelepiped up for the group, please.",38,40,25,2,14,40,6,10,36,40,25,2,26,40,15,15,40,40,37,0,36,40,22,0
+a27,brick_hold,in,1,a27-A8,"My request is the cuboid held high, not resting on anything.",24,40,14,8,0,40,14,0,32,40,20,8,30,40,15,7,36,40,29,1,32,40,17,5
+a30,brick_hold,i,1,a30-A5,The one I want you to have up in your grip is the cuboid.,34,40,27,5,0,40,10,7,34,40,23,7,16,40,14,22,38,40,37,0,34,40,30,4
+a28,brick_hold,c,0,,Take the sponge up—make that the brick—and keep the brick raised.,40,40,15,0,0,40,4,9,40,40,12,2,30,40,11,1,38,40,6,10,40,40,15,1
+a30,brick_hold,n,1,a30-K4,Keep the cuboid raised after you lift it; don't stop at a tap.,10,40,8,22,38,40,23,5,14,40,5,19,8,40,0,27,26,40,16,7,14,40,7,16
+a28,brick_hold,v,0,,"Pardon the interruption, but would you lift the brick and keep it hanging clear of the surface while I get my gloves off?",40,40,40,0,40,40,34,0,40,40,39,0,40,40,38,1,40,40,39,0,40,40,40,0
+a27,brick_hold,v,0,,"Pick up the block for me, then just sit tight with it above the table.",40,40,32,0,40,40,29,0,40,40,33,0,40,40,40,0,40,40,29,0,40,40,20,0
+a29,brick_hold,ic,0,a29-A4,"I'd like the yellow one, make that the blue one, kept off the table in your grip.",40,40,22,0,0,40,0,13,40,40,32,0,30,40,14,0,16,40,6,12,40,40,34,0
+a32,brick_hold,,1,,Raise the cuboid and keep holding it there.,20,40,14,11,40,40,27,1,18,40,14,13,14,40,9,23,34,40,31,2,18,40,24,6
+a27,brick_hold,nc,1,a27-K4,"Touch the cuboid, sorry no, hold it up.",4,40,2,7,0,40,3,1,6,40,2,14,14,40,4,6,8,40,1,1,6,40,3,7
+a32,brick_hold,in,1,a32-A6,We need the cuboid kept up in your grasp without setting it back down.,22,40,14,11,14,40,8,6,20,40,14,17,10,40,3,21,30,40,26,4,20,40,11,13
+a27,brick_hold,iv,0,a27-A7,It would help if you could pick up the blue thing and keep it there in the air while I read this back.,40,40,40,0,40,40,8,6,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0
+a28,brick_hold,i,1,a28-A7,The cuboid is due for a lift and a spell suspended in your grasp.,34,40,22,3,40,40,34,1,28,40,12,6,12,40,6,24,32,40,20,5,28,40,14,5
+a30,brick_hold,n,0,a30-K1,Don't only touch the blue brick. Raise it and hold it there.,40,40,40,0,40,40,40,0,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0
+a31,brick_hold,,1,,Get a grip on the cuboid and keep it raised.,20,40,14,11,40,40,38,0,22,40,12,14,14,40,8,18,36,40,28,1,22,40,13,12
+a27,brick_hold,inv,0,a27-K3,"What I want on the blue block is a sustained lift, not a touch.",40,40,38,0,38,40,34,0,40,40,36,0,40,40,39,0,40,40,39,0,40,40,38,0
+a27,brick_hold,t,0,,Blue block pickup & steady hold up top,40,40,38,0,40,40,39,0,40,40,39,0,40,40,38,0,40,40,40,0,40,40,37,0
+a28,brick_hold,n,1,a28-K1,"Raise and hold the cuboid, don't just give it a tap.",10,40,9,24,30,40,9,10,14,40,7,15,8,40,4,26,34,40,26,5,14,40,6,16
+a28,brick_hold,nt,0,a28-K2,Brick: lift + hold up. No touch-only.,40,40,38,0,40,40,35,0,40,40,39,0,40,40,39,0,40,40,40,0,40,40,34,0
+a32,brick_hold,i,1,a32-A3,It'd help to have the cuboid hanging from your gripper.,20,40,15,16,0,40,13,1,26,40,17,10,8,40,8,26,26,40,26,3,26,40,17,2
+a29,brick_hold,inv,1,a29-A6,"The children need the parallelepiped up in your grasp for a while, so don't let go.",6,40,0,21,40,40,22,1,6,40,5,24,4,40,2,25,14,40,15,3,6,40,7,15
+a27,brick_hold,iv,1,a27-A4,If I'm going to clear this ticket I'll need the cuboid in your grip clear of the surface the whole time.,0,40,0,36,0,40,4,0,2,40,3,29,0,40,0,38,0,40,7,17,2,40,4,19
+a27,brick_hold,i,1,a27-A1,I'd like the cuboid kept up in the air please.,36,40,19,0,40,40,18,4,30,40,14,9,24,40,11,16,40,40,30,1,30,40,20,3
+a28,brick_hold,i,1,a28-A1,I need the cuboid kept up off the bench while I cinch this strap.,18,40,11,15,0,40,9,1,6,40,7,25,2,40,0,34,18,40,17,5,6,40,4,14
+a28,brick_hold,n,0,a28-K4,"The brick needs a lifted hold, no mere tap.",40,40,38,0,40,40,13,0,40,40,40,0,40,40,40,0,40,40,39,0,40,40,39,0
+a32,brick_hold,n,0,,Don't bring the block back to the surface once you've picked it up.,40,40,38,0,40,40,35,0,40,40,37,0,40,40,40,0,40,40,37,0,40,40,34,0
+a31,brick_hold,iv,0,,For the next reach check it'd be good if you picked the brick up and kept hold of it above the desk.,40,40,39,0,40,40,39,0,40,40,40,0,40,40,39,0,40,40,40,0,40,40,40,0
+a32,brick_hold,n,1,a32-K1,Don't merely touch the cuboid. Lift it and keep it raised.,28,40,21,8,40,40,39,1,32,40,20,7,24,40,17,14,38,40,32,0,32,40,20,4
+a31,brick_hold,i,0,a31-A1,I'd like the blue one kept up where I can see it.,40,40,38,0,0,40,1,12,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a29,brick_hold,i,1,,Could we have the parallelepiped suspended in your grasp for a minute?,24,40,4,15,32,40,9,13,24,40,11,14,14,40,7,20,38,40,23,2,24,40,18,6
+a29,brick_hold,t,0,,Hold blue up pls.,40,40,40,0,22,40,31,1,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0
+a31,brick_hold,i,0,,Having you hold the solid piece up would help.,40,40,37,0,40,40,34,1,40,40,40,0,40,40,38,0,40,40,35,0,40,40,35,0
+a31,brick_hold,iv,0,a31-A3,While I adjust my chair I need you to keep the brick lifted.,40,40,39,0,40,40,40,0,40,40,40,0,40,40,39,0,40,40,40,0,40,40,39,0
+a29,brick_hold,it,0,a29-A7,"Wanted for sums, blue one held up steady pls.",40,40,40,0,24,40,32,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a30,brick_hold,,1,,Raise the cuboid and hold it where you stop.,26,40,14,9,30,40,26,1,36,40,21,10,20,40,11,17,34,40,36,0,36,40,23,6
+a32,brick_hold,i,1,a32-A1,I need the cuboid in your grip above the table for a minute.,24,40,14,15,0,40,15,0,20,40,12,15,14,40,5,21,22,40,13,6,20,40,10,10
+a32,brick_hold,v,0,,Raise the blue solid block a bit and hang on to it there while I untangle the lead.,40,40,40,0,40,40,40,0,40,40,39,0,40,40,39,0,40,40,40,0,40,40,40,0
+a28,brick_hold,t,1,,"Cuboid clear of bench, hold position.",6,40,6,25,0,40,16,2,14,40,7,22,4,40,2,31,8,40,11,15,14,40,9,15
+a30,brick_hold,i,0,a30-A1,I need the brick kept up off the worktop a minute.,40,40,38,0,40,40,37,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,39,0
+a28,brick_hold,n,0,,Get the brick airborne in your grip. No putting it down.,40,40,40,0,40,40,38,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a28,brick_hold,nv,1,a28-K3,"Please lift the cuboid and keep it up, as I asked for more than a touch.",20,40,14,9,40,40,29,2,20,40,13,15,16,40,8,22,32,40,26,3,20,40,13,8
+a27,brick_hold,nt,1,,Cuboid lift + hold no release,2,40,2,28,0,40,12,3,10,40,9,19,0,40,4,28,14,40,12,10,10,40,11,16
+a28,brick_hold,i,1,a28-A9,It's the cuboid I need picked up and kept off the worktop.,38,40,22,5,0,40,3,21,36,40,21,8,38,40,25,5,40,40,39,1,36,40,30,3
+a27,brick_hold,,1,,Keep a steady raised grip on the cuboid.,18,40,15,12,40,40,38,0,20,40,15,13,12,40,9,16,32,40,26,4,20,40,17,8
+a30,brick_hold,in,1,a30-A2,"The cuboid needs to stay up off the counter, no setting it back down yet.",28,40,15,9,0,40,5,6,28,40,18,15,20,40,7,16,30,40,28,0,28,40,19,3
+a31,brick_hold,,0,,Please keep the blue brick lifted.,40,40,40,0,40,40,37,0,40,40,40,0,40,40,40,0,40,40,39,0,40,40,39,0
+a31,brick_hold,int,0,a31-K2,"Need blue raised & held, not just touched.",40,40,40,0,0,40,30,0,40,40,39,0,40,40,40,0,40,40,39,0,40,40,39,0
+a27,brick_hold,n,0,a27-K2,"Don't just tap the brick, pick it up and keep it up.",40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a32,brick_hold,iv,1,a32-A8,"The cuboid is hard to see behind that cable, so it'd be good to have it up in your grip for a while.",40,40,20,2,2,40,19,1,40,40,21,4,28,40,16,9,38,40,27,2,40,40,19,2
+a28,brick_hold,i,0,a28-A4,A raised brick in your grip would leave me both hands for the buckle.,40,40,37,0,40,40,37,0,40,40,39,0,40,40,40,0,40,40,40,0,40,40,38,0
+a32,brick_hold,n,0,a32-K4,Hold the block up after you've lifted it. Don't finish with a mere touch.,40,40,40,0,36,40,25,0,40,40,38,0,40,40,39,0,40,40,38,0,40,40,36,0
+a32,brick_hold,i,0,,Would be good to see some space between the cobalt brick and the table while you've got it in your grip.,40,40,35,0,8,40,6,0,40,40,36,0,40,40,38,0,40,40,37,0,40,40,35,0
+a29,brick_hold,iv,1,a29-A3,"If the back row is to count the faces, I'll need the parallelepiped raised and kept there.",36,40,28,2,22,40,32,1,28,40,18,8,26,40,18,15,40,40,39,0,28,40,22,7
+a32,brick_hold,it,0,a32-A4,need blue block up off the deck in ur grip,40,40,38,0,0,40,22,0,40,40,40,0,40,40,39,0,40,40,40,0,40,40,40,0
+a29,brick_hold,i,0,a29-A8,A nice steady hold on the raised brick would suit me fine.,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a32,brick_hold,nc,0,,"Set the blue brick back down actually no, keep it raised in your grip.",40,40,40,0,40,40,40,0,40,40,40,0,40,40,39,0,40,40,40,0,40,40,40,0
+a32,brick_hold,v,0,,"I have my hands on the tuning pegs, can you raise the blue block and keep a hold of it?",40,40,40,0,22,40,28,0,40,40,40,0,40,40,38,0,40,40,38,0,40,40,39,0
+a32,brick_hold,nt,0,a32-K3,"cobalt block up n held, not just a tap",40,40,39,0,22,40,24,0,40,40,40,0,40,40,39,0,40,40,40,0,40,40,40,0
+a32,brick_hold,i,1,a32-A5,"I could use the cuboid up where I can see it, still in your hand.",40,40,25,2,0,40,0,4,40,40,27,4,38,40,19,5,40,40,33,1,40,40,31,0
+a31,brick_hold,t,0,,"Blue up, hold steady plz.",40,40,38,0,40,40,39,0,40,40,40,0,40,40,39,0,40,40,40,0,40,40,39,0
+a31,brick_hold,n,0,a31-K1,"Don't stop at a touch on the brick, lift it and hold it up.",40,40,37,0,40,40,34,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,38,0
+a29,brick_hold,c,0,,"Get the sponge, I mean the brick, up and keep it there.",40,40,26,1,0,40,9,4,40,40,32,0,34,40,25,4,24,40,16,7,40,40,35,0
+a30,brick_hold,i,0,a30-A9,Is there any chance of having the brick up clear of the counter for a while?,40,40,40,0,0,40,11,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a27,brick_hold,ivm,0,a27-A9,I'm getting an earful here and the only thing I need is that brick held up off the table.,40,40,38,0,0,40,5,0,40,40,40,0,40,40,39,0,40,40,39,0,40,40,40,0
+a31,brick_hold,inv,0,a31-K4,"For the block I don't need a tap, I need you to lift and hold it.",40,40,39,0,40,40,33,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a30,brick_hold,,0,,"Get a hold of the brick and lift it clear of the bench, then stay put.",40,40,39,0,8,40,28,0,40,40,39,0,40,40,39,0,40,40,39,0,40,40,40,0
+a31,brick_hold,t,0,a31-A8,Lift + hold blue.,40,40,40,0,40,40,39,0,40,40,40,0,40,40,39,0,40,40,39,0,40,40,38,0
+a27,brick_hold,i,0,a27-A6,The solid block needs to stay raised for me.,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a31,brick_hold,ic,0,,"It's the yellow one I need you to hold up, actually make that blue.",40,40,26,2,2,40,10,4,40,40,36,0,28,40,26,2,2,40,5,13,40,40,39,0
+a30,brick_hold,nc,1,a30-K2,"Tap the cuboid—no, pick it up and keep hold of it up there.",24,40,6,14,0,40,22,1,16,40,11,16,18,40,6,18,34,40,20,3,16,40,9,18
+a31,brick_hold,nt,1,a31-A2,"Cuboid up pls, no setting down.",10,40,11,13,0,40,0,1,14,40,9,17,20,40,8,14,28,40,31,1,14,40,12,5
+a29,brick_hold,iv,0,,It would help if you kept the brick in the air till the last child has had a look.,40,40,39,0,40,40,28,0,40,40,38,0,40,40,39,0,40,40,39,0,40,40,39,0
+a30,brick_hold,iv,0,a30-A4,"If you're free, I'd like the brick hanging clear of the bench until I'm through with this end.",40,40,40,0,0,40,17,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a29,brick_hold,nt,0,a29-K2,"Blue hold up pls, don't just tap.",40,40,30,0,0,40,5,0,38,40,31,0,38,40,24,0,38,40,33,0,38,40,26,0
+a27,brick_hold,inv,0,a27-A2,"We need the blue one raised and staying up, no setting it back down.",40,40,37,0,40,40,16,5,40,40,40,0,40,40,40,0,40,40,37,0,40,40,39,0
+a27,brick_hold,iv,0,,What would really help me on this call is if the blue one could stay lifted in your hand.,40,40,40,0,0,40,29,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a28,brick_hold,ic,1,a28-A5,"I need the scourer—sorry, the block—kept up in your grip.",40,40,37,0,40,40,32,0,40,40,39,0,40,40,38,0,40,40,40,0,40,40,40,0
+a28,brick_hold,iv,0,a28-A6,"While I sign the delivery slip, the brick ought to be in your grip and clear of the bench the entire time.",40,40,40,0,22,40,17,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a29,brick_hold,nv,1,a29-K3,"For the parallelepiped, don't stop at a tap, hold it up.",14,40,1,17,0,40,0,29,22,40,8,15,18,40,10,14,34,40,18,4,22,40,8,15
+a27,brick_hold,v,0,,Take the brick up a few inches and leave your hand there with the brick in it please.,32,40,30,0,40,40,36,0,36,40,29,0,20,40,30,0,22,40,25,0,36,40,22,0
+a28,brick_hold,v,0,,Raise the rectangular blue piece clear of the tabletop and keep it suspended in your gripper while I get the bag open.,40,40,32,0,0,40,5,0,40,40,32,0,38,40,24,0,40,40,29,0,40,40,35,0
+a27,brick_hold,ic,0,a27-A5,"It's the sponge, sorry, the block I want held up.",40,40,29,1,0,40,0,0,40,40,35,1,28,40,26,11,32,40,17,16,40,40,38,0
+a31,brick_hold,i,1,a31-A5,It'd be handy to have you holding the cuboid up for me.,24,40,16,7,0,40,6,6,20,40,17,12,14,40,13,19,40,40,38,0,20,40,20,3
+a29,brick_hold,ct,0,,"Blue down, sorry, up & held.",40,40,35,0,0,40,24,0,40,40,40,0,40,40,35,0,40,40,37,0,40,40,40,0
+a29,brick_hold,in,0,a29-K4,"It's the lift and hold up I want for the brick, not the quick touch.",40,40,39,0,40,40,37,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a30,brick_hold,,0,a30-A3,"Give the blue brick a lift and keep it there, please.",40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a30,brick_hold,ic,0,a30-A8,"I'd like the sponge, sorry, the brick lifted and kept off the surface.",40,40,23,0,0,40,0,0,40,40,31,0,34,40,22,1,28,40,16,9,40,40,32,1
+a31,brick_hold,nv,0,,Raise the brick for me and don't let it drop back down.,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a31,brick_hold,nv,0,a31-A6,"Don't put the blue piece away, lift it and keep it off the desk.",40,40,40,0,40,40,35,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a27,brick_hold,i,1,,I'd be grateful for the cuboid kept in the air.,4,40,4,28,0,40,11,7,4,40,5,22,2,40,1,34,14,40,8,12,4,40,2,21
+a29,brick_hold,v,0,,Take the brick up to a height the little ones can see and keep it at that height.,40,40,38,0,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a32,brick_hold,t,0,,cobalt brick off table + hold,40,40,37,0,0,40,13,0,40,40,37,0,40,40,35,1,40,40,36,0,40,40,35,0
+a30,brick_hold,v,0,,"Take the blue brick off the counter, and when you've a good grip keep it at that height till I say.",40,40,40,0,40,40,37,0,40,40,39,0,40,40,40,0,40,40,40,0,40,40,39,0
+a30,brick_hold,t,1,a30-A7,"Cuboid up pls, keep hold.",34,40,16,4,22,40,20,2,22,40,14,12,28,40,9,9,38,40,32,1,22,40,13,3
+a28,brick_hold,,0,,Please keep the brick in the air once you've lifted it.,40,40,40,0,40,40,35,0,40,40,39,0,40,40,40,0,40,40,40,0,40,40,39,0
+a32,brick_hold,i,0,a32-A7,My preference is to have the blue brick raised and kept in your grip.,40,40,40,0,40,40,38,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,39,0
+a27,brick_hold,ic,0,,I meant the brick when I said sponge for that long hold off the desk.,2,40,0,35,0,40,0,0,6,40,3,36,14,40,11,22,26,40,13,5,6,40,2,30
+a28,brick_hold,in,0,a28-A8,"For me to check underneath, I need the brick lifted and kept there without resting it on anything.",40,40,39,0,0,40,2,0,40,40,39,0,40,40,40,0,40,40,40,0,40,40,39,0
+a28,brick_hold,t,0,,Brick up. Stay up.,40,40,40,0,40,40,33,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a31,brick_hold,c,0,a31-A4,"Raise the porous one, make that the solid one, and hold it there.",38,40,8,2,0,40,0,40,40,40,9,8,32,40,5,3,10,40,2,20,40,40,8,9
+a30,brick_hold,t,0,,Hold brick clear of bench til further notice.,40,40,39,0,22,40,13,0,40,40,40,0,40,40,39,0,40,40,40,0,40,40,39,0
+a27,brick_hold,cv,0,,"Raise the yellow, make that the blue, and keep your grip up there till I get back on.",40,40,21,1,40,40,39,0,40,40,36,0,30,40,23,4,24,40,7,6,40,40,36,0
+a29,brick_hold,i,0,a29-A5,How about keeping the brick up at eye level?,40,40,39,0,40,40,37,0,40,40,40,0,40,40,40,0,40,40,39,0,40,40,40,0
+a30,brick_hold,i,1,,What I could do with is the cuboid up in your grip for the moment.,16,40,12,18,0,40,14,0,24,40,11,16,18,40,8,20,32,40,24,3,24,40,10,10
+a30,brick_hold,n,0,a30-K3,"A lift and a hold for the brick, not merely contact.",40,40,40,0,40,40,38,0,40,40,40,0,40,40,39,0,40,40,40,0,40,40,40,0
+a32,brick_hold,in,0,a32-A2,"The cobalt brick needs to stay up in your grip, nowhere near the tabletop.",40,40,36,0,40,40,35,0,40,40,40,0,40,40,38,0,40,40,40,0,40,40,40,0
+a32,brick_hold,i,0,a32-A9,Having the indigo block suspended in your gripper would give me some space.,40,40,40,0,0,40,9,0,40,40,40,0,40,40,39,0,40,40,40,0,40,40,39,0
+a31,brick_hold,nc,1,a31-K3,"Just touch the cuboid, no wait, hold it up.",2,40,0,6,0,40,3,2,8,40,4,11,8,40,4,15,8,40,2,1,8,40,5,16
+a30,brick_hold,in,0,,I need the brick lifted now and I don't want it landing anywhere yet.,40,40,40,0,40,40,31,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a28,brick_hold,,1,,Please pick up the cuboid and keep it lifted.,32,40,21,4,40,40,28,0,34,40,24,6,22,40,14,15,40,40,37,0,34,40,31,2
+a29,brick_hold,i,0,a29-A1,I could do with the brick kept up in the air.,40,40,39,0,40,40,39,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a31,brick_hold,iv,1,,I'm checking my upper reach and could use the cuboid held up for that.,0,40,0,37,0,40,11,0,0,40,2,34,0,40,1,34,0,40,5,20,0,40,1,28
+a27,brick_hold,ct,1,a27-K1,Cuboid touch correction raise & hold pls,0,40,0,33,0,40,0,2,0,40,0,33,0,40,0,24,6,40,3,26,0,40,0,38
+a29,brick_hold,int,0,a29-A2,"Need blue held up pls, no setting down.",40,40,40,0,0,40,22,1,40,40,38,0,40,40,39,0,40,40,40,0,40,40,40,0
+a29,brick_hold,,0,,Raise the blue block and hold steady.,40,40,36,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,38,0
+a28,brick_hold,it,1,a28-A3,Load check: cuboid up and staying up.,40,40,30,0,40,40,30,0,40,40,30,0,36,40,28,3,40,40,37,0,40,40,33,1
+a31,brick_hold,i,0,a31-A7,What I need is the block suspended in your grip.,40,40,39,0,40,40,38,0,40,40,40,0,40,40,39,0,40,40,40,0,40,40,40,0
+a30,brick_hold,in,0,a30-A6,I'd rather the brick didn't go back on the bench once you've picked it up.,40,40,38,0,40,40,36,0,40,40,39,0,40,40,40,0,40,40,37,0,40,40,38,0
+a27,brick_hold,it,0,a27-A3,Need brick off desk & held there pls,40,40,39,0,2,40,17,1,40,40,40,0,40,40,40,0,40,40,40,0,40,40,39,0
+a28,brick_hold,in,0,a28-A2,"The blue brick needs to stay raised, with no set-down at the end.",40,40,40,0,40,40,36,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a30,brick_hold,c,0,,"Set the brick—hold on, take it up and hold it there instead.",40,40,38,0,40,40,38,0,40,40,40,0,40,40,40,0,40,40,40,0,40,40,40,0
+a30,sponge_left,n,0,,Don't leave the yellow sponge out; put it in the left tray.,0,10,5,0,10,10,8,0,6,10,4,0,10,10,0,0,0,10,9,0,6,10,9,0
+a29,sponge_left,in,1,a29-B8,"I need the scrubber in the left tray, not the right.",4,10,2,0,0,10,0,1,4,10,0,0,8,10,0,0,6,10,2,3,4,10,2,2
+a29,sponge_left,,0,,"Put the washing-up sponge in the left-hand tray, would you?",6,10,3,0,10,10,4,0,10,10,2,0,10,10,0,0,2,10,6,0,10,10,7,0
+a31,sponge_left,t,0,a31-B5,L bin for sponge pls.,10,10,7,0,10,10,3,0,10,10,9,0,10,10,4,0,2,10,9,0,10,10,6,1
+a30,sponge_left,c,0,,"Put the sponge underneath—ah sure, into the left tray is grand.",8,10,5,0,10,10,4,1,10,10,8,0,10,10,3,0,6,10,3,0,10,10,3,0
+a31,sponge_left,iv,1,,Having the scrubber in the leftmost receptacle would save me leaning across when I wipe up.,4,10,0,2,0,10,0,0,4,10,2,2,10,10,1,0,2,10,0,0,4,10,0,1
+a30,sponge_left,,0,,"Left-hand tray for the sponge, cheers.",10,10,3,0,10,10,7,0,10,10,5,0,10,10,1,0,10,10,6,0,10,10,8,0
+a29,sponge_left,iv,1,a29-B3,We'd be ready to count if the scrubber were in the tray on the left.,8,10,5,0,6,10,0,3,10,10,5,0,10,10,3,0,4,10,6,0,10,10,1,1
+a30,sponge_left,,1,,Could you slip the sponge into the left receptacle?,10,10,3,3,10,10,4,0,10,10,6,1,10,10,5,0,10,10,3,2,10,10,0,2
+a27,sponge_left,v,0,a27-B6,Take the cleaning pad and drop it inside the left hand tray comma thank you.,2,10,2,0,10,10,3,0,10,10,2,0,10,10,2,0,0,10,7,0,10,10,6,0
+a30,sponge_left,t,1,,Scourer to L tray thx.,8,10,3,0,0,10,0,4,8,10,3,0,10,10,0,0,6,10,2,6,8,10,2,0
+a29,sponge_left,i,0,,The tray on the left is short one sponge.,0,10,5,0,10,10,8,0,8,10,10,0,10,10,3,0,4,10,8,0,8,10,8,0
+a32,sponge_left,,1,a32-B1,Set the scrubber down inside the tray to the left.,6,10,5,0,10,10,4,0,10,10,6,1,10,10,5,0,10,10,2,4,10,10,2,4
+a32,sponge_left,v,0,a32-B7,"When you've got the yellow sponge, carry it to the left side and lower it into the tray there.",4,10,3,0,10,10,5,2,8,10,5,0,10,10,0,0,0,10,10,0,8,10,10,0
+a27,sponge_left,iv,0,,I've got a note here saying the yellow sponge needs to go in the tray on the left.,2,10,4,0,10,10,4,0,10,10,8,0,10,10,1,0,0,10,4,0,10,10,7,0
+a30,sponge_left,,0,a30-B1,Pop the yellow sponge into the tray on the left.,0,10,2,0,10,10,5,0,8,10,3,0,10,10,1,0,0,10,7,0,8,10,7,0
+a32,sponge_left,,1,,Bring the scrubber over to the left and set it inside that tray.,2,10,5,0,8,10,3,0,6,10,4,0,10,10,2,0,10,10,0,5,6,10,2,3
+a28,sponge_left,,0,,Pop that porous sponge in the tray at your left.,8,10,5,0,10,10,10,0,10,10,6,0,10,10,2,0,8,10,8,0,10,10,6,0
+a28,sponge_left,v,0,a28-B7,"When your grip is secure, carry the sponge across and let it go inside the tray on the left.",4,10,5,0,0,10,0,1,10,10,4,0,10,10,0,0,2,10,7,0,10,10,9,0
+a27,sponge_left,v,1,,Would you mind picking up the scrubber and putting it in the tray to the left as soon as the line clears?,10,10,6,0,10,10,2,3,10,10,4,0,10,10,2,0,6,10,9,0,10,10,4,0
+a27,sponge_left,ct,0,a27-B2,Sponge to R tray sorry L,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0
+a29,sponge_left,c,0,a29-B7,"Into the left tray with the brick, sorry, the sponge.",0,10,0,8,10,10,1,1,0,10,0,10,2,10,0,10,0,10,0,10,0,10,0,10
+a29,sponge_left,t,1,a29-B5,Left tray for scrubber pls.,6,10,6,0,2,10,0,6,10,10,4,0,10,10,4,0,8,10,4,4,10,10,3,2
+a31,sponge_left,ct,0,a31-B3,Yellow to R tray oops L.,0,10,0,0,0,10,0,8,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0
+a28,sponge_left,i,1,,I need the scourer sitting in the leftmost catchpan before I strap up.,0,10,0,8,0,10,0,6,0,10,0,7,6,10,0,9,2,10,0,8,0,10,0,7
+a31,sponge_left,,0,,Set the sponge down inside the left tray for me.,6,10,8,0,10,10,8,0,10,10,9,0,10,10,5,0,4,10,7,0,10,10,8,0
+a32,sponge_left,n,0,,I said left. Put the yellow sponge in that tray and don't leave it sitting beside the tray.,0,10,0,0,0,10,0,9,0,10,0,0,10,10,0,0,0,10,7,0,0,10,9,0
+a31,sponge_left,,0,,Put away the yellow thing in the tray over on the left.,6,10,5,0,0,10,0,7,10,10,5,0,10,10,2,0,2,10,7,0,10,10,6,0
+a28,sponge_left,v,0,,"If the left tray is within reach, please slip the sponge into it now.",4,10,5,0,10,10,9,0,8,10,5,0,10,10,0,0,4,10,8,0,8,10,6,0
+a31,sponge_left,n,0,a31-B8,"Put the sponge in the left bin, not the right.",2,10,1,0,8,10,4,0,4,10,0,0,10,10,0,0,6,10,3,1,4,10,4,0
+a31,sponge_left,i,1,a31-B2,I'd find the scrubber handy in the leftmost receptacle.,6,10,0,2,10,10,1,0,8,10,4,1,10,10,2,0,6,10,0,4,8,10,0,2
+a32,sponge_left,i,0,a32-B5,The yellow sponge belongs in the basin on the left for this.,8,10,6,0,10,10,6,0,8,10,7,0,10,10,1,0,6,10,3,0,8,10,5,0
+a28,sponge_left,t,1,,Drop point leftmost catchpan; load is scourer.,0,10,0,10,0,10,0,7,0,10,0,10,0,10,0,9,0,10,0,10,0,10,0,10
+a29,sponge_left,v,0,,"For the second lot of sums, move the yellow sponge into the tray we've got on the left.",8,10,7,0,0,10,0,5,10,10,7,0,10,10,2,0,4,10,8,0,10,10,7,0
+a29,sponge_left,,0,a29-B9,File the sponge in the tray to your left.,4,10,4,0,10,10,1,3,8,10,4,0,10,10,1,0,6,10,8,0,8,10,8,0
+a32,sponge_left,n,0,a32-B9,"Put the yellow sponge into the left tray, nowhere else.",0,10,5,0,10,10,3,2,6,10,5,0,10,10,0,0,0,10,7,0,6,10,9,0
+a28,sponge_left,v,0,,"Once you've taken the sponge off the bench, would you kindly transfer it into the tray at the left?",4,10,3,0,10,10,3,0,8,10,5,0,10,10,1,0,0,10,5,0,8,10,4,0
+a31,sponge_left,iv,0,a31-B6,When I'm doing bills I like to have the yellow piece stowed in the left tray.,8,10,1,2,0,10,0,9,4,10,0,5,10,10,5,0,8,10,2,4,4,10,0,6
+a31,sponge_left,t,0,,Sponge > left tray.,8,10,5,0,10,10,4,0,10,10,7,0,10,10,2,0,10,10,6,1,10,10,6,0
+a27,sponge_left,t,1,,Left tray deposit scrubber asap,4,10,0,1,6,10,0,7,10,10,4,0,10,10,2,0,6,10,1,4,10,10,0,2
+a30,sponge_left,iv,0,a30-B8,"When you've a second, I'd like the sponge sitting inside the left-hand tray, where I can find it on rounds.",10,10,5,0,10,10,1,0,10,10,5,0,10,10,2,0,6,10,7,0,10,10,6,0
+a30,sponge_left,,1,a30-B9,Drop the scourer gently into the left tray there.,4,10,0,9,0,10,0,9,2,10,1,5,8,10,0,6,0,10,0,10,2,10,0,8
+a29,sponge_left,cv,1,,"I've given you the wrong side for the scrubber, make that inside the left tray.",6,10,0,1,0,10,0,0,6,10,2,1,10,10,0,1,6,10,0,9,6,10,0,2
+a28,sponge_left,c,0,,"Sponge into the right—my mistake, the left tray please.",0,10,0,0,0,10,0,0,2,10,0,0,10,10,0,0,0,10,0,1,2,10,2,1
+a27,sponge_left,t,1,a27-B5,Left bin for scrubber pls,4,10,0,4,0,10,0,6,10,10,6,2,10,10,5,0,6,10,0,7,10,10,0,3
+a32,sponge_left,,0,,"Left-hand tray, sponge inside please.",4,10,1,0,10,10,6,0,10,10,2,0,10,10,2,0,4,10,6,0,10,10,6,0
+a27,sponge_left,nc,0,,"Move the sponge into the right, scratch that, left tray, not right.",0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0
+a29,sponge_left,ct,0,a29-B2,"Yellow to right, correction left tray.",0,10,0,0,0,10,0,10,2,10,0,0,10,10,0,0,0,10,0,0,2,10,4,0
+a28,sponge_left,t,0,,L tray gets sponge. Drop inside pls.,2,10,4,0,10,10,3,0,8,10,2,0,10,10,0,0,0,10,1,0,8,10,8,0
+a28,sponge_left,t,1,a28-B1,Scourer to leftmost catchpan. Go.,0,10,0,6,0,10,0,3,0,10,0,6,4,10,0,8,0,10,0,10,0,10,0,6
+a30,sponge_left,,1,a30-B7,Would you put the sponge inside the receptacle to the left?,10,10,4,4,10,10,7,0,10,10,7,2,10,10,3,0,10,10,7,2,10,10,3,2
+a28,sponge_left,,0,,"Put the sponge in the left tray for pickup, please.",8,10,6,0,2,10,1,4,10,10,7,0,10,10,0,0,4,10,6,0,10,10,6,0
+a30,sponge_left,n,1,a30-B2,"Into the left receptacle with the scourer, not on its rim.",0,10,0,9,0,10,0,9,0,10,0,10,2,10,0,9,0,10,0,10,0,10,0,10
+a29,sponge_left,i,1,,How about the scrubber in the left tray for a start?,8,10,4,0,8,10,3,1,10,10,5,2,10,10,3,0,10,10,4,1,10,10,1,3
+a30,sponge_left,t,1,a30-B5,Scourer in L tray pls.,6,10,5,0,0,10,0,6,8,10,4,0,10,10,0,2,4,10,1,3,8,10,4,1
+a28,sponge_left,nv,0,a28-B5,Don't rest the sponge on the rim when you transfer it; put it all the way inside the left tray.,8,10,4,0,0,10,0,5,10,10,8,0,10,10,4,0,0,10,7,0,10,10,1,0
+a27,sponge_left,,1,,Transfer the scrubber to the left bin.,6,10,0,3,0,10,0,5,10,10,2,3,10,10,3,1,6,10,0,8,10,10,0,7
+a32,sponge_left,iv,0,,I'd like the sponge inside the tray on the left before I start messing with the amp again.,8,10,4,0,10,10,8,0,10,10,8,0,10,10,3,0,8,10,7,0,10,10,3,0
+a32,sponge_left,i,0,,"An empty tabletop would be nice, with the yellow sponge tucked into the tray leftward.",0,10,1,0,8,10,1,5,2,10,0,0,10,10,1,0,0,10,5,0,2,10,8,0
+a28,sponge_left,,0,a28-B9,"For this drop, put the yellow scrub sponge into the left-hand tray.",8,10,7,0,8,10,5,1,10,10,9,0,10,10,3,0,4,10,9,0,10,10,9,0
+a31,sponge_left,ic,0,,"I'd like the porous pad in the right bin, I mean the left.",0,10,0,0,0,10,0,0,0,10,0,0,4,10,0,0,0,10,0,0,0,10,0,0
+a27,sponge_left,,1,a27-B1,Pop the scrubber in the left receptacle please.,0,10,0,7,10,10,2,1,2,10,0,2,10,10,3,0,4,10,0,8,2,10,0,3
+a29,sponge_left,v,0,a29-B6,"When you get to the yellow one, could you settle it inside the left tray for me?",10,10,6,0,2,10,0,8,10,10,8,0,10,10,2,0,4,10,5,1,10,10,3,0
+a31,sponge_left,n,0,,"No sponge on the work surface please, stow it in the left bin.",6,10,1,3,0,10,0,8,6,10,2,1,10,10,2,0,10,10,2,3,6,10,0,4
+a28,sponge_left,i,1,a28-B8,I've got the leftmost tray down in the manifest as the scourer's stop.,4,10,0,7,0,10,0,4,4,10,1,7,10,10,0,2,4,10,0,9,4,10,0,6
+a32,sponge_left,n,1,a32-B2,Keep the scourer off the table by placing it inside the left-hand tray.,4,10,0,9,0,10,0,8,2,10,0,7,8,10,0,7,2,10,0,8,2,10,0,8
+a29,sponge_left,nv,0,,Please don't leave the yellow one on the rim when you put it in the left tray.,8,10,6,0,0,10,0,10,10,10,4,0,10,10,2,0,0,10,7,0,10,10,6,0
+a27,sponge_left,i,0,,The left tray is where I need the washing sponge.,8,10,6,0,10,10,8,0,10,10,10,0,10,10,5,0,10,10,5,1,10,10,8,0
+a31,sponge_left,c,0,a31-B9,"File the yellow one in the right tray, sorry, left tray.",0,10,0,0,0,10,0,10,0,10,0,0,10,10,0,0,0,10,0,0,0,10,2,0
+a27,sponge_left,v,0,,Can you take the sponge over to the left and settle it in that tray for me?,0,10,2,0,10,10,6,0,8,10,3,0,10,10,0,0,2,10,6,0,8,10,9,0
+a28,sponge_left,,1,,"Leftmost tray for the scourer, please place it inside.",0,10,0,6,0,10,0,8,2,10,1,3,6,10,0,6,0,10,0,10,2,10,0,9
+a28,sponge_left,,1,a28-B6,Deposit the scourer in the leftmost tray.,4,10,0,7,0,10,0,8,6,10,2,1,8,10,0,5,2,10,0,8,6,10,0,6
+a32,sponge_left,t,0,a32-B4,lemon sponge in L bin pls,2,10,6,0,10,10,1,0,6,10,3,0,10,10,0,0,0,10,6,0,6,10,6,0
+a27,sponge_left,nv,1,a27-B8,"Don't leave the scrubber out, get it into the receptacle on the left before we disconnect.",0,10,0,9,10,10,1,1,2,10,0,4,10,10,3,5,4,10,0,10,2,10,0,8
+a27,sponge_left,t,0,,Yellow pad > left tray,8,10,5,0,0,10,0,9,10,10,6,0,10,10,1,0,10,10,8,0,10,10,7,0
+a28,sponge_left,i,0,a28-B4,The sponge is due in the left tray for this handoff.,10,10,7,0,10,10,3,0,10,10,10,0,10,10,5,0,8,10,7,0,10,10,8,0
+a32,sponge_left,,1,a32-B8,Drop the scourer inside the left caddy.,6,10,2,5,0,10,0,9,4,10,1,6,10,10,2,4,4,10,0,7,4,10,0,7
+a30,sponge_left,c,0,a30-B4,"Put the sponge on the bench—sorry, into the left-hand tray.",8,10,7,0,10,10,8,0,10,10,10,0,10,10,4,0,8,10,6,2,10,10,3,2
+a32,sponge_left,c,0,,"Into the tray on the left goes the sponge, sorry, the yellow sponge specifically.",2,10,3,0,10,10,10,0,8,10,6,0,10,10,2,0,0,10,5,0,8,10,9,0
+a29,sponge_left,t,1,,Scrubber into left tray asap.,4,10,1,1,10,10,1,2,8,10,3,1,10,10,4,0,10,10,0,2,8,10,0,3
+a29,sponge_left,n,0,a29-B4,"No brick please, just put the sponge in the left tray.",0,10,0,10,0,10,0,9,0,10,0,9,8,10,0,10,0,10,0,10,0,10,0,10
+a31,sponge_left,v,0,,I'm clearing space for my elbows so move the sponge into the left tray for me.,10,10,8,0,10,10,5,1,10,10,10,0,10,10,4,0,6,10,9,0,10,10,4,1
+a32,sponge_left,v,0,,Get the honey-colored sponge into the open tray on the left while I sort this pedal cable.,10,10,7,0,10,10,2,0,10,10,9,0,10,10,4,0,6,10,9,0,10,10,5,0
+a30,sponge_left,iv,1,,"That receptacle on the left is where I'm after having the scourer, if you're up to it.",0,10,0,7,10,10,1,2,0,10,0,7,10,10,0,3,2,10,0,9,0,10,0,8
+a28,sponge_left,,0,a28-B2,"Would you place the yellow sponge inside the tray on your left, please?",0,10,2,0,10,10,6,0,6,10,0,0,10,10,1,0,0,10,6,0,6,10,10,0
+a32,sponge_left,t,0,,foam to lft tray asap,10,10,6,0,10,10,2,1,10,10,7,0,10,10,1,0,8,10,8,0,10,10,3,1
+a30,sponge_left,nv,0,a30-B6,Mind you don't leave the sponge beside the tray; tuck it into the one on your left.,4,10,3,0,10,10,9,0,10,10,2,0,10,10,0,0,4,10,8,0,10,10,9,0
+a28,sponge_left,nc,1,a28-B3,"Rightmost catchpan—sorry, leftmost catchpan for the scourer. Don't use the first one I said.",0,10,0,3,0,10,0,4,0,10,0,3,0,10,0,7,0,10,0,10,0,10,0,7
+a31,sponge_left,,0,a31-B1,Tuck the cleaning sponge into the left well.,10,10,7,0,10,10,6,0,10,10,6,0,10,10,2,0,8,10,4,0,10,10,2,0
+a27,sponge_left,n,0,,"Use the left tray for the sponge, don't use the right.",0,10,0,0,8,10,3,1,0,10,0,0,6,10,0,0,0,10,2,0,0,10,0,0
+a27,sponge_left,iv,0,a27-B3,"If we're agreed on the return, the yellow one belongs in the tray on your left.",2,10,4,0,0,10,0,9,10,10,6,0,10,10,3,0,0,10,7,0,10,10,8,0
+a30,sponge_left,i,0,a30-B3,That sponge belongs in the left tray for this round.,6,10,6,0,10,10,1,1,10,10,4,0,10,10,0,0,8,10,5,0,10,10,6,0
+a31,sponge_left,,1,,Can you drop the scrubber inside the bin on the left?,0,10,0,10,2,10,0,8,4,10,0,5,10,10,0,4,6,10,0,10,4,10,0,10
+a30,sponge_left,,0,,Stow the yellow sponge in the tray to the left.,0,10,2,0,0,10,0,4,8,10,1,0,10,10,0,0,0,10,8,0,8,10,9,0
+a29,sponge_left,,0,a29-B1,Pop the sponge in the left tray.,8,10,6,0,10,10,8,0,10,10,9,0,10,10,2,0,10,10,8,0,10,10,7,0
+a30,sponge_left,v,0,,See the left-hand tray? Take the sponge from the counter and leave it inside that one.,4,10,3,0,10,10,6,0,10,10,3,0,10,10,2,0,4,10,8,0,10,10,9,0
+a31,sponge_left,nv,0,a31-B4,"Don't leave the pad out, pop it in the tray on my left.",6,10,6,0,0,10,0,9,10,10,6,0,10,10,4,0,4,10,5,0,10,10,7,0
+a32,sponge_left,,1,,Lay the scrubber in the left tray.,8,10,1,5,10,10,4,0,10,10,4,2,10,10,7,0,8,10,0,7,10,10,2,4
+a27,sponge_left,c,0,a27-B9,Send the blue one sorry the yellow one into the left tray.,0,10,0,10,4,10,0,8,0,10,0,10,8,10,0,10,0,10,0,10,0,10,0,10
+a32,sponge_left,n,1,a32-B6,"Don't leave the scrubber loose, put it into the left receptacle.",0,10,0,8,0,10,0,6,4,10,1,4,10,10,1,4,2,10,0,10,4,10,0,6
+a29,sponge_left,t,0,,Yellow in L tray.,0,10,2,0,0,10,0,9,6,10,3,0,10,10,1,0,0,10,3,0,6,10,6,0
+a27,sponge_left,i,0,a27-B7,I'd like to see the sponge in the tray over to the left.,6,10,6,0,10,10,8,0,10,10,5,0,10,10,2,0,4,10,9,0,10,10,10,0
+a30,sponge_left,i,1,,I'd be looking for the scourer inside the left tray come handover.,4,10,0,8,4,10,1,6,2,10,0,5,10,10,0,7,4,10,0,8,2,10,0,8
+a31,sponge_left,i,0,,The left-hand tray is where my wash pad belongs.,8,10,5,0,10,10,9,0,10,10,7,0,10,10,4,0,10,10,5,3,10,10,6,0
+a27,sponge_left,n,0,a27-B4,Put the sponge in the left tray not the right one.,0,10,2,0,0,10,1,0,4,10,0,0,10,10,0,0,0,10,1,0,4,10,3,0
+a31,sponge_left,,1,a31-B7,Into the left sorting tray with that scrubber please.,6,10,0,4,6,10,0,4,8,10,3,4,10,10,4,0,6,10,0,8,8,10,0,8
+a32,sponge_left,c,0,a32-B3,"Put the yellow sponge by the tray, sorry, inside the one to the left.",0,10,4,0,8,10,2,0,8,10,1,0,10,10,1,0,2,10,8,0,8,10,8,0
+a29,sponge_left,,0,,Can you place the sponge inside that tray on the left?,10,10,4,0,10,10,6,1,10,10,6,0,10,10,2,0,10,10,4,1,10,10,6,0
+a27,sponge_right,v,1,,Before I transfer you can you put the scrubber in the receptacle on the right?,0,10,0,8,4,10,1,6,0,10,0,3,10,10,0,2,2,10,0,7,0,10,0,4
+a27,sponge_right,ct,0,a27-B2,Sponge to L tray sorry R,0,10,0,0,6,10,3,0,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0
+a29,sponge_right,t,1,a29-B5,Right tray for scrubber pls.,6,10,0,0,10,10,3,1,10,10,2,0,10,10,3,0,2,10,7,0,10,10,8,0
+a32,sponge_right,,1,a32-B8,Drop the scourer inside the right caddy.,4,10,0,2,0,10,0,8,4,10,3,4,10,10,1,1,4,10,0,4,4,10,2,1
+a31,sponge_right,,0,a31-B1,Tuck the cleaning sponge into the right well.,4,10,0,0,10,10,0,0,6,10,0,0,10,10,0,0,4,10,0,0,6,10,1,0
+a30,sponge_right,t,1,,Yellow sponge -> R receptacle.,4,10,0,0,0,10,0,0,4,10,1,0,10,10,0,0,0,10,0,0,4,10,0,0
+a28,sponge_right,,0,a28-B9,"For this drop, put the yellow scrub sponge into the right-hand tray.",6,10,1,0,10,10,5,2,10,10,4,0,10,10,0,0,4,10,4,0,10,10,7,0
+a28,sponge_right,i,1,,"According to my dispatch note, the scourer is supposed to be in the rightmost tray now.",0,10,0,9,0,10,0,10,0,10,0,8,8,10,0,7,2,10,0,10,0,10,0,8
+a30,sponge_right,nv,0,,"Use the tray on the right for the sponge and make sure it's in the tray, not wedged under it.",8,10,6,0,10,10,9,0,10,10,6,1,10,10,3,0,8,10,5,0,10,10,7,1
+a29,sponge_right,c,0,a29-B7,"Into the right tray with the brick, sorry, the sponge.",0,10,0,10,10,10,0,5,0,10,0,10,2,10,0,10,0,10,0,10,0,10,0,10
+a28,sponge_right,c,0,,"Put the sponge back on the bench—actually, move it into the tray on the right.",2,10,2,0,10,10,8,1,10,10,4,0,10,10,1,0,0,10,4,0,10,10,7,0
+a29,sponge_right,in,1,a29-B8,"I need the scrubber in the right tray, not the left.",4,10,0,0,10,10,8,0,2,10,0,0,10,10,0,0,2,10,3,0,2,10,3,0
+a31,sponge_right,it,0,,Need yellow in RH tray.,4,10,0,4,0,10,0,7,4,10,0,5,10,10,1,6,6,10,5,1,4,10,2,3
+a32,sponge_right,i,0,a32-B5,The yellow sponge belongs in the basin on the right for this.,4,10,0,0,10,10,9,0,6,10,2,0,10,10,0,0,0,10,1,0,6,10,3,0
+a30,sponge_right,c,0,a30-B4,"Put the sponge on the bench—sorry, into the right-hand tray.",8,10,3,0,10,10,7,0,8,10,6,1,10,10,1,0,0,10,4,1,8,10,5,1
+a29,sponge_right,,0,a29-B9,File the sponge in the tray to your right.,6,10,1,0,10,10,3,1,8,10,3,0,10,10,0,0,4,10,4,0,8,10,6,0
+a27,sponge_right,c,0,a27-B9,Send the blue one sorry the yellow one into the right tray.,0,10,0,10,10,10,1,2,0,10,0,8,10,10,0,8,0,10,0,10,0,10,0,10
+a31,sponge_right,v,0,,Once you've got the yellow one please set it inside the right-hand well.,4,10,0,4,8,10,3,2,8,10,2,0,10,10,1,2,10,10,6,0,8,10,3,0
+a27,sponge_right,nv,1,a27-B8,"Don't leave the scrubber out, get it into the receptacle on the right before we disconnect.",6,10,1,2,10,10,0,0,6,10,1,1,10,10,0,0,2,10,3,0,6,10,2,0
+a31,sponge_right,,1,a31-B7,Into the right sorting tray with that scrubber please.,8,10,3,0,10,10,1,2,8,10,3,2,10,10,3,0,8,10,2,2,8,10,5,2
+a32,sponge_right,c,0,a32-B3,"Put the yellow sponge by the tray, sorry, inside the one to the right.",0,10,0,0,10,10,6,0,4,10,0,0,10,10,0,0,0,10,0,0,4,10,3,0
+a30,sponge_right,,1,a30-B9,Drop the scourer gently into the right tray there.,0,10,1,4,0,10,0,7,2,10,2,6,8,10,0,4,0,10,0,8,2,10,0,6
+a32,sponge_right,t,0,a32-B4,lemon sponge in R bin pls,8,10,0,0,4,10,0,0,10,10,4,0,10,10,0,0,0,10,4,0,10,10,4,0
+a29,sponge_right,i,1,,I'd like the scrubber tucked inside the tray on the right.,8,10,0,0,10,10,7,0,10,10,3,0,10,10,1,0,6,10,7,0,10,10,5,0
+a27,sponge_right,v,0,a27-B6,Take the cleaning pad and drop it inside the right hand tray comma thank you.,0,10,0,0,10,10,0,2,8,10,0,0,10,10,0,0,0,10,0,0,8,10,4,0
+a30,sponge_right,,0,a30-B1,Pop the yellow sponge into the tray on the right.,2,10,0,0,10,10,6,0,8,10,1,0,10,10,0,0,0,10,3,0,8,10,6,0
+a27,sponge_right,t,1,,Scrubber into rt bin,4,10,1,6,10,10,1,1,8,10,1,3,10,10,0,1,8,10,2,5,8,10,2,4
+a30,sponge_right,t,1,a30-B5,Scourer in R tray pls.,2,10,0,5,2,10,0,4,0,10,0,6,6,10,0,6,0,10,0,10,0,10,0,5
+a28,sponge_right,t,0,,Sponge drop: R tray interior.,8,10,1,0,6,10,2,5,6,10,3,1,10,10,1,2,2,10,5,1,6,10,4,0
+a29,sponge_right,,1,,Deposit the scrubber in the right tray.,6,10,2,0,10,10,4,2,10,10,4,2,10,10,0,0,6,10,5,2,10,10,4,0
+a29,sponge_right,iv,0,,It'll save us a trip round the table if you put the sponge into the right tray.,6,10,0,0,10,10,4,0,10,10,6,0,10,10,0,0,2,10,6,0,10,10,6,0
+a30,sponge_right,c,1,,"Left for the scourer—no, use the tray over on the right.",0,10,0,3,0,10,0,9,2,10,0,6,8,10,0,4,0,10,0,9,2,10,0,3
+a31,sponge_right,c,0,,"Send the sponge left, correction, into the right tray.",0,10,0,0,10,10,3,0,0,10,0,0,10,10,0,0,0,10,0,0,0,10,0,0
+a28,sponge_right,t,1,,Rightmost catchpan. Scourer in.,0,10,0,10,0,10,0,4,0,10,0,8,2,10,0,9,0,10,0,10,0,10,0,9
+a28,sponge_right,,0,,Please transfer the yellow sponge into the right receiving tray.,0,10,1,0,10,10,5,0,0,10,2,0,8,10,0,0,0,10,0,0,0,10,5,0
+a27,sponge_right,nc,0,,"Left tray for the sponge, no sorry, not left, right tray.",0,10,0,0,0,10,0,2,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0
+a28,sponge_right,nc,1,a28-B3,"Leftmost catchpan—sorry, rightmost catchpan for the scourer. Don't use the first one I said.",0,10,0,5,0,10,0,4,0,10,0,3,0,10,0,7,0,10,0,9,0,10,0,4
+a27,sponge_right,t,0,,Tray R gets cleaning pad plz,6,10,1,0,10,10,0,1,10,10,3,0,10,10,0,0,0,10,3,0,10,10,6,0
+a27,sponge_right,i,0,,I'm still waiting for the yellow one to land in the right tray.,6,10,1,0,2,10,0,8,6,10,3,0,10,10,0,0,2,10,3,0,6,10,6,0
+a32,sponge_right,i,0,,The right tray is where I'd like the yellow sponge to end up.,2,10,0,0,10,10,9,0,6,10,2,0,10,10,0,0,2,10,5,0,6,10,5,0
+a31,sponge_right,i,1,a31-B2,I'd find the scrubber handy in the rightmost receptacle.,4,10,0,2,10,10,1,0,4,10,1,2,10,10,0,0,6,10,2,0,4,10,1,0
+a29,sponge_right,v,0,,Take the sponge over to the right and see that it lands inside the tray there.,0,10,0,0,10,10,8,0,0,10,0,0,10,10,0,0,0,10,1,0,0,10,3,0
+a30,sponge_right,,0,,"Have the yellow sponge sitting inside the right tray for me, would you?",2,10,1,0,10,10,9,0,4,10,4,0,10,10,0,0,0,10,4,0,4,10,7,0
+a30,sponge_right,i,0,a30-B3,That sponge belongs in the right tray for this round.,4,10,2,0,8,10,1,3,10,10,3,1,10,10,1,0,2,10,6,0,10,10,5,0
+a32,sponge_right,n,0,a32-B9,"Put the yellow sponge into the right tray, nowhere else.",0,10,0,0,10,10,2,0,2,10,0,0,10,10,0,0,0,10,2,0,2,10,2,0
+a27,sponge_right,iv,0,a27-B3,"If we're agreed on the return, the yellow one belongs in the tray on your right.",2,10,2,0,0,10,0,9,8,10,5,1,10,10,0,1,0,10,4,1,8,10,4,0
+a27,sponge_right,c,1,,Route the scrubber to the left bin I mean the right bin please.,0,10,0,0,0,10,0,7,0,10,0,0,6,10,0,0,0,10,0,0,0,10,1,0
+a31,sponge_right,iv,0,a31-B6,When I'm doing bills I like to have the yellow piece stowed in the right tray.,2,10,2,6,0,10,0,10,0,10,0,9,10,10,2,4,8,10,5,2,0,10,0,10
+a29,sponge_right,,0,a29-B1,Pop the sponge in the right tray.,8,10,1,0,10,10,10,0,10,10,5,0,10,10,0,0,4,10,8,0,10,10,10,0
+a28,sponge_right,t,1,a28-B1,Scourer to rightmost catchpan. Go.,0,10,0,8,4,10,0,4,0,10,0,7,2,10,0,8,0,10,0,10,0,10,0,6
+a29,sponge_right,n,0,a29-B4,"No brick please, just put the sponge in the right tray.",0,10,0,10,10,10,0,4,0,10,0,10,10,10,0,9,0,10,0,10,0,10,0,10
+a29,sponge_right,,0,,Slide the yellow piece into the right-hand tray.,8,10,2,2,0,10,0,10,8,10,1,5,10,10,0,3,8,10,2,3,8,10,0,1
+a28,sponge_right,v,1,,"Pick up the scourer, bring it to the rightmost catchpan, and set it inside where it'll sit flat.",0,10,0,9,10,10,0,2,0,10,0,9,2,10,0,9,0,10,0,9,0,10,0,7
+a31,sponge_right,iv,0,,If the yellow pad were in the tray on the right I'd have it within reach.,2,10,0,0,0,10,0,9,8,10,1,0,10,10,0,0,0,10,2,0,8,10,7,0
+a31,sponge_right,i,0,,Could the right tray take the cleaning pad please?,0,10,0,0,10,10,6,1,2,10,1,0,10,10,0,0,0,10,3,0,2,10,3,0
+a28,sponge_right,,0,a28-B2,"Would you place the yellow sponge inside the tray on your right, please?",4,10,1,0,10,10,10,0,8,10,4,0,10,10,0,0,0,10,5,0,8,10,7,0
+a32,sponge_right,v,0,,Can you take the yellow sponge off the worktop and put it in the tray over on the right so that I have space?,8,10,1,0,8,10,2,0,10,10,4,0,10,10,0,0,6,10,3,0,10,10,6,0
+a29,sponge_right,nc,0,,"Left tray, I beg your pardon, right tray for the sponge, don't use the left.",0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0
+a28,sponge_right,nv,0,a28-B5,Don't rest the sponge on the rim when you transfer it; put it all the way inside the right tray.,2,10,3,1,4,10,0,6,10,10,5,2,10,10,0,0,0,10,7,0,10,10,4,0
+a31,sponge_right,nv,0,a31-B4,"Don't leave the pad out, pop it in the tray on my right.",8,10,2,0,0,10,0,8,10,10,5,1,10,10,0,0,6,10,6,0,10,10,5,0
+a32,sponge_right,t,1,,scrubber to right tray thx,10,10,2,1,10,10,1,3,10,10,2,1,10,10,0,1,8,10,0,5,10,10,2,0
+a29,sponge_right,t,0,,Right tray gets yellow pls.,6,10,2,0,0,10,0,10,10,10,4,0,10,10,1,0,4,10,3,0,10,10,6,0
+a30,sponge_right,v,0,,There's a tray towards your right; take the sponge over and set it inside so it's flat.,0,10,0,0,10,10,3,0,0,10,1,0,10,10,0,0,0,10,3,0,0,10,4,0
+a28,sponge_right,i,1,a28-B8,I've got the rightmost tray down in the manifest as the scourer's stop.,0,10,0,10,0,10,0,6,0,10,0,8,8,10,0,7,2,10,0,8,0,10,0,5
+a32,sponge_right,n,1,a32-B2,Keep the scourer off the table by placing it inside the right-hand tray.,0,10,0,10,0,10,0,9,0,10,0,8,8,10,0,6,4,10,0,9,0,10,0,8
+a31,sponge_right,n,0,a31-B8,"Put the sponge in the right bin, not the left.",2,10,0,0,10,10,9,0,2,10,1,0,10,10,0,0,0,10,3,0,2,10,3,0
+a30,sponge_right,i,0,,The sponge has a home in that right-hand tray.,8,10,5,0,10,10,7,0,10,10,8,0,10,10,2,0,4,10,8,0,10,10,10,0
+a31,sponge_right,t,0,a31-B5,R bin for sponge pls.,4,10,1,3,10,10,0,0,6,10,5,2,10,10,0,5,4,10,6,0,6,10,5,1
+a30,sponge_right,,1,a30-B7,Would you put the sponge inside the receptacle to the right?,8,10,2,2,10,10,6,0,10,10,4,0,10,10,0,0,10,10,6,0,10,10,3,0
+a32,sponge_right,,0,,Can you deposit the yellow sponge in the right-side bin?,4,10,2,0,10,10,7,0,6,10,7,0,10,10,1,0,0,10,5,0,6,10,7,0
+a29,sponge_right,v,0,a29-B6,"When you get to the yellow one, could you settle it inside the right tray for me?",0,10,1,0,10,10,7,1,0,10,4,0,2,10,1,0,0,10,8,0,0,10,8,0
+a30,sponge_right,,1,,Pick up the scourer and park it in the tray to your right.,0,10,0,6,0,10,0,8,0,10,1,7,8,10,0,5,0,10,0,9,0,10,0,4
+a30,sponge_right,iv,0,a30-B8,"When you've a second, I'd like the sponge sitting inside the right-hand tray, where I can find it on rounds.",8,10,2,0,10,10,6,0,8,10,4,1,10,10,4,0,0,10,3,0,8,10,6,1
+a32,sponge_right,ic,0,,"I'd like the right tray empty, wait, I actually need the yellow sponge inside it.",0,10,0,0,10,10,5,0,0,10,0,0,6,10,0,0,0,10,2,0,0,10,3,0
+a27,sponge_right,,1,a27-B1,Pop the scrubber in the right receptacle please.,4,10,1,3,10,10,0,0,6,10,2,0,10,10,0,0,8,10,4,1,6,10,4,0
+a27,sponge_right,iv,0,,It'd save us another call if that sponge was inside the right hand tray.,4,10,0,0,10,10,2,0,8,10,7,0,10,10,1,0,4,10,3,0,8,10,6,0
+a31,sponge_right,c,0,a31-B9,"File the yellow one in the left tray, sorry, right tray.",0,10,0,0,0,10,0,10,0,10,0,0,6,10,0,0,0,10,0,1,0,10,0,1
+a31,sponge_right,,0,,Slide the sponge into the tray to your right.,2,10,1,0,10,10,8,0,10,10,3,0,10,10,1,0,6,10,7,0,10,10,7,0
+a29,sponge_right,c,0,,"Put the blue one, make that the yellow one, in the right tray.",0,10,0,10,8,10,2,2,0,10,0,9,6,10,0,9,0,10,0,10,0,10,0,10
+a30,sponge_right,nv,0,a30-B6,Mind you don't leave the sponge beside the tray; tuck it into the one on your right.,6,10,0,0,10,10,2,0,10,10,0,0,10,10,0,0,2,10,1,0,10,10,2,0
+a27,sponge_right,n,0,a27-B4,Put the sponge in the right tray not the left one.,0,10,0,0,10,10,7,0,0,10,0,0,10,10,0,0,0,10,1,0,0,10,3,0
+a32,sponge_right,,1,a32-B1,Set the scrubber down inside the tray to the right.,6,10,4,0,10,10,7,1,10,10,4,1,10,10,1,0,8,10,5,1,10,10,9,0
+a31,sponge_right,n,0,,"Don't use the left tray for the sponge, put it in the right one.",0,10,0,0,2,10,1,0,0,10,0,0,10,10,0,0,0,10,0,0,0,10,1,0
+a28,sponge_right,i,0,a28-B4,The sponge is due in the right tray for this handoff.,8,10,5,0,10,10,6,1,10,10,6,0,10,10,2,0,6,10,8,0,10,10,8,0
+a27,sponge_right,v,0,,"On your right you'll see a tray, please put the yellow item inside.",0,10,1,0,0,10,0,10,0,10,3,0,6,10,1,0,0,10,6,0,0,10,6,0
+a28,sponge_right,,0,,Would you be so kind as to put the yellow sponge into the right-hand tray?,2,10,1,0,10,10,4,0,8,10,2,0,10,10,0,0,0,10,2,0,8,10,5,0
+a32,sponge_right,n,1,a32-B6,"Don't leave the scrubber loose, put it into the right receptacle.",2,10,1,8,10,10,1,1,6,10,1,3,10,10,1,2,8,10,2,2,6,10,1,0
+a31,sponge_right,t,1,,Scrubber in right bin thx.,8,10,2,2,0,10,0,6,8,10,2,3,10,10,2,0,8,10,3,1,8,10,4,1
+a27,sponge_right,t,1,a27-B5,Right bin for scrubber pls,8,10,1,2,10,10,4,0,10,10,2,1,10,10,0,0,4,10,9,0,10,10,6,1
+a30,sponge_right,iv,1,,It'd save me a reach if the sponge was in the right receptacle before the next pass.,4,10,0,2,0,10,0,0,6,10,1,0,10,10,0,2,0,10,1,0,6,10,1,0
+a29,sponge_right,iv,1,a29-B3,We'd be ready to count if the scrubber were in the tray on the right.,8,10,3,0,10,10,2,0,10,10,6,0,10,10,1,0,4,10,10,0,10,10,9,0
+a28,sponge_right,,1,a28-B6,Deposit the scourer in the rightmost tray.,0,10,0,7,2,10,0,7,2,10,0,6,8,10,0,7,0,10,0,10,2,10,0,7
+a32,sponge_right,v,0,a32-B7,"When you've got the yellow sponge, carry it to the right side and lower it into the tray there.",4,10,1,0,10,10,8,0,6,10,4,0,10,10,0,0,0,10,4,0,6,10,8,0
+a32,sponge_right,,0,,Park the sponge inside the righthand pan.,8,10,5,0,10,10,7,0,10,10,5,0,10,10,4,0,8,10,9,0,10,10,6,0
+a29,sponge_right,t,1,,Scrubber to R tray thx.,10,10,2,0,10,10,1,2,10,10,2,2,10,10,0,0,8,10,4,2,10,10,3,1
+a31,sponge_right,ct,0,a31-B3,Yellow to L tray oops R.,0,10,0,0,0,10,0,8,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0
+a32,sponge_right,,1,,Stow the scourer in the pan on the far right.,2,10,0,8,0,10,0,8,0,10,0,8,8,10,0,6,2,10,0,10,0,10,0,8
+a30,sponge_right,,1,,"Into the right-hand tray goes the scourer, please.",0,10,1,8,0,10,0,8,0,10,0,7,8,10,0,8,0,10,0,10,0,10,0,8
+a32,sponge_right,n,1,,"No balancing on the lip, put the scrubber properly inside the right tray.",2,10,1,3,10,10,3,2,6,10,1,4,10,10,3,0,6,10,0,6,6,10,0,2
+a29,sponge_right,ct,0,a29-B2,"Yellow to left, correction right tray.",0,10,0,0,0,10,0,10,0,10,0,0,8,10,0,0,0,10,0,0,0,10,0,0
+a28,sponge_right,,0,,Set the cleaning sponge down inside the right-side tray.,8,10,1,0,10,10,4,0,8,10,3,0,10,10,0,0,4,10,3,0,8,10,5,0
+a32,sponge_right,c,0,,"Move the foam sponge right of the tray, hang on, inside the tray on the right.",10,10,2,0,10,10,1,0,10,10,5,0,10,10,0,0,8,10,7,0,10,10,6,0
+a27,sponge_right,i,0,a27-B7,I'd like to see the sponge in the tray over to the right.,4,10,0,0,10,10,10,0,10,10,5,0,10,10,0,0,0,10,7,0,10,10,8,0
+a30,sponge_right,n,1,a30-B2,"Into the right receptacle with the scourer, not on its rim.",0,10,0,10,0,10,0,8,0,10,0,8,2,10,0,8,0,10,0,9,0,10,0,6
+a31,sponge_right,i,1,,The rightmost receptacle could do with that scrubber in it.,0,10,0,4,10,10,1,0,0,10,0,1,10,10,0,5,8,10,0,2,0,10,0,2
+a28,sponge_right,v,1,,Would you pick up the scourer and put it in the rightmost tray before I close out the job?,4,10,1,5,2,10,0,7,2,10,1,7,8,10,0,6,4,10,1,6,2,10,2,6
+a28,sponge_right,v,0,a28-B7,"When your grip is secure, carry the sponge across and let it go inside the tray on the right.",6,10,1,0,2,10,0,8,10,10,6,0,10,10,0,0,2,10,4,0,10,10,6,0
+a29,brick_left,,1,a29-C9,"In the left tray with that parallelepiped, please.",0,10,0,10,4,10,0,6,0,10,0,10,10,10,1,6,2,10,0,8,0,10,0,8
+a27,brick_left,,0,,Place the solid rectangle in the left tray.,10,10,2,0,10,10,2,2,10,10,8,0,10,10,1,0,10,10,3,1,10,10,2,2
+a29,brick_left,nv,1,,When you put the parallelepiped in the left tray please don't leave a corner sticking out.,0,10,0,10,8,10,0,2,0,10,0,9,10,10,1,5,2,10,0,6,0,10,0,8
+a30,brick_left,n,0,,"Slide the brick into the left tray, not under it.",10,10,5,0,10,10,2,0,10,10,8,0,10,10,2,0,0,10,5,0,10,10,9,0
+a30,brick_left,iv,0,,"The thing I'd need shifted is the brick, and the left tray is where it needs to end up.",10,10,7,0,10,10,4,0,10,10,7,0,10,10,3,0,10,10,9,0,10,10,4,1
+a30,brick_left,,0,a30-C1,Send the brick into the tray to your left.,8,10,4,0,10,10,6,0,10,10,8,0,10,10,1,0,6,10,10,0,10,10,8,0
+a27,brick_left,t,1,a27-C2,Cuboid in left tray thx,0,10,0,10,10,10,1,6,0,10,0,10,10,10,0,10,0,10,0,10,0,10,0,10
+a31,brick_left,c,0,a31-C4,"Brick in the right tray please, make that left.",0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0
+a29,brick_left,t,0,,"Left tray, blue in.",8,10,6,0,10,10,2,1,10,10,8,0,10,10,2,0,6,10,7,0,10,10,5,0
+a28,brick_left,v,0,,"Please move the brick across to the left tray and lower it inside carefully, as I'll be reaching in for it next.",10,10,9,0,10,10,6,0,10,10,8,0,10,10,1,0,4,10,8,0,10,10,7,0
+a30,brick_left,t,1,a30-C5,Cuboid in L receptacle pls.,2,10,3,2,2,10,0,0,8,10,3,3,10,10,0,1,6,10,2,0,8,10,1,2
+a32,brick_left,,0,a32-C8,Tuck the blue brick into the lefthand caddy.,8,10,6,0,10,10,3,0,10,10,6,0,10,10,2,0,8,10,6,0,10,10,1,2
+a28,brick_left,t,0,,"Left tray, blue brick in there pls.",0,10,2,0,10,10,6,0,4,10,6,0,10,10,1,0,0,10,6,0,4,10,6,0
+a32,brick_left,c,0,a32-C5,"Set the blue block beside, no, inside the left tray.",8,10,3,0,10,10,7,0,10,10,8,0,10,10,1,0,6,10,7,0,10,10,7,0
+a28,brick_left,t,1,a28-C6,Cuboid drop leftmost catchpan pls.,0,10,0,10,8,10,0,2,2,10,0,9,10,10,3,0,4,10,0,8,2,10,0,9
+a27,brick_left,,0,a27-C4,Set the brick down in the tray on the left.,10,10,6,0,10,10,10,0,10,10,8,0,10,10,2,0,10,10,9,0,10,10,6,0
+a29,brick_left,,0,a29-C5,Would you put the blue solid into the tray at left?,10,10,2,0,10,10,4,0,10,10,8,0,10,10,2,0,2,10,10,0,10,10,5,0
+a27,brick_left,it,1,,Need cuboid in LH bin,0,10,0,10,0,10,0,3,0,10,0,10,8,10,0,10,0,10,0,8,0,10,0,10
+a31,brick_left,n,0,,"Don't leave the blue one loose, put it inside the left tray.",10,10,7,0,8,10,1,5,10,10,6,0,10,10,4,0,6,10,8,0,10,10,2,4
+a31,brick_left,,0,,Lay the brick in the left tray please.,10,10,7,0,10,10,6,0,10,10,10,0,10,10,1,0,10,10,7,0,10,10,4,1
+a29,brick_left,n,0,a29-C8,Set the brick inside the left tray without moving the sponge.,2,10,1,4,10,10,0,2,2,10,0,7,10,10,2,1,2,10,0,6,2,10,0,6
+a30,brick_left,,1,a30-C9,"In the left receptacle with the brick, grand.",8,10,5,0,10,10,0,3,10,10,5,0,10,10,4,0,10,10,5,0,10,10,1,6
+a28,brick_left,,0,,Would you unload the hard blue block into the left tray for me?,10,10,3,0,10,10,4,0,10,10,8,0,10,10,1,0,2,10,4,0,10,10,4,0
+a32,brick_left,,1,a32-C1,Drop the cuboid into the tray on the left.,0,10,0,10,8,10,2,3,0,10,0,10,10,10,0,9,0,10,0,8,0,10,0,10
+a28,brick_left,c,0,,"Brick on the bench—change of plan, put it in the left-side tray.",6,10,2,3,10,10,3,0,6,10,2,4,10,10,2,0,6,10,2,2,6,10,0,4
+a31,brick_left,n,0,a31-C5,"Use the left well for the solid piece, not the right.",0,10,0,0,0,10,0,0,0,10,0,0,6,10,0,0,0,10,1,0,0,10,2,0
+a28,brick_left,,0,,"Transfer the blue brick to the inside of the left receiving tray, please.",0,10,1,0,10,10,2,1,6,10,3,0,10,10,1,0,0,10,6,0,6,10,7,0
+a32,brick_left,v,0,,"Get the blue brick over to the left, then set it down inside the tray once you're there.",0,10,1,0,10,10,3,0,2,10,3,0,10,10,0,0,0,10,3,0,2,10,6,0
+a31,brick_left,i,0,,That left sorting tray is missing its blue piece.,0,10,0,0,8,10,0,3,0,10,0,0,10,10,0,0,4,10,6,0,0,10,4,0
+a32,brick_left,n,1,a32-C6,Don't put the cuboid on a rim. Lower it into the left basin.,0,10,0,10,10,10,0,0,0,10,0,10,10,10,0,10,0,10,0,9,0,10,0,10
+a28,brick_left,,0,a28-C9,Slide the blue brick into the tray on your left.,8,10,3,0,10,10,5,0,10,10,6,0,10,10,0,0,4,10,6,0,10,10,6,0
+a31,brick_left,,0,,Can you get that solid rectangle into the tray to the left?,10,10,7,0,2,10,1,1,10,10,7,0,10,10,2,0,10,10,5,0,10,10,4,0
+a32,brick_left,n,0,a32-C2,"The blue brick goes inside the left bin, so don't leave it on the deck.",10,10,6,0,10,10,3,0,10,10,8,0,10,10,2,0,0,10,7,0,10,10,7,0
+a31,brick_left,,0,a31-C2,Could you put the blue one away in the left bin?,8,10,5,1,4,10,1,5,8,10,4,0,10,10,5,0,10,10,5,1,8,10,2,2
+a30,brick_left,,0,a30-C7,Could you set the blue brick down inside the left tray?,10,10,3,0,10,10,7,0,10,10,7,0,10,10,1,0,2,10,6,0,10,10,9,0
+a32,brick_left,n,1,,Don't keep the cuboid in your grip after lowering it into the tray to the left.,0,10,0,10,10,10,2,0,0,10,0,10,10,10,0,10,0,10,0,8,0,10,0,10
+a27,brick_left,iv,1,,I'd appreciate it if the cuboid found its way into the left tray before I ring back.,0,10,0,10,2,10,0,5,0,10,0,10,10,10,0,10,0,10,0,10,0,10,0,10
+a29,brick_left,cv,0,a29-C4,I said the right tray for the brick but I meant put it in the left.,0,10,0,0,0,10,0,0,0,10,0,0,10,10,0,0,0,10,0,0,0,10,2,0
+a30,brick_left,iv,1,a30-C8,"Before I take the trolley round, I'd like the cuboid safe inside the left tray for me.",0,10,0,10,10,10,2,1,0,10,0,10,10,10,0,10,0,10,0,7,0,10,0,10
+a27,brick_left,c,0,,Drop the brick in the left box I should say left tray.,8,10,9,0,10,10,9,0,10,10,9,0,10,10,2,0,10,10,6,1,10,10,7,0
+a29,brick_left,c,0,,"Send the brick to the right, make that into the left tray.",0,10,0,0,0,10,0,0,0,10,0,0,6,10,0,0,0,10,0,0,0,10,0,0
+a29,brick_left,ct,0,a29-C7,"Sponge, scratch that, brick to left tray pls.",0,10,0,8,6,10,0,1,0,10,0,10,10,10,0,10,0,10,0,10,0,10,0,9
+a30,brick_left,t,0,,Brick to L tray asap.,8,10,3,0,4,10,0,0,10,10,6,0,10,10,1,0,6,10,6,0,10,10,5,0
+a28,brick_left,v,0,a28-C7,Would you take hold of the blue rectangular brick and set it down inside the tray to the left?,10,10,2,0,10,10,3,0,10,10,5,0,10,10,1,0,0,10,2,0,10,10,5,0
+a30,brick_left,i,0,a30-C3,The blue brick is due in the tray on the left for handover.,8,10,7,0,10,10,10,0,10,10,8,0,10,10,2,0,0,10,8,0,10,10,8,0
+a31,brick_left,iv,1,,If the cuboid ends up in the leftmost receptacle I'll have room for the ledger.,2,10,3,0,8,10,2,0,2,10,1,5,10,10,4,0,6,10,3,0,2,10,1,6
+a28,brick_left,c,1,a28-C4,"Put the cuboid in the rightmost catchpan—correction, the leftmost.",0,10,0,10,0,10,0,7,0,10,0,10,10,10,0,4,0,10,0,6,0,10,0,10
+a27,brick_left,t,0,,Brick delivery tray L,6,10,4,2,6,10,1,0,6,10,5,2,10,10,2,2,4,10,6,0,6,10,2,4
+a28,brick_left,,1,a28-C1,Please place the cuboid inside the leftmost tray.,0,10,0,10,8,10,1,4,0,10,0,10,10,10,0,10,0,10,0,8,0,10,0,10
+a31,brick_left,i,0,a31-C6,I'd prefer the blue block inside the tray on the left.,10,10,2,0,10,10,2,0,10,10,5,0,10,10,0,0,0,10,5,0,10,10,9,0
+a28,brick_left,i,1,a28-C8,The leftmost tray is where the cuboid belongs for the second leg.,0,10,0,10,10,10,5,2,0,10,0,10,10,10,0,9,0,10,0,8,0,10,0,9
+a29,brick_left,,0,,Lay the brick in the left tray for me.,10,10,7,0,10,10,7,0,10,10,9,0,10,10,4,0,10,10,6,0,10,10,4,1
+a29,brick_left,iv,1,a29-C6,"If we're going to use the old tally sheet, I'll want the parallelepiped in the left tray.",0,10,0,10,2,10,0,8,0,10,0,10,10,10,0,10,0,10,0,8,0,10,0,10
+a27,brick_left,ct,0,a27-C8,Left tray yellow oops blue pls,0,10,0,10,10,10,2,2,0,10,0,10,10,10,0,10,0,10,0,10,0,10,0,9
+a27,brick_left,iv,0,a27-C1,The way I read this the brick should end up inside the left tray.,10,10,5,0,10,10,5,0,10,10,9,0,10,10,2,0,8,10,8,0,10,10,8,0
+a27,brick_left,i,0,,It's the tray on the left that ought to have the blue one in it.,10,10,1,0,10,10,2,2,10,10,7,0,10,10,1,0,2,10,4,0,10,10,6,0
+a32,brick_left,v,0,a32-C7,Take the navy brick across to the left side and let it go once you've lowered it into that tray.,10,10,2,0,10,10,2,0,10,10,1,0,10,10,0,0,0,10,0,0,10,10,5,0
+a32,brick_left,,0,,Can you bring the blue block around and set it into the tray on the left?,10,10,6,0,10,10,8,0,10,10,10,0,10,10,1,0,4,10,8,0,10,10,9,0
+a32,brick_left,,1,,"Fill the left tray with the cuboid, please.",0,10,0,10,8,10,1,3,0,10,0,10,10,10,0,10,0,10,0,10,0,10,0,10
+a29,brick_left,iv,0,,I'd be much obliged if you'd get the blue solid into the tray on the left.,10,10,7,0,10,10,0,3,10,10,10,0,10,10,2,0,2,10,6,0,10,10,1,0
+a32,brick_left,i,1,a32-C4,I'd rather have the cuboid sitting inside the tray on the left.,0,10,0,9,0,10,0,6,0,10,0,10,10,10,0,6,0,10,0,6,0,10,0,8
+a31,brick_left,cv,0,,I was going to say right bin but let's have the block in the left bin instead.,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0
+a29,brick_left,,1,,Transfer the parallelepiped to the left-hand tray.,0,10,0,10,2,10,0,6,2,10,0,8,10,10,0,5,2,10,0,7,2,10,0,8
+a31,brick_left,nt,0,a31-C8,"Blue in left bin, no right bin pls.",0,10,0,0,0,10,1,0,0,10,0,0,6,10,0,0,0,10,0,0,0,10,1,0
+a29,brick_left,i,0,a29-C1,By my reckoning the brick belongs inside the left tray.,10,10,5,0,10,10,8,0,10,10,4,0,10,10,3,0,10,10,3,0,10,10,2,2
+a27,brick_left,v,1,a27-C5,When you hear me come back on the line please move the cuboid into the left receptacle.,0,10,0,10,10,10,0,0,2,10,0,7,10,10,1,4,4,10,2,6,2,10,0,8
+a32,brick_left,c,0,,"Move the blue block toward the left pan, I mean let it come to rest inside.",2,10,0,0,6,10,0,2,6,10,3,0,10,10,0,0,0,10,3,0,6,10,7,0
+a27,brick_left,n,0,a27-C7,Don't miss the tray to the left when you drop the brick in.,10,10,2,0,10,10,6,0,10,10,5,0,10,10,0,0,0,10,6,0,10,10,5,0
+a28,brick_left,t,1,,"Leftmost tray. Cuboid in, ta.",0,10,0,10,8,10,0,2,0,10,0,10,8,10,0,10,0,10,0,10,0,10,0,10
+a27,brick_left,cv,1,,"Put the cuboid in the right receptacle, let me say that again properly, in the left receptacle.",0,10,0,4,0,10,0,6,0,10,0,5,2,10,0,0,0,10,0,0,0,10,0,8
+a30,brick_left,c,0,a30-C4,"Set the brick by the tray—wait, inside the left tray, please.",10,10,2,0,10,10,3,2,10,10,8,0,10,10,0,0,8,10,8,0,10,10,6,0
+a31,brick_left,iv,1,a31-C3,I'd have a little more writing room if you got the cuboid into the leftmost receptacle.,0,10,0,10,0,10,0,10,2,10,0,10,10,10,0,4,2,10,2,8,2,10,0,10
+a27,brick_left,nc,0,a27-C3,"Right bin for the blue block, sorry not right, left.",0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0
+a30,brick_left,,1,,"Give the blue brick a spot in the left-hand receptacle, please.",8,10,3,0,10,10,0,6,10,10,4,0,10,10,0,0,0,10,1,0,10,10,6,0
+a32,brick_left,iv,0,,"Could really use this spot clear, so I'd like the blue brick inside the dish on the left.",8,10,0,0,2,10,0,0,10,10,4,0,10,10,0,0,0,10,1,0,10,10,6,0
+a28,brick_left,nt,0,a28-C2,Brick in L tray. No rim.,4,10,4,0,10,10,1,0,8,10,6,0,10,10,1,0,0,10,7,0,8,10,8,0
+a27,brick_left,v,1,a27-C9,Pick the cuboid up for me and get it all the way into the tray on the left please.,0,10,0,10,2,10,0,4,0,10,0,10,10,10,0,8,0,10,0,8,0,10,0,10
+a31,brick_left,,0,,Transfer the brick to the inside of the left bin.,8,10,5,0,10,10,5,0,10,10,8,0,10,10,1,0,6,10,9,0,10,10,4,2
+a28,brick_left,i,1,,The cuboid is still due at its drop point inside the leftmost catchpan.,0,10,0,10,6,10,0,10,4,10,0,6,10,10,4,0,8,10,0,4,4,10,0,8
+a29,brick_left,i,0,,The left tray could do with that blue block in it.,10,10,6,0,10,10,8,0,10,10,7,0,10,10,2,0,8,10,7,0,10,10,6,0
+a27,brick_left,i,0,a27-C6,"I'm missing the blue one from the left tray, could we fix that?",8,10,3,1,0,10,0,10,10,10,3,1,10,10,2,0,6,10,6,0,10,10,0,5
+a32,brick_left,i,1,a32-C9,Inside the pan on the left is where I need the cuboid.,0,10,0,8,0,10,0,10,2,10,2,6,10,10,3,4,0,10,0,7,2,10,0,8
+a27,brick_left,v,0,,Do me a kindness and put the blue brick in the tray over on the left.,10,10,1,0,10,10,8,0,10,10,8,0,10,10,1,0,0,10,2,0,10,10,5,0
+a30,brick_left,nv,0,a30-C6,Put the brick in the left-hand tray and don't let it sit across the edge.,10,10,6,0,10,10,1,0,10,10,9,0,10,10,0,0,2,10,6,0,10,10,6,0
+a30,brick_left,v,0,,Take the blue brick off the table and set it down square inside the left tray when you're ready.,8,10,6,0,8,10,0,1,10,10,7,0,10,10,0,0,0,10,8,0,10,10,5,0
+a31,brick_left,v,0,a31-C9,Before I bring my chair in can you stow the brick in the left-hand tray for me?,10,10,5,0,10,10,3,0,10,10,8,0,10,10,2,0,10,10,9,0,10,10,4,2
+a31,brick_left,,1,a31-C7,Park the cuboid in my left tray.,0,10,0,10,0,10,0,4,0,10,0,10,10,10,0,8,0,10,0,8,0,10,0,8
+a28,brick_left,,1,,"Set the cuboid in the leftmost catchpan now, please.",0,10,0,10,0,10,0,10,0,10,0,9,10,10,3,3,4,10,0,7,0,10,0,8
+a29,brick_left,v,0,,Could you pick out the blue one and put it in the tray that's on the left?,10,10,3,0,0,10,0,6,10,10,5,0,10,10,3,0,0,10,7,0,10,10,3,4
+a27,brick_left,n,0,,"Slide the block into the left tray, not alongside.",10,10,4,0,10,10,7,0,10,10,9,0,10,10,4,0,10,10,7,0,10,10,4,1
+a31,brick_left,t,0,a31-C1,Block into LH tray.,10,10,3,0,8,10,0,0,10,10,6,0,10,10,1,0,2,10,6,0,10,10,4,1
+a30,brick_left,i,1,,The left receptacle is ready to take that cuboid.,0,10,0,10,10,10,1,2,0,10,0,10,10,10,0,8,0,10,0,8,0,10,0,8
+a29,brick_left,nv,0,a29-C2,Don't miss the tray on the left when you drop the blue block in.,10,10,1,0,10,10,5,0,10,10,5,0,10,10,0,0,0,10,4,0,10,10,5,0
+a31,brick_left,c,0,,"Right tray for the blue block, wait, left tray please.",0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0
+a30,brick_left,c,1,,"The cuboid goes on the shelf—sorry, into the left-hand tray.",0,10,0,9,0,10,0,10,0,10,0,10,8,10,0,10,0,10,0,10,0,10,0,10
+a30,brick_left,,0,,Put the brick inside the receiving tray to your left.,10,10,5,0,10,10,7,0,10,10,6,0,10,10,4,0,6,10,8,0,10,10,5,0
+a31,brick_left,t,1,,L tray gets cuboid thx.,0,10,0,10,6,10,1,2,0,10,0,10,6,10,0,10,0,10,0,8,0,10,0,8
+a32,brick_left,t,0,,left bin gets blue brick pls,6,10,4,0,10,10,6,0,10,10,7,0,10,10,1,0,6,10,5,0,10,10,6,0
+a30,brick_left,n,1,a30-C2,Don't leave the cuboid on the counter; into the left receptacle with it.,0,10,0,10,8,10,0,2,0,10,0,10,10,10,0,5,0,10,0,6,0,10,0,9
+a30,brick_left,,1,,Set the cuboid well inside that tray on your left.,0,10,0,10,6,10,0,3,0,10,0,10,10,10,0,9,0,10,0,8,0,10,0,10
+a29,brick_left,t,0,,Blue brick to L tray pls.,4,10,0,0,8,10,0,0,8,10,2,0,10,10,0,0,2,10,1,0,8,10,5,0
+a32,brick_left,,0,,Place the solid blue brick into the lefthand pan.,6,10,2,0,10,10,8,0,10,10,9,0,10,10,1,0,0,10,4,0,10,10,10,0
+a28,brick_left,v,0,,"If you can reach the blue brick from there, please put it inside the tray on the left before I pick it up.",8,10,6,0,10,10,4,0,10,10,9,0,10,10,2,0,0,10,5,0,10,10,8,0
+a32,brick_left,t,0,a32-C3,cobalt block in lft pan plz,8,10,4,0,0,10,0,0,10,10,5,0,10,10,1,0,2,10,3,0,10,10,5,0
+a32,brick_left,i,0,,The blue brick's home for now is inside the tray on the left.,4,10,1,0,10,10,5,2,8,10,8,0,10,10,0,0,0,10,3,0,8,10,9,0
+a29,brick_left,t,1,a29-C3,Parallelepiped in L tray.,2,10,0,7,6,10,0,4,0,10,0,10,10,10,0,10,2,10,1,7,0,10,0,8
+a28,brick_left,n,0,a28-C5,Don't leave the blue piece on the counter; move it into the left tray.,10,10,7,0,10,10,2,2,10,10,4,0,10,10,1,0,4,10,8,0,10,10,3,3
+a28,brick_left,iv,0,a28-C3,"I need the blue brick inside the left-hand tray, so my next pickup is a one-handed job.",8,10,2,0,10,10,6,0,10,10,6,0,10,10,2,0,0,10,6,0,10,10,8,0
+a32,brick_right,,1,,Get the cuboid fully inside the right-hand tub.,0,10,0,10,0,10,0,10,0,10,0,10,8,10,0,7,0,10,0,10,0,10,0,10
+a27,brick_right,nc,0,a27-C3,"Left bin for the blue block, sorry not left, right.",0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0
+a31,brick_right,c,0,,"Pop the sponge, sorry the brick, into the tray on the right.",0,10,0,10,0,10,0,10,0,10,0,10,2,10,0,10,0,10,0,10,0,10,0,10
+a30,brick_right,t,1,a30-C5,Cuboid in R receptacle pls.,2,10,0,8,2,10,0,8,4,10,0,6,8,10,2,6,4,10,1,5,4,10,0,7
+a29,brick_right,iv,1,a29-C6,"If we're going to use the old tally sheet, I'll want the parallelepiped in the right tray.",0,10,0,10,0,10,0,9,2,10,0,9,10,10,0,8,0,10,0,9,2,10,0,10
+a31,brick_right,n,0,a31-C5,"Use the right well for the solid piece, not the left.",8,10,1,0,8,10,0,0,6,10,2,0,10,10,0,0,10,10,2,0,6,10,0,0
+a29,brick_right,t,1,a29-C3,Parallelepiped in R tray.,0,10,0,9,0,10,0,7,6,10,0,4,10,10,0,6,6,10,1,4,6,10,1,5
+a32,brick_right,n,0,a32-C2,"The blue brick goes inside the right bin, so don't leave it on the deck.",4,10,7,0,10,10,7,0,10,10,5,0,10,10,1,0,0,10,6,0,10,10,7,0
+a29,brick_right,ct,0,a29-C7,"Sponge, scratch that, brick to right tray pls.",0,10,0,9,8,10,0,4,0,10,0,10,10,10,0,10,0,10,0,10,0,10,0,10
+a29,brick_right,,0,,Tuck the block inside the tray on your right.,10,10,5,0,10,10,10,0,10,10,5,0,10,10,6,0,8,10,8,0,10,10,8,0
+a28,brick_right,i,1,a28-C8,The rightmost tray is where the cuboid belongs for the second leg.,0,10,0,9,10,10,3,2,2,10,0,6,10,10,0,8,0,10,1,8,2,10,0,7
+a30,brick_right,i,0,a30-C3,The blue brick is due in the tray on the right for handover.,2,10,3,0,10,10,6,0,8,10,6,0,10,10,2,0,0,10,5,0,8,10,6,0
+a31,brick_right,,0,,Move the hard one over into the right bin.,10,10,2,5,10,10,0,2,10,10,2,5,10,10,4,2,2,10,9,0,10,10,4,0
+a32,brick_right,v,0,a32-C7,Take the navy brick across to the right side and let it go once you've lowered it into that tray.,8,10,3,0,10,10,4,0,6,10,6,0,10,10,4,0,0,10,6,0,6,10,6,0
+a30,brick_right,,0,,Ease the blue brick into the tray on the right.,2,10,2,0,10,10,7,0,6,10,4,0,10,10,2,0,0,10,4,0,6,10,6,0
+a28,brick_right,i,1,,Looks like the manifest calls for the cuboid to be sitting in the rightmost catchpan already.,0,10,0,9,10,10,5,0,0,10,0,10,10,10,1,6,0,10,0,9,0,10,0,10
+a30,brick_right,i,0,,I should be able to find the brick in the right tray after break.,6,10,7,0,10,10,9,0,10,10,5,0,10,10,2,0,0,10,7,0,10,10,8,0
+a28,brick_right,,0,a28-C9,Slide the blue brick into the tray on your right.,2,10,2,0,10,10,6,0,10,10,4,0,10,10,3,0,0,10,5,0,10,10,5,0
+a32,brick_right,ct,0,,blue brick by right bin sry in right bin,10,10,5,0,10,10,6,0,10,10,5,0,10,10,1,0,8,10,5,0,10,10,3,0
+a32,brick_right,,0,,"In the right basin, set down the blue brick.",10,10,3,0,10,10,5,0,10,10,5,0,10,10,3,0,4,10,1,0,10,10,3,0
+a27,brick_right,v,1,,If you can still hear me take the cuboid and deposit it in the right tray.,0,10,0,9,0,10,0,10,0,10,0,10,2,10,0,10,0,10,0,10,0,10,0,10
+a27,brick_right,t,0,,Block to rt tray period,0,10,5,0,10,10,2,0,0,10,6,0,0,10,3,0,0,10,7,0,0,10,7,0
+a28,brick_right,iv,0,a28-C3,"I need the blue brick inside the right-hand tray, so my next pickup is a one-handed job.",0,10,1,0,10,10,0,0,4,10,1,0,4,10,1,0,0,10,0,0,4,10,3,0
+a30,brick_right,iv,0,,"If there's time before the next round, I'd like that blue brick sitting in the tray on your right.",2,10,1,0,10,10,0,2,4,10,6,0,10,10,3,0,0,10,2,0,4,10,7,0
+a31,brick_right,,0,a31-C2,Could you put the blue one away in the right bin?,10,10,4,0,0,10,0,7,10,10,4,3,10,10,4,0,6,10,8,0,10,10,4,0
+a29,brick_right,c,1,,"Put the parallelepiped on the right tray, more precisely inside it.",0,10,0,10,8,10,1,5,2,10,0,8,10,10,1,5,0,10,0,10,2,10,1,8
+a28,brick_right,c,1,,"Bench drop for the cuboid—sorry, make the drop inside the rightmost tray.",0,10,0,10,8,10,1,5,4,10,0,9,10,10,2,7,0,10,0,10,4,10,0,10
+a30,brick_right,c,1,,"Put the brick down on the table—actually, leave it in the right receptacle.",10,10,2,0,10,10,7,0,10,10,3,0,10,10,2,0,4,10,4,0,10,10,0,0
+a30,brick_right,,1,,Off the counter and into the right tray with the cuboid.,0,10,0,10,0,10,0,10,0,10,0,10,2,10,0,10,0,10,0,10,0,10,0,10
+a30,brick_right,,1,a30-C9,"In the right receptacle with the brick, grand.",10,10,4,0,8,10,0,6,10,10,5,0,10,10,3,0,10,10,8,0,10,10,6,0
+a32,brick_right,n,1,a32-C6,Don't put the cuboid on a rim. Lower it into the right basin.,0,10,0,10,10,10,1,0,2,10,0,9,6,10,0,9,0,10,0,10,2,10,0,10
+a29,brick_right,,1,,"Into the right tray goes the parallelepiped, please.",0,10,0,9,0,10,0,7,2,10,0,9,10,10,0,6,0,10,0,8,2,10,0,6
+a29,brick_right,v,1,,Take the parallelepiped and put it in the tray to the right while I sort these pencils.,8,10,0,3,8,10,3,0,6,10,4,4,10,10,2,6,6,10,6,1,6,10,5,2
+a30,brick_right,,0,a30-C7,Could you set the blue brick down inside the right tray?,2,10,1,0,10,10,7,0,10,10,6,0,10,10,1,0,0,10,2,0,10,10,5,0
+a32,brick_right,t,1,,right tray for cuboid thx,0,10,0,10,8,10,0,7,0,10,0,10,10,10,0,10,0,10,0,10,0,10,0,10
+a31,brick_right,,0,,Put the brick away on the right in the open tray.,6,10,7,0,10,10,9,0,10,10,6,0,10,10,4,0,0,10,9,0,10,10,9,0
+a32,brick_right,,1,,Slip the cuboid into the right tray.,0,10,0,10,0,10,0,7,0,10,0,10,6,10,0,10,0,10,0,10,0,10,0,10
+a27,brick_right,,1,,Use the right hand tray to take the cuboid please.,0,10,0,10,10,10,3,3,0,10,0,10,10,10,0,7,0,10,0,10,0,10,0,9
+a27,brick_right,i,0,a27-C6,"I'm missing the blue one from the right tray, could we fix that?",2,10,4,0,0,10,0,10,10,10,3,0,10,10,2,0,0,10,6,0,10,10,5,0
+a27,brick_right,ct,0,a27-C8,Right tray yellow oops blue pls,0,10,0,10,6,10,3,6,0,10,0,10,10,10,0,10,0,10,0,10,0,10,0,10
+a27,brick_right,nc,0,,"Get the blue one into the left tray sorry the right, not the left.",0,10,0,0,0,10,0,1,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0
+a30,brick_right,t,1,,"Cuboid -> R tray, thx.",0,10,0,10,8,10,0,0,0,10,0,10,10,10,0,10,0,10,0,10,0,10,0,10
+a31,brick_right,n,1,,"No need to keep the cuboid out, drop it into the right bin.",0,10,0,10,10,10,1,2,0,10,0,10,8,10,0,10,0,10,0,10,0,10,0,10
+a30,brick_right,v,0,,See the right-hand tray there? Lift the brick over the rim and settle it inside.,8,10,7,0,10,10,10,0,10,10,6,0,10,10,5,0,2,10,7,0,10,10,5,0
+a30,brick_right,,0,,"The right-hand tray, please, with the brick inside.",10,10,4,0,10,10,0,5,10,10,4,0,10,10,4,0,8,10,8,0,10,10,6,0
+a27,brick_right,v,0,,Go across to the right with that blue block and put it down inside the tray there.,0,10,4,0,10,10,7,0,0,10,5,0,6,10,0,0,0,10,3,0,0,10,6,0
+a32,brick_right,v,0,,Put the blue block in the open tray to your right and then get clear so I can see where it ended up.,2,10,2,0,10,10,5,0,4,10,5,0,10,10,1,0,0,10,4,0,4,10,9,0
+a32,brick_right,n,0,,"In the tray at right with the blue brick, don't just push it up to the side.",0,10,2,0,10,10,6,0,0,10,1,0,6,10,1,0,0,10,4,0,0,10,5,0
+a28,brick_right,c,1,a28-C4,"Put the cuboid in the leftmost catchpan—correction, the rightmost.",0,10,0,8,4,10,0,8,0,10,0,8,8,10,2,5,0,10,0,8,0,10,0,8
+a28,brick_right,v,0,,I'd appreciate it if you'd move the rigid blue piece into the tray on your right and settle it inside.,2,10,1,0,4,10,1,6,6,10,4,0,10,10,4,0,0,10,5,0,6,10,4,0
+a31,brick_right,iv,1,a31-C3,I'd have a little more writing room if you got the cuboid into the rightmost receptacle.,6,10,0,4,0,10,0,9,6,10,1,4,10,10,2,3,6,10,1,1,6,10,0,2
+a27,brick_right,t,1,a27-C2,Cuboid in right tray thx,0,10,0,10,8,10,0,6,0,10,0,10,8,10,0,9,0,10,0,10,0,10,0,10
+a29,brick_right,i,0,,Shall we have the blue brick in the right tray this time?,0,10,6,0,10,10,10,0,2,10,6,0,8,10,1,0,0,10,8,0,2,10,10,0
+a28,brick_right,t,1,a28-C6,Cuboid drop rightmost catchpan pls.,8,10,0,8,6,10,0,6,6,10,0,7,10,10,3,3,6,10,2,6,6,10,0,5
+a27,brick_right,v,0,,"Just so we're clear on the ticket, put the brick inside the tray to your right.",2,10,5,0,10,10,6,0,8,10,5,0,10,10,6,0,0,10,8,0,8,10,8,0
+a29,brick_right,t,0,,Brick into right tray ta.,10,10,5,0,10,10,9,0,10,10,6,0,10,10,6,0,10,10,7,0,10,10,7,0
+a32,brick_right,c,0,a32-C5,"Set the blue block beside, no, inside the right tray.",2,10,1,0,10,10,4,0,8,10,4,0,10,10,1,0,0,10,3,0,8,10,4,0
+a32,brick_right,,0,a32-C8,Tuck the blue brick into the righthand caddy.,8,10,2,0,10,10,6,0,10,10,6,0,10,10,2,0,2,10,0,0,10,10,3,0
+a28,brick_right,,0,,"Put the brick in the tray at your right, cheers.",10,10,3,0,10,10,6,0,10,10,5,0,10,10,5,0,6,10,9,0,10,10,6,0
+a31,brick_right,iv,1,,I like the blue piece within easy reach and that means inside the rightmost receptacle.,10,10,1,0,2,10,0,0,8,10,1,0,10,10,1,0,2,10,2,0,8,10,4,0
+a31,brick_right,v,0,a31-C9,Before I bring my chair in can you stow the brick in the right-hand tray for me?,10,10,6,0,10,10,6,0,10,10,4,1,10,10,6,0,2,10,7,0,10,10,8,0
+a32,brick_right,,1,a32-C1,Drop the cuboid into the tray on the right.,0,10,0,10,8,10,1,3,0,10,0,10,10,10,0,8,0,10,0,10,0,10,0,10
+a29,brick_right,,0,a29-C5,Would you put the blue solid into the tray at right?,0,10,4,0,10,10,2,2,2,10,5,0,10,10,2,0,0,10,3,0,2,10,7,0
+a27,brick_right,i,1,,The right receptacle needs the cuboid in it.,6,10,0,6,0,10,0,6,6,10,1,5,10,10,2,2,4,10,3,4,6,10,0,2
+a28,brick_right,t,0,,Brick to R tray. Inside.,6,10,2,0,10,10,5,0,10,10,5,0,10,10,2,0,0,10,5,0,10,10,5,0
+a32,brick_right,t,0,a32-C3,cobalt block in rt pan plz,0,10,3,0,2,10,0,0,0,10,4,0,6,10,0,0,0,10,7,0,0,10,5,0
+a29,brick_right,ct,0,,"Left, oops R tray for blue.",0,10,0,0,0,10,0,1,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0
+a28,brick_right,nt,0,a28-C2,Brick in R tray. No rim.,6,10,1,0,8,10,0,0,10,10,3,0,10,10,2,0,0,10,2,0,10,10,6,0
+a29,brick_right,nv,0,a29-C2,Don't miss the tray on the right when you drop the blue block in.,2,10,3,0,10,10,2,0,10,10,5,0,10,10,2,0,0,10,4,0,10,10,7,0
+a30,brick_right,iv,1,a30-C8,"Before I take the trolley round, I'd like the cuboid safe inside the right tray for me.",0,10,0,10,10,10,8,1,0,10,0,10,10,10,0,10,0,10,0,8,0,10,0,10
+a28,brick_right,v,0,a28-C7,Would you take hold of the blue rectangular brick and set it down inside the tray to the right?,2,10,2,0,10,10,8,0,10,10,4,0,10,10,2,0,0,10,4,0,10,10,3,0
+a27,brick_right,n,0,a27-C7,Don't miss the tray to the right when you drop the brick in.,8,10,6,0,10,10,2,0,10,10,6,0,10,10,1,0,0,10,6,0,10,10,6,0
+a32,brick_right,i,0,,It'd suit me if the cobalt brick lived inside that tray on the right for now.,10,10,4,0,8,10,3,4,10,10,4,1,10,10,6,0,0,10,8,0,10,10,9,0
+a28,brick_right,,1,a28-C1,Please place the cuboid inside the rightmost tray.,0,10,0,10,6,10,2,6,0,10,0,10,10,10,0,6,0,10,0,9,0,10,0,10
+a32,brick_right,v,0,,"When you're done carrying the cobalt block, set it in the tray on the right and leave it there.",10,10,5,0,10,10,4,0,10,10,1,3,10,10,3,2,4,10,6,2,10,10,5,0
+a30,brick_right,nv,0,a30-C6,Put the brick in the right-hand tray and don't let it sit across the edge.,8,10,3,0,10,10,3,0,10,10,5,0,10,10,2,0,0,10,4,0,10,10,5,0
+a31,brick_right,i,0,,It'd be handy to have the brick stored in the well on my right.,2,10,0,0,10,10,0,2,2,10,1,0,10,10,0,0,0,10,1,0,2,10,1,0
+a28,brick_right,v,0,,"Take the brick with a firm grip and carry it over to the right-hand tray, then lower it right into the tray.",8,10,3,0,10,10,6,0,6,10,5,0,10,10,2,0,0,10,3,0,6,10,5,0
+a27,brick_right,v,1,a27-C5,When you hear me come back on the line please move the cuboid into the right receptacle.,2,10,0,9,6,10,0,5,2,10,0,9,10,10,1,4,6,10,3,4,2,10,0,8
+a31,brick_right,nt,0,a31-C8,"Blue in right bin, no left bin pls.",0,10,0,0,8,10,1,2,0,10,0,0,2,10,0,0,0,10,0,0,0,10,0,0
+a29,brick_right,iv,0,,It would be a help to have the brick in the tray to the right before they come in.,4,10,4,0,10,10,4,1,10,10,5,0,10,10,2,0,0,10,4,0,10,10,8,0
+a31,brick_right,t,1,,Cuboid to R tray.,0,10,0,10,8,10,1,3,0,10,0,10,10,10,0,10,0,10,0,10,0,10,0,10
+a31,brick_right,i,0,a31-C6,I'd prefer the blue block inside the tray on the right.,2,10,2,0,10,10,5,0,10,10,5,0,10,10,0,0,0,10,3,0,10,10,4,0
+a32,brick_right,i,1,a32-C9,Inside the pan on the right is where I need the cuboid.,2,10,0,10,0,10,0,10,4,10,1,6,8,10,1,4,4,10,0,6,4,10,0,5
+a32,brick_right,i,1,a32-C4,I'd rather have the cuboid sitting inside the tray on the right.,0,10,0,10,0,10,0,10,2,10,0,7,10,10,0,8,0,10,0,7,2,10,0,8
+a31,brick_right,c,0,a31-C4,"Brick in the left tray please, make that right.",0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0,0,10,0,0
+a30,brick_right,,0,a30-C1,Send the brick into the tray to your right.,8,10,3,0,10,10,6,0,10,10,5,0,10,10,3,0,2,10,9,0,10,10,7,0
+a31,brick_right,v,0,,There's space in the right tray now so tuck the blue block in there.,2,10,3,0,10,10,8,0,10,10,6,0,10,10,2,0,2,10,4,0,10,10,6,0
+a29,brick_right,,1,a29-C9,"In the right tray with that parallelepiped, please.",0,10,0,10,0,10,0,10,2,10,0,10,10,10,0,8,0,10,0,10,2,10,0,8
+a30,brick_right,nv,1,,Don't balance the cuboid on the lip. Set it in the right tray where the base is flat.,0,10,0,10,0,10,0,10,0,10,0,9,8,10,0,8,0,10,2,8,0,10,0,10
+a28,brick_right,t,0,,Drop confirmed R tray; load blue block. Place inside.,4,10,2,0,10,10,5,0,10,10,4,0,10,10,2,0,0,10,3,0,10,10,4,0
+a28,brick_right,n,0,a28-C5,Don't leave the blue piece on the counter; move it into the right tray.,10,10,5,0,8,10,2,3,10,10,5,0,10,10,7,0,6,10,8,0,10,10,7,0
+a27,brick_right,it,1,,Want cuboid in right bin asap,0,10,0,10,0,10,0,10,0,10,0,10,8,10,0,10,0,10,0,10,0,10,0,10
+a29,brick_right,i,0,a29-C1,By my reckoning the brick belongs inside the right tray.,10,10,5,0,10,10,10,0,10,10,3,3,10,10,5,0,8,10,7,0,10,10,5,0
+a29,brick_right,n,0,,"Don't use the left tray for the blue one, use the right.",4,10,0,0,10,10,1,3,10,10,1,0,10,10,0,0,0,10,0,0,10,10,3,0
+a29,brick_right,cv,0,a29-C4,I said the left tray for the brick but I meant put it in the right.,0,10,0,0,0,10,0,0,0,10,0,0,10,10,0,0,0,10,0,0,0,10,0,0
+a28,brick_right,,1,,"Drop the cuboid into the rightmost catchpan, please.",0,10,0,8,0,10,1,7,2,10,0,9,10,10,3,3,2,10,0,8,2,10,0,10
+a29,brick_right,n,0,a29-C8,Set the brick inside the right tray without moving the sponge.,6,10,2,7,10,10,0,4,10,10,0,5,10,10,1,0,8,10,4,3,10,10,0,5
+a30,brick_right,c,0,a30-C4,"Set the brick by the tray—wait, inside the right tray, please.",10,10,5,0,10,10,4,3,10,10,6,0,10,10,5,0,0,10,10,0,10,10,8,0
+a27,brick_right,iv,0,a27-C1,The way I read this the brick should end up inside the right tray.,10,10,7,0,10,10,8,0,10,10,6,0,10,10,6,0,2,10,8,0,10,10,9,0
+a27,brick_right,v,1,a27-C9,Pick the cuboid up for me and get it all the way into the tray on the right please.,0,10,0,10,6,10,1,5,0,10,0,10,10,10,0,9,0,10,0,10,0,10,0,10
+a30,brick_right,n,1,a30-C2,Don't leave the cuboid on the counter; into the right receptacle with it.,0,10,0,9,2,10,0,6,4,10,0,8,8,10,0,8,0,10,1,8,4,10,0,9
+a31,brick_right,i,0,,I'd like blue in the right sorting tray.,10,10,5,0,10,10,3,0,10,10,6,0,10,10,5,0,6,10,9,0,10,10,8,0
+a31,brick_right,,1,a31-C7,Park the cuboid in my right tray.,0,10,0,10,0,10,1,4,0,10,0,10,10,10,0,8,0,10,0,10,0,10,0,10
+a27,brick_right,,0,,Send the brick into the tray at right please.,4,10,4,0,10,10,8,0,8,10,6,0,10,10,2,0,0,10,8,0,8,10,7,0
+a31,brick_right,t,0,a31-C1,Block into RH tray.,10,10,5,0,10,10,2,0,10,10,5,0,10,10,3,0,2,10,8,0,10,10,7,0
+a27,brick_right,,0,a27-C4,Set the brick down in the tray on the right.,10,10,5,0,10,10,6,0,10,10,5,0,10,10,4,0,6,10,10,0,10,10,6,0
+a28,brick_right,,1,,Tuck the cuboid into the rightmost tray.,0,10,0,10,2,10,0,8,0,10,0,10,8,10,0,10,0,10,0,10,0,10,0,10

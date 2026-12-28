@@ -1,0 +1,172 @@
+b0a8b8cc4d1f7205efba8aa53a2abac5ab6348c21e2af8ecfcd6ada1575f741d
+b0a8 sets me at a library board-game night testing a pause mechanic, 4d1f gives me a brisk host voice with occasional long referee rulings, 7205 brings in scorekeeping and turn-order idioms, and efba makes me polite aloud but choppy in notes, with the occasional “hang on” when I change my mind.
+A|i|i|What I'm missing for the freeze round is the sponge up in your grip for the whole count.|What I'm missing for the freeze round is the blue brick up in your grip for the whole count.
+A|in|in|The sponge isn't supposed to be resting on anything during the pause. It belongs up in your grip.|The brick isn't supposed to be resting on anything during the pause. It belongs up in your grip.
+A|t|t|Yellow sponge UP n keep holding.|Blue brick UP n keep holding.
+A|im|im|The sponge gets the flagpole treatment this round: up in your grip where it stays.|The brick gets the flagpole treatment this round: up in your grip where it stays.
+A|i|i|I'd like to see the yellow sponge off the table and in your grip until I give the signal.|I'd like to see the blue brick off the table and in your grip until I give the signal.
+A|nv|nv|Please raise the sponge and keep it there, even if I start reading the next card. Don't put it down at the page turn.|Please raise the brick and keep it there, even if I start reading the next card. Don't put it down at the page turn.
+A|i|i|My cue for starting the timer would be the sponge coming up and staying in your grasp.|My cue for starting the timer would be the brick coming up and staying in your grasp.
+A|c|c|Lift the marker, sorry, the sponge, and keep it raised.|Lift the marker, sorry, the brick, and keep it raised.
+A|i|i|For the rule demo, I need the sponge to stay in your grasp once you raise it.|For the rule demo, I need the brick to stay in your grasp once you raise it.
+A|i|v|I'd be able to score the pause with the sponge up in your grip for a spell.|Could you pick up the brick now and keep holding it up while we see whether everyone spots the change?
+A|v|i|Raise the yellow sponge above the table and hold it steady while I jot down what the group guessed.|There ought to be a blue brick above the tabletop in your grip for this beat.
+A|i|n|I could use the sponge up off the table in your grip until the room settles.|Pick the brick up and keep it suspended. No setting it back down on the bell.
+A|nc|im|Leave the sponge there. Hang on, don't leave it on the table. Pick it up and keep it raised.|The blue brick could be our little drawbridge stuck in the raised position, right there in your grip.
+A|t|i|sponge: lift + keep raised pls|A blue brick staying up in your grasp would give the back row a clear view.
+A|im|t|Right now the sponge is our raised hand asking for a timeout, so it needs to stay up in your grip.|brick off tbl, hold high til cue
+A|-|c|Get the porous yellow piece up off the table and keep it in your grip.|Set the blue brick down after lifting it. Actually, keep the brick up once you've got it.
+A|i|i|Next beat calls for a sponge hovering in your grasp.|We're waiting on the blue block to come off the table and stay up in your grip.
+A|c|im|Lift the sponge for a second. Make that until I call time.|I need a raised blue brick in your grasp to serve as the stoplight for this turn.
+B|n|n|Put the sponge in the left tray, and don't leave it on the rim.|Put the sponge in the right tray, and don't leave it on the rim.
+B|tv|tv|sponge into L tray pls, then I'll reset the count|sponge into R tray pls, then I'll reset the count
+B|i|i|I'd count this turn as finished with the sponge inside the left tray.|I'd count this turn as finished with the sponge inside the right tray.
+B|c|c|Put the sponge by the tray. Sorry, inside the tray on the left.|Put the sponge by the tray. Sorry, inside the tray on the right.
+B|m|m|Let the sponge dock inside the left tray.|Let the sponge dock inside the right tray.
+B|nv|nv|Leave the brick alone and put the sponge in the left tray, so I can score this move with just one piece changed.|Leave the brick alone and put the sponge in the right tray, so I can score this move with just one piece changed.
+B|-|-|Sponge goes into the tray on the left.|Sponge goes into the tray on the right.
+B|v|v|Before anybody rolls, take the yellow sponge and put it in the tray on the left.|Before anybody rolls, take the yellow sponge and put it in the tray on the right.
+B|t|t|yellow spnge > left tray|yellow spnge > right tray
+B|i|-|The reset slot for the cleaning sponge is inside the left tray.|Give the sponge a spot inside the right-hand tray, please.
+B|t|nc|L tray gets spong, thx|The sponge was going in the left one. Scratch that, don't use the left tray. Put the sponge in the right one.
+B|nc|v|No, keep the yellow sponge out of the right tray. Drop it inside the left one instead.|When you've got the sponge, put it down in the right tray and I'll let the next person roll.
+B|-|im|Please move the yellow cleaning sponge into the left-hand tray.|The sponge's finish line is inside the right tray tonight.
+B|v|t|I'm moving the score marker, so please get the yellow sponge settled in the left tray for me.|put spong in r tray now plz
+B|m|i|Park the sponge inside the tray on the left.|My board needs the yellow sponge sitting in the right tray for the next setup.
+B|-|n|Would you set the sponge down inside the left tray?|Don't just move the sponge over to the right. Put it down inside the right tray.
+B|c|-|Put the sponge beside the left tray. Hang on, fully inside the left tray.|Take the sponge from the table to the inside of the tray on the right.
+B|in|v|I need the sponge in the left tray, with none of it sticking over the edge.|Send the yellow sponge to the right tray and release it there before we explain the scoring.
+C|i|i|I can call the test with the blue brick sitting inside the left tray.|I can call the test with the blue brick sitting inside the right tray.
+C|n|n|Put the brick into the left tray. Don't touch the sponge.|Put the brick into the right tray. Don't touch the sponge.
+C|c|c|Place the brick beside the left tray. Wait, inside the left tray.|Place the brick beside the right tray. Wait, inside the right tray.
+C|t|t|blk into l tray pls|blk into r tray pls
+C|n|n|Don't balance the blue brick on anything. Set it down inside the left tray.|Don't balance the blue brick on anything. Set it down inside the right tray.
+C|m|m|Park the blue brick in the left tray.|Park the blue brick in the right tray.
+C|v|v|After you have a grip on the brick, put it in the left tray so we can see the new position.|After you have a grip on the brick, put it in the right tray so we can see the new position.
+C|-|-|Set the blue block in the tray to the left, please.|Set the blue block in the tray to the right, please.
+C|it|it|end state for demo: blue brick in L tray|end state for demo: blue brick in R tray
+C|nc|i|The right tray. Actually, don't send the blue brick there. Set it in the left tray.|I need the right tray occupied by the solid blue piece for this round.
+C|t|v|blue brk -> inside left tray|Can you put the brick down inside the right tray while I mark whose turn just ended?
+C|-|c|Place the solid rectangular brick in the tray on the left.|Leave the block at the edge of the right tray. Wait, set the whole blue block down inside the right tray.
+C|v|-|Take the blue brick out of play by setting it inside the left tray, and I'll announce the next round.|Please transfer the brick to the inside of the right-hand tray.
+C|im|nt|The left tray is the blue brick's garage for this turn.|no yellow move. blue brck into right tray
+C|i|m|The last thing my setup needs is the brick in the left tray.|Send the blue brick home to the inside of the tray on the right.
+C|n|-|Leave the sponge untouched and put the blue brick inside the left hand tray.|Pop the blue brick into the right tray, please.
+C|c|v|Put the sponge in the left tray. Sorry, the blue brick goes in the left tray.|The solid brick goes in the right-hand tray, and once you've let go I can make the tally.
+C|-|in|Take the blue rectangular piece and set it in the left tray.|I'd like the brick sitting down in the right tray, with no part on the lip.
+D|n|n|Tap the yellow sponge once. Don't move it.|Tap the blue brick once. Don't move it.
+D|i|i|All this turn calls for is contact with the sponge.|All this turn calls for is contact with the brick.
+D|tv|tv|just touch sponge thx, I'm counting|just touch brick thx, I'm counting
+D|c|c|Brush the table. Wait, brush the sponge instead.|Brush the table. Wait, brush the brick instead.
+D|m|m|Give the sponge a little fist bump.|Give the brick a little fist bump.
+D|n|n|Touch the sponge without lifting it.|Touch the brick without lifting it.
+D|v|v|When I say go, just tap the sponge and let me note the timing.|When I say go, just tap the brick and let me note the timing.
+D|-|-|A light touch on the sponge, please.|A light touch on the brick, please.
+D|t|t|touch spnge only pls|touch brck only pls
+D|nc|i|I said press the sponge. No, just contact, and don't squash it.|A little tap on the brick would settle this test.
+D|i|nv|The cue we're waiting for is one tap against the yellow cleaning sponge.|Once we're ready, touch the blue brick on the side, but don't push it out of place.
+D|m|t|Give that yellow sponge a gentle high five.|blue block: lil tap only
+D|v|c|Just make contact with the yellow sponge so I can note whether anyone saw the signal.|Tap the sponge. Hang on, I meant the blue brick alone.
+D|nt|-|tap yellow spong, no pick up|Touch the blue rectangular piece, please, just once.
+D|-|m|Brush the top of the yellow sponge lightly and pull back.|Give the brick a quick knock like you're at the door.
+D|c|i|Tap the table near the sponge. Actually, touch the yellow sponge itself.|I'm looking for the smallest touch you can manage on the blue brick.
+D|-|nt|Just a tap to the side of the sponge, please.|blue brick contact only, no lift ok
+D|iv|v|If you're waiting on a cue, one touch on the yellow sponge is all the rule needs.|Give the brick a brief touch and stop there while I recount the votes.
+E|n|n|Touch the brick without moving it, then lift the sponge and keep it raised.|Touch the sponge without moving it, then lift the brick and keep it raised.
+E|t|t|tap brck THEN lift sponge + hold up|tap spng THEN lift brick + hold up
+E|i|i|I need a touch on the blue brick followed by the yellow sponge up in your grip.|I need a touch on the yellow sponge followed by the blue brick up in your grip.
+E|m|m|Give the brick a high five, then lift the sponge and hold it up.|Give the sponge a high five, then lift the brick and hold it up.
+E|c|c|Start with a lift. Wait, tap the brick first, then lift the sponge and keep it up.|Start with a lift. Wait, tap the sponge first, then lift the brick and keep it up.
+E|nv|nv|First touch the brick. Next pick up the sponge, and don't set the sponge down when I finish the count.|First touch the sponge. Next pick up the brick, and don't set the brick down when I finish the count.
+E|-|-|Make contact with the brick, then raise the sponge and hold it there.|Make contact with the sponge, then raise the brick and hold it there.
+E|v|v|Tap the blue brick, and once you've done that, pick the sponge up and keep holding it for the pause.|Tap the yellow sponge, and once you've done that, pick the brick up and keep holding it for the pause.
+E|i|i|The first cue is the brick getting touched. The second is the sponge going up and staying in your grip.|The first cue is the sponge getting touched. The second is the brick going up and staying in your grip.
+E|tv|m|blue brick quick tap 1st, then bring yellow sponge up and keep holdin while I mark the sheet|Knock on the sponge like it's a door. Follow that by raising the blue brick and keeping it in your grip.
+E|c|n|Pick up the yellow sponge now. Hang on, start with a tap on the blue brick, then lift the sponge and leave it raised.|Don't skip the first move. Touch the sponge, and only then pick the brick up and keep it suspended.
+E|m|t|Give the brick a courtesy knock before lifting the sponge and keeping it up like a flag in your grip.|touch porous yellow first; 2nd raise blue brick n hold
+E|n|i|No lifting the blue brick. Just make contact with it first, and after that raise the sponge and keep it off the table.|What the card calls for is sponge contact at the start and a suspended blue block in your grasp at the finish.
+E|-|c|Touch the blue block once. Follow that by lifting the yellow sponge and holding it clear of the table.|Brick touch first. Sorry, that should be a touch on the sponge first and then the blue brick goes up and stays there in your grip.
+E|iv|v|I'd like to see a full turn with the brick tapped up front, and the sponge raised and kept there as we mark the pause.|Tap the yellow sponge, wait a beat, and raise the brick into a steady hold so everybody can see it.
+E|v|nt|When it's your turn, brush the brick lightly, then bring the sponge up and keep it in your grasp.|sponge tap first, brick UP after. no set-down
+E|t|-|brick contact first > sponge up + stay up|Please touch the sponge before raising the blue piece and holding it steady above the table.
+E|n|iv|Tap the brick only once and don't lift the sponge until after that. Keep the sponge raised once you lift it.|If we're running the two-part rule, the audience should see your grip touch the sponge first and then see you lift the brick and keep it there.
+F|n|n|Open the closed drawer and lift the sponge out. Don't set it down.|Open the closed drawer and lift the brick out. Don't set it down.
+F|i|i|I need the drawer opened and the sponge from inside raised in your grip.|I need the drawer opened and the brick from inside raised in your grip.
+F|m|m|Open the drawer and give the sponge in there an elevator ride up, then hold it there.|Open the drawer and give the brick in there an elevator ride up, then hold it there.
+F|tv|tv|open shut drawer & take sponge out, hold UP while I check|open shut drawer & take brick out, hold UP while I check
+F|c|c|Open the drawer for a look. Actually, take the sponge out and keep it raised, too.|Open the drawer for a look. Actually, take the brick out and keep it raised, too.
+F|nv|nv|Open the closed drawer, take the sponge out and hold it up until I score the reveal. Don't drop it in a tray.|Open the closed drawer, take the brick out and hold it up until I score the reveal. Don't drop it in a tray.
+F|-|-|Pull the drawer open and raise the sponge from inside into a steady hold.|Pull the drawer open and raise the brick from inside into a steady hold.
+F|v|v|Could you open the drawer, get the sponge out of it and hold that up while I check the card?|Could you open the drawer, get the brick out of it and hold that up while I check the card?
+F|i|i|The reveal needs the drawer pulled open and the sponge that was in it staying up in your grip.|The reveal needs the drawer pulled open and the brick that was in it staying up in your grip.
+F|nc|nv|Open the drawer and put the sponge on the table. Wait, no table. Lift the sponge out and keep holding it up.|Start with the closed drawer, slide it out, and take the blue brick from inside so you can show it to the room without putting it down.
+F|t|i|drawer open > yellow spnge out > hold raised|We'd have our reveal if the drawer were open and the blue brick from inside were up in your grasp.
+F|v|c|First slide the drawer open, then reach in for the yellow sponge and hold it up so the people at the back can see.|Open the drawer and take the sponge out. Hang on, the solid blue brick is the one I want brought out and kept up in your grip.
+F|i|n|My count starts with the drawer opened and the cleaning sponge lifted from inside it and held clear.|Don't stop at opening the drawer. Open it, pull the blue brick out, and keep the brick held up.
+F|-|tm|Open up the drawer, please, then bring out the sponge and keep it off the table.|open drwr. blue brick out n up like trophy, keep holdin
+F|m|-|Open that drawer and bring the yellow sponge out like a trophy you keep raised.|Please pull the drawer open, retrieve the brick from inside, and hold it up steadily.
+F|n|iv|Open the closed drawer and take the sponge inside out. Keep it up, with no part touching the tabletop.|It would help if you opened the drawer for this part, because we need the brick out of there and raised in your grip for the photo on the score sheet.
+F|c|n|Open the drawer and get the brick. Sorry, get the sponge out and keep it up once you've lifted it.|Slide open the drawer, pick up the brick from within, and hold that up. No lowering it once it's clear.
+F|v|t|Open the drawer far enough to get at the yellow sponge, then take the sponge out and keep it up while I pass the sheet around.|closed drawer: open, grab blue brik from inside, hold up
+G|n|n|Move the sponge beside the brick without moving the brick.|Move the brick beside the sponge without moving the sponge.
+G|t|t|shift sponge next to brick pls|shift brick next to sponge pls
+G|i|i|I'd like the sponge moved alongside the brick.|I'd like the brick moved alongside the sponge.
+G|c|c|Put the sponge by the tray. Sorry, by the brick.|Put the brick by the tray. Sorry, by the sponge.
+G|m|m|Park the sponge right beside the brick.|Park the brick right beside the sponge.
+G|nv|nv|When I call the next turn, place the sponge next to the brick. Don't stack the pieces.|When I call the next turn, place the brick next to the sponge. Don't stack the pieces.
+G|-|-|Bring the yellow sponge over next to the blue brick.|Bring the blue brick over next to the yellow sponge.
+G|v|v|If you've got room to come around the side, set the sponge next to the brick.|If you've got room to come around the side, set the brick next to the sponge.
+G|t|t|sponge moves adj to brick|brick moves adj to sponge
+G|i|nc|We're scoring the sponge's relocation to a spot beside the blue brick.|Set the brick on the sponge. Hang on, no stacking. Set the brick beside the sponge.
+G|t|v|yellow spnge -> beside the blue brick|Please bring the blue block across and leave it right next to the yellow sponge so I can show what neighbors means.
+G|nv|-|Don't shift the blue piece. Put the yellow sponge alongside it, and I'll mark the turn as over.|Set the blue brick down next to the cleaning sponge, please.
+G|c|i|Slide the sponge to the left tray. Make that to the space beside the brick.|The brick needs a new spot right beside the sponge.
+G|m|t|Give the sponge a seat beside the blue brick.|blue brk move. end next to yellow sponge
+G|v|m|When the next player sits down, take the yellow sponge and set it by the blue brick.|Make the blue brick the sponge's new next-door neighbor by moving the brick over.
+G|-|n|Please set the sponge down alongside the blue block.|Shift the brick into the space next to the sponge. Don't move the sponge.
+G|i|c|The table's ready for a pairing move from the sponge's current spot to the space beside the brick.|Take the blue brick to the right tray. Actually, bring the brick beside the yellow sponge.
+G|n|iv|No tray this time. Place the sponge next to the brick on the table.|For the adjacency rule to count, I need the blue brick to move into the space beside the sponge.
+H|t|t|spnge into receiving tray pls|brck into receiving tray pls
+H|i|i|The sponge belongs in the tray for the next turn.|The brick belongs in the tray for the next turn.
+H|n|n|Don't leave the sponge out. Set it in the tray.|Don't leave the brick out. Set it in the tray.
+H|c|c|Put the sponge by the tray. Actually, put it inside the tray.|Put the brick by the tray. Actually, put it inside the tray.
+H|v|v|When the dice stop rolling, put the yellow sponge down inside the tray, please.|When the dice stop rolling, put the blue brick down inside the tray, please.
+H|m|m|The sponge needs to dock in the tray.|The brick needs to dock in the tray.
+H|n|n|Put the sponge in the tray and don't knock the other piece.|Put the brick in the tray and don't knock the other piece.
+H|-|-|Move the sponge from the table into the tray.|Move the brick from the table into the tray.
+H|t|t|stage 2: yellow sponge > tray|stage 2: blue brick > tray
+H|iv|t|I think we're ready for the bit where the sponge goes in the tray, while everyone else counts up.|blue brk to tray, thx
+H|nc|i|Hold the sponge up for me. Hang on, don't keep it up. Put it in the tray.|I need the solid blue piece inside the receiving tray to begin.
+H|-|c|Would you put the yellow sponge in the tray?|Take the brick to the edge of the tray. Better make that all the way inside the tray.
+H|t|nv|move porous spng into tray|Don't rest the blue brick on the lip. Place it inside the tray so it's fully seated.
+H|m|v|Park the sponge in the tray for this test.|After I finish the round, please transfer the blue brick to the tray and let go.
+H|v|-|Set the yellow sponge inside the tray so I can see whether the rule needs another example.|Blue block goes inside the tray, please.
+H|c|m|Lift the sponge and hold it. Wait, game reset, put the sponge down in the tray.|Send the blue brick home to the inside of the tray.
+H|n|it|Put that yellow sponge down in the tray, no leaving it on the lip.|target state blue brick in recv tray
+H|i|nc|My setup calls for the cleaning sponge sitting in the receiving tray.|Put the blue brick on the table. No, don't leave it there. Place it in the tray.
+I|n|n|Without lifting either, tap the sponge and then the brick.|Without lifting either, tap the brick and then the sponge.
+I|t|t|tap spng 1st > tap brck 2nd|tap brck 1st > tap spng 2nd
+I|i|i|The cue I'm waiting on is a tap on the sponge followed by one on the brick.|The cue I'm waiting on is a tap on the brick followed by one on the sponge.
+I|c|c|Try both pieces at once. Actually, touch the sponge first and the brick second.|Try both pieces at once. Actually, touch the brick first and the sponge second.
+I|m|m|Knock on the sponge like a door, then do the same to the brick.|Knock on the brick like a door, then do the same to the sponge.
+I|nv|nv|Touch the sponge and then the brick, and don't shift either one because I'm scoring touches.|Touch the brick and then the sponge, and don't shift either one because I'm scoring touches.
+I|-|-|Please make light contact with the yellow sponge before you touch the blue brick.|Please make light contact with the blue brick before you touch the yellow sponge.
+I|v|v|When we start counting, give the sponge a brief touch and follow up with a touch on the brick.|When we start counting, give the brick a brief touch and follow up with a touch on the sponge.
+I|t|t|touch order yellow sponge > blue brick, thx|touch order blue brick > yellow sponge, thx
+I|nc|i|Lift the sponge first. Hold on, don't lift. Tap the yellow sponge and then tap the blue block.|What I need for the tiebreak is a blue brick touch followed by sponge contact.
+I|v|t|Touch the yellow cleaning sponge, and once you've made that contact, brush the side of the brick.|blue brick tap THEN yellow spnge tap
+I|t|v|spnge contact then blue brick contact pls|Please brush the brick with the tip of your grip, then touch the sponge when I finish saying its name.
+I|i|nc|This setup is waiting on sponge contact first and brick contact after.|Touch the sponge first. Wait, don't start there. Touch the brick, then touch the sponge.
+I|-|m|Tap once on yellow, the sponge, and next tap once on the blue brick.|Give the brick a high five and follow it with a high five for the yellow sponge.
+I|m|-|Ring the sponge's doorbell with a tap, then give the blue brick the same little tap.|Just brush the blue piece, then make light contact with the sponge.
+I|c|n|Tap the blue brick first. Hang on, it's a touch on the sponge and then on the brick.|Touch the blue brick followed by the porous yellow sponge. No lifting either piece.
+I|nv|v|Don't pick anything up. Touch the sponge before the brick, and stop after the second touch so I can check the tally.|At my count, go into brief contact with the brick and finish by touching the yellow sponge.
+I|-|it|Sponge gets a tap before the brick gets one, please.|need contact sequence: blue brk first, yellow sponge second
+J|n|n|Lift and hold the sponge, don't just touch it.|Just touch the sponge, don't lift and hold it.
+J|n|n|Pick up the sponge and keep it raised. Don't stop at a tap.|Stop at a tap on the sponge. Don't pick it up and keep it raised.
+J|n|n|Don't merely touch the yellow sponge. Keep it lifted in your grip.|Don't keep the yellow sponge lifted in your grip. Merely touch it.
+J|nc|nc|Sponge touch only? No, lift the sponge and hold it up.|Lift the sponge and hold it up? No, sponge touch only.
+K|n|n|Don't just tap the blue brick. Lift it and hold it up.|Don't lift the blue brick and hold it up. Just tap it.
+K|n|n|Keep the brick up in your grip, no stopping at a touch.|Stop at a touch on the brick, no keeping it up in your grip.
+K|n|n|The blue brick needs to be raised and held, not just touched.|The blue brick needs to be just touched, not raised and held.
+K|nc|nc|Light touch on the brick? No, bring the brick up and keep it there.|Bring the brick up and keep it there? No, light touch on the brick.

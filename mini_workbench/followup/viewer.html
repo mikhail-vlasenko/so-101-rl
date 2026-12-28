@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wrist desk • Completion and attention</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f3f4f1;color:#142d30;margin:0;font:15px/1.45 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:26px}
+header,.row,.controls,.legend{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,4vw,36px);letter-spacing:-1.5px;font-weight:660}
+h2,.label{font-size:11px;font-weight:730;text-transform:uppercase;letter-spacing:1.3px;color:#486468}
+button,select{color:inherit;font:inherit;background:white;border:1px solid #bccbc7;border-radius:7px;padding:9px;cursor:pointer;max-width:100%}
+#play{background:#123c3f;color:white;width:93px}
+article,section{background:white;border:1px solid #d8dfda;border-radius:12px;padding:16px;min-width:0}
+article{margin:16px 0}#prompt{font-weight:570;font-size:20px;letter-spacing:-.35px;margin:4px 0}
+#note,footer,small{color:#4a6467}#meta,output,.numeric{font:13px ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.panels{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:12px;margin-bottom:12px}
+canvas{display:block;width:100%}.picture{margin:10px 0;border-radius:7px}
+#wrist,.head{image-rendering:pixelated}
+#heads{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:10px 0}
+.head{width:100%;border-radius:5px}.query{display:grid;grid-template-columns:1fr 35px;gap:6px;align-items:center}
+.weights{font:11px/1.8 ui-monospace,monospace}.weights div{padding:0 2px;border-radius:3px;margin:2px 0;background:linear-gradient(to right,#a6e0d2 var(--w),#f1f6f5 var(--w))}
+.legend{gap:16px;justify-content:start;font-size:13px}.legend span:before{content:'';display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:2px;background:var(--ink)}
+#plot{height:118px;cursor:crosshair}#seek{flex:1;min-width:110px;accent-color:#127469;cursor:pointer}
+output{min-width:88px}.status{font-size:13px;font-weight:600;background:#f0f4f3;border-radius:5px;padding:4px 7px}
+footer{font-size:13px;padding:14px 3px}a{color:#166458}#details{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+@media(max-width:850px){.panels{grid-template-columns:1fr 1fr}.maps{grid-column:1/-1}#heads{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:620px){main{padding:10px}section,article{padding:10px}.panels{gap:6px}#heads{grid-template-columns:repeat(2,1fr)}#meta{font-size:11px}.legend{gap:8px}#prompt{font-size:17px}.controls{gap:5px}button{padding:7px}#play{width:68px}#seek{order:-1;flex-basis:100%}select{width:100%}}
+</style>
+<main>
+<header><div><div class="label">Wrist desk &nbsp; / &nbsp; Language study</div><h1>When is the job done?</h1></div>
+<select id="case" aria-label="Replay case"></select></header>
+<article><div class="row"><h2>Scored request</h2><span id="meta"></span></div><p id="prompt"></p><p id="note"></p></article>
+<div class="panels">
+<section><h2>Scene · overhead</h2><canvas id="desk" class="picture" width="520" height="520"></canvas><div class="legend"><span style="--ink:#ecc634">Sponge</span><span style="--ink:#3387d9">Brick</span></div></section>
+<section><h2>Wrist RGB · 32 × 32</h2><canvas id="wrist" class="picture" width="32" height="32"></canvas><div id="load" class="numeric"></div></section>
+<section class="maps"><h2>Four learned queries</h2><div id="heads"></div><small>Each tile shows one head's spatial weighting. The bars give its mix of the four CNN maps, in percent.</small></section>
+</div>
+<section>
+<div class="row"><div class="legend"><span style="--ink:#1059a4">p_done</span><span style="--ink:#b9e7d6">Goal sustained</span><span style="--ink:#cb542b">First signal</span></div>
+<div id="details"><span id="value" class="numeric"></span><span class="status" id="truth"></span><span class="status" id="signal"></span></div></div>
+<canvas id="plot" aria-label="Probability over time"></canvas>
+<div class="controls"><button id="play">Play</button><button id="back" aria-label="Previous tick">−1</button><button id="next" aria-label="Next tick">+1</button><input id="seek" type="range" min="0" value="0" aria-label="Observation tick"><output id="tick"></output></div>
+</section>
+<footer>Every frame precedes the next action. The blue line is the model's estimate. The first signal requires <b id="rule"></b>. Green shading shows simulator truth. The arm continues moving for inspection. Each heatmap is scaled to its own peak and shows contributions to the spatial readout, without assigned object roles. Cases illustrate selected outcomes. See the <a href="../language_followup_report.md">study</a> for frequencies.</footer>
+</main>
+<script id="payload" type="application/json"><!--DATA--></script>
+<script>
+const el=id=>document.getElementById(id), data=JSON.parse(el('payload').textContent)
+let state,t=0,timer=null,images
+const chooser=el('case'), slider=el('seek')
+data.cases.forEach((c,i)=>chooser.add(new Option(c.title,i)))
+el('rule').textContent=data.k+' consecutive readings above '+data.threshold.toFixed(2)+' by tick '+data.horizon
+for(let j=0;j<4;j++){
+ const slot=document.createElement('div')
+ slot.innerHTML='<div class="label">Q'+(j+1)+'</div><div class="query"><canvas class="head" width="8" height="8"></canvas><div class="weights"><div></div><div></div><div></div><div></div></div></div>'
+ el('heads').append(slot)
+}
+function desk(f){
+ const g=el('desk').getContext('2d')
+ g.setTransform(1,0,0,1,0,0)
+ g.fillStyle='#e6ece9';g.fillRect(0,0,520,520)
+ g.setTransform(1.17,0,0,-1.17,260,292)
+ function box(p,w,h,angle,fill,line){
+  g.save();g.translate(...p);g.rotate(angle);g.fillStyle=fill;g.fillRect(-w,-h,2*w,2*h)
+  if(line){g.strokeStyle=line;g.lineWidth=2;g.strokeRect(-w,-h,2*w,2*h)}g.restore()
+ }
+ state.trays.forEach(p=>box(p,...data.bin,0,'#efe9fa','#956ab0'))
+ g.beginPath();state.frames.slice(0,t+1).forEach(row=>g.lineTo(row[0],row[1]))
+ g.strokeStyle='#566768';g.setLineDash([4,5]);g.stroke();g.setLineDash([])
+ for(let j=0;j<2;j++)box(f.slice(3+2*j,5+2*j),...data.half[j],state.yaw[j],['#ecc634','#3387d9'][j],j===f[7]?'#0b5242':'#ffffff')
+ for(const s of [-1,1])box([f[0],f[1]+s*(10+30*f[8])],19,6,0,'#203338')
+}
+function chart(){
+ const c=el('plot'), w=c.clientWidth, h=c.clientHeight
+ c.width=w*2;c.height=h*2
+ const g=c.getContext('2d');g.scale(2,2)
+ const frames=state.frames,n=frames.length-1,x=i=>26+i*(w-36)/n,y=p=>h-21-p*(h-36)
+ frames.forEach((f,i)=>{if(f[10]){g.fillStyle='#b9e7d6';g.fillRect(x(i-.5),y(1),x(1)-x(0)+.3,y(0)-y(1))}})
+ function rule(a,b,d,e,color,width=1){g.beginPath();g.moveTo(a,b);g.lineTo(d,e);g.strokeStyle=color;g.lineWidth=width;g.stroke()}
+ g.font='11px system-ui';g.fillStyle='#45615d'
+ for(const p of [0,.5,data.threshold]){
+  if(p===data.threshold)g.setLineDash([4,3])
+  rule(x(0),y(p),x(n),y(p),'#a9b8b8');g.setLineDash([]);g.fillText(p.toFixed(1),2,y(p)+4)
+ }
+ for(let i=0;i<=n;i+=10)g.fillText(i,x(i)-4,h-5)
+ g.beginPath();frames.forEach((f,i)=>g.lineTo(x(i),y(f[9])));g.strokeStyle='#1059a4';g.lineWidth=2;g.stroke()
+ if(state.fire>=0)rule(x(state.fire),6,x(state.fire),y(0),'#cb542b',3)
+ rule(x(t),10,x(t),y(0),'#152d30')
+ g.fillStyle='#1059a4';g.beginPath();g.arc(x(t),y(frames[t][9]),4.5,0,2*Math.PI);g.fill()
+}
+function show(i){
+ t=Math.max(0,Math.min(i,state.frames.length-1));slider.value=t
+ const f=state.frames[t];desk(f);chart()
+ el('tick').textContent='Tick '+t+' / '+slider.max
+ el('load').textContent=Math.round(f[2])+' mm · '+['empty','sponge','brick'][f[7]+1]+(f[11]?' · perturbed':'')
+ el('value').textContent='p_done '+f[9].toFixed(3)
+ el('truth').textContent=f[10]?'Sustained':'Incomplete'
+ el('truth').style.background=f[10]?'#b9e7d6':'#f0f4f3'
+ const fired=state.fire>=0&&t>=state.fire
+ el('signal').textContent=fired?(state.frames[state.fire][10]?'Valid':'False')+' at '+state.fire:'No signal yet'
+ el('signal').style.background=fired?'#ffe4d5':'#f0f4f3'
+ if(!images)return
+ el('wrist').getContext('2d').drawImage(images[0],-32*t,0)
+ document.querySelectorAll('.head').forEach((tile,j)=>{
+  const g=tile.getContext('2d');g.drawImage(images[1],-8*t,-8*j)
+  const im=g.getImageData(0,0,8,8)
+  for(let k=0;k<im.data.length;k+=4){
+   const a=im.data[k]/255;im.data[k]=14+241*a*a;im.data[k+1]=47+180*Math.sqrt(a);im.data[k+2]=55+64*a
+  }
+  g.putImageData(im,0,0)
+  const bars=tile.nextElementSibling.children
+  state.weights[t][j].forEach((v,k)=>{bars[k].style.setProperty('--w',100*v+'%');bars[k].textContent=Math.round(100*v)})
+ })
+}
+function stop(){clearInterval(timer);timer=null;el('play').textContent='Play'}
+async function select(){
+ stop();state=data.cases[chooser.value];images=null
+ const current=state
+ slider.max=state.frames.length-1
+ el('prompt').textContent=state.prompt;el('note').textContent=state.note
+ el('meta').textContent=state.run+' · bank '+data.layout+' · start '+state.layout
+ const set=await Promise.all([state.rgb,state.heat].map(async s=>{const img=new Image();img.src='data:image/png;base64,'+s;await img.decode();return img}))
+ if(current===state){images=set;show(0)}
+}
+chooser.onchange=select
+el('play').onclick=()=>{
+ if(timer)return stop()
+ if(t===state.frames.length-1)show(0)
+ el('play').textContent='Pause'
+ timer=setInterval(()=>{show(t+1);if(t===state.frames.length-1)stop()},145)
+}
+el('next').onclick=()=>{stop();show(t+1)}
+el('back').onclick=()=>{stop();show(t-1)}
+slider.oninput=()=>{stop();show(Number(slider.value))}
+el('plot').onclick=e=>{stop();show(Math.round((e.offsetX-26)/(el('plot').clientWidth-36)*(state.frames.length-1)))}
+window.addEventListener('resize',()=>{if(state)chart()})
+select()
+</script>
+</html>

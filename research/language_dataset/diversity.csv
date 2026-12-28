@@ -1,0 +1,6 @@
+split,sentences,words,mean_tokens,patterns,most_common,trigrams
+old_train,3360,115,10.58,960,14,1115
+old_test,896,95,14.43,288,14,536
+train,7419,1664,12.54,5955,5,27597
+dev,632,543,12.7,526,2,3990
+test,2035,835,12.44,1585,4,10021
