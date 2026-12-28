@@ -36,7 +36,7 @@ def trial(env, net, *, sample=False):
             if task.pair:
                 torch.testing.assert_close(task.pair.order, order)
         task.instruct(env, torch.full_like(task.goal, i))
-        if task.controls:
+        if task.controls and not task.is_chain:
             # Only the requested device changes to its opposite endpoint.
             # Refresh RGB before the first control tick.
             env.render()
@@ -61,18 +61,20 @@ def trial(env, net, *, sample=False):
         env.check()
         name = task.names[i]
         scores[name+"_success"] = env.success.float().mean().item()
-        if goal.relation in ("hold", "inside"):
+        if task.is_chain:
+            scores[name+"_stage1"] = (task.max_stage >= 1).float().mean().item()
+        elif goal.relation in ("hold", "inside"):
             scores[name+"_lift"] = task.picked.float().mean().item()
         else:
             scores[name+"_touch"] = task.controls.touched.float().mean().item()
-        if task.pair:
+        if task.pair and not task.is_chain:
             wrong_objects.append(task.wrong_object)
             scores[name+"_wrong_object"] = task.wrong_object.float().mean().item()
             for side, slot in enumerate(("near", "far")):
                 scores[name+"_sponge_"+slot] = env.success[order == side].float().mean().item()
         wins.append(env.success)
         limits.append(env.overflow != 0)
-        if goal.destination:
+        if not task.is_chain and goal.destination:
             mistakes.append(task.wrong)
     # All instructions share the arm and loose object starts. Keep the scorer's
     # per-tick weighting across all trials, including wrong-tray terminals.
@@ -97,11 +99,15 @@ def trial(env, net, *, sample=False):
     scores["successes"] = int(torch.stack(wins).sum())
     scores["success"] = condition.scores["success"]
     scores["short"] = condition.scores["short"]
+    outcomes = torch.stack(wins)
+    if task.is_chain:
+        scores["all_goals"] = outcomes.all(0).float().mean().item()
+        scores["solver_limit"] = torch.stack(limits).float().mean().item()
+        return scores, condition
     placements = torch.stack([win for win, goal in zip(wins, task.goals, strict=True) if goal.destination])
     if not task.direct:
         for side, layout in enumerate(("original", "swapped")):
             scores[layout+"_success"] = placements[:, swap == side].float().mean().item()
-    outcomes = torch.stack(wins)
     scores["all_placements"] = placements.all(0).float().mean().item()
     if not task.pair:
         scores["both_trays"] = scores["all_placements"]

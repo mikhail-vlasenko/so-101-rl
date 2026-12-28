@@ -138,3 +138,123 @@ def test_device_wins_leave_placement_scores_untouched(scene):
     row = task.metrics(scene)
     assert row["left_success"] == row["right_success"] == row["wrong_tray"] == 0
     assert row["drawer_close_success"] == row["switch_high_success"] == 1
+
+
+def test_sparse_chain_advances_stages_without_intermediate_reward_or_command_change(tmp_path, monkeypatch):
+    import json
+    from src.policy import instruction
+    from src.workbench.chains import CHAINS
+
+    cfg = config(["recipe=chains_sparse", "lift.worlds=8", "lift.sort.chains=[switch_then_drawer]"])
+    w = cfg.lift
+    n = w.worlds
+    torch.manual_seed(0)
+    raw = {instruction.phrase(CHAINS["switch_then_drawer"]): torch.randn(384).tolist()}
+    (tmp_path / "bge_small.json").write_text(json.dumps(raw))
+    monkeypatch.setattr(instruction, "CACHE_DIR", tmp_path)
+
+    model = lift_scene(w).compile()
+    with wp.ScopedDevice("cpu"):
+        m = mjw.put_model(model, batch_sizes={"geom_rgba": n, "geom_size": n})
+        q = torch.tensor(model.qpos0, dtype=torch.float32).repeat(n, 1)
+        obj = model.geom("cube_geom").id
+        start = int(model.joint("cube_joint").qposadr[0])
+        env = SimpleNamespace(
+            w=w, n=n, limit=w.episode_ticks, q=q, v=torch.zeros(n, model.nv), obj=obj,
+            half=wp.to_torch(m.geom_size)[:, obj], model=model, m=m,
+            height=cfg.lift_env.target_height, audit=False, ee=torch.zeros(n, 3),
+            sponge=q[:, start:start+7], targets=wp.full(n, obj, dtype=int),
+            required=w.hold_ticks * 10, actions=torch.zeros(n, 6),
+            success=torch.zeros(n, dtype=torch.bool), tick=0,
+            streak=torch.zeros(n, dtype=torch.int), overflow=torch.zeros(n, dtype=torch.int),
+        )
+        env.free = env.grasp = env.touch = torch.zeros(n, dtype=torch.bool)
+        env.sort = Sort(env, np.full(model.ngeom, -1, np.int32), TRAY, TRAY_WALL)
+        env.sort.reset(env)
+        task = env.sort
+        c = task.controls
+        initial_cmd = task.command.clone()
+        flags = torch.zeros(2, n, dtype=torch.int)
+        env.substeps = lambda: (None, None, flags.bool())
+
+        # Complete stage 0 (switch_high): zero reward, command unchanged, done_target stays False.
+        flags[0] = SWITCH_CONTACT
+        task.step(env, flags)
+        c.z.fill_(TRAVEL)
+        flags.zero_()
+        for _ in range(task.c.settle_ticks):
+            assert not task.done_target(env).any()
+            r0 = task.step(env, flags)
+            assert (r0 == 0).all()
+        assert (task.chain_stage == 1).all()
+        assert not env.success.any()
+        torch.testing.assert_close(task.command, initial_cmd)
+
+        # Complete stage 1 (drawer_open): done_target turns True during settle, pays r.complete at finish.
+        flags[0] = HANDLE_CONTACT
+        task.step(env, flags)
+        c.drawer.position.fill_(c.drawer.travel)
+        flags.zero_()
+        for step_idx in range(task.c.settle_ticks):
+            r1 = task.step(env, flags)
+            if step_idx < task.c.settle_ticks - 1:
+                assert task.done_target(env).all()
+                assert (r1 == 0).all()
+            else:
+                assert (r1 == task.r.complete).all()
+        assert env.success.all() and task.done.all()
+        assert task.physics_state().shape == (n, 18)
+
+
+def test_mid_episode_prompt_switch_preserves_fixtures_and_updates_command(tmp_path, monkeypatch):
+    import json
+    from src.policy import instruction
+    from src.workbench.sort import vocabulary
+
+    cfg = config(["recipe=interactions_dense", "lift.worlds=20",
+                  "lift.sort.switch_prob=1.0", "lift.sort.switch_pre_prob=1.0",
+                  "lift.sort.switch_ticks=[2,2]"])
+    w = cfg.lift
+    n = w.worlds
+    goals, _, _ = vocabulary(w.sort)
+    torch.manual_seed(1)
+    raw = {instruction.phrase(g): torch.randn(384).tolist() for g in goals}
+    (tmp_path / "bge_small.json").write_text(json.dumps(raw))
+    monkeypatch.setattr(instruction, "CACHE_DIR", tmp_path)
+
+    model = lift_scene(w).compile()
+    with wp.ScopedDevice("cpu"):
+        m = mjw.put_model(model, batch_sizes={"geom_rgba": n, "geom_size": n})
+        q = torch.tensor(model.qpos0, dtype=torch.float32).repeat(n, 1)
+        obj = model.geom("cube_geom").id
+        start = int(model.joint("cube_joint").qposadr[0])
+        env = SimpleNamespace(
+            w=w, n=n, limit=w.episode_ticks, q=q, v=torch.zeros(n, model.nv), obj=obj,
+            half=wp.to_torch(m.geom_size)[:, obj], model=model, m=m,
+            height=cfg.lift_env.target_height, audit=False, ee=torch.zeros(n, 3),
+            sponge=q[:, start:start+7], targets=wp.full(n, obj, dtype=int),
+            required=w.hold_ticks * 10, actions=torch.zeros(n, 6),
+            success=torch.zeros(n, dtype=torch.bool), tick=0,
+            streak=torch.zeros(n, dtype=torch.int), overflow=torch.zeros(n, dtype=torch.int),
+        )
+        env.free = env.grasp = env.touch = torch.zeros(n, dtype=torch.bool)
+        env.sort = Sort(env, np.full(model.ngeom, -1, np.int32), TRAY, TRAY_WALL)
+        env.sort.reset(env)
+        task = env.sort
+        before_goal = task.goal.clone()
+        before_cmd = task.command.clone()
+        before_drawer = task.controls.drawer.position.clone()
+        before_switch = task.controls.z.clone()
+        flags = torch.zeros(2, n, dtype=torch.int)
+        env.substeps = lambda: (None, None, flags.bool())
+        env.tick = 1
+        task.step(env, flags)
+        assert not task.switched.any()
+        env.tick = 2
+        task.step(env, flags)
+        assert task.switched.all()
+        assert (task.goal != before_goal).all()
+        assert not torch.allclose(task.command, before_cmd)
+        # Mid-episode switch must never teleport physical fixtures.
+        torch.testing.assert_close(task.controls.drawer.position, before_drawer)
+        torch.testing.assert_close(task.controls.z, before_switch)

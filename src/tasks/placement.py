@@ -8,7 +8,6 @@ Only the task knows which pickup qualifies or which destination is correct.
 """
 from dataclasses import dataclass
 
-import mujoco
 import torch
 
 
@@ -30,6 +29,8 @@ class Support:
 
 def add_support(spec, name, xy, *, half, height, rim, wall, color):
     """Add a square tray or flat platform. Return its usable interior."""
+    import mujoco
+
     if min(height, half) <= 0 or rim < 0 or (rim and not 0 < wall < half):
         raise ValueError("Invalid support dimensions")
     body = spec.worldbody.add_body(name=name, pos=[*xy, 0])

@@ -56,15 +56,19 @@ def run_config(cfg):
     sensor = task == "drawer" and drawer["sensors_only"]
     masks = drawer["masks"] if task == "drawer" else "lift"
     if task == "sort":
-        masks = "interactions" if label == "interactions" else "tabletop"
+        masks = "interactions" if label in ("interactions", "chains") else "tabletop"
     generic_curiosity = cfg["curiosity"]["method"] if "curiosity" in cfg else "none"
     exploration = (generic_curiosity if generic_curiosity != "none"
                    else (drawer["curiosity"]["method"] if task == "drawer" else "none"))
+    network = cfg["network"]
     cfg.update(training_stack="torchrl", task=task, experiment=label, origin=origin,
                curriculum_type=curriculum, critic_inputs="sensors" if sensor else "privileged",
                action_spread="adaptive" if ppo["adaptive_spread"] else "global",
                action_noise="correlated" if ppo["noise_rho"] else "independent",
                exploration=exploration,
+               goal_encoder=cfg["sort"].get("goal_encoder", "bits") if task == "sort" else "none",
+               goal_vision=network.get("goal_vision", "none"),
+               goal_skip=bool(network.get("goal_skip", False)),
                memory_supervision=task == "sponge_machine" and machine["memory_weight"] > 0,
                geometry_supervision=bool("geometry_weight" in ppo and ppo["geometry_weight"]
                                          and task != "sort" and not sensor),

@@ -1,0 +1,21 @@
+# @package _global_
+# Stage 2 sparse compositional transfer: 2- and 3-step tabletop chains under
+# terminal-success-only sparse rewards with Gated BN-RND. Shares the exact
+# observation, dense goal, segmentation, and critic shapes of interactions_dense
+# so atomic checkpoints transfer directly via lift.init_checkpoint.
+defaults:
+  - interactions_dense
+  - _self_
+lift:
+  episode_ticks: 300
+  curriculum:
+    enabled: false
+  sort:
+    study: chains
+    sparse_chain: true
+    switch_prob: 0.0
+    chains:
+      - switch_then_drawer
+      - drawer_then_sponge_left
+      - switch_then_brick_right
+      - switch_drawer_sponge_left

@@ -29,19 +29,31 @@ def dense_layers(inputs, widths, activation, outputs):
 
 class Encoder(nn.Sequential):
     """The second convolution supplies the training-only segmentation decoder."""
-    def __init__(self, channels, size):
-        super().__init__(
+    def __init__(self, channels, size, *, flatten=True):
+        layers = [
             nn.Conv2d(3, channels, 3, 2, 1), nn.SiLU(),
             nn.Conv2d(channels, channels, 3, 1, 1), nn.SiLU(),
-            nn.Conv2d(channels, channels, 3, 2, 1), nn.SiLU(), nn.Flatten(),
-            nn.Linear(channels*(size//4)**2, VISUAL_FEATURES),
-            nn.LayerNorm(VISUAL_FEATURES), nn.SiLU())
+            nn.Conv2d(channels, channels, 3, 2, 1), nn.SiLU(),
+        ]
+        if flatten:
+            layers.extend([
+                nn.Flatten(),
+                nn.Linear(channels*(size//4)**2, VISUAL_FEATURES),
+                nn.LayerNorm(VISUAL_FEATURES), nn.SiLU(),
+            ])
+        super().__init__(*layers)
 
     def spatial(self, rgb):
         x = (rgb.permute(0, 3, 1, 2)-.5)*2
         for layer in islice(self, 4):
             x = layer(x)
         return x
+
+    def grid(self, rgb):
+        spatial = x = self.spatial(rgb)
+        for layer in islice(self, 4, 6):
+            x = layer(x)
+        return x, spatial
 
     def forward(self, rgb):
         spatial = x = self.spatial(rgb)
@@ -50,9 +62,37 @@ class Encoder(nn.Sequential):
         return x, spatial
 
 
+class SpatialQueries(nn.Module):
+    """Time-parallel goal-conditioned spatial attention over the 8x8 CNN grid.
+
+    Conditions queries on (goal, motor) rather than the previous GRU state so
+    the recurrent backbone keeps full fused cuDNN nn.GRU speed across rollouts.
+    """
+    def __init__(self, channels, grid_size, cond_dim, num_queries):
+        super().__init__()
+        self.channels = channels
+        self.num_queries = num_queries
+        self.scale = channels ** -0.5
+        axis = torch.linspace(-1., 1., grid_size)
+        yy, xx = torch.meshgrid(axis, axis, indexing="ij")
+        coords = torch.stack((xx, yy), dim=-1).reshape(1, grid_size*grid_size, 2)
+        self.register_buffer("coords", coords, persistent=False)
+        self.query = nn.Linear(cond_dim, num_queries*channels)
+        self.out = nn.Sequential(
+            nn.Linear(num_queries*(channels+2), VISUAL_FEATURES),
+            nn.LayerNorm(VISUAL_FEATURES), nn.SiLU())
+
+    def forward(self, feat, cond):
+        flat = feat.flatten(2).transpose(1, 2)
+        q = self.query(cond).view(len(cond), self.num_queries, self.channels)
+        weights = (q @ flat.transpose(1, 2) * self.scale).softmax(-1)
+        values = torch.cat((flat, self.coords.expand(len(cond), -1, -1)), dim=-1)
+        return self.out((weights @ values).flatten(1))
+
+
 class Policy(nn.Module):
     """One RGB encoder and a GRU receiving motor state and any goal every tick."""
-    def __init__(self, w, state_dim, critic_dim):
+    def __init__(self, w, state_dim, critic_dim, *, goal_dim=0):
         super().__init__()
         n, p = w.network, w.ppo
         if w.memory != "gru" or w.input_mode not in ("native", "area2"):
@@ -65,6 +105,20 @@ class Policy(nn.Module):
                 or p.geometry_weight < 0 or p.done_weight < 0
                 or not 0 < p.done_threshold < 1 or p.done_streak < 1):
             raise ValueError("Invalid exploration or auxiliary supervision settings")
+        goal_embed = n.goal_embed
+        goal_vision = n.goal_vision
+        goal_queries = n.goal_queries
+        goal_skip = bool(n.goal_skip)
+        if goal_dim < 0 or goal_dim >= state_dim or goal_embed < 0 or goal_queries < 1:
+            raise ValueError("Invalid goal dimensions")
+        if goal_vision not in ("none", "queries"):
+            raise ValueError(f"Unknown goal_vision mode {goal_vision!r}")
+        if not goal_dim and (goal_embed or goal_vision != "none" or goal_skip):
+            raise ValueError("Goal conditioning requires a goal-conditioned task with goal_dim > 0")
+        self.goal_dim = goal_dim
+        self.motor_dim = state_dim - goal_dim
+        self.z_dim = goal_embed if goal_embed else goal_dim
+        self.goal_skip = goal_skip
         self.drawer = drawer.enabled(w)
         self.machine = sponge_machine.enabled(w)
         self.sensors_only = self.drawer and w.drawer.sensors_only
@@ -76,9 +130,16 @@ class Policy(nn.Module):
         self.sequence = w.horizon if w.episode_ticks is None else w.episode_ticks
         self.rho = p.noise_rho
         self.bounds = math.log(p.spread_min), math.log(p.spread_max)
-        self.image = Encoder(n.channels, self.rgb_size)
-        self.gru = nn.GRU(VISUAL_FEATURES+state_dim, n.hidden, n.layers)
-        self.actor = nn.Sequential(*dense_layers(n.hidden, n.actor, nn.SiLU, 6), nn.Tanh())
+        self.goal_proj = nn.Linear(goal_dim, goal_embed) if goal_embed else None
+        self.image = Encoder(n.channels, self.rgb_size, flatten=goal_vision == "none")
+        self.queries = (
+            SpatialQueries(n.channels, self.rgb_size//4, self.z_dim+self.motor_dim, goal_queries)
+            if goal_vision == "queries" else None
+        )
+        gru_in = VISUAL_FEATURES + self.motor_dim + self.z_dim
+        self.gru = nn.GRU(gru_in, n.hidden, n.layers)
+        head_dim = n.hidden + (self.z_dim if self.goal_skip else 0)
+        self.actor = nn.Sequential(*dense_layers(head_dim, n.actor, nn.SiLU, 6), nn.Tanh())
         nn.init.orthogonal_(self.actor[-2].weight, gain=.01)
         nn.init.zeros_(self.actor[-2].bias)
         self.logstd = nn.Parameter(torch.full((6,), p.std).log())
@@ -92,8 +153,21 @@ class Policy(nn.Module):
             nn.Sequential(nn.Linear(VISUAL_FEATURES, 128), nn.SiLU(), nn.Linear(128, 8))
             if not self.sensors_only and "sort" not in w and p.geometry_weight else None
         )
-        self.done = nn.Linear(n.hidden, 1) if p.done_weight else None
+        self.done = nn.Linear(head_dim, 1) if p.done_weight else None
         self.critic = nn.Sequential(*dense_layers(critic_dim, n.critic, nn.ELU, 1))
+
+    def _goal_vector(self, state):
+        if not self.goal_dim:
+            return None
+        raw = state[:, -self.goal_dim:]
+        if self.goal_proj is None:
+            return raw
+        return nn.functional.normalize(self.goal_proj(raw), dim=-1) * 3.0
+
+    def done_logit(self, outputs, state):
+        if self.goal_skip:
+            outputs = torch.cat((outputs, self._goal_vector(state)), 1)
+        return self.done(outputs).squeeze(-1)
 
     def episode(self):
         return Episode(self)
@@ -109,9 +183,19 @@ class Policy(nn.Module):
         return self(rgb, state)[0]
 
     def forward_prepared(self, rgb, state, hidden=None, steps=1, *, positions=None, decoder=None):
-        visual, spatial = self.image(rgb)
+        z = self._goal_vector(state)
+        if self.queries is not None:
+            feat, spatial = self.image.grid(rgb)
+            motor = state[:, :self.motor_dim]
+            visual = self.queries(feat, torch.cat((z, motor), 1))
+            inputs = torch.cat((visual, motor, z), 1)
+        else:
+            visual, spatial = self.image(rgb)
+            if self.goal_proj is not None:
+                inputs = torch.cat((visual, state[:, :self.motor_dim], z), 1)
+            else:
+                inputs = torch.cat((visual, state), 1)
         logits = decoder(spatial) if decoder is not None else None
-        inputs = torch.cat((visual, state), 1)
         if positions is not None:
             index, total = positions
             inputs = inputs.new_zeros(total, inputs.size(1)).index_copy(0, index, inputs)
@@ -120,7 +204,8 @@ class Policy(nn.Module):
         outputs = outputs.flatten(0, 1)
         if positions is not None:
             outputs = outputs[index]
-        mean = self.actor(outputs)
+        head_in = torch.cat((outputs, z), 1) if self.goal_skip else outputs
+        mean = self.actor(head_in)
         logstd = self.logstd.expand_as(mean)
         if self.spread is not None:
             logstd = logstd+self.spread(outputs)
@@ -170,7 +255,8 @@ class Policy(nn.Module):
 def policy(env, *, settings=None):
     state, critic = env.observe()
     w = env.w if settings is None else settings
-    return Policy(w, state.size(1), critic.size(1)).to(
+    goal_dim = env.sort.command.size(1) if env.sort else 0
+    return Policy(w, state.size(1), critic.size(1), goal_dim=goal_dim).to(
         device=state.device, memory_format=torch.channels_last)
 
 
@@ -189,5 +275,5 @@ class Episode:
 
     def distribution_prepared(self, rgb, state):
         action, outputs, _, self.hidden, logstd, _ = self.net.forward_prepared(rgb, state, self.hidden)
-        self.done_prob = None if self.net.done is None else self.net.done(outputs).squeeze(-1).sigmoid()
+        self.done_prob = None if self.net.done is None else self.net.done_logit(outputs, state).sigmoid()
         return action, logstd

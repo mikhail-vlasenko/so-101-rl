@@ -297,6 +297,10 @@ lift:
     layers: 1
     actor: [128]
     critic: [256, 256]
+    goal_embed: 0        # 0 keeps raw goal vector; >0 projects dense goal via L2-norm Linear * 3
+    goal_vision: none    # none (Flatten->128) or queries (time-parallel 8x8 spatial attention)
+    goal_queries: 8      # spatial attention heads when goal_vision=queries
+    goal_skip: false     # concatenate projected goal directly into actor and done heads
   init_decoder: null
   # Virtual camera for unmounted runs.
   camera_pos: [0.018, 0.05436, -0.0531]

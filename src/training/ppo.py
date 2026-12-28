@@ -284,7 +284,7 @@ class PPO:
                 bonus, prediction_loss = self.curiosity.score(
                     state, act, torch.stack(trace), valid, env.drawer.threshold/env.drawer.travel)
             training_reward = rew + bonus
-        groups = env.sort.goal if env.sort else None
+        groups = env.sort.episode_group if env.sort else None
         terminal = done[-1] if env.terminate else None
         returns, advantage = targets(training_reward, val, valid, self.p,
                                      center_by_tick=self.p.center_by_tick, groups=groups,
@@ -371,7 +371,7 @@ class PPO:
                 row["memory_loss"] = memory_loss.detach()
             if net.done is not None and p.done_weight:
                 done_loss = nn.functional.binary_cross_entropy_with_logits(
-                    net.done(recurrent).squeeze(-1), sample["done_target"].float())
+                    net.done_logit(recurrent, sample["state"]), sample["done_target"].float())
                 loss = loss + p.done_weight*done_loss
                 row["done_loss"] = done_loss.detach()
             with torch.no_grad():

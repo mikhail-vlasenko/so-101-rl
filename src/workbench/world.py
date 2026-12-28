@@ -4,14 +4,14 @@ Each layout reserves the entire swept volume of the drawer. Other fixtures
 occupy disjoint 124 mm squares. Objects start flat, one per source. Only
 unoccupied destinations are offered. The goal never changes the reset.
 """
+from __future__ import annotations
+
 from dataclasses import dataclass
 from math import cos, pi, sin
 
-import mujoco
 import numpy as np
 
 from src.policy.settings import config
-from src.sim.scene import lift_scene
 from src.tasks.drawer import add_cabinet, SPAWN_OFFSET_X
 from src.tasks.placement import Support, add_support
 
@@ -115,6 +115,8 @@ def _layout(layout, rng, spec, w):
 
 
 def add_object(spec, other):
+    import mujoco
+
     half, mass, rgb = OBJECTS[other]
     body = spec.worldbody.add_body(name=other)
     body.add_freejoint(name=other+"_joint")
@@ -125,6 +127,9 @@ def add_object(spec, other):
 
 def generate(seed, cfg, layout=None):
     """Build a fresh MjModel and initialized MjData, including servo filter state."""
+    import mujoco
+    from src.sim.scene import lift_scene
+
     if layout is None:
         layout = LAYOUTS[seed % len(LAYOUTS)]
     if layout not in LAYOUTS:

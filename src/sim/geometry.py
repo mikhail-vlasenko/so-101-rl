@@ -1,5 +1,4 @@
 """Sponge spawn orientations and jaw contacts shared by CPU MuJoCo and Warp."""
-import mujoco
 import numpy as np
 
 # Evaluation site and render indicator for the tag-free live channel.
@@ -83,6 +82,8 @@ def _cube_faces_opposed(
 
 def opposed_grip(model, data, geom, jaws, fixed):
     """Check opposing loaded faces on a box. Contact normals point from geom1 to geom2."""
+    import mujoco
+
     fixed_normals = []
     fixed_forces = []
     moving_normals = []

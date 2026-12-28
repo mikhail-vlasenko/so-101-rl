@@ -55,7 +55,7 @@ def train(out, cfg):
         if not weight:
             raise ValueError("Loading a mask decoder requires segmentation supervision")
         decoder.load_state_dict(load_weights(w.init_decoder))
-    save_config(out, w, critic_init)
+    save_config(out, w, critic_init, goal_dim=net.goal_dim)
     params = list(net.parameters())
     if weight:
         params.extend(decoder.parameters())

@@ -1,0 +1,24 @@
+# @package _global_
+# Stage 1 multi-task tabletop: 10 atomic commands with frozen dense language
+# embeddings, time-parallel spatial queries + goal skip, advisory p_done,
+# mid-episode prompt switching (preserving GRU state), and Gated BN-RND.
+defaults:
+  - interactions
+  - _self_
+lift:
+  episode_ticks: 200
+  network:
+    layers: 2
+    goal_embed: 32
+    goal_vision: queries
+    goal_queries: 8
+    goal_skip: true
+  ppo:
+    done_weight: 0.1
+  curiosity:
+    method: rnd_bn_gated
+  sort:
+    goal_encoder: bge_small
+    switch_prob: 0.25
+    switch_pre_prob: 0.5
+    switch_ticks: [25, 90]

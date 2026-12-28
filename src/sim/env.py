@@ -374,7 +374,9 @@ class LiftEnv:
         if self.drawer:
             parts.append(torch.stack([self.drawer.position/self.drawer.travel, self.drawer.velocity], 1))
         if self.sort:
-            parts.append(self.sort.privileged())
+            extra = self.sort.physics_state()
+            if extra is not None:
+                parts.append(extra)
         if self.machine:
             parts.append(self.machine.privileged())
         return torch.cat(parts, 1)
@@ -384,10 +386,11 @@ class LiftEnv:
         """Causal completion supervision target at the current observation.
 
         Positive starting from the first completed hold tick on lift/drawer
-        (and the first settle tick on sort), dropping back to False if lost.
+        (and the active goal's first hold/settle tick on sort/chains), dropping
+        back to False if lost or after a mid-episode prompt switch.
         """
         if self.sort:
-            return self.sort.success | (self.sort.rest >= 1)
+            return self.sort.done_target(self)
         if self.machine:
             return self.machine.success
         unit = self.required // self.w.hold_ticks

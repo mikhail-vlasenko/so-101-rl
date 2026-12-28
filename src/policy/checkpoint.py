@@ -9,10 +9,10 @@ from src.policy.model import Policy, VISUAL_FEATURES
 from src.policy.settings import config
 
 
-def save_config(out, w, critic_init):
+def save_config(out, w, critic_init, *, goal_dim=0):
     settings = OmegaConf.to_container(w, resolve=True)
     settings.update(drive_session=DRIVE_SESSION, critic_init=critic_init,
-                    hardware=torch.cuda.get_device_name())
+                    goal_dim=int(goal_dim), hardware=torch.cuda.get_device_name())
     OmegaConf.save(settings, out / "config.yaml")
 
 
@@ -38,9 +38,15 @@ def load_policy(folder, checkpoint="final.pt", *, device="cpu"):
         OmegaConf.update(w, "ppo.done_weight", 0., force_add=True)
         OmegaConf.update(w, "ppo.done_threshold", 0.90, force_add=True)
         OmegaConf.update(w, "ppo.done_streak", 1, force_add=True)
+    for key, default in (("goal_embed", 0), ("goal_vision", "none"), ("goal_queries", 8), ("goal_skip", False)):
+        if key not in w.network:
+            OmegaConf.update(w, f"network.{key}", default, force_add=True)
+    goal_dim = int(w["goal_dim"]) if "goal_dim" in w else 0
+    z_dim = w.network.goal_embed if w.network.goal_embed else goal_dim
     # Recover the state width at the layer where vision and state meet.
-    state_dim = weights["gru.weight_ih_l0"].shape[1] - VISUAL_FEATURES
+    motor_dim = weights["gru.weight_ih_l0"].shape[1] - VISUAL_FEATURES - z_dim
+    state_dim = motor_dim + goal_dim
     critic_dim = weights["critic.0.weight"].shape[1]
-    net = Policy(w, state_dim, critic_dim)
+    net = Policy(w, state_dim, critic_dim, goal_dim=goal_dim)
     net.load_state_dict(weights)
     return net.to(device).eval()

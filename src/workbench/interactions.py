@@ -6,10 +6,8 @@ import warp as wp
 from src.sim.contacts import PULL_BAR, PADDLE
 from src.sim.geometry import HANDLE_CONTACT, SWITCH_CONTACT
 from src.tasks.drawer import add_cabinet, Drawer
-from src.workbench.world import Goal
+from src.workbench.chains import FIXTURE_COMMANDS as COMMANDS
 
-COMMANDS = (Goal("open", "drawer"), Goal("close", "drawer"),
-            Goal("high", "switch"), Goal("low", "switch"))
 TRAVEL = .05
 HIGH = .85*TRAVEL
 
@@ -62,19 +60,30 @@ class Controls:
         jaw[self.drawer.handle] = PULL_BAR
         jaw[model.geom("paddle").id] = PADDLE
 
-    def reset(self):
-        self.drawer.position.copy_(torch.bernoulli(torch.full_like(self.z, .5))*self.drawer.travel)
-        self.z.copy_(torch.bernoulli(torch.full_like(self.z, .5))*TRAVEL)
+    def reset(self, *, zero=False):
+        if zero:
+            self.drawer.position.zero_()
+            self.z.zero_()
+        else:
+            self.drawer.position.copy_(torch.bernoulli(torch.full_like(self.z, .5))*self.drawer.travel)
+            self.z.copy_(torch.bernoulli(torch.full_like(self.z, .5))*TRAVEL)
 
-    def instruct(self, drawer, switch, positive):
+    def activate(self, drawer, switch, positive, *, reset_mask=None):
+        """Update active fixture flags without moving physical drawer or switch poses."""
         self.active = drawer | switch
         self.switch = switch
         self.positive = positive
+        if reset_mask is None:
+            self.touched = torch.zeros_like(drawer)
+        else:
+            self.touched = self.touched & ~reset_mask
+
+    def instruct(self, drawer, switch, positive):
+        self.activate(drawer, switch, positive)
         # Each commanded device must traverse its range. Other starts stay paired.
         start = (~positive).float()
         self.drawer.position.copy_(torch.where(drawer, start*self.drawer.travel, self.drawer.position))
         self.z.copy_(torch.where(switch, start*TRAVEL, self.z))
-        self.touched = torch.zeros_like(drawer)
 
     def privileged(self):
         return torch.stack([self.drawer.position/self.drawer.travel, self.drawer.velocity,
