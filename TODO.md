@@ -66,11 +66,11 @@
 - Verify temperature, overload protection and torque limits on each servo,
   check supply headroom and test the stop procedure before powered rollouts.
   Start clear of fixtures and table edges.
-- Implement a frozen wrist rollout on ArmLoop with synchronized RGB and
-  encoder inputs. Bind the checkpoint to its nominal drive fit and verify
-  gains, speed, acceleration, torque limits, calibration and timing before
-  enabling torque. Replay saved actions against Warp in dry-run mode and
-  check raw packets, observations and recovery before panel registration.
+- Verify the per-servo protection current, overload threshold and torque
+  ceilings against the mounted hardware. Replace the provisional all-servo
+  check with measured values if needed. Follow the
+  [frozen rollout bench checklist](research/frozen_wrist_rollout_report.md#bench-checklist)
+  and compare the ten-packet policy stream against measured response.
 
 ## Drawer retrieval
 

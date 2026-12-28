@@ -119,7 +119,8 @@ class ServoBus:
         if actual != data:
             raise RuntimeError(f"servo {sid} register {address} requested {data}, read {actual}")
 
-    def start_calibrated_hold(self, raw: np.ndarray) -> None:
+    def start_calibrated_hold(self, raw: np.ndarray, *,
+                              before_enable: Callable[[], None] | None = None) -> None:
         """Check the calibrated drive before entering policy or twin control."""
         if (len(self.servo_ids) != len(SERVO_POSITION_KP)
                 or (not self.allow_missing and not self.present_mask.all())):
@@ -139,11 +140,13 @@ class ServoBus:
             if present and self.read_registers(sid, ADDR_MAX_ACCEL, 1) != [SERVO_ACCEL]:
                 self.write_checked(sid, ADDR_MAX_ACCEL, [SERVO_ACCEL])
         self.start_hold(raw, SERVO_POSITION_KP, SERVO_POSITION_DEADZONE,
-                        SERVO_TORQUE_LIMITS, SERVO_SPEED, SERVO_ACCEL)
+                        SERVO_TORQUE_LIMITS, SERVO_SPEED, SERVO_ACCEL,
+                        before_enable=before_enable)
 
     def start_hold(self, raw: np.ndarray, kp, deadzone, limits: tuple[int, ...],
                    speed: int, accel: int,
-                   should_stop: Callable[[], bool] | None = None) -> None:
+                   should_stop: Callable[[], bool] | None = None, *,
+                   before_enable: Callable[[], None] | None = None) -> None:
         """Stage a measured pose and verify settings before enabling torque.
 
         A sync write has no per-servo acknowledgement. A stale goal, ignored
@@ -171,6 +174,8 @@ class ServoBus:
                     or int.from_bytes(motion[7:9], 'little') != limit):
                 raise RuntimeError(f"servo {sid} motion register mismatch: {motion}")
         if should_stop is None or not should_stop():
+            if before_enable is not None:
+                before_enable()
             self.enable_torque_all()
 
     def _set_torque(self, value: int) -> None:

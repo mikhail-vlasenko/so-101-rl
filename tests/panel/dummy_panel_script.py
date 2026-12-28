@@ -20,6 +20,8 @@ def main() -> int:
         signal.signal(signal.SIGINT, clean_exit)
 
     print("READY", flush=True)
+    if "--prompt" in sys.argv:
+        print("received " + input(), flush=True)
     i = 0
     while True:
         print(f"line {i}", flush=True)

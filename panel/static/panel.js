@@ -113,7 +113,7 @@ async function initSettings() {
     const scope = container.dataset.persist;
     const scopeSaved = saved[scope] || {};
     for (const el of container.querySelectorAll("[name]")) {
-      if (el.name === "execute") {
+      if (el.name === "execute" || el.name === "live") {
         el.checked = false;
         continue;
       }
@@ -143,16 +143,26 @@ async function launchScript(card) {
     values: collectValues(card),
     stream: streamBox ? streamBox.checked : false,
   };
-  if (card.dataset.hardware === "1") {
+  if (card.dataset.hardware === "1" && (specId !== "wrist_rollout" || body.values.live)) {
     const port = body.values.port || card.querySelector('[name="port"]').placeholder;
-    const mode = specId === "release_torque" && body.values.execute
-      ? "RELEASE TORQUE — all joints will go limp. Is the arm supported?"
-      : "execute" in body.values ? (body.values.execute ? "POWERED MOTION" : "Dry run")
-      : card.querySelector(".description").textContent;
+    const values = body.values;
+    let mode = card.querySelector(".description").textContent;
+    if (specId === "wrist_rollout") {
+      mode = [
+        "LIVE POLICY · ENABLE TORQUE",
+        `${values.run} · ${values.checkpoint || "final.pt"}`,
+        `Camera ${values.camera} · ${values.prompt || "Single task"}`,
+        `${values.park ? "Fold" : "Hold"} after completion · Torque stays on`,
+      ].join("\n");
+    } else if (specId === "release_torque" && values.execute) {
+      mode = "RELEASE TORQUE — all joints will go limp. Is the arm supported?";
+    } else if ("execute" in values) {
+      mode = values.execute ? "POWERED MOTION" : "Dry run";
+    }
     if (!confirm(card.querySelector("h2").textContent + " · " + port + "\n" + mode +
                  "\nThis tool can change servo torque. Continue?")) return;
     body.confirm_hardware = true;
-    const execute = card.querySelector('[name="execute"]');
+    const execute = card.querySelector('[name="execute"], [name="live"]');
     if (execute) execute.checked = false;
   }
   await startJob(specId, body, card.querySelector(".launch-btn"));
@@ -292,14 +302,39 @@ function initRunPage() {
     if (wrap) wrap.classList.add("hidden");
   }
 
+  const wrist = document.getElementById("wrist");
+  const switchForm = document.getElementById("wrist-switch");
+  switchForm?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const text = switchForm.querySelector("input").value.trim();
+    if (!text || !confirm("Change powered motion to “" + text + "”?")) return;
+    const result = await postJSON("/api/prompt/" + runId, {text, confirm_hardware: true});
+    if (!result.ok) showError(result.data.detail);
+    else switchForm.reset();
+  });
+
+  function showWrist(line) {
+    if (!wrist || !line.startsWith("WRIST ")) return;
+    const status = JSON.parse(line.slice(6));
+    const meter = document.getElementById("wrist-meter");
+    meter.hidden = status.done_prob === null;
+    meter.value = status.done_prob ?? 0;
+    document.getElementById("wrist-prob").textContent = meter.hidden
+      ? "Unavailable" : (100 * meter.value).toFixed(1) + "%";
+    document.getElementById("wrist-done").hidden = !status.done_latched;
+    document.getElementById("wrist-prompt").textContent =
+      "Tick " + status.tick + " · " + (status.prompt || "Single task");
+  }
+
   followLog(runId, log, code => {
+    if (switchForm) switchForm.hidden = true;
     endStream();
     statusBadge.textContent = exitLabel(code);
     statusBadge.classList.remove("running");
     statusBadge.classList.add("done");
     stopBtn.disabled = true;
     if (restartBtn) restartBtn.disabled = code === null;
-  });
+  }, showWrist);
 
   stopBtn.addEventListener("click", async () => {
     stopBtn.disabled = true;

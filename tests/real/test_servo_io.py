@@ -21,7 +21,7 @@ def test_disconnect_never_releases_unless_requested():
         port.closePort.assert_called_once()
 
 
-@pytest.mark.parametrize("bad_register", [None, 21, 42, 48, 33])
+@pytest.mark.parametrize("bad_register", [None, 21, 42, 46, 48, 33, "stale"])
 def test_hold_verifies_gains_goal_and_cap_before_enable(bad_register):
     bus = ServoBus("fake", [1])
     bus.set_position_kp = Mock()
@@ -35,7 +35,12 @@ def test_hold_verifies_gains_goal_and_cap_before_enable(bad_register):
     regs[41:50] = [40, 0, 8, 0, 0, 220, 5, 155, 2]
     bus.read_registers = lambda sid, start, n: regs[start:start+n]
     args = (np.array([2048]), [8], [1], (667,), 1500, 40)
-    if bad_register is None:
+    if bad_register == "stale":
+        with pytest.raises(TimeoutError):
+            bus.start_hold(*args, before_enable=Mock(side_effect=TimeoutError))
+        bus.write_all.assert_called_once()
+        bus.enable_torque_all.assert_not_called()
+    elif bad_register is None:
         bus.start_hold(*args)
         bus.enable_torque_all.assert_called_once()
     else:
@@ -326,3 +331,24 @@ def test_calibrated_hold_verifies_all_six_servos_before_enable(failure):
         assert int.from_bytes(r[42:44], "little") == pose[i]
         assert int.from_bytes(r[46:48], "little") == SERVO_SPEED
         assert int.from_bytes(r[48:50], "little") == SERVO_TORQUE_LIMITS[i]
+
+
+@pytest.mark.parametrize("bad", [None, 40, 16, 28, 36])
+def test_wrist_requires_unpowered_bus_and_matching_protection(bad):
+    from src.policy.settings import config
+    from real.rollout.wrist_io import Live
+
+    cfg = config()
+    source = Live(cfg.wrist_rollout, 10)
+    bus, regs = tuning_bus()
+    source.bus = bus
+    for r in regs.values():
+        r[40] = 0
+        r[28:30] = [250, 0]
+        r[36] = 25
+    if bad is None:
+        source.check_protection(cfg.motion_trials.lerobot)
+        return
+    regs[6][bad] += 1
+    with pytest.raises(RuntimeError, match="Servo 6"):
+        source.check_protection(cfg.motion_trials.lerobot)

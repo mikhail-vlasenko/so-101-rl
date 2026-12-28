@@ -244,11 +244,15 @@ class ArmLoop:
         """Plan a scripted waypoint as a bounded action without touching the bus."""
         return self.limiter.scripted_target(previous_raw, desired_raw)
 
-    def tick(self, action: np.ndarray) -> np.ndarray:
+    def tick(self, action: np.ndarray, *,
+             preview_packet: Callable[[np.ndarray], None] | None = None) -> np.ndarray:
         """Shape and execute one policy action; paces sub-target streaming to
         an absolute per-tick deadline (start-to-start period = wall tick),
         then reads the arm back into qpos/qvel. Returns the (clipped,
         EMA-smoothed) action actually applied — log this one."""
+        # Offline replay streams to an observer without sleeping or writing.
+        if preview_packet is not None and self.execute:
+            raise ValueError("Packet preview requires torque-free replay")
         # EMA is an explicit hardware-only override. The default bypasses it.
         if self.ema_alpha != 1.0:
             action = np.clip(action.astype(np.float64), -1.0, 1.0)
@@ -275,8 +279,11 @@ class ArmLoop:
         # n_interp back-to-back bus writes.
         n_interp = self.n_interp if window > 0.0 else 1
         t0 = time.perf_counter()
-        stream_sub_targets(previous_raw, self.prev_raw_target, n_interp,
-                           window / n_interp, self._write_raw)
+        if preview_packet is None:
+            stream_sub_targets(previous_raw, self.prev_raw_target, n_interp,
+                               window / n_interp, self._write_raw)
+        else:
+            stream_sub_targets(previous_raw, self.prev_raw_target, self.n_interp, 0, preview_packet)
         self.last_stream_ms = (time.perf_counter() - t0) * 1e3
         self.last_window_ms = window * 1e3
         self._stream_deadline += self.wall_tick

@@ -10,6 +10,14 @@ from src.policy.settings import rgb_size
 from src.tasks import drawer, sponge_machine
 
 VISUAL_FEATURES = 128
+ANGLE_SCALE = 4.
+ERROR_SCALE = 10.
+
+
+def motor_state(q, velocity, previous, target, origin):
+    """Batched policy feedback, in training order and simulation time."""
+    return torch.cat([(q-origin)*ANGLE_SCALE, velocity*0.25,
+                      previous, (target.float()-q)*ERROR_SCALE], 1)
 
 
 def policy_rgb(rgb, mode):
