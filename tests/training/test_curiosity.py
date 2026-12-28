@@ -5,13 +5,67 @@ import pytest
 import torch
 from omegaconf import OmegaConf
 
-from src.training.curiosity import Curiosity
+from src.training.curiosity import Curiosity, GatedBNRND
 
 
 def settings(method):
     cfg = OmegaConf.load(Path("conf/config.yaml")).lift.drawer.curiosity
     cfg.method = method
     return cfg
+
+
+def generic_settings(**overrides):
+    cfg = OmegaConf.load(Path("conf/config.yaml")).lift.curiosity
+    cfg.method = "rnd_bn_gated"
+    for key, value in overrides.items():
+        cfg[key] = value
+    return cfg
+
+
+def test_gated_bn_rnd_is_causal_masked_and_gates_down_with_success():
+    torch.manual_seed(19)
+    rng = torch.get_rng_state()
+    cfg = generic_settings(gate_sr=0.5, gate_window=4, update_proportion=1.0, lr=0.005, width=32, features=16)
+    rnd = GatedBNRND(cfg, state_dim=6, device="cpu", seed=7)
+    assert torch.equal(torch.get_rng_state(), rng)
+
+    # Constant state with tiny solver micro-jitter plus one padded NaN tail.
+    base = torch.zeros(6, 16, 6)
+    base[:, :, :3] = torch.randn(6, 16, 3) * 0.5
+    base[:, :, 3] = torch.randn(6, 16) * 1e-5
+    valid = torch.ones(6, 16, dtype=torch.bool)
+    valid[3:, 0] = False
+    base[3:, 0] = float("nan")
+
+    rng = torch.get_rng_state()
+    bonus, first_loss, gate = rnd.score(base, valid)
+    assert torch.equal(torch.get_rng_state(), rng)
+    assert gate.item() == pytest.approx(1.0)
+    assert not bonus[~valid].any()
+    assert (bonus[valid] >= 0).all() and (bonus[valid] <= cfg.weight * cfg.cap + 1e-6).all()
+    assert bonus[valid].sum() > 0
+
+    for _ in range(30):
+        _, latest_loss, _ = rnd.score(base, valid)
+    assert latest_loss < first_loss / 3
+
+    # Unseen physical displacement produces higher bonus than familiar states.
+    probe = base.clone()
+    probe[2, 1, 4] = 2.0
+    probe_bonus, _, _ = rnd.score(probe, valid)
+    assert probe_bonus[2, 1] > probe_bonus[valid].mean()
+
+    # Rolling success linearly gates curiosity down to zero and re-opens if success drops.
+    rnd.observe_success(torch.tensor(0.25))
+    assert rnd.gate().item() == pytest.approx(0.5)
+    for _ in range(4):
+        rnd.observe_success(torch.tensor(0.60))
+    gated_bonus, _, zero_gate = rnd.score(probe, valid)
+    assert zero_gate.item() == 0.0
+    assert (gated_bonus == 0).all()
+    for _ in range(4):
+        rnd.observe_success(torch.tensor(0.10))
+    assert rnd.gate().item() == pytest.approx(0.8)
 
 
 def test_counts_only_reward_first_visit_and_decay():

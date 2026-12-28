@@ -61,7 +61,16 @@ def train(out, cfg):
         params.extend(decoder.parameters())
     opt = torch.optim.Adam(params, lr=w.ppo.lr, fused=True)
     curiosity = None
-    if env.drawer and w.drawer.curiosity.method != "none":
+    generic_curiosity = w.curiosity.method != "none"
+    drawer_curiosity = env.drawer and w.drawer.curiosity.method != "none"
+    if generic_curiosity and drawer_curiosity:
+        raise ValueError("Enable either lift.curiosity or lift.drawer.curiosity, not both")
+    if generic_curiosity:
+        from src.training.curiosity import GatedBNRND
+        if net.sensors_only:
+            raise ValueError("Sensor-only PPO excludes simulator-based bonuses")
+        curiosity = GatedBNRND(w.curiosity, env.physics_state().size(1), net.logstd.device, w.seed)
+    elif drawer_curiosity:
         from src.training.curiosity import Curiosity
         from src.training.visual_curiosity import METHODS, VisualCuriosity
         if w.drawer.curiosity.horizon > env.limit:

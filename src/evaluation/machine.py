@@ -40,12 +40,15 @@ def trial(env, net, *, clear, save, condition=None, sample=False):
             colors.append(task.color[rows])
         if clear and actor.hidden is not None:
             actor.hidden.masked_fill_(task.just_accepted[None, :, None], 0.)
+        done_truth = env.done_target if condition is not None and net.done is not None else None
         action, logstd = actor.distribution_prepared(frame, state)
         if noise:
             action = noise.sample(action, logstd.exp())
         env.step(action.masked_fill(env.done[:, None], 0.))
         if condition is not None:
-            condition.record(env, action)
+            condition.record(env, action,
+                             done_prob=actor.done_prob if net.done is not None else None,
+                             done_truth=done_truth)
         if probe:
             # Use the policy state that issued the first successful output pickup.
             snapshot = torch.where((task.second & ~sampled)[:, None],

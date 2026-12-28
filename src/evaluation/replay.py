@@ -38,15 +38,19 @@ def trial(env, net, sample, condition=None):
     noise = ActionNoise(env, net, ticks) if sample else None
     finite = torch.ones((), dtype=torch.bool, device=device)
     grips, heights, jaws, peaks = [], [], [], []
+    track_done = condition is not None and net.done is not None
     for _ in range(ticks):
         state, _ = env.observe()
+        done_truth = env.done_target if track_done else None
         mean, logstd = actor.distribution(env.rgb, state)
         std = logstd.exp()
         finite &= std.isfinite().all()
         action = noise.sample(mean, std) if noise else mean
         env.step(action)
         if condition is not None:
-            condition.record(env, action)
+            condition.record(env, action,
+                             done_prob=actor.done_prob if track_done else None,
+                             done_truth=done_truth)
         _, grip, high = env.substeps()
         grips.append(grip)
         heights.append(high)

@@ -34,6 +34,10 @@ def load_policy(folder, checkpoint="final.pt", *, device="cpu"):
     weights = load_weights(folder / checkpoint)
     if "geometry_weight" not in w.ppo:
         OmegaConf.update(w, "ppo.geometry_weight", 0., force_add=True)
+    if "done_weight" not in w.ppo:
+        OmegaConf.update(w, "ppo.done_weight", 0., force_add=True)
+        OmegaConf.update(w, "ppo.done_threshold", 0.90, force_add=True)
+        OmegaConf.update(w, "ppo.done_streak", 1, force_add=True)
     # Recover the state width at the layer where vision and state meet.
     state_dim = weights["gru.weight_ih_l0"].shape[1] - VISUAL_FEATURES
     critic_dim = weights["critic.0.weight"].shape[1]

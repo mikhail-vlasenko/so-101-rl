@@ -9,12 +9,13 @@ GROUPS = {
                  "episodes", "episodes_per_second", "active_fraction"},
     "ppo": {"loss", "policy_loss", "value_loss", "entropy", "clip_fraction", "gradient_norm",
             "explained_variance", "kl", "marginal_kl", "lr", "std", "geometry_loss",
-            "segmentation_loss", "memory_loss"},
-    "exploration": {"bonus", "visual_signal", "prediction_loss", "imitation_mse", "archive_return"},
+            "segmentation_loss", "memory_loss", "done_loss"},
+    "exploration": {"bonus", "visual_signal", "prediction_loss", "curiosity_gate",
+                    "imitation_mse", "archive_return"},
     "curriculum": {"easy_fraction", "easy_success", "workspace_success", "curriculum_level",
                    "curriculum_progress", "rolling_success", "stage", "delay_ticks", "rule_strength"},
     "train": {"success", "return", "short", "time_to_success_fraction", "terminal_failure",
-              "timeout", "high", "peak_z"},
+              "timeout", "high", "peak_z", "done_valid_stop", "done_false_stop", "done_precision"},
     "manipulation": {"touch", "grasp", "pickup", "empty_close"},
     "control": {"action_magnitude", "action_delta", "action_saturation", "joint_limit_rate", "tracking_error_rad"},
     "contact": {"table_rate", "table_peak_n", "table_peak_p95_n", "table_impulse_ns"},
@@ -56,14 +57,18 @@ def run_config(cfg):
     masks = drawer["masks"] if task == "drawer" else "lift"
     if task == "sort":
         masks = "interactions" if label == "interactions" else "tabletop"
+    generic_curiosity = cfg["curiosity"]["method"] if "curiosity" in cfg else "none"
+    exploration = (generic_curiosity if generic_curiosity != "none"
+                   else (drawer["curiosity"]["method"] if task == "drawer" else "none"))
     cfg.update(training_stack="torchrl", task=task, experiment=label, origin=origin,
                curriculum_type=curriculum, critic_inputs="sensors" if sensor else "privileged",
                action_spread="adaptive" if ppo["adaptive_spread"] else "global",
                action_noise="correlated" if ppo["noise_rho"] else "independent",
-               exploration=drawer["curiosity"]["method"] if task == "drawer" else "none",
+               exploration=exploration,
                memory_supervision=task == "sponge_machine" and machine["memory_weight"] > 0,
                geometry_supervision=bool("geometry_weight" in ppo and ppo["geometry_weight"]
                                          and task != "sort" and not sensor),
+               done_supervision=bool("done_weight" in ppo and ppo["done_weight"]),
                segmentation=masks if (desk["enabled"] or task == "sort") and desk["segmentation_weight"] else "none",
                latency_enabled=cfg["latency"]["enabled"], sensor_randomization=bool(cfg["dr"]["scale"]),
                motor_randomization=bool(cfg["dynamics"]["scale"]), domain_randomization=randomized(cfg),

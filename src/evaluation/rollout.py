@@ -66,10 +66,13 @@ def rollout(env, net, mode, shift, save=False, lift=None, *, reset_memory=False,
             view = policy_rgb(image, w.input_mode)
             frames.append((view*255).round().byte())
             qpos.append(env.q.clone())
+        done_truth = env.done_target if condition is not None and net.done is not None else None
         action = actor.mean(image, state)
         env.step(action)
         if condition is not None:
-            condition.record(env, action)
+            condition.record(env, action,
+                             done_prob=actor.done_prob if net.done is not None else None,
+                             done_truth=done_truth)
         if env.drawer:
             drawer_positions.append(env.drawer.position.clone())
         if save:

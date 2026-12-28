@@ -358,6 +358,41 @@ class LiftEnv:
             privileged = torch.cat([privileged, labels], 1)
         return state, privileged
 
+    def physics_state(self):
+        """Clean, noise-free simulator physics state for training-only curiosity.
+
+        Excludes encoder noise, latency jitter and task-judge flags so RND
+        never chases sensor noise or reads success counters.
+        """
+        q = self.q[:, self.joints]
+        v = self.v[:, self.dof]
+        xyz = self.xyz
+        if self.machine:
+            xyz = torch.where(self.machine.wait[:, None] > 0, self.machine.center, xyz)
+        parts = [(q-self.origin)*ANGLE_SCALE, v*0.25, self.ee*5,
+                 (xyz-self.ee)*20, xyz*5, self.sponge[:, 3:]]
+        if self.drawer:
+            parts.append(torch.stack([self.drawer.position/self.drawer.travel, self.drawer.velocity], 1))
+        if self.sort:
+            parts.append(self.sort.privileged())
+        if self.machine:
+            parts.append(self.machine.privileged())
+        return torch.cat(parts, 1)
+
+    @property
+    def done_target(self):
+        """Causal completion supervision target at the current observation.
+
+        Positive starting from the first completed hold tick on lift/drawer
+        (and the first settle tick on sort), dropping back to False if lost.
+        """
+        if self.sort:
+            return self.sort.success | (self.sort.rest >= 1)
+        if self.machine:
+            return self.machine.success
+        unit = self.required // self.w.hold_ticks
+        return self.streak >= unit
+
     @property
     def done(self):
         if self.sort:

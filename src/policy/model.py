@@ -61,7 +61,9 @@ class Policy(nn.Module):
         self.rgb_size = rgb_size(w.size, self.mode)
         if self.rgb_size % 4 or min(n.channels, n.hidden, n.layers, *n.actor, *n.critic) < 1:
             raise ValueError("Use a multiple of four for RGB size and positive network dimensions")
-        if not 0 <= p.noise_rho < 1 or not 0 < p.spread_min < p.spread_max or p.geometry_weight < 0:
+        if (not 0 <= p.noise_rho < 1 or not 0 < p.spread_min < p.spread_max
+                or p.geometry_weight < 0 or p.done_weight < 0
+                or not 0 < p.done_threshold < 1 or p.done_streak < 1):
             raise ValueError("Invalid exploration or auxiliary supervision settings")
         self.drawer = drawer.enabled(w)
         self.machine = sponge_machine.enabled(w)
@@ -90,6 +92,7 @@ class Policy(nn.Module):
             nn.Sequential(nn.Linear(VISUAL_FEATURES, 128), nn.SiLU(), nn.Linear(128, 8))
             if not self.sensors_only and "sort" not in w and p.geometry_weight else None
         )
+        self.done = nn.Linear(n.hidden, 1) if p.done_weight else None
         self.critic = nn.Sequential(*dense_layers(critic_dim, n.critic, nn.ELU, 1))
 
     def episode(self):
@@ -139,6 +142,10 @@ class Policy(nn.Module):
             weights = {k: v for k, v in weights.items() if not k.startswith("geometry.")}
         elif "geometry.0.weight" not in weights:
             weights.update({"geometry."+k: v for k, v in self.geometry.state_dict().items()})
+        if self.done is None:
+            weights = {k: v for k, v in weights.items() if not k.startswith("done.")}
+        elif "done.weight" not in weights:
+            weights.update({"done."+k: v for k, v in self.done.state_dict().items()})
         fresh_critic = self.sensors_only and weights["critic.0.weight"].shape != self.critic[0].weight.shape
         if fresh_critic:
             # A privileged lift value function has no corresponding sensor inputs.
@@ -172,6 +179,7 @@ class Episode:
     def __init__(self, net):
         self.net = net
         self.hidden = None
+        self.done_prob = None
 
     def mean(self, rgb, state):
         return self.distribution(rgb, state)[0]
@@ -180,5 +188,6 @@ class Episode:
         return self.distribution_prepared(self.net.prepare(rgb), state)
 
     def distribution_prepared(self, rgb, state):
-        action, _, _, self.hidden, logstd, _ = self.net.forward_prepared(rgb, state, self.hidden)
+        action, outputs, _, self.hidden, logstd, _ = self.net.forward_prepared(rgb, state, self.hidden)
+        self.done_prob = None if self.net.done is None else self.net.done(outputs).squeeze(-1).sigmoid()
         return action, logstd

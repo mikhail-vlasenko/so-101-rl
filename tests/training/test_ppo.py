@@ -325,3 +325,75 @@ def test_geometry_head_scoping_and_checkpoint_transfer():
     assert child.initialize(lift.state_dict()) == "transfer"
     reloaded = Policy(config(["recipe=staged"]).lift, 24, 51)
     assert reloaded.initialize(child.state_dict()) == "transfer"
+
+
+def test_done_head_and_gated_bn_rnd_work_in_ppo_collect_and_update():
+    from src.training.curiosity import GatedBNRND
+
+    w = config(["recipe=staged", "lift.horizon=2", "lift.episode_ticks=4", "lift.hold_ticks=2",
+                "lift.ppo.epochs=1", "lift.ppo.batch=8", "lift.ppo.done_weight=0.1",
+                "lift.ppo.done_threshold=0.5", "lift.curiosity.method=rnd_bn_gated",
+                "lift.curiosity.gate_sr=0.5"]).lift
+    net = Policy(w, 24, 51)
+    assert net.done is not None
+    # Transfer cleanly between done-enabled and done-disabled checkpoints.
+    plain = Policy(config(["recipe=staged"]).lift, 24, 51)
+    assert plain.done is None
+    assert net.initialize(plain.state_dict()) == "transfer"
+    assert plain.initialize(net.state_dict()) == "transfer"
+
+    class LiftRollout:
+        n, limit, height, terminate, desk = 2, 4, .1, True, None
+        machine = sort = drawer = None
+        q = target = torch.zeros(2, 6)
+        joints = list(range(6))
+        joint_limited = torch.zeros_like(q, dtype=torch.bool)
+        table_contact = torch.zeros(2, dtype=torch.bool)
+        table_peak_n = table_impulse_ns = torch.zeros(2)
+        frames = torch.rand(5, 2, w.size, w.size, 3)
+        xyz = torch.zeros(2, 3)
+        required = 2
+
+        def reset(self):
+            self.success = torch.zeros(2, dtype=torch.bool)
+            self.done = self.success
+            self.streak = torch.zeros(2, dtype=torch.int)
+            self.tick = 0
+            self.rgb = self.frames[0].clone()
+
+        @property
+        def done_target(self):
+            return self.streak >= 1
+
+        def physics_state(self):
+            return torch.full((2, 8), float(self.tick))
+
+        def observe(self):
+            return torch.zeros(2, 24), torch.zeros(2, 51)
+
+        def step(self, action):
+            self.tick += 1
+            self.rgb.copy_(self.frames[self.tick])
+            self.touch = self.grasp = self.free = torch.tensor([True, False])
+            self.streak = torch.tensor([self.tick, 0], dtype=torch.int)
+            self.success = self.streak >= self.required
+            self.done = self.success.clone()
+            return torch.tensor([1., 0.])
+
+        def check(self):
+            assert self.tick == self.limit
+
+    env = LiftRollout()
+    env.w = w
+    curiosity = GatedBNRND(w.curiosity, state_dim=8, device="cpu", seed=w.seed)
+    learner = PPO(net, w.ppo, curiosity)
+    batch, metrics = learner.collect(env)
+    assert batch["done_target"].view(4, 2)[:, 0].tolist()[:2] == [False, True]
+    assert metrics["curiosity_gate"].item() == pytest.approx(1.0)
+    assert metrics["bonus"] >= 0 and metrics["prediction_loss"] >= 0
+    assert "done_valid_stop" in metrics and "done_false_stop" in metrics
+    # After observing 50% success with gate_sr=0.5, the next rollout is gated to 0.
+    assert curiosity.gate().item() == pytest.approx(0.0)
+    stats = learner.update(torch.optim.Adam(net.parameters()), batch)
+    assert stats["done_loss"].isfinite() and stats["done_loss"] >= 0
+    assert net.done.weight.grad.norm() > 0

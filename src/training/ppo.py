@@ -16,6 +16,7 @@ from torchrl.objectives import ClipPPOLoss
 from torchrl.objectives.value.functional import generalized_advantage_estimate
 
 from src.metrics.episodes import Episodes, first_event
+from src.training.curiosity import GatedBNRND
 from src.training.visual_curiosity import VisualCuriosity
 
 
@@ -219,9 +220,12 @@ class PPO:
         episodes = Episodes()
         labels = []
         memory_labels = []
+        done_targets = []
         actor = net.episode()
         visual = isinstance(self.curiosity, VisualCuriosity)
-        trace = [self.curiosity.snapshot(env)] if self.curiosity and not visual else []
+        rnd_gated = isinstance(self.curiosity, GatedBNRND)
+        trace = [self.curiosity.snapshot(env)] if self.curiosity and not visual and not rnd_gated else []
+        rnd_trace = []
         noise = None
         for frame in images:
             frame.copy_(net.prepare(env.rgb))
@@ -230,9 +234,12 @@ class PPO:
             elif "sort" in w and env.sort.masks is not None:
                 labels.append(env.sort.masks.labels(env.workspace.seg))
             state, critic = env.observe()
+            done_truth = env.done_target if net.done is not None else None
             mean, logstd = actor.distribution_prepared(frame, state)
             if self.memory_weight:
                 memory_labels.append(env.machine.memory_labels())
+            if net.done is not None:
+                done_targets.append(done_truth.clone())
             if net.sensors_only:
                 # Cache the pre-action observation at collection time. The
                 # value objective must not train the policy's representation.
@@ -247,7 +254,11 @@ class PPO:
             reward = env.step(act.masked_fill(env.done[:, None], 0) if env.terminate else act)
             if trace:
                 trace.append(self.curiosity.snapshot(env))
-            episodes.record(env, act)
+            if rnd_gated:
+                rnd_trace.append(env.physics_state())
+            episodes.record(env, act,
+                            done_prob=actor.done_prob if net.done is not None else None,
+                            done_truth=done_truth)
             data.append((state, critic, act, mean, logstd, val, reward, env.success, env.done))
         env.check()
         final_state, final_critic = env.observe()
@@ -261,10 +272,14 @@ class PPO:
             valid = torch.cat([torch.ones_like(done[:1]), ~done[:-1]])
             rew.masked_fill_(~valid, 0)
         training_reward = rew
+        curiosity_gate = None
         if self.curiosity:
             if visual:
                 bonus, prediction_loss = self.curiosity.score(
                     images, net.prepare(env.rgb), act, valid)
+            elif rnd_gated:
+                bonus, prediction_loss, curiosity_gate = self.curiosity.score(
+                    torch.stack(rnd_trace), valid)
             else:
                 bonus, prediction_loss = self.curiosity.score(
                     state, act, torch.stack(trace), valid, env.drawer.threshold/env.drawer.travel)
@@ -287,7 +302,11 @@ class PPO:
             batch["labels"] = torch.cat(labels)
         if self.memory_weight:
             batch["memory_labels"] = torch.cat(memory_labels)
+        if done_targets:
+            batch["done_target"] = torch.stack(done_targets).flatten()
         metrics = episodes.score(env, first_event(won), first_event(done), env.limit)
+        if rnd_gated:
+            self.curiosity.observe_success(metrics["success"])
         rewards = rew.sum(0)
         if env.machine:
             main = ~env.machine.rehearsal
@@ -309,6 +328,8 @@ class PPO:
         if self.curiosity:
             metrics["bonus"] = bonus.sum(0).mean()
             metrics["visual_signal" if visual else "prediction_loss"] = prediction_loss
+            if curiosity_gate is not None:
+                metrics["curiosity_gate"] = curiosity_gate
         if self.rehearsal:
             self.rehearsal.remember(batch, rew.sum(0))
         return batch, metrics
@@ -348,6 +369,11 @@ class PPO:
                 memory_loss = nn.functional.mse_loss(recurrent[:, :target.size(1)], target)
                 loss = loss + self.memory_weight*memory_loss
                 row["memory_loss"] = memory_loss.detach()
+            if net.done is not None and p.done_weight:
+                done_loss = nn.functional.binary_cross_entropy_with_logits(
+                    net.done(recurrent).squeeze(-1), sample["done_target"].float())
+                loss = loss + p.done_weight*done_loss
+                row["done_loss"] = done_loss.detach()
             with torch.no_grad():
                 # Log both the nonnegative conditional KL estimator (used by PPO's
                 # AR(1) ratio) and exact per-tick marginal Gaussian KL.

@@ -275,3 +275,25 @@ def test_interactions_filters_and_goal_metrics():
     assert ablation["segmentation"] == "none" and ablation["curriculum_type"] == "fixed"
     metrics = training_metrics(dict(switch_high_success=.5, drawer_close_success=.25), cfg["task"])
     assert metrics == {"sort/switch_high_success": .5, "sort/drawer_close_success": .25}
+
+
+def test_done_head_and_generic_curiosity_wandb_keys():
+    cfg = run_config(run_settings(
+        "staged", "lift.ppo.done_weight=0.1", "lift.curiosity.method=rnd_bn_gated"))
+    assert cfg["task"] == "lift"
+    assert cfg["done_supervision"] is True
+    assert cfg["exploration"] == "rnd_bn_gated"
+    base = run_config(run_settings("staged"))
+    assert base["done_supervision"] is False
+    assert base["exploration"] == "none"
+    mapped = training_metrics(dict(
+        done_loss=0.12, done_valid_stop=0.6, done_false_stop=0.05,
+        done_precision=0.923, curiosity_gate=0.4, bonus=0.03), "lift")
+    assert mapped == {
+        "ppo/done_loss": 0.12,
+        "train/done_valid_stop": 0.6,
+        "train/done_false_stop": 0.05,
+        "train/done_precision": 0.923,
+        "exploration/curiosity_gate": 0.4,
+        "exploration/bonus": 0.03,
+    }

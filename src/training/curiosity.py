@@ -1,13 +1,140 @@
-"""Training-only exploration signals for drawer PPO.
+"""Training-only exploration signals for PPO.
 
-Forecast physical interaction classes with a categorical posterior or
-an ensemble, or count first visits to physical milestones. These estimators
-use auxiliary simulator labels without changing actor inputs or evaluation. Fit
-once per valid rollout after scoring and before any PPO epochs. Cold-start
-predictors and counts on each run, including policy transfers.
+Includes drawer-specific estimators (``Curiosity``) and a task-agnostic
+success-gated batch-normalized RND bonus on clean simulator physics state
+(``GatedBNRND``). These estimators use simulator state without changing actor
+inputs or evaluation. Fit once per valid rollout after scoring and before any
+PPO epochs. Cold-start predictors and counts on each run, including policy
+transfers.
 """
+import math
+
 import torch
 from torch import nn
+
+
+class GatedBNRND:
+    """Task-agnostic batch-normalized RND on clean simulator state, gated by success.
+
+    Standardizes clean physics state with running mean/variance (with a 0.01
+    std floor so tiny solver jitter cannot act as a noisy TV), scores positive
+    batch-standardized RND prediction error, and scales by a linear rolling
+    success gate ``clip(1 - rolling_sr / gate_sr, 0, 1)`` so intrinsic bonuses
+    shut off automatically once the policy solves the task reliably.
+    """
+
+    def __init__(self, cfg, state_dim, device, seed):
+        if cfg.method != "rnd_bn_gated":
+            raise ValueError(f"Unknown generic curiosity method {cfg.method}")
+        if (state_dim < 1 or cfg.weight <= 0 or cfg.cap <= 0 or not 0 < cfg.gate_sr <= 1
+                or cfg.gate_window < 1 or cfg.width < 1 or cfg.features < 1
+                or cfg.lr <= 0 or cfg.batch < 1 or cfg.epochs < 1
+                or not 0 < cfg.update_proportion <= 1):
+            raise ValueError("Invalid GatedBNRND curiosity settings")
+        self.cfg = cfg
+        self.device = torch.device(device)
+        self.generator = torch.Generator(device=self.device).manual_seed(seed + 10_000)
+        # Build and initialize on CPU inside fork_rng without disturbing caller RNGs.
+        with torch.random.fork_rng(devices=[]):
+            init_gen = torch.Generator().manual_seed(seed + 10_000)
+            self.target = nn.Sequential(
+                nn.Linear(state_dim, cfg.width), nn.SiLU(),
+                nn.Linear(cfg.width, cfg.features))
+            self.predictor = nn.Sequential(
+                nn.Linear(state_dim, cfg.width), nn.SiLU(),
+                nn.Linear(cfg.width, cfg.width), nn.SiLU(),
+                nn.Linear(cfg.width, cfg.features))
+            for net in (self.target, self.predictor):
+                layers = [m for m in net.modules() if isinstance(m, nn.Linear)]
+                for idx, layer in enumerate(layers):
+                    gain = math.sqrt(2.0) if idx < len(layers) - 1 else 1.0
+                    nn.init.orthogonal_(layer.weight, gain=gain, generator=init_gen)
+                    nn.init.zeros_(layer.bias)
+            for param in self.target.parameters():
+                param.requires_grad_(False)
+            self.target.to(self.device)
+            self.predictor.to(self.device)
+            self.opt = torch.optim.Adam(self.predictor.parameters(), lr=cfg.lr)
+        self.obs_mean = torch.zeros(state_dim, device=self.device)
+        self.obs_m2 = torch.zeros(state_dim, device=self.device)
+        self.obs_count = 0
+        self.history = torch.zeros(cfg.gate_window, device=self.device)
+        self.success_count = 0
+
+    def gate(self):
+        """Current linear success gate in [0, 1] as a device scalar tensor."""
+        if self.success_count == 0:
+            return torch.ones((), device=self.device)
+        n = min(self.success_count, len(self.history))
+        rolling_sr = self.history[:n].mean()
+        return (1.0 - rolling_sr / self.cfg.gate_sr).clamp(0.0, 1.0)
+
+    def observe_success(self, success_rate):
+        """Record the rollout's training success rate without forcing a host sync."""
+        self.history[self.success_count % len(self.history)] = success_rate
+        self.success_count += 1
+
+    def _update_obs_stats(self, x):
+        n = x.size(0)
+        if n == 0:
+            return
+        batch_mean = x.mean(0)
+        batch_m2 = (x - batch_mean).square().sum(0)
+        if self.obs_count == 0:
+            self.obs_mean.copy_(batch_mean)
+            self.obs_m2.copy_(batch_m2)
+            self.obs_count = n
+            return
+        total = self.obs_count + n
+        delta = batch_mean - self.obs_mean
+        self.obs_mean.add_(delta * (n / total))
+        self.obs_m2.add_(batch_m2 + delta.square() * (self.obs_count * n / total))
+        self.obs_count = total
+
+    def _normalize(self, x):
+        var = self.obs_m2 / max(self.obs_count, 1)
+        std = (var + 1e-4).sqrt()
+        return ((x - self.obs_mean) / std).clamp(-5.0, 5.0)
+
+    def score(self, trace, valid=None):
+        """Score live post-step physics states (T, N, D) and fit predictor."""
+        live = torch.ones(trace.shape[:2], dtype=torch.bool, device=trace.device) if valid is None else valid
+        raw_obs = trace[live]
+        if raw_obs.numel() == 0:
+            raise ValueError("GatedBNRND requires at least one live state")
+        first_batch = self.obs_count == 0
+        if first_batch:
+            self._update_obs_stats(raw_obs)
+        x = self._normalize(raw_obs)
+        with torch.no_grad():
+            target_feat = self.target(x)
+            pred_feat = self.predictor(x)
+            err = (pred_feat - target_feat).square().mean(-1)
+            prediction_loss = err.mean()
+            std = err.std(correction=0).clamp_min(1e-6)
+            norm = ((err - err.mean()) / std).clamp(0.0, self.cfg.cap)
+            gate = self.gate()
+            bonus = torch.zeros(trace.shape[:2], dtype=trace.dtype, device=trace.device)
+            bonus[live] = self.cfg.weight * gate * norm
+        if not first_batch:
+            self._update_obs_stats(raw_obs)
+        with torch.enable_grad():
+            n = x.size(0)
+            keep = max(1, int(round(n * self.cfg.update_proportion)))
+            if keep < n:
+                sub = torch.randperm(n, generator=self.generator, device=x.device)[:keep]
+                train_x, train_target = x[sub], target_feat[sub]
+            else:
+                train_x, train_target = x, target_feat
+            for _ in range(self.cfg.epochs):
+                order = torch.randperm(train_x.size(0), generator=self.generator, device=x.device)
+                for rows in order.split(self.cfg.batch):
+                    pred = self.predictor(train_x[rows])
+                    loss = (pred - train_target[rows]).square().mean()
+                    self.opt.zero_grad(set_to_none=True)
+                    loss.backward()
+                    self.opt.step()
+        return bonus, prediction_loss, gate
 
 
 class InteractionEnsemble:

@@ -36,6 +36,10 @@ class Recovery:
         self.ee_id = env.ee_id
         self.fk = mjw.make_data(env.model, nworld=env.n, nconmax=0, njmax=0)
 
+    @property
+    def done_prob(self):
+        return self.net.done_prob
+
     def mean(self, rgb, state):
         act = self.net.mean(rgb, state)
         angles = state[:, :6]/ANGLE_SCALE+self.origin

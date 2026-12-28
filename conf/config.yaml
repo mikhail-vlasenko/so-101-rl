@@ -236,6 +236,20 @@ lift:
         inverse_weight: 1.0
         fit_fraction: 0.25
   # All tasks use the calibrated drive in so101.xml. The mount owns the payload.
+  # Task-agnostic training-only curiosity on clean simulator physics state.
+  # Methods: none, rnd_bn_gated (batch-normalized RND gated by rolling success).
+  curiosity:
+    method: none
+    weight: 0.04
+    cap: 3.0
+    gate_sr: 0.50
+    gate_window: 10
+    width: 128
+    features: 64
+    lr: 0.001
+    batch: 4096
+    epochs: 1
+    update_proportion: 0.25
   # Independent uniform half-ranges around the calibrated drive, sampled per
   # world at reset. These are exploratory ranges, not confidence intervals.
   # The environment multiplies scale by its current randomization level.
@@ -402,4 +416,7 @@ lift:
     grad_clip: 1.0
     value_weight: 0.5
     geometry_weight: 0.35  # training-only alignment regression from visual features (skipped on sort/sensors_only)
+    done_weight: 0.0       # auxiliary BCE on advisory completion logit (0 disables the head)
+    done_threshold: 0.90   # probability threshold for advisory first-stop metrics
+    done_streak: 1         # consecutive ticks >= done_threshold for an advisory stop signal
     entropy: 0.0005

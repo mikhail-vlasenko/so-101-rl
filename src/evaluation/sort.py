@@ -46,11 +46,14 @@ def trial(env, net, *, sample=False):
         noise = ActionNoise(env, net, env.limit) if sample else None
         won, done = [], []
         for _ in range(env.limit):
+            done_truth = env.done_target if net.done is not None else None
             action, logstd = actor.distribution(env.rgb, env.observe()[0])
             if noise:
                 action = noise.sample(action, logstd.exp())
             env.step(action.masked_fill(env.done[:, None], 0.))
-            condition.record(env, action)
+            condition.record(env, action,
+                             done_prob=actor.done_prob if net.done is not None else None,
+                             done_truth=done_truth)
             won.append(env.success)
             done.append(env.done)
         first.append(first_event(torch.stack(won)))

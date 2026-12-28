@@ -57,15 +57,16 @@ class Condition:
             self.initial += (env.machine.case.clone(),)
         self.groups = start_groups(env)
 
-    def record(self, env, action):
+    def record(self, env, action, *, done_prob=None, done_truth=None):
         if env.tick <= self.limit:
-            self.episodes.record(env, action)
+            self.episodes.record(env, action, done_prob=done_prob, done_truth=done_truth)
 
     def finish(self, env, first, end):
         stats = self.episodes.score(env, first, end, self.limit)
         self.scores = scalars(stats)
         self.scores.update(worst_group(first <= self.limit, self.groups))
         self.episodes.rows.clear()
+        self.episodes.done_rows.clear()
 
     def pair(self, sampled):
         for a, b in zip(self.initial, sampled.initial, strict=True):
