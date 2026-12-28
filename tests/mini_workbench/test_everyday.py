@@ -410,3 +410,146 @@ def test_calibrated_memory_preserves_query_information_for_the_combined_policy()
     torch.testing.assert_close(actor.query_goal(z, internal), z * 3)
     assert not torch.allclose(internal, z * 3)
     torch.testing.assert_close(internal.norm(dim=-1), torch.full((2,), 3.0))
+
+
+@pytest.mark.parametrize("hidden,maps", [(64, 8), (128, 4), (128, 8)])
+def test_capacity_changes_recurrent_and_visual_width_without_extra_inputs(hidden, maps):
+    from mini_workbench.followup.policy import Capacity
+    from mini_workbench.transfer.pixels import patches
+
+    policy = fit.actor(201, text.TRAIN, Capacity(hidden, maps))
+    env = make(["place_brick_left", "hover_sponge", "grip_sponge"])
+    rgb, mask = render(env, True, False)
+    mask[mask == 5] = 3
+    obs = torch.from_numpy(patches(rgb))[:, None].repeat(1, 3, 1, 1)
+    labels = torch.from_numpy(patches(mask))[:, None].repeat(1, 3, 1, 1)
+    feedback = torch.from_numpy(motor(env, np.zeros((env.n, 4))))[:, None].repeat(1, 3, 1)
+    goal = torch.randn(env.n, fit.DIM)
+    batch = policy(obs, feedback, goal, None)
+    assert batch.hidden.shape == (env.n, hidden)
+    assert batch.weights.shape == (env.n, 3, maps, maps)
+    assert batch.masks.shape[-1] == 4
+    assert batch.geometry.shape[-1] == 5
+    history = None
+    for t in range(3):
+        step_output = policy(obs[:, t : t + 1], feedback[:, t : t + 1], goal, history)
+        history = step_output.hidden
+        torch.testing.assert_close(step_output.action[:, 0], batch.action[:, t])
+        torch.testing.assert_close(step_output.done[:, 0], batch.done[:, t])
+    loss = policy.cnn.segmentation(batch.masks, labels).mean() + batch.action.square().mean()
+    loss.backward()
+    assert policy.query.weight.grad.abs().sum() > 0
+    assert policy.gru.weight_hh.grad.abs().sum() > 0
+
+
+def test_capacity_grid_keeps_the_reader_and_omissions_fixed():
+    from mini_workbench.everyday import capacity
+
+    configs = {c for _, c in capacity.jobs()}
+    assert configs == set(product((64, 128), (4, 8)))
+    for job, c in capacity.jobs():
+        assert job.scope == "extended" and not job.anchored and job.backbone == "small"
+        assert set(job.training).isdisjoint(job.omissions)
+
+
+def test_first_stop_objective_cannot_recover_credit_after_a_false_stop():
+    from mini_workbench.everyday.completion import first_utility
+
+    truth = torch.tensor([[0.0, 1.0, 1.0]])
+    false_then_right = torch.tensor([[80.0, 80.0, 80.0]])
+    good = torch.tensor([[-80.0, 80.0, 80.0]])
+    silent = torch.full_like(good, -80.0)
+    assert (
+        first_utility(false_then_right, truth)
+        < first_utility(silent, truth)
+        < first_utility(good, truth)
+    )
+
+
+def test_completion_calibration_and_policy_test_scenes_are_disjoint():
+    from mini_workbench.everyday import completion, confirm, decision
+
+    banks = [
+        completion.FIT_BANKS,
+        completion.VALIDATION,
+        confirm.BANKS,
+        score.LAYOUTS,
+        completion.TEST,
+        decision.EXTRA,
+        decision.CALIBRATE,
+        decision.FINAL,
+    ]
+    assert len(set().union(*banks)) == sum(map(len, banks))
+    assert text.TRAIN + text.PLAIN + 2 == text.TOTAL - 2
+
+
+def test_streaming_stop_uses_only_observed_prefix_and_fires_once():
+    from mini_workbench.completion.audit import Rule, crossings
+    from mini_workbench.everyday import completion, decision
+    from mini_workbench.followup.policy import Output
+
+    n = 3
+    rng = torch.Generator().manual_seed(102)
+    goal = torch.randn((n, 24), generator=rng)
+    feedback = torch.randn((n, 1, 8), generator=rng)
+    logits = torch.tensor(
+        [
+            [4.0, -2.0, 5.0, 5.0, 5.0, 5.0],
+            [4.0, 5.0, 5.0, 5.0, 5.0, 5.0],
+            [-5.0, -2.0, -5.0, -4.0, -3.0, 4.0],
+        ]
+    )
+    frames = [
+        Output(
+            torch.zeros(n, 1, 4),
+            torch.randn((n, 128), generator=rng),
+            l[:, None],
+            torch.randn((n, 1, 5), generator=rng),
+            torch.randn((n, 1, 64, 4), generator=rng),
+            None,
+        )
+        for l in logits.T
+    ]
+    x = torch.stack([completion.evidence(o, feedback, goal) for o in frames], 1)
+    batch = completion.Batch(
+        x, logits.sigmoid().numpy(), np.zeros_like(logits.numpy(), bool), np.arange(n), goal
+    )
+    heads = [completion.StopHead(x.size(-1), False).eval() for _ in range(2)]
+    rule = Rule(0.9, 3)
+    for name, p in decision.signals(batch, heads).items():
+        stream = decision.Detector(heads, name, rule, n)
+        signals = []
+        for t, out in enumerate(frames):
+            value, fired = stream.step(out, feedback, goal)
+            np.testing.assert_allclose(value, p[:, t], atol=1e-6)
+            signals.append(fired)
+        np.testing.assert_array_equal(stream.gate.tick, crossings(p, rule))
+        assert (np.stack(signals).sum(0) <= 1).all()
+        if name == "actor":
+            assert stream.gate.tick.tolist() == [4, 2, -1]
+
+
+def test_recurrent_verifier_is_causal():
+    from mini_workbench.everyday.completion import StopHead
+
+    head = StopHead(12, True)
+    x = torch.randn((4, 7, 12))
+    full, _ = head(x)
+    state = None
+    for t in range(x.shape[1]):
+        single, state = head(x[:, t : t + 1], state)
+        torch.testing.assert_close(single[:, 0], full[:, t])
+
+
+def test_abstention_calibration_never_uses_test_prompts_or_omissions():
+    from mini_workbench.everyday import support
+
+    job = fit.Job(203, 3, "extended", "small", False)
+    codes = torch.randn(len(task.TASKS), text.TOTAL, fit.DIM)
+    original = support.calibrate(job, codes)
+    codes[job.omissions] = torch.nan
+    codes[:, text.TRAIN : text.TRAIN + text.PLAIN] = torch.nan
+    updated = support.calibrate(job, codes)
+    torch.testing.assert_close(original.inverse, updated.inverse)
+    assert original.limit == updated.limit
+    assert not updated.accepts(torch.full((1, fit.DIM), 1e5)).item()

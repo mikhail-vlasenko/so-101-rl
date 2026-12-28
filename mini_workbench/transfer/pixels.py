@@ -15,6 +15,7 @@ from torch import Tensor, nn
 from .camera import BASE_SPAN, PIXELS, SCALE, SLOPE
 
 GRID = PIXELS // 4
+DEFAULT_MAPS = 4
 
 
 def patches(frame: np.ndarray) -> np.ndarray:
@@ -27,12 +28,18 @@ def patches(frame: np.ndarray) -> np.ndarray:
 
 
 class SpatialCNN(nn.Module):
-    def __init__(self, color: bool):
+    def __init__(self, color: bool, maps: int = DEFAULT_MAPS):
         super().__init__()
+        if color and maps != DEFAULT_MAPS:
+            raise ValueError("Color maps correspond to four fixed classes")
         self.color = color
+        self.maps = maps
         # Colored trays have four foreground classes and background. Neutral
-        # trays use four independent feature maps plus four training logits.
-        self.conv = nn.Sequential(nn.Linear(12, 16), nn.SiLU(), nn.Linear(16, 5 if color else 8))
+        # trays use independent feature maps plus four training logits.
+        channels = 4 * maps
+        self.conv = nn.Sequential(
+            nn.Linear(12, channels), nn.SiLU(), nn.Linear(channels, 5 if color else maps + 4)
+        )
         axis = (torch.arange(GRID) + 0.5) / (GRID / 2) - 1
         self.register_buffer("grid", torch.cartesian_prod(axis, axis).flip(1))
         if not color:
@@ -49,7 +56,7 @@ class SpatialCNN(nn.Module):
         if self.color:
             maps = logits.softmax(-1)[..., 1:]
         else:
-            features, logits = logits.chunk(2, dim=-1)
+            features, logits = logits.split((self.maps, 4), dim=-1)
             maps = features.sigmoid() * self.window
         weights = maps.transpose(-1, -2)
         mass = weights.sum(-1, keepdim=True)

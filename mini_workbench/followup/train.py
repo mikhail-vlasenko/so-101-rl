@@ -178,6 +178,14 @@ def collect(
 
 def optimize(policy: Policy, codes: Tensor, seed: int, omit: int, suite: Suite = STANDARD):
     """Train a prepared policy with the common corrective imitation schedule."""
+    for _ in train_rounds(policy, codes, seed, omit, suite):
+        pass
+
+
+def train_rounds(
+    policy: Policy, codes: Tensor, seed: int, omit: int, suite: Suite, *, extra_rounds: int = 0
+):
+    """Yield completed rounds so a study can record fixed intermediate weights."""
     cfg = policy.cfg
     opt = torch.optim.AdamW(
         [
@@ -192,8 +200,11 @@ def optimize(policy: Policy, codes: Tensor, seed: int, omit: int, suite: Suite =
     )
     rng = torch.Generator().manual_seed(seed)
     demo = collect(policy, codes, omit, seed * 1000, WORLDS * 2, 1.0, suite)
-    for r in range(suite.rounds):
-        rate = 0.003 * min(1.0, 2 * (1 - r / suite.rounds))
+    for r in range(suite.rounds + extra_rounds):
+        # Extra practice keeps the last rate and the optimizer state. Preserve
+        # every update through the original endpoint for paired comparisons.
+        scheduled = min(r, suite.rounds - 1)
+        rate = 0.003 * min(1.0, 2 * (1 - scheduled / suite.rounds))
         opt.param_groups[0]["lr"] = rate
         opt.param_groups[1]["lr"] = rate * 0.03
         data = (
@@ -222,6 +233,7 @@ def optimize(policy: Policy, codes: Tensor, seed: int, omit: int, suite: Suite =
             loss.backward()
             torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0, error_if_nonfinite=True)
             opt.step()
+        yield r + 1
 
 
 def fit(job: Job):

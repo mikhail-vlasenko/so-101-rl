@@ -4,6 +4,15 @@ This history tracks changes worth carrying into future experiments. Each entry
 compares against its own baseline. Gains across rows can overlap, especially
 when a faster start leaves more time for harder training.
 
+## 2026-12-28 · Capacity and completion on the clean 2.5D desk
+
+- [Widening the controller and vision network](research/language_capacity_report.md#which-part-of-the-network-mattered)
+  raised success from 68.8% to 75.8% at 4,800 updates across five seeds.
+  Omitted success reached just 18.5%. Wrong lifts rose from 644 to 993 in 61,440 starts.
+- [Checking the first Done signal with a second model](research/language_capacity_report.md#can-we-trust-the-first-done-signal)
+  raised precision from 87.8% to 96.9% on fresh scenes. Correct stops fell
+  from 63.6% to 47.2% of starts. Omitted precision was 46.2%.
+
 ## 2026-12-27 · Sharing movements across desk requests
 
 - [Tripling practice on 24 goals](research/language_everyday_report.md#how-much-motor-practice-helps)

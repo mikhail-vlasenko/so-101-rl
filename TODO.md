@@ -104,6 +104,14 @@
 
 ## Workbench
 
+- Compare 4,800 and 6,400 updates across all four omitted bindings on the
+  [clean desk](research/language_capacity_report.md#had-training-plateaued).
+  Separate the effect of extra practice from the final learning-rate drop.
+- Fit the [first-stop verifier](research/language_capacity_report.md#can-we-trust-the-first-done-signal)
+  on the 3D actor. Log its signals alongside independent physical labels on
+  held-out simulation and real rollouts before using Done to chain tasks.
+  Track false stops, timeouts and post-stop retention by request.
+
 - Compare [dense queries with a goal skip and FiLM](research/language_followup_report.md#first-warp-comparison)
   against raw text and structured controls in the fixed-dynamics wrist
   task. Pair literal and new wording, then test hold-to-place switches

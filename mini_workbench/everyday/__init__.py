@@ -18,6 +18,35 @@ are no forced slips, rejected grasps, target jumps or visual interventions.
     python -m mini_workbench.everyday.execution --workers 8
     python -m mini_workbench.everyday.confirm
 
+The clean capacity study only needs the text cache from the first step.
+These commands reproduce the paired study, the five longer runs and the
+offline stop studies. Pass --prior outputs/everyday to capacity only if
+the historical extended weights from e6f4c88 are available for rescoring.
+
+    python -m mini_workbench.everyday.capacity --workers 10
+    python -m mini_workbench.everyday.curves
+    python -m mini_workbench.everyday.completion
+    python -m mini_workbench.everyday.decision
+    python -m mini_workbench.everyday.support
+
+The last two commands use the frozen capacity actors. Run decision before
+support. See research/language_capacity_report.md for the study design.
+The capacity files live in research/everyday_capacity and the corresponding
+weights in outputs/everyday/clean/capacity. Each stop model is specific to
+one actor, training seed and omission. Detector is advisory and CPU-only.
+For a new batch of n prompts on the matching simulation actor, call once
+
+    detector = decision.Detector.load(job, head="veto", budget="fixed", n=n)
+
+After each single-frame forward pass, before applying the action, call
+
+    score, fired = detector.step(out, proprio, text)
+
+Here out is the policy Output, proprio has shape [n,1,8] and text holds
+the [n,24] dense goal directions. Start a new detector for each batch.
+A timeout is a separate outcome. Neither this monitor nor any experiment
+in this package sends commands to hardware.
+
 Text embeddings remain in outputs/everyday. The clean study writes its
 actors under outputs/everyday/clean and CSVs in its tables subdirectory.
 Use commit e6f4c88 to reproduce the historical research/everyday tables.

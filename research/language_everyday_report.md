@@ -2,7 +2,7 @@
 
 27 December 2026 · [Execution comparison](#main-comparison) · [Practice](#how-much-motor-practice-helps) · [24 physical goals](#what-counts-as-a-different-task) · [Requests](everyday/requests.csv) · [Reproduction](../mini_workbench/everyday/__init__.py)
 
-> These results and the linked CSVs use the training and stress tests at `e6f4c88`. The current everyday workflow removes injected disturbances and visual clutter and writes separate outputs.
+> These results and the linked CSVs use the training and stress tests at `e6f4c88`. The current everyday workflow removes injected disturbances and visual clutter and writes separate outputs. See the [clean capacity and completion study](language_capacity_report.md) for the follow-up.
 
 **On fresh scenes the new controller completed 79.6% of requests the reader decoded correctly, up from 69.1% at the same training budget.** For omitted tray placements the reader was already perfect. Execution rose from 40.5% to 73.8% with zero wrong lifts. The largest gain came from holding the item above a specified tray without releasing it, up from 16.4% to 74.3% on missing combinations.
 

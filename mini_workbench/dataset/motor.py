@@ -16,7 +16,7 @@ import torch
 from torch import nn
 
 from mini_workbench.followup import bank, train
-from mini_workbench.followup.policy import GRID, Policy
+from mini_workbench.followup.policy import BASE_CAPACITY, GRID, Policy
 from mini_workbench.transfer.runs import write
 
 from . import models
@@ -38,8 +38,8 @@ def path(job):
     return CACHE / f"motor-{job.name}-{job.seed}-{job.omit}.pt"
 
 
-def actor(seed, size):
-    policy = Policy(replace(GRID["skip"], size=size), seed)
+def actor(seed, size, capacity=BASE_CAPACITY):
+    policy = Policy(replace(GRID["skip"], size=size), seed, capacity)
     policy.encoder = nn.Identity()
     return policy
 

@@ -1,8 +1,8 @@
 """One recurrent RGB actor. Only the reference path consumes discrete fields.
 
-Four dynamic heads mix all four learned image maps, or attend directly to
+Dynamic heads mix learned image maps, or attend directly to
 the 8x8 CNN grid. Query generation is causal, using the previous GRU state.
-All readouts pass twelve visual features into a common motor network.
+Each query returns a position and strength. The default uses four queries.
 """
 
 from dataclasses import dataclass, replace
@@ -12,7 +12,7 @@ import torch
 from torch import Tensor, nn
 from torch.nn import functional as F
 
-from mini_workbench.transfer.pixels import SpatialCNN
+from mini_workbench.transfer.pixels import DEFAULT_MAPS, SpatialCNN
 from mini_workbench.transfer.sensors import MOTOR
 
 from .bank import SIZES
@@ -51,6 +51,14 @@ GRID = {
 }
 
 
+class Capacity(NamedTuple):
+    hidden: int = 64
+    maps: int = DEFAULT_MAPS
+
+
+BASE_CAPACITY = Capacity()
+
+
 class Output(NamedTuple):
     action: Tensor
     hidden: Tensor
@@ -61,17 +69,25 @@ class Output(NamedTuple):
 
 
 class Policy(nn.Module):
-    def __init__(self, cfg: Config, seed: int):
+    def __init__(self, cfg: Config, seed: int, capacity: Capacity = BASE_CAPACITY):
         super().__init__()
         self.cfg = cfg
         torch.manual_seed(seed)
-        self.cnn = SpatialCNN(False)
-        context = 12 + MOTOR + DIM
-        self.fuse = nn.Sequential(nn.Linear(context, 96), nn.SiLU(), nn.Linear(96, 64), nn.SiLU())
-        self.gru = nn.GRUCell(64, 64)
-        self.predict = nn.Linear(64, 5)
+        h, maps = capacity
+        if cfg.vision != "queries" and maps != DEFAULT_MAPS:
+            raise ValueError("Variable map counts require learned spatial queries")
+        self.cnn = SpatialCNN(False, maps)
+        context = 3 * maps + MOTOR + DIM
+        width = h * 3 // 2
+        self.fuse = nn.Sequential(
+            nn.Linear(context, width), nn.SiLU(), nn.Linear(width, h), nn.SiLU()
+        )
+        self.gru = nn.GRUCell(h, h)
+        self.predict = nn.Linear(h, 5)
         # Common submodules get identical initial weights across ablations.
-        self.query = nn.Linear(DIM + MOTOR + 64, 16) if cfg.vision in ("queries", "cross") else None
+        self.query = (
+            nn.Linear(DIM + MOTOR + h, maps * maps) if cfg.vision in ("queries", "cross") else None
+        )
         if cfg.vision == "roles":
             self.item_query = nn.Linear(2 + MOTOR, 4)
             self.tray_query = nn.Linear(2 + MOTOR, 4)
@@ -82,11 +98,13 @@ class Policy(nn.Module):
             self.value = nn.Linear(4, 1)
         torch.manual_seed(seed + 1000)
         self.control = nn.Sequential(
-            nn.Linear(64 + DIM * cfg.skip, 96), nn.SiLU(), nn.Linear(96, 4)
+            nn.Linear(h + DIM * cfg.skip, width), nn.SiLU(), nn.Linear(width, 4)
         )
         torch.manual_seed(seed + 2000)
         done_dim = context if cfg.full else DIM * cfg.skip
-        self.completion = nn.Sequential(nn.Linear(64 + done_dim, 48), nn.SiLU(), nn.Linear(48, 1))
+        self.completion = nn.Sequential(
+            nn.Linear(h + done_dim, width // 2), nn.SiLU(), nn.Linear(width // 2, 1)
+        )
         if cfg.language == "raw":
             self.raw = nn.Linear(384, DIM)
         elif cfg.language != "slots":
@@ -120,13 +138,15 @@ class Policy(nn.Module):
                 (cnn.grid.expand(*features.shape[:-1], 2) * 2, self.value(features)), dim=-1
             )
         if hidden is None:
-            hidden = z.new_zeros((len(z), 64))
+            hidden = z.new_zeros((len(z), self.gru.hidden_size))
         states, contexts, attention = [], [], []
         for t in range(obs.shape[1]):
             p = proprio[:, t]
             visual = maps[:, t]
             if self.query is not None:
-                q = self.query(torch.cat((query_goal, p, hidden), -1)).reshape(-1, 4, 4)
+                q = self.query(torch.cat((query_goal, p, hidden), -1)).reshape(
+                    -1, cnn.maps, cnn.maps
+                )
                 if self.cfg.vision == "cross":
                     weights = (q @ keys[:, t] * 0.5).softmax(-1)
                     visual = weights @ values[:, t]

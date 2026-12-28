@@ -96,6 +96,19 @@ def pairs(b, meta, tasks):
         )
 
 
+def speaker_scenes(layout, omit, speaker_ids):
+    b = Rollout(layout, [Case(i) for i in CORE], omit, trial=Everyday)
+    rng = np.random.default_rng([layout, 139])
+    indices = []
+    for task in CORE:
+        forms = np.flatnonzero(speaker_ids == task)
+        ix = rng.choice(b.n, len(forms), replace=False) + task * b.n
+        b.forms[b.group(task)] = forms[0]
+        b.forms[ix] = forms
+        indices.append(ix)
+    return b, indices
+
+
 @torch.inference_mode()
 def score(job, loader=load):
     torch.set_num_threads(1)
@@ -143,15 +156,7 @@ def score(job, loader=load):
             out["commands"].append(
                 dict(**meta, **info(job, task), split="literal", **stats(literal, literal.group(j)))
             )
-        b = Rollout(layout, [Case(i) for i in CORE], job.omit, trial=Everyday)
-        rng = np.random.default_rng([layout, 139])
-        indices = []
-        for task in CORE:
-            forms = np.flatnonzero(speaker_ids == task)
-            ix = rng.choice(b.n, len(forms), replace=False) + task * b.n
-            b.forms[b.group(task)] = forms[0]
-            b.forms[ix] = forms
-            indices.append(ix)
+        b, indices = speaker_scenes(layout, job.omit, speaker_ids)
         b.run(policy, speakers)
         for task, ix in enumerate(indices):
             out["commands"].append(dict(**meta, **info(job, task), split="speaker", **stats(b, ix)))

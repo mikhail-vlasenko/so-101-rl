@@ -74,10 +74,15 @@ class Gate:
         self.tick = np.full(n, -1)
         self.valid = np.zeros(n, bool)
 
-    def update(self, t, p, truth):
-        self.streak = np.where(p > THRESHOLD, self.streak + 1, 0)
-        fire = (self.streak >= CONSECUTIVE) & (self.tick < 0)
+    def observe(self, t, p, threshold, consecutive):
+        """Latch the first signal from scores alone, before any scoring labels."""
+        self.streak = np.where(p > threshold, self.streak + 1, 0)
+        fire = (self.streak >= consecutive) & (self.tick < 0)
         self.tick[fire] = t
+        return fire
+
+    def update(self, t, p, truth):
+        fire = self.observe(t, p, THRESHOLD, CONSECUTIVE)
         self.valid[fire] = truth[fire]
         return fire
 
