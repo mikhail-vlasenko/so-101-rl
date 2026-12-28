@@ -397,3 +397,16 @@ def test_done_head_and_gated_bn_rnd_work_in_ppo_collect_and_update():
     stats = learner.update(torch.optim.Adam(net.parameters()), batch)
     assert stats["done_loss"].isfinite() and stats["done_loss"] >= 0
     assert net.done.weight.grad.norm() > 0
+
+
+def test_advantage_follows_acting_prompt_across_handoff_without_cutting_returns():
+    p = SimpleNamespace(gamma=.9, gae_lambda=.95)
+    commands = torch.tensor([[0, 1], [0, 1], [1, 0]])
+    reward = torch.tensor([[10., 1.], [20., 2.], [3., 30.]])
+    values = torch.zeros_like(reward)
+    direct, _ = targets(reward, values, None, p)
+    ret, adv = targets(reward, values, None, p, groups=commands)
+    torch.testing.assert_close(ret, direct)
+    for i in (0, 1):
+        rows = commands == i
+        torch.testing.assert_close(adv[rows], (ret[rows]-ret[rows].mean())/ret[rows].std())

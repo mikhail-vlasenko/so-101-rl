@@ -149,7 +149,8 @@ def test_layout_curriculum_only_changes_tray_assignment():
 
 
 def test_direction_goal_factors_and_fixed_sensors():
-    from src.workbench.sort import direct_goals, encode, SIDES
+    from src.policy.instruction import encode, SIDES
+    from src.workbench.sort import direct_goals
     w = config(["recipe=direction"]).lift
     assert not (w.dr.scale or w.dynamics.scale or w.latency.enabled or w.hiwonder.enabled)
     hold, left, right = map(encode, direct_goals(("sponge",), SIDES))

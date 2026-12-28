@@ -7,7 +7,8 @@ import warp as wp
 
 from src.policy.settings import config
 from src.sim.env import LiftEnv
-from src.workbench.sort import encode, vocabulary
+from src.policy.instruction import encode
+from src.workbench.sort import vocabulary
 
 GPU = pytest.mark.skipif(not torch.cuda.is_available(), reason="requires Warp on CUDA")
 
@@ -124,3 +125,12 @@ def test_changing_which_target_is_scored_preserves_contact_semantics():
     assert task.supported.all() and task.released.all()
     assert torch.equal(env.success, ~task.hold & (task.side == 0))
     assert torch.equal(task.wrong, ~task.hold & (task.side == 1))
+
+
+def test_composition_rejects_placement_exposure_inside_a_saved_chain(tmp_path):
+    from omegaconf import OmegaConf
+    from src.workbench.sort import goal_history
+    w = config(["recipe=composition", f"lift.init_checkpoint={tmp_path}/final.pt"]).lift
+    OmegaConf.save(OmegaConf.create(dict(goal_history=["switch_then_brick_right"])), tmp_path/"config.yaml")
+    with pytest.raises(ValueError, match="brick_right"):
+        goal_history(w)

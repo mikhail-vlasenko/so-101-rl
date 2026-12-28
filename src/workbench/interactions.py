@@ -10,20 +10,24 @@ from src.workbench.chains import FIXTURE_COMMANDS as COMMANDS
 
 TRAVEL = .05
 HIGH = .85*TRAVEL
+SPRING = 18.
 
 
 def add_controls(spec, w):
     pitch = w.machine.pitch
-    add_cabinet(spec, w.drawer, y=pitch)
+    root = spec.worldbody
+    if w.sort.study == "tabletop":
+        root = root.add_body(name="fixture_mount", mocap=True)
+    add_cabinet(spec, w.drawer, y=pitch, parent=root)
     for name in ("cabinet", "drawer"):
         spec.body(name).pos[0] = .348
-    post = spec.worldbody.add_body(name="switch", pos=[.32, -pitch, 0])
+    post = root.add_body(name="switch", pos=[.32, -pitch, 0])
     box = mujoco.mjtGeom.mjGEOM_BOX
     post.add_geom(name="switch_post", type=box, size=[.015, .044, .064],
                   pos=[0, 0, .064], rgba=[.17, .22, .32, 1])
     post.add_geom(name="indicator", type=box, size=[.013, .026, .003],
                   pos=[0, 0, .131], rgba=[.04, .07, .04, 1])
-    lever = spec.worldbody.add_body(name="toggle", pos=[.28, -pitch, .046])
+    lever = root.add_body(name="toggle", pos=[.28, -pitch, .046])
     lever.add_joint(name="toggle_slide", type=mujoco.mjtJoint.mjJNT_SLIDE,
                     limited=True, range=[0, TRAVEL], axis=[0, 0, 1], damping=1.5)
     lever.add_geom(name="paddle", type=box, size=[.024, .031, .007],
@@ -36,7 +40,7 @@ def detent(q: wp.array2d[float], force: wp.array2d[float], pos: int, dof: int, w
     i = wp.tid()
     z = q[i, pos]
     stop = wp.where(z > TRAVEL*.5, TRAVEL, 0.)
-    force[i, dof] = weight + 18.*(stop-z)
+    force[i, dof] = weight + SPRING*(stop-z)
 
 
 @wp.kernel
@@ -57,6 +61,10 @@ class Controls:
         toggle = model.body("toggle")
         self.weight = float(-toggle.mass[0]*model.opt.gravity[2])
         self.paddle = env.q.new_tensor(toggle.pos)
+        self.mount = None
+        if env.w.sort.study == "tabletop":
+            i = int(model.body("fixture_mount").mocapid[0])
+            self.mount = wp.to_torch(env.d.mocap_pos)[:, i]
         jaw[self.drawer.handle] = PULL_BAR
         jaw[model.geom("paddle").id] = PADDLE
 
@@ -73,17 +81,25 @@ class Controls:
         self.active = drawer | switch
         self.switch = switch
         self.positive = positive
+        start = self.progress()
         if reset_mask is None:
+            self.previous = start
             self.touched = torch.zeros_like(drawer)
         else:
+            self.previous = torch.where(reset_mask, start, self.previous)
             self.touched = self.touched & ~reset_mask
 
     def instruct(self, drawer, switch, positive):
-        self.activate(drawer, switch, positive)
         # Each commanded device must traverse its range. Other starts stay paired.
         start = (~positive).float()
         self.drawer.position.copy_(torch.where(drawer, start*self.drawer.travel, self.drawer.position))
         self.z.copy_(torch.where(switch, start*TRAVEL, self.z))
+
+        self.activate(drawer, switch, positive)
+
+    def progress(self):
+        fraction = torch.where(self.switch, self.z/TRAVEL, self.drawer.position/self.drawer.travel)
+        return torch.where(self.positive, fraction, 1-fraction).clamp(0, 1)
 
     def privileged(self):
         return torch.stack([self.drawer.position/self.drawer.travel, self.drawer.velocity,
@@ -93,13 +109,17 @@ class Controls:
         d = self.drawer
         contact = torch.where(self.switch, ((flags & SWITCH_CONTACT) != 0).any(0),
                               ((flags & HANDLE_CONTACT) != 0).any(0))
-        self.touched |= contact & ~task.done
+        # A pre-opened drawer from a previous stage cannot earn credit
+        # from a late tap. Include fast crossings during this control tick.
+        self.touched |= self.active & contact & ~task.done & (self.previous <= .5)
         target = torch.where(self.switch[:, None], self.paddle, d.target)
+        if self.mount is not None:
+            target += self.mount
         target[:, 0] -= torch.where(self.switch, 0., d.position)
         target[:, 2] += torch.where(self.switch, self.z, 0.)
         distance = (env.ee-target).norm(dim=1)
-        fraction = torch.where(self.switch, self.z/TRAVEL, d.position/d.travel)
-        progress = torch.where(self.positive, fraction, 1-fraction).clamp(0, 1)
+        progress = self.progress()
+        self.previous = progress
         threshold = torch.where(self.switch, HIGH/TRAVEL, d.threshold/d.travel)
         still = torch.where(self.switch, self.speed, d.velocity).abs() < task.c.speed
         ready = self.touched & (progress >= threshold) & still & ~contact

@@ -10,7 +10,7 @@ from mujoco_warp._src.math import quat_to_mat
 
 from src.tasks import drawer, lift, sponge_machine
 from src.sim.drive import Drive
-from src.sim.contacts import contacts, grasped, PULL_BAR, TRAY, TRAY_WALL
+from src.sim.contacts import contacts, grasped, OUTER_JAW, PULL_BAR, TRAY, TRAY_WALL
 from src.sim.reset import Workspace
 from src.sim.sensors import SceneLighting, SensorNoise
 from src.sim.dynamics import Dynamics, dynamics_batches
@@ -143,6 +143,8 @@ class LiftEnv:
         for i, names in enumerate([FIXED_JAW_NAMES, MOVING_JAW_NAMES]):
             for name in names:
                 jaw[model.geom(name).id] = i
+        for name in ("gripper", "moving_jaw_so101_v1"):
+            jaw[(model.geom_bodyid == model.body(name).id) & (jaw == -1)] = OUTER_JAW
         self.obj = model.geom("cube_geom").id
         # The captured physics graph keeps this address. Change its contents
         # at reset so contact loads, geometry labels and hold checks agree.
@@ -369,8 +371,11 @@ class LiftEnv:
         xyz = self.xyz
         if self.machine:
             xyz = torch.where(self.machine.wait[:, None] > 0, self.machine.center, xyz)
-        parts = [(q-self.origin)*ANGLE_SCALE, v*0.25, self.ee*5,
-                 (xyz-self.ee)*20, xyz*5, self.sponge[:, 3:]]
+        parts = [(q-self.origin)*ANGLE_SCALE, v*0.25, self.ee*5]
+        # Pair selection depends on the command and chain stage. Only expose
+        # the fixed physical order from Sort in multi-object scenes.
+        if not (self.sort and self.sort.pair):
+            parts.extend([(xyz-self.ee)*20, xyz*5, self.sponge[:, 3:]])
         if self.drawer:
             parts.append(torch.stack([self.drawer.position/self.drawer.travel, self.drawer.velocity], 1))
         if self.sort:

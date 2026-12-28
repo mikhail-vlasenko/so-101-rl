@@ -7,14 +7,17 @@ from torch.nn import functional as F
 
 SIDES = ("left", "right")
 SUBJECTS = ("sponge", "brick")
+TABLETOP = (*SUBJECTS, "block", "eraser")
 EMBEDDERS = {
-    "bge_small": ("BAAI/bge-small-en-v1.5", "5c38ec7c405ec4b44b9f05a9e1f00d5113bf8d40", 384),
+    "bge_small": ("BAAI/bge-small-en-v1.5", "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a", 384),
     "bge_base": ("BAAI/bge-base-en-v1.5", "a5beb1e3e68b9ab74eb54cfd186867f64f240e1a", 768),
 }
 CACHE_DIR = Path("outputs/goal_embeddings")
 
 
 def mask_channels(sort):
+    if sort.get("study") == "tabletop":
+        return 8
     # Sponge, brick, jaws and trays, plus moving drawer and switch when present.
     return 6 if sort.get("study") in ("interactions", "chains") else 4
 
@@ -24,7 +27,7 @@ def uses_pair(w):
 
 
 def uses_controls(w):
-    return "sort" in w and w.sort.get("study") in ("interactions", "chains")
+    return "sort" in w and w.sort.get("study") in ("interactions", "chains", "tabletop")
 
 
 def encode(goal, *, interactions=False):
@@ -43,6 +46,8 @@ def phrase(goal):
             raise ValueError("A chained goal requires at least two atomic steps")
         parts = [phrase(step) for step in goal]
         return ", ".join(parts[:-1]) + ", then " + parts[-1]
+    if goal.relation == "touch":
+        return f"touch the {goal.subject}"
     if goal.relation == "hold":
         return f"lift and hold the {goal.subject}"
     if goal.relation == "inside":
@@ -59,12 +64,12 @@ def phrase(goal):
 
 
 @torch.inference_mode()
-def embed_phrases(phrases, mode, *, cache_dir=CACHE_DIR):
+def embed_phrases(phrases, mode, *, cache_dir=None):
     """Return L2-normalized CLS embeddings (N, D) using a frozen sentence encoder."""
     if mode not in EMBEDDERS:
         raise ValueError(f"Unknown dense goal encoder {mode!r}; expected one of {tuple(EMBEDDERS)}")
     model_id, revision, width = EMBEDDERS[mode]
-    cache_path = Path(cache_dir) / f"{mode}.json"
+    cache_path = Path(CACHE_DIR if cache_dir is None else cache_dir) / f"{mode}.json"
     cached = json.loads(cache_path.read_text()) if cache_path.is_file() else {}
     missing = [text for text in dict.fromkeys(phrases) if text not in cached]
     if missing:
@@ -86,7 +91,7 @@ def embed_phrases(phrases, mode, *, cache_dir=CACHE_DIR):
     return F.normalize(tensor, dim=-1)
 
 
-def encode_goals(goals, *, mode="bits", direct=True, interactions=False, trays=(), cache_dir=CACHE_DIR):
+def encode_goals(goals, *, mode="bits", direct=True, interactions=False, trays=(), cache_dir=None):
     """Build the per-goal instruction matrix (num_goals, goal_dim)."""
     if mode == "bits":
         if any(isinstance(g, tuple) for g in goals):
@@ -98,3 +103,64 @@ def encode_goals(goals, *, mode="bits", direct=True, interactions=False, trays=(
         ]
         return torch.tensor(rows, dtype=torch.float32)
     return embed_phrases([phrase(g) for g in goals], mode, cache_dir=cache_dir)
+
+
+def phrasings(goal):
+    """Ten train and two held-out requests. Chains retain explicit temporal order."""
+    if isinstance(goal, tuple):
+        variants = zip(*(phrasings(g) for g in goal), strict=True)
+        return tuple(parts[0] + ", then " + ", then ".join(
+            part.removeprefix("please ") for part in parts[1:]) for parts in variants)
+    noun = goal.subject
+    side = goal.destination
+    variants = {
+        "hold": (
+            f"pick up the {noun} and hold it", f"keep the {noun} raised",
+            f"hold the {noun} up", f"please lift the {noun} and keep it up",
+            f"raise the {noun} and hold it there", f"hold the {noun} above the desk",
+            f"pick up the {noun} and keep holding it", f"please hold the {noun} up",
+            f"lift the {noun} off the table and hold it",
+            f"keep the {noun} in the air", f"pick the {noun} up and keep it raised"),
+        "touch": (
+            f"tap the {noun}", f"give the {noun} a tap", f"please touch the {noun}",
+            f"lightly tap the {noun}", f"touch the {noun} and pull back",
+            f"give the {noun} a gentle tap", f"briefly touch the {noun}",
+            f"please tap the {noun}", f"touch the {noun} lightly",
+            f"give the {noun} a quick tap", f"make brief contact with the {noun}"),
+        "inside": (
+            f"place the {noun} in the {side} tray", f"put the {noun} into the tray on the {side}",
+            f"move the {noun} into the {side} tray", f"please put the {noun} in the {side} tray",
+            f"set the {noun} down in the {side} tray", f"leave the {noun} in the tray on the {side}",
+            f"pick up the {noun} and place it in the {side} tray",
+            f"put the {noun} in the tray on the {side}", f"place the {noun} into the {side} tray",
+            f"set the {noun} in the tray on the {side}", f"please move the {noun} to the {side} tray"),
+        "open": (
+            "pull the drawer open", "open up the drawer", "please open the drawer",
+            "pull out the drawer", "slide the drawer open", "pull the drawer toward you",
+            "pull the drawer out", "slide out the drawer", "open the drawer all the way",
+            "please slide the drawer out", "pull the drawer all the way open"),
+        "close": (
+            "shut the drawer", "push the drawer closed", "please close the drawer",
+            "slide the drawer shut", "push in the drawer", "close the drawer all the way",
+            "push the drawer in", "slide the drawer closed", "push the drawer shut",
+            "please shut the drawer", "slide the drawer back in"),
+    }
+    if goal.relation in ("high", "low"):
+        direction, position, verb = (("up", "upper", "raise") if goal.relation == "high"
+                                     else ("down", "lower", "lower"))
+        rest = (f"move the switch {direction}", f"push the switch {direction}",
+                f"slide the switch {direction}", f"please flip the switch {direction}",
+                f"put the switch in the {position} position", f"{verb} the switch",
+                f"set the switch to the {position} position", f"flick the switch {direction}",
+                f"please move the switch {direction}", f"shift the switch {direction}",
+                f"move the switch to its {position} position")
+    else:
+        rest = variants[goal.relation]
+    return (phrase(goal), *rest)
+
+
+def instruction_bank(goals, mode, *, audit):
+    """Shape [goal, wording, feature]. Encode only the active language split."""
+    split = slice(10, None) if audit else slice(None, 10)
+    texts = [text for g in goals for text in phrasings(g)[split]]
+    return embed_phrases(texts, mode).reshape(len(goals), -1, EMBEDDERS[mode][2])

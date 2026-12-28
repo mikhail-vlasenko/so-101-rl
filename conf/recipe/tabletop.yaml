@@ -1,0 +1,19 @@
+# @package _global_
+# All four objects visible. Hold out one placement even on prompt changes.
+defaults:
+  - interactions_dense
+  - _self_
+lift:
+  worlds: 456  # 19 trained commands x 24 worlds = 19 PPO minibatches
+  machine:
+    pitch: 0.16
+  sort:
+    study: tabletop
+    holdout: eraser_right
+    # Discrete collision-checked layouts replace continuous pair jitter.
+    xy_jitter: [0., 0.]
+    yaw_jitter: 0.
+  workspace:
+    max_attempts: 128
+  curriculum:
+    enabled: false

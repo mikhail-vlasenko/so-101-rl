@@ -11,6 +11,7 @@ TRAY = -3
 TRAY_WALL = -4
 LOOSE_OBJECT = -5
 PADDLE = -6
+OUTER_JAW = -7
 
 
 @wp.kernel
@@ -31,9 +32,10 @@ def contacts(count: wp.array[int], ids: wp.array[int], pair: wp.array[wp.vec2i],
         if jaw[a] == LOOSE_OBJECT or jaw[b] == LOOSE_OBJECT:
             return
         # A closed gripper can hook the bar with its outer collision mesh.
-        if distance[i] <= 0.0 and (jaw[a] == PULL_BAR or jaw[b] == PULL_BAR):
+        finger = jaw[a] >= 0 or jaw[b] >= 0 or jaw[a] == OUTER_JAW or jaw[b] == OUTER_JAW
+        if finger and distance[i] <= 0.0 and (jaw[a] == PULL_BAR or jaw[b] == PULL_BAR):
             wp.atomic_or(flags, w, HANDLE_CONTACT)
-        if distance[i] <= 0.0 and (jaw[a] == PADDLE or jaw[b] == PADDLE):
+        if finger and distance[i] <= 0.0 and (jaw[a] == PADDLE or jaw[b] == PADDLE):
             wp.atomic_or(flags, w, SWITCH_CONTACT)
         if (a == floor or b == floor) and distance[i] <= 0.0:
             wp.atomic_or(flags, w, 16)

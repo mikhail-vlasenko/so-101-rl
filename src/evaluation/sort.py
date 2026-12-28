@@ -29,12 +29,13 @@ def trial(env, net, *, sample=False):
             condition.initial += (swap,)
             if task.pair:
                 order = task.pair.order.clone()
-                condition.initial += (order,)
+                condition.initial += (order, task.centers.clone())
         else:
             torch.testing.assert_close(env.q, condition.initial[0], rtol=0, atol=0)
             torch.testing.assert_close(task.swap, swap)
             if task.pair:
                 torch.testing.assert_close(task.pair.order, order)
+                torch.testing.assert_close(task.centers, condition.initial[4])
         task.instruct(env, torch.full_like(task.goal, i))
         if task.controls and not task.is_chain:
             # Only the requested device changes to its opposite endpoint.
@@ -63,6 +64,8 @@ def trial(env, net, *, sample=False):
         scores[name+"_success"] = env.success.float().mean().item()
         if task.is_chain:
             scores[name+"_stage1"] = (task.max_stage >= 1).float().mean().item()
+        elif goal.relation == "touch":
+            scores[name+"_contact"] = task.tapped.float().mean().item()
         elif goal.relation in ("hold", "inside"):
             scores[name+"_lift"] = task.picked.float().mean().item()
         else:

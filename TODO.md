@@ -146,9 +146,12 @@
   matched seeds. Compare all four color and side combinations to isolate
   whether the failure follows the physical side, color or training order.
 
-- Check continuous collision-free approaches and retreats for both tray
-  positions, the offset drawer handle and the open drawer interior. Replay
-  grasps with the fitted drives and reject unreachable object orientations.
+- Move the left tray clear of the full drawer sweep and check a pinch,
+  lift and withdrawal from inside the open drawer before adding retrieval.
+  Compare 100 and 125 mm travel with the offset handle.
+- Replay the [tabletop paths](research/workbench_3d_audit_and_diversity_report.md)
+  through the quantized policy interface from randomized wrist starts. Check
+  retention and solver overflows on CUDA against the fitted CPU replays.
 
 - Evaluate a local LLM/VLM English-to-command front end on the 4090 workstation
   (mapping arbitrary user prompts and multi-step instructions into the motor

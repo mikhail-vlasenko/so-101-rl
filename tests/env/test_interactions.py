@@ -68,10 +68,15 @@ def test_switch_and_drawer_require_contact_correct_endpoint_and_release(scene):
     drawer.position.copy_(controls.positive.float()*drawer.travel)
     for _ in range(task.c.settle_ticks):
         assert not controls.step(scene, flags, task)[1].any()
+    # Contact must start on the opposite half, before moving the device.
+    controls.z.copy_((~controls.positive).float()*TRAVEL)
+    drawer.position.copy_((~controls.positive).float()*drawer.travel)
+    controls.step(scene, flags, task)
     flags[0] = torch.where(controls.switch, SWITCH_CONTACT, HANDLE_CONTACT)
     for _ in range(task.c.settle_ticks):
         assert not controls.step(scene, flags, task)[1].any()
     flags.zero_()
+    drawer.position.copy_(controls.positive.float()*drawer.travel)
     controls.z.copy_((~controls.positive).float()*TRAVEL)
     for _ in range(task.c.settle_ticks):
         _, won = controls.step(scene, flags, task)
@@ -149,7 +154,8 @@ def test_sparse_chain_advances_stages_without_intermediate_reward_or_command_cha
     w = cfg.lift
     n = w.worlds
     torch.manual_seed(0)
-    raw = {instruction.phrase(CHAINS["switch_then_drawer"]): torch.randn(384).tolist()}
+    raw = {text: torch.randn(384).tolist()
+           for text in instruction.phrasings(CHAINS["switch_then_drawer"])}
     (tmp_path / "bge_small.json").write_text(json.dumps(raw))
     monkeypatch.setattr(instruction, "CACHE_DIR", tmp_path)
 
@@ -174,6 +180,7 @@ def test_sparse_chain_advances_stages_without_intermediate_reward_or_command_cha
         task = env.sort
         c = task.controls
         initial_cmd = task.command.clone()
+        env.actions.fill_(.75)  # even effort must be absent from sparse extrinsic reward
         flags = torch.zeros(2, n, dtype=torch.int)
         env.substeps = lambda: (None, None, flags.bool())
 
@@ -218,7 +225,7 @@ def test_mid_episode_prompt_switch_preserves_fixtures_and_updates_command(tmp_pa
     n = w.worlds
     goals, _, _ = vocabulary(w.sort)
     torch.manual_seed(1)
-    raw = {instruction.phrase(g): torch.randn(384).tolist() for g in goals}
+    raw = {text: torch.randn(384).tolist() for g in goals for text in instruction.phrasings(g)}
     (tmp_path / "bge_small.json").write_text(json.dumps(raw))
     monkeypatch.setattr(instruction, "CACHE_DIR", tmp_path)
 
@@ -258,3 +265,210 @@ def test_mid_episode_prompt_switch_preserves_fixtures_and_updates_command(tmp_pa
         # Mid-episode switch must never teleport physical fixtures.
         torch.testing.assert_close(task.controls.drawer.position, before_drawer)
         torch.testing.assert_close(task.controls.z, before_switch)
+
+
+def prepare(env):
+    env.required = env.w.hold_ticks*2
+    env.actions = torch.zeros(env.n, 6)
+    env.success = torch.zeros(env.n, dtype=torch.bool)
+    env.grasp = env.free = env.touch = torch.zeros_like(env.success)
+    env.streak = torch.zeros(env.n, dtype=torch.int)
+    env.tick = 1
+    high = torch.zeros(2, env.n, dtype=torch.bool)
+    env.substeps = lambda: (None, torch.zeros_like(high), high)
+    return torch.zeros_like(high, dtype=torch.int), high
+
+
+def test_no_rnd_signal_from_changing_only_the_target_or_judge(scene):
+    from src.sim.env import LiftEnv
+    task = scene.sort
+    scene.origin = torch.zeros(6)
+    scene.drawer = scene.machine = None
+    scene.joints = scene.dof = torch.arange(6)
+    task.layout_level = 1.
+    task.reset(scene)
+    before = LiftEnv.physics_state(scene)
+    task.instruct(scene, torch.full_like(task.goal, task.atomic_index["brick_left"]))
+    task.best.fill_(10.)
+    task.carried.fill_(True)
+    task.rest.fill_(2)
+    task.controls.touched.fill_(True)
+    task.controls.speed.fill_(1.e-6)
+    task.pair.brick[:, 3:].neg_()
+    torch.testing.assert_close(LiftEnv.physics_state(scene), before, rtol=0, atol=0)
+    task.pair.sponge[:, 0] += .01
+    assert not torch.equal(before, LiftEnv.physics_state(scene))
+
+
+def test_wrong_tray_never_labels_done_and_switch_discards_settle(scene):
+    from src.sim.geometry import TRAY_CONTACT
+    task = scene.sort
+    flags, _ = prepare(scene)
+    task.instruct(scene, torch.full_like(task.goal, task.atomic_index["sponge_left"]))
+    task.switch_prob = 1.
+    task.switch_pending[0] = True
+    task.switch_at[0] = 2
+    task.next_goal[0] = task.atomic_index["sponge_right"]
+    scene.xyz[:, 0] = task.c.center_x
+    scene.xyz[:, 1] = -task.c.pitch
+    scene.xyz[0, 1] = task.c.pitch
+    scene.xyz[:, 2] = task.c.base_height + scene.half[:, 2]
+    task.pair.sponge[:, :3].copy_(scene.xyz)
+    task.carried.fill_(True)
+    task.carry_side[1:] = 1
+    flags.fill_(TRAY_CONTACT)
+    task.step(scene, flags)
+    assert task.done_target(scene).nonzero().flatten().tolist() == [0]
+    scene.tick = 2
+    task.step(scene, flags)
+    assert not task.done_target(scene).any()
+    assert task.switched[0] and not task.carried[0] and task.rest[0] == 0
+    for _ in range(task.c.settle_ticks):
+        task.step(scene, flags)
+    assert task.wrong[1:].all() and not task.done_target(scene).any()
+
+
+def test_loaded_switch_preserves_pose_but_not_streak_or_future_wrong_pickups(scene):
+    task = scene.sort
+    flags, high = prepare(scene)
+    task.layout_level = 1.
+    task.reset(scene)
+    task.instruct(scene, torch.full_like(task.goal, task.atomic_index["sponge_hold"]))
+    task.switch_prob = 1.
+    task.switch_pending.fill_(True)
+    task.switch_at.fill_(2)
+    task.next_goal.fill_(task.atomic_index["brick_hold"])
+    task.pair.sponge[:, 2] = .12
+    task.pair.refresh(scene)
+    high.fill_(True)
+    task.step(scene, flags)
+    assert task.done_target(scene).all()
+    scene.tick = 2
+    task.step(scene, flags)
+    assert task.switched.all() and not task.done_target(scene).any()
+    assert (task.pair.sponge[:, 2] == .12).all()
+    high.zero_()
+    task.step(scene, flags)
+    assert not task.wrong_object.any()
+    for z in (.0125, .12):
+        task.pair.sponge[:, 2] = z
+        task.pair.refresh(scene)
+        task.step(scene, flags)
+    assert task.wrong_object.all()
+
+
+def test_live_fixture_endpoint_and_repeat_command_at_switch(scene):
+    task = scene.sort
+    flags, _ = prepare(scene)
+    task.instruct(scene, torch.full_like(task.goal, task.atomic_index["drawer_open"]))
+    task.switch_prob = 1.
+    task.switch_pending.fill_(True)
+    task.switch_at.fill_(1)
+    task.controls.z.fill_(TRAVEL)
+    task.next_goal.fill_(task.atomic_index["switch_high"])
+    task.next_goal[0] = task.atomic_index["drawer_close"]
+    task.step(scene, flags)
+    assert (task.goal == task.atomic_index["switch_low"]).all()
+    assert not task.controls.touched.any() and not task.done_target(scene).any()
+    assert (task.controls.z == TRAVEL).all()
+
+
+def test_tabletop_verified_bank_binding_masks_and_tap(tmp_path, monkeypatch):
+    import json
+    from src.policy import instruction
+    from src.workbench.sort import vocabulary
+    cfg = config(["recipe=tabletop", "lift.worlds=76"])
+    w, n = cfg.lift, cfg.lift.worlds
+    goals, _, _ = vocabulary(w.sort)
+    raw = {text: torch.randn(384).tolist() for g in goals for text in instruction.phrasings(g)}
+    (tmp_path/"bge_small.json").write_text(json.dumps(raw))
+    monkeypatch.setattr(instruction, "CACHE_DIR", tmp_path)
+    model = lift_scene(w).compile()
+    model.opt.disableflags |= int(mujoco.mjtDisableBit.mjDSBL_NATIVECCD)
+    with wp.ScopedDevice("cpu"):
+        m = mjw.put_model(model, batch_sizes={"geom_rgba": n, "geom_size": n})
+        d = mjw.make_data(model, nworld=n, nconmax=48, njmax=768)
+        q = wp.to_torch(d.qpos)
+        obj = model.geom("cube_geom").id
+        start = int(model.joint("cube_joint").qposadr[0])
+        env = SimpleNamespace(w=w, n=n, limit=w.episode_ticks, q=q, v=wp.to_torch(d.qvel), obj=obj,
+                              steps=cfg.lift_env.n_substeps, required=w.hold_ticks*cfg.lift_env.n_substeps,
+                              half=wp.to_torch(m.geom_size)[:, obj], model=model, m=m, d=d,
+                              height=cfg.lift_env.target_height, audit=False, ee=torch.zeros(n, 3),
+                              sponge=q[:, start:start+7], targets=wp.full(n, obj, dtype=int))
+        jaw = np.full(model.ngeom, -1, np.int32)
+        env.sort = task = Sort(env, jaw, TRAY, TRAY_WALL)
+        task.reset(env)
+        assert task.instructions.shape == (20, 10, 384)
+        assert set(task.goal.tolist()) == set(task.allowed)
+        assert task.atomic_index["eraser_right"] not in task.next_goal
+        assert torch.equal(task.pair.sponge[:, 0] > .21, task.pair.order.bool())
+        mjw.fwd_kinematics(m, d)
+        for side, tray in enumerate(("teal_tray", "orange_tray")):
+            torch.testing.assert_close(wp.to_torch(d.xpos)[:, model.body(tray).id, :2], task.centers[:, side])
+        for name in ("pull_bar", "paddle"):
+            geom = model.geom(name)
+            y = wp.to_torch(d.geom_xpos)[:, geom.id, 1]
+            expected = model.body(geom.bodyid[0]).pos[1] + task.controls.mount[:, 1]
+            torch.testing.assert_close(y, expected)
+        for name, channel in (("block", 6), ("eraser", 7)):
+            tag = model.geom(name).id
+            task.instruct(env, torch.full_like(task.goal, task.atomic_index[name+"_touch"]))
+            assert (wp.to_torch(env.targets) == tag).all()
+            assert (task.masks.classes[tag] == torch.nn.functional.one_hot(torch.tensor(channel), 8)).all()
+        eraser = task.pair.poses[-1]
+        eraser[:, 2] = .12
+        task.next_goal.fill_(task.atomic_index["eraser_touch"])
+        task.instruct(env, torch.full_like(task.goal, task.atomic_index["eraser_hold"]))
+        assert task.drawer_goals[task._handoff()].all()
+        eraser[:, 2] = model.geom("eraser").size[2]
+        task.instruct(env, torch.full_like(task.goal, task.atomic_index["eraser_touch"]))
+        flags, _ = prepare(env)
+        task.switch_pending.zero_()
+        flags[0] = 1
+        env.xyz[0, 0] += .03
+        grip = torch.zeros_like(flags, dtype=torch.bool)
+        grip[0, 1] = True
+        env.substeps = lambda: (None, grip, torch.zeros_like(grip))
+        task.step(env, flags)
+        assert not task.done_target(env).any()
+        flags.zero_()
+        for _ in range(task.c.settle_ticks):
+            task.step(env, flags)
+        assert task.bad_tap[:2].all() and not env.success[:2].any() and env.success[2:].all()
+
+
+def test_late_tap_does_not_complete_preactuated_fixture(scene):
+    task = scene.sort
+    flags, _ = prepare(scene)
+    task.controls.drawer.position.fill_(task.controls.drawer.travel)
+    active = torch.full_like(task.goal, task.atomic_index["drawer_open"])
+    task._sync_active(scene, active, move_fixtures=False)
+    flags.fill_(HANDLE_CONTACT)
+    task.step(scene, flags)
+    flags.zero_()
+    for _ in range(task.c.settle_ticks):
+        task.step(scene, flags)
+    assert not task.controls.touched.any()
+    assert not task.done_target(scene).any()
+
+
+def test_post_success_handoff_keeps_loaded_grip_and_resets_advisory_label(scene):
+    task = scene.sort
+    flags, high = prepare(scene)
+    task.layout_level = 1.
+    task.reset(scene)
+    task.instruct(scene, torch.full_like(task.goal, task.atomic_index["sponge_hold"]))
+    task.switch_prob = 1.
+    task.switch_pending.fill_(True)
+    task.next_goal.fill_(task.atomic_index["sponge_left"])
+    task.pair.sponge[:, 2] = .12
+    task.pair.refresh(scene)
+    high.fill_(True)
+    scene.streak.fill_(scene.required-2)
+    scene.free = scene.grasp = torch.ones_like(scene.success)
+    before = scene.q.clone()
+    reward = task.step(scene, flags)
+    assert task.post_switched.all() and (reward >= task.r.complete).all()
+    assert not task.done_target(scene).any() and not task.done.any()
+    assert scene.grasp.all() and torch.equal(before, scene.q)

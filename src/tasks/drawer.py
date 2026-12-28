@@ -26,7 +26,7 @@ def mask_channels(w):
     return {"lift": 2, "tray": 3, "handle": 4}[mode]
 
 
-def add_cabinet(spec, cfg, *, y):
+def add_cabinet(spec, cfg, *, y, parent=None):
     """Build the passive cabinet and return the moving tray as a placement target."""
     import mujoco
 
@@ -42,10 +42,11 @@ def add_cabinet(spec, cfg, *, y):
         body.add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_BOX, pos=center,
                       size=half, rgba=color, density=320)
 
-    case = spec.worldbody.add_body(name="cabinet", pos=[.300, y, 0])
+    root = spec.worldbody if parent is None else parent
+    case = root.add_body(name="cabinet", pos=[.300, y, 0])
     box(case, "cabinet_top", [.072, 0, .068], [.072, .084, .004], shell)
     box(case, "cabinet_back", [.141, 0, .032], [.003, .084, .032], shell)
-    tray = spec.worldbody.add_body(name="drawer", pos=case.pos)
+    tray = root.add_body(name="drawer", pos=case.pos)
     tray.add_joint(name="drawer_slide", type=mujoco.mjtJoint.mjJNT_SLIDE,
                    axis=[-1, 0, 0], limited=True, range=[0, cfg.travel_m],
                    damping=cfg.damping, frictionloss=cfg.friction_n)
