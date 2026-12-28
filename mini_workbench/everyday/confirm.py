@@ -1,4 +1,4 @@
-"""Confirm execution on fresh paired scenes and a laterally shifted tray pair.
+"""Confirm execution on fresh paired scenes with the original tray positions.
 
 Compare final weights without changing the reader. Partition by the reader's
 actual prediction on the exact utterance used in each rollout. Only this
@@ -17,21 +17,15 @@ from mini_workbench.transfer.runs import write
 
 from . import execution, fit, score, summary
 from .progress import Tracked
-from .task import NAMES, TASKS, VERB
+from .task import NAMES, TASKS
 from .text import PLAIN, TOTAL, TRAIN
 
 BANKS = (617831, 895003)
-SHIFT = 35
 
 
 def scenes(job, bank):
     cases = [Case(i) for i in TASKS]
-    cases.extend(Case(i) for i in TASKS if VERB[i] in ("place", "carry"))
-    trial = score.started(bank, cases, job.omit, TRAIN, PLAIN, trial=Tracked)
-    # Move both trays right before the initial observation. Their separation
-    # and the left/right ordering stay fixed. No reflected left-shifted twin.
-    trial.env.trays[len(TASKS) * trial.n :, :, 0] += SHIFT
-    return trial
+    return score.started(bank, cases, job.omit, TRAIN, PLAIN, trial=Tracked)
 
 
 def actors(job, original):
@@ -68,7 +62,6 @@ def audit(job):
                             seed=job.seed,
                             omit=job.omit,
                             layout=bank,
-                            shift=int(j >= len(TASKS)) * SHIFT,
                             decoded=int(correct),
                             **score.info(job, i),
                             **score.stats(b, ix),
@@ -91,15 +84,15 @@ def summarize():
     totals = defaultdict(Counter)
     for row in rows:
         if row["name"] == "extended":
-            index = tuple(row[k] for k in ("seed", "omit", "layout", "shift", "task", "decoded"))
+            index = tuple(row[k] for k in ("seed", "omit", "layout", "task", "decoded"))
             baseline[index] = int(row["win"])
     for row in rows:
         name = row["name"]
-        index = tuple(row[k] for k in ("seed", "omit", "layout", "shift", "task", "decoded"))
+        index = tuple(row[k] for k in ("seed", "omit", "layout", "task", "decoded"))
         if int(row["win"]) - baseline[index] != int(row["gained"]) - int(row["lost_vs_baseline"]):
             raise ValueError(f"Unpaired score change for {index}")
         samples[name, index[:-1]] += int(row["n"])
-        group = (name, row["seed"], row["shift"], row["action"], row["heldout"], row["decoded"])
+        group = (name, row["seed"], row["action"], row["heldout"], row["decoded"])
         totals[group].update(
             {
                 k: int(row[k])
@@ -117,18 +110,16 @@ def summarize():
         )
     for j in execution.jobs():
         for bank in BANKS:
-            for i in TASKS:
-                for shift in (0, SHIFT) if VERB[i] in ("place", "carry") else (0,):
-                    index = (str(j.seed), str(j.omit), str(bank), str(shift), NAMES[i])
-                    for name in ["extended", *execution.METHODS]:
-                        if samples.pop((name, index)) != 64:
-                            raise ValueError(f"Incomplete confirmation for {name} {index}")
+            for task in NAMES:
+                index = (str(j.seed), str(j.omit), str(bank), task)
+                for name in ["extended", *execution.METHODS]:
+                    if samples.pop((name, index)) != 64:
+                        raise ValueError(f"Incomplete confirmation for {name} {index}")
     if samples:
         raise ValueError("Unexpected confirmation rows")
     for group, counts in sorted(totals.items()):
         yield (
-            dict(zip(("name", "seed", "shift", "action", "heldout", "decoded"), group, strict=True))
-            | counts
+            dict(zip(("name", "seed", "action", "heldout", "decoded"), group, strict=True)) | counts
         )
 
 

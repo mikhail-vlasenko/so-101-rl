@@ -25,7 +25,7 @@ from mini_workbench.transfer.pixels import GRID as WIDTH
 from mini_workbench.transfer.runs import write
 
 from . import fit, score
-from .task import CACHE, OUT, SIDE, Everyday, guide
+from .task import OUT, RUN, SIDE, Everyday, guide
 from .text import TRAIN
 
 RESULTS = OUT / "execution"
@@ -157,7 +157,7 @@ def create(method, seed):
 
 
 def weights(job, method):
-    return CACHE.parent / method / job.path.name
+    return RUN / method / job.path.name
 
 
 def train_one(job, method):
@@ -225,7 +225,7 @@ if __name__ == "__main__":
     parser.add_argument("--workers", type=int, default=8)
     args = parser.parse_args()
     for method in VARIANTS:
-        (CACHE.parent / method).mkdir(exist_ok=True, parents=True)
+        (RUN / method).mkdir(exist_ok=True, parents=True)
     RESULTS.mkdir(exist_ok=True, parents=True)
     with ProcessPoolExecutor(args.workers) as pool:
         export(list(pool.map(run, [(j, m) for j in jobs() for m in VARIANTS])))

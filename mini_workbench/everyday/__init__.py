@@ -3,8 +3,11 @@
 Run from the repository root with OMP_NUM_THREADS=1 and OPENBLAS_NUM_THREADS=1.
 Use the transfer study environment. Only text needs Transformers. Use --local
 on that step for the two pinned snapshots in dataset.embed.BACKBONES.
-The legacy comparison in score needs the 20 skip checkpoints built by
-mini_workbench.followup.train. The speaker check reads the committed corpus.
+The speaker check reads the committed corpus. Both training and evaluation
+start at the usual home pose with small jitter and an open jaw. Items vary
+in position and yaw, trays vary in position. Lighting is fixed and the desk
+has no decorative clutter. Actions are clipped without added noise. There
+are no forced slips, rejected grasps, target jumps or visual interventions.
 
     python -m mini_workbench.everyday.text
     python -m mini_workbench.everyday.fit --workers 8
@@ -15,9 +18,10 @@ mini_workbench.followup.train. The speaker check reads the committed corpus.
     python -m mini_workbench.everyday.execution --workers 8
     python -m mini_workbench.everyday.confirm
 
-Reader caches and initial actors live in outputs/everyday. Execution weights
-use outputs/frame, outputs/motion and outputs/combined. Summary needs only
-committed CSVs from research/everyday. Each row with omit=2..5 leaves out one tray
+Text embeddings remain in outputs/everyday. The clean study writes its
+actors under outputs/everyday/clean and CSVs in its tables subdirectory.
+Use commit e6f4c88 to reproduce the historical research/everyday tables.
+Each row with omit=2..5 leaves out one tray
 placement, in sponge-left, sponge-right, brick-left, brick-right order.
 Wide and extended also exclude the same binding for carry and beside.
 Rotate changes which carry and beside bindings are excluded. Heldout is
@@ -44,10 +48,7 @@ Fire is the first run of three p_done values above 0.90, valid checks the
 current state at that instant and early counts signals before any success.
 
 pairs requires both requests to succeed on matching ordinary starts, at
-any point (both) or at the deadline (end). Stress scores the original
-omitted placement under each intervention. Slip uses the halfway clock
-in transfer.drops. Use n for win40 and affected for after40, which allows
-40 steps after each actual slip that occurred by the original deadline.
+any point (both) or at the deadline (end).
 
 analogy supplies privileged composed or ideal directions. Cosine compares
 that direction with the eight ordinary text directions. Progress replays
@@ -64,11 +65,11 @@ The runs table names the source reader and motor method. The remaining names
 denote the tested policy including any inference-time memory, with metric
 using the motion weights and focus using the combined weights. All use
 the extended reader from language.csv.
-The commands, stress, slip and pairs schemas match the main study. Confirm
+The commands and pairs schemas match the main study. Confirm
 repeats ordinary tests on two new banks with the original extended policy
-as a paired reference. Shift is the lateral tray displacement in mm. Decoded
+as a paired reference. Decoded
 marks exact reader classification on the prompt actually used. Gained and
 lost_vs_baseline count opposite outcomes on the same trial. Accepted means
 valid_release. The execution seeds table pools those counts within seed.
-Call confirm.summarize() to regenerate it using the committed CSV alone.
+Call confirm.summarize() to regenerate it using the confirmation CSV alone.
 """

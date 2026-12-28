@@ -35,6 +35,7 @@ from .task import (
     INTENTS,
     ITEM,
     OUT,
+    RUN,
     SIDE,
     TASKS,
     Everyday,
@@ -59,13 +60,11 @@ class Job(NamedTuple):
 
     @property
     def name(self):
-        if self.backbone == "legacy":
-            return "legacy"
         return "-".join((self.scope, self.backbone, "anchor" if self.anchored else "free"))
 
     @property
     def path(self):
-        return CACHE / f"{self.name}-{self.seed}-{self.omit}.pt"
+        return RUN / f"{self.name}-{self.seed}-{self.omit}.pt"
 
     @property
     def tasks(self):
@@ -185,6 +184,7 @@ def language(job, x):
 
 
 def fit(job):
+    OUT.mkdir(parents=True, exist_ok=True)
     torch.set_num_threads(1)
     start = monotonic()
     x, _ = features(job.backbone)

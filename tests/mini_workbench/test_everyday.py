@@ -334,16 +334,53 @@ def test_calibration_never_reads_omitted_text_and_keeps_motion_query_specific():
     assert not torch.allclose(actor.goal(z), raw)
 
 
-def test_lateral_shift_has_matched_starts_and_uses_a_visible_real_tray():
-    from mini_workbench.everyday.confirm import BANKS, SHIFT, scenes
+def test_confirmation_uses_each_clean_scene_once_per_task():
+    from mini_workbench.everyday.confirm import BANKS, scenes
 
     b = scenes(fit.Job(205, 5, "extended", "small", False), BANKS[0])
-    for j in range(len(task.TASKS), len(b.cases)):
-        a, c = b.group(b.cases[j].task), b.group(j)
-        np.testing.assert_array_equal(b.forms[a], b.forms[c])
-        np.testing.assert_array_equal(b.env.obj[a], b.env.obj[c])
-        np.testing.assert_allclose(b.env.trays[a] + [SHIFT, 0], b.env.trays[c])
-        np.testing.assert_allclose(b.env.goal[a] + [SHIFT, 0], b.env.goal[c])
+    assert [c.task for c in b.cases] == list(task.TASKS)
+    np.testing.assert_array_equal(b.env.trays, b.env.layout.trays)
+    np.testing.assert_array_equal(b.actor_ids, b.env.requests)
+    assert np.all(b.tests == "clean")
+
+
+def test_everyday_keeps_geometry_but_removes_visual_distractors():
+    layout = layouts(64, np.random.default_rng(41))
+    original = layout.light.copy()
+    env = task.Everyday(layout, np.resize(task.TASKS, 64))
+    assert env.layout.clutter.shape == (64, 0, 2)
+    np.testing.assert_array_equal(env.layout.light, np.ones_like(original))
+    np.testing.assert_array_equal(layout.light, original)
+    np.testing.assert_array_equal(env.obj, layout.items)
+    np.testing.assert_array_equal(env.trays, layout.trays)
+    np.testing.assert_array_equal(env.layout.yaw, layout.yaw)
+    assert np.ptp(env.obj[:, 0, 0]) > 0 and np.ptp(env.trays[:, 1, 0]) > 0
+
+
+@pytest.mark.parametrize("beta", [0.0, 1.0])
+@torch.no_grad()
+def test_clean_collection_applies_teacher_and_policy_commands_without_noise(beta):
+    class Observe(task.Everyday):
+        def step(self, action, stimulus, magnitude):
+            assert not np.any(stimulus)
+            if self.tick == 0:
+                np.testing.assert_array_equal(self.hand, self.layout.start)
+                assert np.all(self.jaw == 1)
+            super().step(action, stimulus, magnitude)
+            assert not self.intervened.any()
+
+    job = fit.Job(201, 2, "wide", "small", False)
+    actor = fit.actor(job.seed, text.TRAIN)
+    codes = torch.randn(len(task.TASKS), text.TRAIN, fit.DIM)
+    data = train.collect(
+        actor, codes, job.omit, 238, 64, beta, train.Suite(job.training, Observe, task.guide)
+    )
+    expected = (
+        data.action
+        if beta
+        else actor(data.images, data.motors, data.text, None).action.clamp(-1, 1)
+    )
+    torch.testing.assert_close(data.motors[:, 1:, 4:], expected[:, :-1])
 
 
 def test_movement_affinities_ignore_the_object_and_retain_direction():

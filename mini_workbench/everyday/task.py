@@ -6,6 +6,7 @@ only affect the judge and corrective labels. Both physical trays remain
 visible in exactly the same locations regardless of the instruction.
 """
 
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -17,7 +18,9 @@ from mini_workbench.transfer.desk import LIFT, OPEN, SETTLE, SPEED, length
 from mini_workbench.transfer.teacher import correction
 
 CACHE = Path("outputs/everyday")
-OUT = Path("research/everyday")
+# Share text embeddings with the original study, never its trained actors.
+RUN = CACHE / "clean"
+OUT = RUN / "tables"
 # Within a directional family, sponge left/right then brick left/right.
 # Non-directional families have sponge then brick.
 ACTIONS = ("hold", "place", "touch", "hover", "grip", "carry", "return", "front", "beside")
@@ -66,6 +69,9 @@ def supported(wide, omit, rotated=False):
 
 class Everyday(Trial):
     def __init__(self, layout, requests):
+        # Keep randomized physical poses. Both collection and evaluation
+        # render the same unaugmented scene, including in tracked replays.
+        layout = replace(layout, light=np.ones_like(layout.light), clutter=layout.clutter[:, :0])
         super().__init__(layout, PROXY[requests])
         self.requests = requests.copy()
         verb = VERB[requests]

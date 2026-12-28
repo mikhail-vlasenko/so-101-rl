@@ -2,39 +2,26 @@
 
 The solver sees precomputed 24-D text directions only. Use each of eight
 primary frames eight times per layout bank and each of four secondary frames
-sixteen times. Score each prior speaker example once per bank. The historical
-skip reference uses its original BGE-small reader on these same prompts.
+sixteen times. Score each prior speaker example once per bank. The policy and
+judge always get the same request and there are no injected events.
 """
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
-from itertools import product
 
 import numpy as np
 import torch
 
-from mini_workbench.followup import bank, train
+from mini_workbench.followup import bank
 from mini_workbench.followup.evaluate import Case, Rollout
-from mini_workbench.transfer.commands import OMISSIONS
 from mini_workbench.transfer.desk import HORIZON, layouts
-from mini_workbench.transfer.drops import DropClock
-from mini_workbench.transfer.runs import INTEGRATION_SEEDS, write
-from mini_workbench.transfer.sensors import PATCHES
+from mini_workbench.transfer.runs import write
 
-from .fit import Job, features, jobs, load
+from .fit import jobs, load
 from .task import CORE, INTENTS, ITEM, NAMES, OUT, SIDE, TASKS, VERB, Everyday, guide
 from .text import PLAIN, TOTAL, TRAIN
 
 LAYOUTS = (52391, 92723)
-STRESS = (
-    "wrong_item",
-    "wrong_side",
-    "dark",
-    "blank",
-    *PATCHES,
-    "miss",
-    "tray",
-)
 FIELDS = (
     "n",
     "win",
@@ -112,33 +99,26 @@ def pairs(b, meta, tasks):
 @torch.inference_mode()
 def score(job, loader=load):
     torch.set_num_threads(1)
-    old = job.backbone == "legacy"
-    if old:
-        policy, _ = train.load(train.Job("skip", job.seed, job.omit))
-        x, speaker_ids = features("small")
-        z = x
-    else:
-        policy, reader, x, speaker_ids = loader(job)
-        z = reader(x)
-        pred = reader.scores(z)[:, : len(job.tasks)].argmax(1).numpy()
+    policy, reader, x, speaker_ids = loader(job)
+    z = reader(x)
+    pred = reader.scores(z)[:, : len(job.tasks)].argmax(1).numpy()
     main = len(TASKS) * TOTAL
     codes = z[:main].reshape(len(TASKS), TOTAL, -1)
     speakers = z[main:][None].expand(len(CORE), -1, -1)
-    out = {table: [] for table in ("commands", "pairs", "stress", "slip", "language")}
+    out = {table: [] for table in ("commands", "pairs", "language")}
     cases = [Case(i) for i in job.tasks]
-    if not old:
-        for task in job.tasks:
-            for split, start, stop in (
-                ("literal", 0, 1),
-                ("ordinary", TRAIN, TRAIN + PLAIN),
-                ("natural", TRAIN + PLAIN, TOTAL - 1),
-                ("contrast", TOTAL - 1, TOTAL),
-            ):
-                indices = np.arange(start, stop) + task * TOTAL
-                out["language"].append(languages(job, task, split, indices, pred))
-            if task in CORE:
-                indices = main + np.flatnonzero(speaker_ids == task)
-                out["language"].append(languages(job, task, "speaker", indices, pred))
+    for task in job.tasks:
+        for split, start, stop in (
+            ("literal", 0, 1),
+            ("ordinary", TRAIN, TRAIN + PLAIN),
+            ("natural", TRAIN + PLAIN, TOTAL - 1),
+            ("contrast", TOTAL - 1, TOTAL),
+        ):
+            indices = np.arange(start, stop) + task * TOTAL
+            out["language"].append(languages(job, task, split, indices, pred))
+        if task in CORE:
+            indices = main + np.flatnonzero(speaker_ids == task)
+            out["language"].append(languages(job, task, "speaker", indices, pred))
     for layout in LAYOUTS:
         meta = dict(**key(job), layout=layout)
         ordinary = started(layout, cases, job.omit, TRAIN, PLAIN).run(policy, codes)
@@ -175,14 +155,6 @@ def score(job, loader=load):
         b.run(policy, speakers)
         for task, ix in enumerate(indices):
             out["commands"].append(dict(**meta, **info(job, task), split="speaker", **stats(b, ix)))
-        b = started(layout, [Case(job.omit, test) for test in STRESS], job.omit, TRAIN, PLAIN)
-        b.run(policy, codes)
-        for i, test in enumerate(STRESS):
-            out["stress"].append(dict(**meta, test=test, **stats(b, b.group(i))))
-        b = started(layout, [Case(job.omit)], job.omit, TRAIN, PLAIN)
-        drop = DropClock(b.env.n, "halfway")
-        b.run(policy, codes, drop=drop)
-        out["slip"].append(dict(**meta, **drop.counts()))
     return out
 
 
@@ -198,10 +170,6 @@ def languages(job, task, split, indices, pred):
         action_ok=(VERB[chosen] == VERB[task]).sum(),
         side=(SIDE[chosen] == SIDE[task]).sum(),
     )
-
-
-def references():
-    return [Job(s, o, "core", "legacy", False) for s, o in product(INTEGRATION_SEEDS, OMISSIONS)]
 
 
 def reachability():
@@ -233,4 +201,4 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workers", type=int, default=6)
     with ProcessPoolExecutor(parser.parse_args().workers) as pool:
-        export(list(pool.map(score, jobs() + references())))
+        export(list(pool.map(score, jobs())))

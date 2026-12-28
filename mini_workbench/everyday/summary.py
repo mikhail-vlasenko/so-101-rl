@@ -7,7 +7,7 @@ from itertools import product
 from mini_workbench.transfer.runs import write
 
 from .fit import jobs
-from .score import FIELDS, LAYOUTS, STRESS, contrasts, key, references
+from .score import FIELDS, LAYOUTS, contrasts, key
 from .task import CORE, NAMES, OUT, VERB
 from .text import PLAIN, TOTAL, TRAIN
 
@@ -38,10 +38,9 @@ def verify(rows, fields, expected):
 
 
 def summarize():
-    fitted = {fold(key(j)): j for j in jobs()}
-    fits = fitted | {fold(key(j)): j for j in references()}
-    for (k, _), rows in partitions("runs", fitted, (None,)).items():
-        job = fitted[k]
+    fits = {fold(key(j)): j for j in jobs()}
+    for (k, _), rows in partitions("runs", fits, (None,)).items():
+        job = fits[k]
         if len(rows) != 1 or int(rows[0]["tasks"]) != len(job.training):
             raise ValueError(f"Check training scope for {k}")
 
@@ -49,13 +48,13 @@ def summarize():
     forms = {"ordinary": PLAIN, "natural": TOTAL - TRAIN - PLAIN - 1, "contrast": 1}
     starts = {"ordinary": 64, "natural": 48, "contrast": 16, "literal": 64}
     groups = defaultdict(Counter)
-    for table, grid, layouts in (
-        ("commands", fits, LAYOUTS),
-        ("language", fitted, (None,)),
-        ("analogy", fitted, LAYOUTS),
+    for table, layouts in (
+        ("commands", LAYOUTS),
+        ("language", (None,)),
+        ("analogy", LAYOUTS),
     ):
-        for (k, _), rows in partitions(table, grid, layouts).items():
-            job = grid[k]
+        for (k, _), rows in partitions(table, fits, layouts).items():
+            job = fits[k]
             missing = job.missing
             expected = []
             for i in job.tasks:
@@ -81,10 +80,6 @@ def summarize():
                 else:
                     counts.update({f: int(row[f]) for f in (*FIELDS, "end")})
 
-    for rows in partitions("stress", fits).values():
-        verify(rows, ("test", "n"), ((s, "64") for s in STRESS))
-    for rows in partitions("slip", fits).values():
-        verify(rows, ("n",), [("64",)])
     for (k, _), rows in partitions("pairs", fits).items():
         checks = [(c, NAMES[i], NAMES[j], "64") for c, i, j in contrasts(fits[k].tasks)]
         verify(rows, ("contrast", "first", "second", "n"), checks)

@@ -97,9 +97,11 @@ class Suite(NamedTuple):
     trial: type[Trial]
     teacher: Callable[[Trial], np.ndarray]
     rounds: int = ROUNDS
+    rehearse_disturbances: bool = False
 
 
-STANDARD = Suite(MOTOR_TASKS, Trial, correction)
+# Preserve the earlier follow-up and speaker studies' recovery protocol.
+STANDARD = Suite(MOTOR_TASKS, Trial, correction, rehearse_disturbances=True)
 
 
 @torch.no_grad()
@@ -116,12 +118,14 @@ def collect(
     rng = np.random.default_rng(seed)
     ids = rng.choice([i for i in suite.tasks if i != omit], n)
     env = suite.trial(layouts(n, rng), ids)
-    env.hand[:] = rng.uniform([-110, -120, 60], [110, 96, 145], env.hand.shape)
-    env.jaw[:] = rng.uniform(0.55, 1, n)
+    stimulus = np.zeros(n, dtype=int)
+    if suite.rehearse_disturbances:
+        env.hand[:] = rng.uniform([-110, -120, 60], [110, 96, 145], env.hand.shape)
+        env.jaw[:] = rng.uniform(0.55, 1, n)
+        stimulus = rng.choice([0, 0, 0, 0, 1, 2, 3, 4], n) * rng.choice([-1, 1], n)
+        env.drop_progress[:] = np.where(rng.random(n) < 1 / 3, 0, rng.uniform(0.1, 0.6, n))
     forms = np.random.default_rng([seed, 41]).integers(policy.cfg.size, size=n)
     text = codes[ids, forms]
-    stimulus = rng.choice([0, 0, 0, 0, 1, 2, 3, 4], n) * rng.choice([-1, 1], n)
-    env.drop_progress[:] = np.where(rng.random(n) < 1 / 3, 0, rng.uniform(0.1, 0.6, n))
     sensor = Sensor("pixels", False, "gru", n)
     previous = np.zeros((n, 4), "f")
     if policy.cfg.loaded_start:
@@ -152,9 +156,10 @@ def collect(
             out = policy(torch.from_numpy(obs[:, None]), torch.from_numpy(p[:, None]), text, hidden)
             hidden = out.hidden
             act = np.where(rng.random((n, 1)) < beta, label, out.action[:, 0].numpy())
-        noise = rng.normal(0, 0.055 if beta < 1 else 0.12, act.shape)
-        previous = np.clip(act + noise, -1, 1).astype("f")
-        env.step(previous, stimulus, 27)
+        if suite.rehearse_disturbances:
+            act = act + rng.normal(0, 0.055 if beta < 1 else 0.12, act.shape)
+        previous = np.clip(act, -1, 1).astype("f")
+        env.step(previous, stimulus, 27 if suite.rehearse_disturbances else 0)
 
     def batch(a):
         return torch.from_numpy(np.stack(a, 1))
