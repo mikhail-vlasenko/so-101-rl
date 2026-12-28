@@ -8,9 +8,9 @@ real/vision/stereo_rig.py) and republishes every frame with a sequence number;
 consumers block on `wait_next` for frames they haven't processed yet, each at
 its own pace — a slow consumer skips frames instead of stalling the capture.
 
-Timestamps are capture-time estimates: `t_recv - CAPTURE_TO_READ_S`, the same
-convention the age channels trained on (probe run probe_1783181402: the
-capture -> cap.read() leg is 39.5 ms).
+Capture time is estimated by subtracting the measured delay from receive
+time. The stereo rig defaults to 39.5 ms (probe_1783181402). The USB wrist
+supplies its own measured delay.
 """
 import threading
 import time
@@ -24,7 +24,8 @@ CAPTURE_TO_READ_S = 0.0395
 class CameraFeed:
     """One camera's capture thread. start() -> wait_next()/latest() -> stop()."""
 
-    def __init__(self, name):
+    def __init__(self, name, *, capture_delay=CAPTURE_TO_READ_S):
+        self.capture_delay = capture_delay
         self.name = name
         self.camera_matrix = None
         self.dist_coeffs = None
@@ -40,7 +41,12 @@ class CameraFeed:
         self.error = None    # set if the capture loop dies; readers re-raise
 
     def start(self):
-        self._cap, self.camera_matrix, self.dist_coeffs = open_rig_camera(self.name)
+        cap, self.camera_matrix, self.dist_coeffs = open_rig_camera(self.name)
+        self.start_capture(cap)
+
+    def start_capture(self, cap):
+        """Own an already configured capture, including the separate USB wrist."""
+        self._cap = cap
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
         # Block until the first frame lands so a camera that never delivers
@@ -58,7 +64,7 @@ class CameraFeed:
                 with self._cond:
                     self._seq += 1
                     self._frame = frame
-                    self._t_capture = t_recv - CAPTURE_TO_READ_S
+                    self._t_capture = t_recv - self.capture_delay
                     self._t_recv = t_recv
                     self._read_ms = (t_recv - t_read) * 1e3
                     self._cond.notify_all()

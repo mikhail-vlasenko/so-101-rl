@@ -14,8 +14,7 @@ lost contact. Do not infer liveness or send signals from saved metadata.
 
 Children run with `start_new_session=True`, so panel-process signals never
 reach them, and with PYTHONUNBUFFERED so log lines arrive as they happen.
-Their stdin is `/dev/null`; terminal-interactive tools must be launched from a
-terminal rather than through the panel.
+Only live goal-conditioned wrist runs get a pipe for prompt changes.
 Streamed launches additionally get MUJOCO_GL=egl: offscreen rendering must
 not depend on the panel host's display.
 """
@@ -152,7 +151,7 @@ class Runner:
             held: dict[Resource, str] = {}
             for run in self._runs.values():
                 if run.running:
-                    for r in run.spec.resources:
+                    for r in run.spec.resources_for(run.values):
                         held[r] = f"run {run.run_id} ({run.spec.title})"
             for name, resources in self._external_holders.items():
                 for r in resources:
@@ -175,7 +174,7 @@ class Runner:
         # Check, allocate and publish atomically against concurrent requests
         # and camera claims, including while Popen releases the GIL.
         with self._lock:
-            self._check_available(spec.resources)
+            self._check_available(spec.resources_for(values))
             return self._spawn(spec, values, stream)
 
     def _check_available(self, resources: set[Resource] | tuple[Resource, ...]) -> None:
@@ -205,10 +204,13 @@ class Runner:
         with log_path.open("x") as log:
             log.write(header + "\n")
 
+        prompts = spec.id == "wrist_rollout" and "--live" in argv and "--prompt" in argv
         proc = subprocess.Popen(
             argv, cwd=REPO_ROOT, env=env, start_new_session=True,
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stdin=subprocess.PIPE if prompts else subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, text=True)
+        if prompts:
+            os.set_blocking(proc.stdin.fileno(), False)
         run = Run(run_id=run_id, title=spec.title, spec=spec, argv=argv, values=values,
                   proc=proc, log_path=log_path, started_at=started_at,
                   stream_port=stream_port)
@@ -241,8 +243,20 @@ class Runner:
             self.history.finish(run.run_id, code)
         finally:
             with run.cond:
+                if run.proc.stdin is not None:
+                    run.proc.stdin.close()
                 run.returncode = code
                 run.append_line(footer)
+
+    def prompt(self, run_id: str, text: str) -> None:
+        run = self.get(run_id)
+        with run.cond:
+            if (run.spec_id != "wrist_rollout" or not run.running or run.stop_requested
+                    or run.proc.stdin is None):
+                raise ValueError("No active live wrist prompt channel")
+            if not text.strip() or len(text.splitlines()) != 1:
+                raise ValueError("Expected one nonempty prompt")
+            os.write(run.proc.stdin.fileno(), (text.strip()+"\n").encode())
 
     def stop(self, run_id: str) -> Run:
         """SIGINT the run's process group; SIGKILL after the grace period."""

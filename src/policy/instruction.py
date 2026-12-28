@@ -59,12 +59,12 @@ def phrase(goal):
 
 
 @torch.inference_mode()
-def embed_phrases(phrases, mode, *, cache_dir=CACHE_DIR):
+def embed_phrases(phrases, mode, *, cache_dir=None):
     """Return L2-normalized CLS embeddings (N, D) using a frozen sentence encoder."""
     if mode not in EMBEDDERS:
         raise ValueError(f"Unknown dense goal encoder {mode!r}; expected one of {tuple(EMBEDDERS)}")
     model_id, revision, width = EMBEDDERS[mode]
-    cache_path = Path(cache_dir) / f"{mode}.json"
+    cache_path = (CACHE_DIR if cache_dir is None else Path(cache_dir)) / f"{mode}.json"
     cached = json.loads(cache_path.read_text()) if cache_path.is_file() else {}
     missing = [text for text in dict.fromkeys(phrases) if text not in cached]
     if missing:
@@ -86,7 +86,7 @@ def embed_phrases(phrases, mode, *, cache_dir=CACHE_DIR):
     return F.normalize(tensor, dim=-1)
 
 
-def encode_goals(goals, *, mode="bits", direct=True, interactions=False, trays=(), cache_dir=CACHE_DIR):
+def encode_goals(goals, *, mode="bits", direct=True, interactions=False, trays=(), cache_dir=None):
     """Build the per-goal instruction matrix (num_goals, goal_dim)."""
     if mode == "bits":
         if any(isinstance(g, tuple) for g in goals):

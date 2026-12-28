@@ -8,6 +8,7 @@ import torch
 import warp as wp
 from mujoco_warp._src.math import quat_to_mat
 
+from src.policy.model import ANGLE_SCALE, ERROR_SCALE, motor_state
 from src.tasks import drawer, lift, sponge_machine
 from src.sim.drive import Drive
 from src.sim.contacts import contacts, grasped, PULL_BAR, TRAY, TRAY_WALL
@@ -18,9 +19,6 @@ from src.sim.desk import Desk, add_props, enabled
 from src.sim.latency import Latency
 from src.sim.scene import mounted, lift_scene
 from src.sim.geometry import FIXED_JAW_NAMES, FOREIGN_CONTACT, MOVING_JAW_NAMES, SUPPORT_CONTACT
-
-ANGLE_SCALE = 4.
-ERROR_SCALE = 10.
 
 
 def setup(seed):
@@ -334,8 +332,7 @@ class LiftEnv:
         if self.noise_model:
             q = q + self.noise_model.bias + self.noise_model.error
             velocity = velocity + self.noise_model.velocity_error
-        state = torch.cat([(q-self.origin)*ANGLE_SCALE, velocity*0.25,
-                           self.actions, (self.target.float()-q)*ERROR_SCALE], 1)
+        state = motor_state(q, velocity, self.actions, self.target, self.origin)
         if self.sort:
             state = torch.cat([state, self.sort.command], 1)
         info = torch.stack([self.grasp, self.touch, self.free, self.success,

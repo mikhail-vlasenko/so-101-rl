@@ -131,6 +131,11 @@ Each bullet records baseline → outcome, key caveats, and evidence links.
 
 ## Sim-to-real dynamics & throughput
 
+- **2026-12-28 · Frozen wrist replay and preflight.** Simulation-only weights
+  now run through the same CPU actor and ArmLoop path used for live control.
+  Four replay ticks matched Warp raw targets exactly and profiles within
+  `1e-5`. Hardware remains unverified. [Evidence and bench checks](research/frozen_wrist_rollout_report.md).
+
 - **2026-12-19 / 2026-12-20 · Bare-arm motor SysID baked into `so101/so101.xml`.**
   Fitting speed 1500 / accel 254 on 23 bare-arm trajectories cut coordinated
   replay error from **3.26° → 0.49° RMS**

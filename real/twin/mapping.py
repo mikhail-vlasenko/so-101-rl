@@ -85,6 +85,8 @@ def load_joint_maps(model: mujoco.MjModel, cal_path: Path) -> JointMaps:
         if cal_key not in cal:
             raise KeyError(f"{cal_path} missing entry {cal_key!r} for joint {name!r}")
         entry = cal[cal_key]
+        if entry["id"] != servo_id:
+            raise ValueError(f"{cal_path} expects servo {servo_id} for {name}, got {entry['id']}")
         jid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, name)
         if jid < 0:
             raise KeyError(f"joint {name!r} not found in MuJoCo model")

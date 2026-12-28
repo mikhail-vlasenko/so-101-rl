@@ -68,8 +68,13 @@ file holds only cross-file contracts, gotchas, and commands — keep it that way
   and motor feedback. Keep simulator truth in the critic and auxiliary labels.
   The default `recipe=staged` trains a GRU with success-based progression.
   Change tasks with `recipe=...` and settings with `lift.*` overrides.
-  Store the resolved lift block with the run. Wrist `.pt` weights are
-  simulation-only. No policy execution is exposed on hardware.
+  Store the resolved lift block with the run.
+- **Frozen wrist rollout** (`python -m real.rollout.wrist_rollout --run RUN`)
+  defaults to device-free replay. Torque requires explicit `--live`, fresh
+  panel confirmation when launched there, and passing drive, servo, calibration,
+  camera and timing preflight. Drive mismatch inspection is offline only.
+  Done is advisory. Stop requests a fresh hold and leaves torque on.
+  See the [bench checklist](research/frozen_wrist_rollout_report.md).
 - **CPU observation** uses state history, one current BPS block and the
   current controller state. Hidden channels hold their last value while
   their age increases. Sponge tag 1 is for dataset evaluation only.

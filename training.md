@@ -22,7 +22,8 @@ when it contains punctuation, for example `'lift.init_checkpoint="run 1, a/final
 Load compatible configs and weights from their original run directories. The panel reads
 `outputs/wrist` alongside `outputs/policies`, with current runs taking precedence.
 Panel training starts a fresh policy. Use the CLI for intentional transfers
-and continuations. Wrist policies run in simulation only.
+and continuations. For device-free replay and the preflight gates for live
+motion, see the [frozen wrist rollout](research/frozen_wrist_rollout_report.md).
 
 For CPU inference from a run directory, load the policy once and start a fresh
 episode for each rollout. This uses PyTorch and Hydra without Warp or TorchRL.

@@ -76,6 +76,11 @@ class ScriptSpec:
     supports_stream: bool = False
     native_gui: bool = False
 
+    def resources_for(self, values: dict[str, str]) -> tuple[Resource, ...]:
+        if self.id == "wrist_rollout" and values.get("live", "").strip().lower() not in FLAG_TRUE:
+            return ()
+        return self.resources
+
 
 MACHINE_STAGE = ArgSpec("lift.machine.stage", "choice", "Machine stage",
                         choices=("deposit", "deliver", "transfer", "rule", "delay"))
@@ -146,6 +151,27 @@ SCRIPTS: tuple[ScriptSpec, ...] = (
         ),
     ),
     # ---- Real arm ----
+    ScriptSpec(
+        id="wrist_rollout", title="Frozen wrist policy", page="real",
+        module="real.rollout.wrist_rollout",
+        description="Offline by default. Leave the trace blank for synthetic inputs. "
+                    "For live motion stop preview, support the unpowered arm and clear the workspace. "
+                    "Stop requests a hold. Torque stays on.",
+        args=(
+            ArgSpec("--run", "str", "Saved run directory"),
+            ArgSpec("--checkpoint", "str", "Checkpoint", "final.pt"),
+            ArgSpec("--dry-run", "str", "Offline trace (.npz)"),
+            ArgSpec("--prompt", "str", "Initial prompt for a goal policy"),
+            ArgSpec("--ticks", "int", "Shorten to ticks"),
+            ArgSpec("--allow-drive-mismatch", "flag", "Inspect another drive offline"),
+            ArgSpec("--camera", "int", "Wrist camera index"),
+            ArgSpec("--capture-delay-ms", "float", "Measured capture delay (ms)"),
+            ArgSpec("--port", "str", "Serial port", "/dev/ttyACM0"),
+            ArgSpec("--park", "flag", "Fold after normal completion"),
+            ArgSpec("--live", "flag", "Live · enable torque after checks"),
+        ),
+        resources=(Resource.SERIAL, Resource.CAMERA),
+    ),
     ScriptSpec(
         id="read_qpos", title="Read joint positions", page="real",
         module="real.diagnostics.read_qpos",
@@ -537,6 +563,8 @@ def build_command(spec: ScriptSpec, values: dict[str, str],
             continue
         if raw == "":
             continue
+        if spec.id == "wrist_rollout" and (raw.startswith("--") or len(raw.splitlines()) != 1):
+            raise ValueError("Expected a single wrist argument value")
         if arg.kind == "int":
             int(raw)
         elif arg.kind == "float":
@@ -550,6 +578,15 @@ def build_command(spec: ScriptSpec, values: dict[str, str],
             argv += [arg.name, raw]
         else:
             argv.append(f"{arg.name}={raw}")
+
+    if spec.id == "wrist_rollout":
+        if not values.get("run", "").strip():
+            raise ValueError("Select a saved run directory")
+        if "--live" in argv:
+            if "--dry-run" in argv or "--allow-drive-mismatch" in argv:
+                raise ValueError("Clear offline settings before enabling torque")
+            if "--camera" not in argv or "--capture-delay-ms" not in argv:
+                raise ValueError("Live motion requires camera index and measured delay")
 
     if stream_port is not None:
         if not spec.supports_stream:

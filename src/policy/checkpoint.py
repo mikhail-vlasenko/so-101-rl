@@ -30,7 +30,8 @@ def load_weights(path):
 def load_policy(folder, checkpoint="final.pt", *, device="cpu"):
     """Restore a saved policy for inference without constructing an environment."""
     folder = Path(folder)
-    w = saved_config(folder).lift
+    cfg = saved_config(folder)
+    w = cfg.lift
     weights = load_weights(folder / checkpoint)
     if "geometry_weight" not in w.ppo:
         OmegaConf.update(w, "ppo.geometry_weight", 0., force_add=True)
@@ -42,6 +43,12 @@ def load_policy(folder, checkpoint="final.pt", *, device="cpu"):
         if key not in w.network:
             OmegaConf.update(w, f"network.{key}", default, force_add=True)
     goal_dim = int(w["goal_dim"]) if "goal_dim" in w else 0
+    if "goal_dim" not in w and "sort" in w:
+        # Before dense goals the command bits were concatenated directly.
+        from src.workbench.vocabulary import goal_vectors, vocabulary
+
+        goals, _, _ = vocabulary(w.sort)
+        goal_dim = goal_vectors(w, goals).size(1)
     z_dim = w.network.goal_embed if w.network.goal_embed else goal_dim
     # Recover the state width at the layer where vision and state meet.
     motor_dim = weights["gru.weight_ih_l0"].shape[1] - VISUAL_FEATURES - z_dim
@@ -49,4 +56,5 @@ def load_policy(folder, checkpoint="final.pt", *, device="cpu"):
     critic_dim = weights["critic.0.weight"].shape[1]
     net = Policy(w, state_dim, critic_dim, goal_dim=goal_dim)
     net.load_state_dict(weights)
+    net.run_config = cfg  # Bind inference and preflight to the same snapshot.
     return net.to(device).eval()

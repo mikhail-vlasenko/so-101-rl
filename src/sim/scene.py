@@ -14,6 +14,7 @@ import numpy as np
 from src.tasks import drawer, sponge_machine
 
 
+SO101 = Path(__file__).resolve().parents[2] / "so101"
 JAW_MATERIALS = ("wrist_roll_follower_so101_v1_material", "moving_jaw_so101_v1_material")
 LAYERS = ("sponge_foam", "sponge_scrub")
 
@@ -49,7 +50,7 @@ def _assembly(spec, mount):
         raise ValueError("Bracket, PCB and lens masses must be positive")
     for name in JAW_MATERIALS:
         spec.material(name).rgba = [mount.white]*3+[1]
-    mesh = Path("so101/assets/wrist_roll_follower_so101_camera_mount.stl").resolve()
+    mesh = SO101 / "assets/wrist_roll_follower_so101_camera_mount.stl"
     spec.add_mesh(name="wrist_bracket", file=str(mesh))
     payload = spec.body("gripper").add_body(name="wrist_payload")
     payload.add_geom(name="wrist_bracket", type=mujoco.mjtGeom.mjGEOM_MESH,
@@ -86,6 +87,14 @@ def _sponge(spec, mount):
         spec.body("cube").add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_BOX, group=2,
                                    size=[x, y, height], pos=[0, 0, center], rgba=[*color, 1],
                                    mass=0, contype=0, conaffinity=0)
+
+
+def wrist_arm(w):
+    """Compile just the arm with the saved payload for encoder compliance."""
+    spec = mujoco.MjSpec.from_file(str(SO101 / "scene.xml"))
+    if mounted(w):
+        _assembly(spec, w.mount)
+    return spec.compile()
 
 
 def lift_scene(w):

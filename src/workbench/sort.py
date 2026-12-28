@@ -12,48 +12,16 @@ from omegaconf import OmegaConf
 import torch
 import warp as wp
 
-from src.policy.instruction import SIDES, SUBJECTS, encode_goals, uses_controls, uses_pair
+from src.policy.instruction import SIDES, SUBJECTS, encode, uses_controls, uses_pair
 from src.sim.geometry import FOREIGN_CONTACT, TRAY_CONTACT
 from src.tasks.lift import hold_progress
 from src.tasks.placement import footprint, placement, settled
-from src.workbench.chains import atomic_vocabulary, resolve_chains
-from src.workbench.interactions import COMMANDS, Controls, add_controls
+from src.workbench.chains import atomic_vocabulary
+from src.workbench.interactions import Controls, add_controls
 from src.workbench.masks import Masks
 from src.workbench.objects import Pair
-from src.workbench.world import Goal, TRAYS, TRAY_COLORS, add_fixture, add_object
-
-GOALS = (Goal("hold", "sponge"), *(Goal("inside", "sponge", name) for name in TRAYS))
-
-
-def direct_goals(subjects, sides):
-    return tuple(Goal("hold" if side is None else "inside", subject, side)
-                 for subject in subjects for side in (None, *sides))
-
-
-def vocabulary(c):
-    """Evaluation goals and allowed training IDs, independent of simulation."""
-    if "study" not in c:
-        return GOALS, [g.destination or g.relation for g in GOALS], list(range(len(GOALS)))
-    if c.study == "direction":
-        goals = direct_goals(("sponge",), SIDES)
-        return goals, [g.destination or g.relation for g in goals], list(range(len(goals)))
-    if c.study == "chains":
-        if c.get("holdout") is not None:
-            raise ValueError("Chains study does not support holdout exclusion")
-        chains, names = resolve_chains(c.get("chains"))
-        return chains, names, list(range(len(chains)))
-    if c.study not in ("selection", "combined", "composition", "interactions"):
-        raise ValueError(f"Unknown Workbench study {c.study}")
-    goals = direct_goals(SUBJECTS, SIDES[:1] if c.study == "selection" else SIDES)
-    if c.study == "interactions":
-        goals += COMMANDS
-    names = [g.subject+"_"+(g.destination or g.relation) for g in goals]
-    if c.study == "composition":
-        if c.holdout not in [name for name, g in zip(names, goals, strict=True) if g.destination]:
-            raise ValueError("Choose one held-out object and destination")
-    elif c.holdout is not None:
-        raise ValueError("Only composition allows excluding a goal")
-    return goals, names, [i for i, name in enumerate(names) if name != c.holdout]
+from src.workbench.vocabulary import GOALS, direct_goals, goal_vectors, vocabulary
+from src.workbench.world import TRAYS, TRAY_COLORS, add_fixture, add_object
 
 
 def goal_history(w):
@@ -156,11 +124,7 @@ class Sort:
         self.masks = None
         if w.hiwonder.segmentation_weight and not env.audit:
             self.masks = Masks(env.model, w.sort, env.q.device)
-        goal_encoder = w.sort.get("goal_encoder", "bits")
-        self.instructions = encode_goals(
-            self.goals, mode=goal_encoder, direct=self.direct,
-            interactions=self.controls is not None, trays=TRAYS,
-        ).to(device=env.q.device, dtype=env.q.dtype)
+        self.instructions = goal_vectors(w, self.goals).to(device=env.q.device, dtype=env.q.dtype)
         self.destinations = torch.tensor([(-1 if not g.destination else
                                           (SIDES if self.direct else TRAYS).index(g.destination))
                                          for g in self.atomic_goals], device=env.q.device)

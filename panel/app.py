@@ -82,12 +82,17 @@ class PolicyAliases(BaseModel):
     aliases: str = Field(max_length=ALIAS_FIELD_LIMIT)
 
 
+class Prompt(Review):
+    text: str = Field(min_length=1, max_length=512)
+
+
 class WristCamera(BaseModel):
     device: int = Field(ge=0)
 
 
-def hardware(spec: ScriptSpec) -> bool:
-    return Resource.SERIAL in spec.resources and spec.page in ("real", "sysid")
+def hardware(spec: ScriptSpec, values=None) -> bool:
+    resources = spec.resources if values is None else spec.resources_for(values)
+    return Resource.SERIAL in resources and spec.page in ("real", "sysid")
 
 
 def run_summary(run: Run) -> dict:
@@ -112,7 +117,7 @@ def run_summary(run: Run) -> dict:
         "uptime_s": (time.time() - run.started_at) if run.running else None,
         "stream_port": run.stream_port,
         "argv": run.argv,
-        "hardware": run.spec is not None and hardware(run.spec),
+        "hardware": run.spec is not None and hardware(run.spec, run.values),
         "policy": query.get("policy"),
         "policy_url": "/?" + urlencode(query) if query else None,
     }
@@ -288,7 +293,7 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     # ---- API ----
 
     def launch(spec: ScriptSpec, body: Launch):
-        if hardware(spec) and not body.confirm_hardware:
+        if hardware(spec, body.values) and not body.confirm_hardware:
             raise HTTPException(409, "Confirm the serial device and hardware action first")
         try:
             if spec.page == "policies":
@@ -305,6 +310,18 @@ def create_app(runner: Runner | None = None) -> FastAPI:
         except KeyError as exc:
             raise HTTPException(404, str(exc)) from exc
         return launch(spec, body)
+
+    @app.post("/api/prompt/{run_id}")
+    def api_prompt(run_id: str, body: Prompt):
+        if not body.confirm_hardware:
+            raise HTTPException(409, "Confirm the new motion prompt first")
+        try:
+            app.state.runner.prompt(run_id, body.text)
+        except KeyError:
+            raise HTTPException(404, "Unknown run")
+        except (ValueError, BrokenPipeError, BlockingIOError) as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return {"queued": True}
 
     @app.post("/api/stop/{run_id}")
     def api_stop(run_id: str):
@@ -368,7 +385,7 @@ def create_app(runner: Runner | None = None) -> FastAPI:
     @app.post("/api/settings")
     async def api_settings_set(request: Request):
         body = await request.json()
-        if body["field"] == "execute":
+        if body["field"] in ("execute", "live"):
             raise HTTPException(400, "Execution permission cannot be saved")
         app.state.settings.set(body["scope"], body["field"], body["value"])
         return {"ok": True}
