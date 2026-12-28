@@ -13,18 +13,19 @@ import numpy as np
 import torch
 import warp as wp
 
+from src.sim.contacts import LOOSE_OBJECT
 from src.sim.geometry import CUBE_TAG_SITE_NAME, REST_FACES
 from src.sim.scene import LAYERS, layer_shapes, mounted
 
 
 @wp.kernel
 def _blocked(count: wp.array[int], ids: wp.array[int], pairs: wp.array[wp.vec2i],
-             cube: int, second: int, floor: int, blocked: wp.array[int]):
+             cube: int, jaw: wp.array[int], floor: int, blocked: wp.array[int]):
     i = wp.tid()
     if i < count[0]:
         a, b = pairs[i][0], pairs[i][1]
-        if not (((a == cube or a == second) and b == floor)
-                or (a == floor and (b == cube or b == second))):
+        if not (((a == cube or jaw[a] == LOOSE_OBJECT) and b == floor)
+                or (a == floor and (b == cube or jaw[b] == LOOSE_OBJECT))):
             wp.atomic_or(blocked, ids[i], 1)
 
 
@@ -185,7 +186,7 @@ class Workspace:
             self.blocked.zero_()
             wp.launch(_blocked, env.d.naconmax, inputs=[
                 env.d.nacon, env.d.contact.worldid, env.d.contact.geom,
-                env.obj, pair.geom if pair else -1, support, self.blocked])
+                env.obj, env.jaw, support, self.blocked])
             move = (wp.to_torch(self.blocked) != 0) | unseen
             if env.drawer:
                 pixels = (self.seg[..., 0] == env.drawer.handle).sum(1)
@@ -199,6 +200,8 @@ class Workspace:
                     pixels.masked_fill_(~env.sort.show_sponge, self.cfg.min_pixels)
                     brick.masked_fill_(~env.sort.show_brick, self.cfg.min_pixels)
                 pixels = torch.minimum(pixels, brick)
+                for geom in pair.ids[2:]:
+                    pixels = torch.minimum(pixels, (self.seg[..., 0] == geom).sum(1))
             if env.machine and env.machine.c.single_tray:
                 # The delivery starts should expose the available drawer in wrist RGB.
                 _, end, near, far = env.machine.tray_ids

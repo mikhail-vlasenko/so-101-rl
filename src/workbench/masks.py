@@ -17,6 +17,8 @@ class Masks:
             body = model.body(int(geom.bodyid[0]))
             if geom.name in LAYERS:
                 classes[i, 0] = 1
+            elif geom.name in ("block", "eraser"):
+                classes[i, 6 if geom.name == "block" else 7] = 1
             elif geom.name == "brick":
                 classes[i, 1] = 1
             elif model.geom_matid[i] in jaws and body.id != payload:

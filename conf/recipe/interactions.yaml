@@ -5,7 +5,8 @@ defaults:
 lift:
   sort:
     study: interactions
-    object_x: 0.218  # leave shoulder clearance while trays sit forward of the fixtures
+    object_x: 0.206  # clear the open drawer front with the mounted camera
+    yaw_jitter: 0.22
     # With curriculum.enabled, start with only relevant loose objects.
     mix_start: 0.20
     mix_end: 0.50

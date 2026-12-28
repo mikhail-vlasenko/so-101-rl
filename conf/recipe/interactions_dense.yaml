@@ -17,6 +17,7 @@ lift:
     done_weight: 0.1
   sort:
     goal_encoder: bge_small
+    everyday: true  # sample ten training wordings, reserve two for paired evaluation
     switch_prob: 0.25
     switch_pre_prob: 0.5
     switch_ticks: [25, 90]

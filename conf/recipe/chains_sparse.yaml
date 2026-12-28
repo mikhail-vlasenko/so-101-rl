@@ -12,7 +12,6 @@ lift:
     enabled: false
   sort:
     study: chains
-    sparse_chain: true
     switch_prob: 0.0
     chains:
       - switch_then_drawer

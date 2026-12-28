@@ -173,3 +173,25 @@ def test_chain_resolution_validates_names():
         resolve_chains(["nonexistent_chain"])
     with pytest.raises(ValueError, match="at least one chain"):
         resolve_chains([])
+
+
+def test_everyday_requests_are_disjoint_and_composition_is_withheld():
+    from src.policy.instruction import phrasings
+    from src.workbench.sort import vocabulary
+
+    w = config(["recipe=tabletop"]).lift
+    goals, names, allowed = vocabulary(w.sort)
+    assert len(goals) == 20 and [names[i] for i in range(len(goals)) if i not in allowed] == ["eraser_right"]
+    assert w.worlds % (2*len(allowed)) == 0
+    assert w.ppo.batch % w.episode_ticks == 0 and w.worlds*w.episode_ticks % w.ppo.batch == 0
+    all_texts = set()
+    for goal in (*goals, *CHAINS.values()):
+        bank = phrasings(goal)
+        assert len(set(bank)) == len(bank) == 12
+        assert not all_texts.intersection(bank)
+        all_texts.update(bank)
+        for text in bank:
+            for step in goal if isinstance(goal, tuple) else (goal,):
+                assert step.subject in text
+                if step.destination:
+                    assert step.destination in text

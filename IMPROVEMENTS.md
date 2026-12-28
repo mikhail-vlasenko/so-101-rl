@@ -191,6 +191,15 @@ Each bullet records baseline → outcome, key caveats, and evidence links.
   ([research/ppo_memory.csv](research/ppo_memory.csv)). Doubling constraint
   capacity (`384 → 768` rows) cost `0.2%` rollout time.
 
+## 3D workbench
+
+- **2026-12-28 · Camera clearance at the open drawer.** Moving the two-object
+  midpoint from 218 to 206 mm and narrowing yaw jitter from ±0.45 to ±0.22 rad
+  reduced camera strikes from 16/64 to 0/64 on a [fitted-drive corner
+  sweep](research/workbench_3d_audit_and_diversity_report.md#physical-checks).
+  This trades yaw range for clearance on the tested approach. Policy success
+  remains unmeasured.
+
 ## Mini-workbench: 2.5D language, capacity & completion (imitation)
 
 - **2026-12-28 · Controller width & risk-sensitive `p_done` on the clean 2.5D desk.**

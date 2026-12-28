@@ -61,24 +61,20 @@ def targets(rew, val, valid, p, *, center_by_tick=False, groups=None,
         p.gamma, p.gae_lambda, val, next_value, rew, done,
         terminated=terminated, time_dim=0)
     if groups is not None:
-        if groups.ndim != 1 or groups.size(0) != rew.size(1):
-            raise ValueError("Advantage groups must match the rollout world count")
+        if groups.shape == (rew.size(1),):
+            groups = groups.expand_as(rew)
+        if groups.shape != rew.shape:
+            raise ValueError("Advantage groups must match the rollout world count and ticks")
         normalized = torch.zeros_like(advantage)
         for group in groups.unique():
-            worlds = groups == group
-            group_adv = advantage[:, worlds]
-            group_valid = None if valid is None else valid[:, worlds]
-            if center_by_tick:
-                # A newly initialized, clock-blind value function misses the strong
-                # common effect of remaining time in a synchronized finite horizon.
-                group_adv = _center_by_tick(group_adv, group_valid)
-            samples = group_adv if group_valid is None else group_adv[group_valid]
+            mask = groups == group
+            if valid is not None:
+                mask &= valid
+            group_adv = _center_by_tick(advantage, mask) if center_by_tick else advantage
+            samples = group_adv[mask]
             if samples.numel() < 2:
                 raise ValueError("Advantage normalization requires at least two live ticks")
-            scaled = (group_adv-samples.mean())/(samples.std()+1e-8)
-            if group_valid is not None:
-                scaled = scaled.masked_fill(~group_valid, 0)
-            normalized[:, worlds] = scaled
+            normalized[mask] = (samples-samples.mean())/(samples.std()+1e-8)
         return returns, normalized
     if center_by_tick:
         # A newly initialized, clock-blind value function misses the strong
@@ -221,6 +217,7 @@ class PPO:
         labels = []
         memory_labels = []
         done_targets = []
+        commands = []
         actor = net.episode()
         visual = isinstance(self.curiosity, VisualCuriosity)
         rnd_gated = isinstance(self.curiosity, GatedBNRND)
@@ -233,6 +230,10 @@ class PPO:
                 labels.append(env.desk.labels)
             elif "sort" in w and env.sort.masks is not None:
                 labels.append(env.sort.masks.labels(env.workspace.seg))
+            if env.sort:
+                # A handoff changes the next observation. Credit this action to
+                # the command that generated it, keeping GAE and memory intact.
+                commands.append(env.sort.goal)
             state, critic = env.observe()
             done_truth = env.done_target if net.done is not None else None
             mean, logstd = actor.distribution_prepared(frame, state)
@@ -284,7 +285,7 @@ class PPO:
                 bonus, prediction_loss = self.curiosity.score(
                     state, act, torch.stack(trace), valid, env.drawer.threshold/env.drawer.travel)
             training_reward = rew + bonus
-        groups = env.sort.episode_group if env.sort else None
+        groups = torch.stack(commands) if commands else None
         terminal = done[-1] if env.terminate else None
         returns, advantage = targets(training_reward, val, valid, self.p,
                                      center_by_tick=self.p.center_by_tick, groups=groups,
