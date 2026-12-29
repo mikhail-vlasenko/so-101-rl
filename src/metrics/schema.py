@@ -12,8 +12,8 @@ GROUPS = {
             "segmentation_loss", "memory_loss", "done_loss"},
     "exploration": {"bonus", "visual_signal", "prediction_loss", "curiosity_gate",
                     "imitation_mse", "archive_return"},
-    "curriculum": {"curriculum_level", "curriculum_progress", "rolling_success",
-                   "stage", "delay_ticks", "rule_strength"},
+    "curriculum": {"curriculum_level", "curriculum_progress", "curriculum_passed_goals",
+                   "rolling_success", "stage", "delay_ticks", "rule_strength"},
     "train": {"success", "return", "short", "time_to_success_fraction", "terminal_failure",
               "timeout", "high", "peak_z", "done_valid_stop", "done_false_stop", "done_precision"},
     "manipulation": {"touch", "grasp", "pickup", "empty_close"},
@@ -22,7 +22,8 @@ GROUPS = {
 }
 KEYS = {key: group+"/"+key for group, keys in GROUPS.items() for key in keys}
 KEYS.update(short="train/success_short", curriculum_progress="curriculum/progress",
-            curriculum_level="curriculum/level", peak_z="train/peak_z_mm")
+            curriculum_level="curriculum/level", curriculum_passed_goals="curriculum/passed_goals",
+            peak_z="train/peak_z_mm")
 SORT_SUCCESS = "sort_success"
 
 

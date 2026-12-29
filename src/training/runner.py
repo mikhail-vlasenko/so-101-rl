@@ -14,7 +14,7 @@ from src.policy.checkpoint import load_weights, save_config
 from src.policy.model import policy
 from src.policy.segmentation import Segmentation
 from src.sim.env import ConstraintOverflow, LiftEnv, setup
-from src.training.curriculum import Curriculum, apply_level, lr_fraction, progress, validate
+from src.training.curriculum import Curriculum, GoalCurriculum, apply_level, lr_fraction, progress, validate
 
 
 def train(out, cfg):
@@ -85,6 +85,10 @@ def train(out, cfg):
             curiosity = Curiosity(w.drawer.curiosity, net.logstd.device, w.seed)
     learner = PPO(net, w.ppo, curiosity, memory_weight=w.machine.memory_weight if env.machine else 0.)
     curriculum = Curriculum(w) if w.curriculum.enabled else None
+    goal_curriculum = (
+        GoalCurriculum(w, env.sort.mix_gate_keys)
+        if curriculum and env.sort and env.sort.controls and env.sort.mix_gated else None
+    )
     if env.sort:
         # Match scene and exploration draws across network widths.
         setup(w.seed)
@@ -99,6 +103,7 @@ def train(out, cfg):
     steps = 0
     skipped = 0
     level = 0.
+    next_progress = 0.
     with WandbLogger(out, cfg.wandb) as wb, (out / 'train.jsonl').open('w') as log:
         while True:
             fraction = progress(w, iteration, steps, elapsed, longest)
@@ -107,10 +112,18 @@ def train(out, cfg):
             next_iteration = iteration+1
             if curriculum:
                 next_level = curriculum.level(next_iteration)
+                next_progress = next_level
                 if env.sort:
                     if env.sort.controls:
                         start_mix, end_mix = w.sort.mix_start, w.sort.mix_end
-                        next_level = min(1., max(0., (fraction-start_mix)/(end_mix-start_mix)))
+                        fallback = min(1., max(0., (fraction-start_mix)/(end_mix-start_mix)))
+                        if goal_curriculum is not None:
+                            per_goal = goal_curriculum.levels(next_iteration, fallback=fallback)
+                            env.sort.goal_mix_levels = env.q.new_tensor(per_goal)
+                            next_level = sum(per_goal) / len(per_goal)
+                            next_progress = min(per_goal)
+                        else:
+                            next_level = next_progress = fallback
                     env.sort.layout_level = next_level
                 elif next_level != env.randomization:
                     apply_level(env, w, next_level)
@@ -156,7 +169,14 @@ def train(out, cfg):
                     print(f"Machine advancing to {task.schedule.stage}, delay {task.schedule.ticks}", flush=True)
             if curriculum and env.sort and env.sort.controls:
                 level = next_level
-                metrics_row.update(curriculum_level=level, curriculum_progress=level)
+                metrics_row.update(curriculum_level=level, curriculum_progress=next_progress)
+                if goal_curriculum is not None:
+                    newly = goal_curriculum.observe(iteration, metrics_row)
+                    metrics_row["curriculum_passed_goals"] = goal_curriculum.passed_count
+                    for name, rate in newly:
+                        print(f"Mixing distractors for {name} after update {iteration} "
+                              f"({rate:.2%})", flush=True)
+                    promoted = bool(newly)
             elif curriculum and env.sort:
                 level = next_level
                 metrics_row.update(curriculum.sort_position(level))
@@ -200,8 +220,9 @@ def train(out, cfg):
     if weight:
         torch.save(decoder.state_dict(), out/'segmentation.pt')
     if curriculum:
-        summary = dict(passed_at=curriculum.passed_at, final_level=level,
-                       full_target_reached=level == 1., updates=iteration, steps=steps)
+        summary = dict(passed_at=goal_curriculum.passed_at if goal_curriculum is not None else curriculum.passed_at,
+                       final_level=level, full_target_reached=(next_progress if goal_curriculum is not None else level) == 1.,
+                       updates=iteration, steps=steps)
         (out/"curriculum.json").write_text(json.dumps(summary, indent=2)+"\n")
         print("Curriculum", summary, flush=True)
     if iteration:

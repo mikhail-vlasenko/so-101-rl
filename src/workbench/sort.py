@@ -92,6 +92,8 @@ class Sort:
             raise ValueError("Use balanced pairs for every training goal and fixed sensors and dynamics")
         # Evaluation always tests both layouts, including early checkpoints.
         self.layout_level = 0. if w.curriculum.enabled and not env.audit else 1.
+        self.goal_mix_levels = None
+        self.mix_gated = bool(w.sort.get("mix_gated", False))
         self.r = w.sort.reward
         self.jitter = env.q.new_tensor(list(w.sort.xy_jitter))
         self.yaw = w.sort.yaw_jitter
@@ -143,6 +145,12 @@ class Sort:
             if not self.is_chain and not 0 <= w.sort.mix_start < w.sort.mix_end <= 1:
                 raise ValueError("Expected 0 <= mix_start < mix_end <= 1")
             self.controls = Controls(env, jaw)
+        if self.mix_gated and (self.controls is None or self.is_chain):
+            raise ValueError("mix_gated requires non-chain interactions controls")
+        self.mix_gate_keys = [] if self.is_chain else [
+            (self.names[i], self.names[i] + ("_lift" if self.goals[i].relation in ("hold", "inside") else "_success"))
+            for i in self.allowed
+        ]
         self.atomic_goals = (
             atomic_vocabulary(direct_goals, SUBJECTS, SIDES) if self.is_chain else self.goals
         )
@@ -255,7 +263,8 @@ class Sort:
             offsets = pair_counts.cumsum(0) - pair_counts
             pair_rank = torch.arange(total_pairs, device=dev) - offsets[pair_goal_pos]
             pair_flips = pair_counts if self.controls else (self.layout_level * pair_counts.float()).round().long()
-            pair_mixed = (self.layout_level * pair_counts.float()).round().long()
+            mix_levels = self.goal_mix_levels if self.goal_mix_levels is not None else self.layout_level
+            pair_mixed = (mix_levels * pair_counts.float()).round().long()
             pair_id = case // 2
             goal_pos = pair_goal_pos[pair_id]
             rank = pair_rank[pair_id]
@@ -268,7 +277,11 @@ class Sort:
             self.flips = pairs if self.controls else round(self.layout_level*pairs)
             layout = (case % 2) * (case // (2*len(self.allowed)) < self.flips)
             goal_pos = (case // 2) % len(self.allowed)
-            mixed_base = case // (2*len(self.allowed)) < round(self.layout_level*pairs)
+            if self.goal_mix_levels is not None:
+                pair_mixed = (self.goal_mix_levels * pairs).round().long()
+                mixed_base = (case // (2*len(self.allowed))) < pair_mixed[goal_pos]
+            else:
+                mixed_base = case // (2*len(self.allowed)) < round(self.layout_level*pairs)
         self.swap = torch.zeros_like(layout) if self.direct else layout
         for side, ids in enumerate(self.trays):
             self.rgba[:, ids, :3] = self.colors[self.swap ^ side, None]

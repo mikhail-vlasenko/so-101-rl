@@ -10,6 +10,7 @@ lift:
     # With curriculum.enabled, start with only relevant loose objects.
     mix_start: 0.20
     mix_end: 0.50
+    mix_gated: false  # gate each goal's distractor mix on rolling lift/success; mix_start..mix_end acts as fallback floor
   machine:
     center_x: 0.172
   drawer:

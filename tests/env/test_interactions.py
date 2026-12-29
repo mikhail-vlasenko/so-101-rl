@@ -746,3 +746,53 @@ def test_sort_set_down_rewards_lowering_over_requested_tray_only(scene):
     with pytest.raises(ValueError, match="set_down"):
         Sort(scene, np.full(scene.model.ngeom, -1, np.int32), TRAY, TRAY_WALL)
     task.c.reward.set_down = 0.0
+
+
+def test_per_goal_mix_curriculum_gates_fixtures_on_success_and_objects_on_lift(scene):
+    from src.training.curriculum import GoalCurriculum
+
+    task = scene.sort
+    keys = dict(task.mix_gate_keys)
+    assert keys["sponge_hold"] == "sponge_hold_lift"
+    assert keys["sponge_left"] == "sponge_left_lift"
+    assert keys["brick_right"] == "brick_right_lift"
+    assert keys["drawer_open"] == "drawer_open_success"
+    assert keys["switch_high"] == "switch_high_success"
+
+    w = config([
+        "recipe=interactions",
+        "lift.curriculum.enabled=true",
+        "lift.curriculum.threshold=0.70",
+        "lift.curriculum.window_updates=2",
+        "lift.curriculum.ramp_updates=4",
+    ]).lift
+    gc = GoalCurriculum(w, task.mix_gate_keys)
+    assert gc.levels(1, fallback=0.0) == [0.0] * len(task.allowed)
+
+    # Drawer passes while sponge_left lags; only drawer ramps until fallback kicks in.
+    row = {k: 0.2 for _, k in task.mix_gate_keys}
+    row["drawer_open_success"] = 0.8
+    assert gc.observe(1, row) == []
+    promoted = gc.observe(2, row)
+    assert [name for name, _ in promoted] == ["drawer_open"]
+    assert gc.passed_count == 1
+    levels = dict(zip([n for n, _ in task.mix_gate_keys], gc.levels(4, fallback=0.0), strict=True))
+    assert levels["drawer_open"] == pytest.approx(0.5)
+    assert levels["sponge_left"] == 0.0
+
+    # Fallback floor lifts laggard goals cleanly without lowering promoted ones.
+    levels_fb = dict(zip([n for n, _ in task.mix_gate_keys], gc.levels(6, fallback=0.4), strict=True))
+    assert levels_fb["drawer_open"] == pytest.approx(1.0)
+    assert levels_fb["sponge_left"] == pytest.approx(0.4)
+
+    # Sort.reset() honors per-goal goal_mix_levels (only promoted goals show distractors).
+    task.switch_prob = 0.0
+    per_goal = torch.zeros(len(task.allowed))
+    per_goal[task.allowed.index(task.atomic_index["drawer_open"])] = 1.0
+    task.goal_mix_levels = per_goal
+    task.reset(scene)
+    d_open = task.goal == task.atomic_index["drawer_open"]
+    sp_left = task.goal == task.atomic_index["sponge_left"]
+    assert (task.show_sponge[d_open] & task.show_brick[d_open]).all()
+    assert task.show_sponge[sp_left].all() and not task.show_brick[sp_left].any()
+    task.goal_mix_levels = None
