@@ -104,6 +104,13 @@ def test_switch_light_detent_and_visible_masks(scene):
     masks = scene.sort.masks.labels(seg)
     assert masks[0, -1, 0, 0] == .25
     assert masks[:, :-1].sum() == 0
+    seg32 = torch.zeros((1, 32*32, 2), dtype=torch.int32)
+    seg32[..., 0] = scene.model.geom("paddle").id
+    seg32[:, :32, 1] = int(mujoco.mjtObj.mjOBJ_GEOM)
+    masks32 = scene.sort.masks.labels(seg32)
+    assert masks32.shape == (1, masks.shape[1], 16, 16)
+    assert masks32[0, -1, 0, 0] == .5
+    assert masks32[:, :-1].sum() == 0
 
 
 def test_reset_camera_bank_has_clear_starts(scene):

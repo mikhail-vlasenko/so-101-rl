@@ -1,4 +1,6 @@
 """Visible semantic coverage from the same wrist raster used for RGB."""
+import math
+
 import mujoco
 import torch
 
@@ -34,5 +36,8 @@ class Masks:
     def labels(self, seg):
         ids, kinds = seg.unbind(-1)
         ids = ids.masked_fill(kinds != int(mujoco.mjtObj.mjOBJ_GEOM), -1)
-        pixels = self.classes[ids.long()].view(len(seg), 64, 64, -1)
-        return torch.nn.functional.avg_pool2d(pixels.permute(0, 3, 1, 2), 4)
+        side = math.isqrt(ids.size(1))
+        if side * side != ids.size(1) or side % 16:
+            raise ValueError(f"Expected square segmentation map divisible by 16, got {ids.size(1)} pixels")
+        pixels = self.classes[ids.long()].view(len(seg), side, side, -1)
+        return torch.nn.functional.avg_pool2d(pixels.permute(0, 3, 1, 2), side // 16)
