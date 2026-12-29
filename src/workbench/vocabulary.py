@@ -30,6 +30,10 @@ def vocabulary(c):
         goals = direct_goals(TABLETOP, SIDES) + tuple(Goal("touch", name) for name in TABLETOP)
     if c.study in ("interactions", "tabletop"):
         goals += FIXTURE_COMMANDS
+    if c.get("loaded_drop", False):
+        if c.study != "interactions":
+            raise ValueError("loaded_drop is only supported on the interactions study")
+        goals += tuple(Goal("drop", "drop", side) for side in SIDES)
     names = [g.subject+"_"+(g.destination or g.relation) for g in goals]
     if c.study == "composition" or (c.study == "tabletop" and c.holdout is not None):
         if c.holdout not in [name for name, g in zip(names, goals, strict=True) if g.destination]:

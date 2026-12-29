@@ -160,13 +160,17 @@ class LoadedBank:
         self.obj_pose = torch.tensor(obj_pose, device=dev)
 
     def apply(self, env, task, q, raw):
-        """Overwrite arm and gripped-object poses for loaded-start worlds."""
+        """Overwrite arm and gripped-object poses for loaded-drop worlds."""
         mask = task.loaded_place
         if not mask.any():
             return q, raw
         rows = mask.nonzero().flatten()
         dev = env.q.device
-        obj_idx = task.objects[task.active_atomic[rows]] if task.pair else torch.zeros_like(rows)
+        active = task.active_atomic[rows]
+        if task.pair:
+            obj_idx = torch.where(task.drop_goals[active], task.drop_object[rows], task.objects[active])
+        else:
+            obj_idx = torch.zeros_like(rows)
         side_idx = task.side[rows]
         pick = torch.randint(self.per_slot, (len(rows),), device=dev)
         env.q[rows[:, None], env.joints[None, :]] = self.q_phys[obj_idx, side_idx, pick]

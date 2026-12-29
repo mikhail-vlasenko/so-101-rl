@@ -12,7 +12,7 @@ lift:
     adaptive_sampling: false  # reallocate reset pairs by rolling per-goal failure rate
     adaptive_min_share: 0.25  # minimum fraction of uniform pair share kept per goal
     adaptive_window: 10       # rolling update window for per-goal success rates
-    loaded_place_prob: 0.0    # fraction of non-switched placement starts gripped over target tray
+    loaded_drop: false        # add object-agnostic drop_left / drop_right tasks starting gripped over tray
     reward: ${workbench.reward}
   worlds: 384
   curriculum:

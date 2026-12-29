@@ -54,6 +54,8 @@ def phrase(goal):
         dest = (f"the {goal.destination} tray" if goal.destination in SIDES
                 else f"the {goal.destination.replace('_', ' ')}")
         return f"put the {goal.subject} in {dest}"
+    if goal.relation == "drop":
+        return f"drop the held object in the {goal.destination} tray"
     if goal.relation in ("open", "close"):
         return f"{goal.relation} the {goal.subject}"
     if goal.relation == "high":
@@ -134,6 +136,13 @@ def phrasings(goal):
             f"pick up the {noun} and place it in the {side} tray",
             f"put the {noun} in the tray on the {side}", f"place the {noun} into the {side} tray",
             f"set the {noun} in the tray on the {side}", f"please move the {noun} to the {side} tray"),
+        "drop": (
+            f"set it down in the {side} tray", f"lower it into the {side} tray",
+            f"drop what you are holding into the {side} tray", f"release the object into the {side} tray",
+            f"put what is in your gripper into the {side} tray", f"place the held item in the {side} tray",
+            f"let go of it over the {side} tray", f"set the held object down on the {side}",
+            f"put it down in the tray on the {side}", f"release it inside the {side} tray",
+            f"lower the held item into the tray on the {side}"),
         "open": (
             "pull the drawer open", "open up the drawer", "please open the drawer",
             "pull out the drawer", "slide the drawer open", "pull the drawer toward you",

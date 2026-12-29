@@ -6,6 +6,7 @@ where both requested placements succeed, as well as each marginal success.
 import json
 
 import torch
+import warp as wp
 
 from real.twin.constants import DRIVE_SESSION
 from src.evaluation.conditions import ActionNoise, Condition
@@ -37,7 +38,14 @@ def trial(env, net, *, sample=False):
                 torch.testing.assert_close(task.pair.order, order)
                 torch.testing.assert_close(task.centers, condition.initial[4])
         task.instruct(env, torch.full_like(task.goal, i))
-        if task.controls and not task.is_chain:
+        if task.loaded_place.any():
+            q, raw = task.apply_loaded(env, env.q[:, env.joints], env.raw, force=True)
+            wp.to_torch(env.d.act).copy_(q)
+            wp.to_torch(env.d.ctrl).copy_(q)
+            env.drive.reset(q, raw)
+            env.capture_image()
+            condition.initial += (env.q.clone(),)
+        elif task.controls and not task.is_chain:
             # Only the requested device changes to its opposite endpoint.
             # Refresh RGB before the first control tick.
             env.render()
@@ -68,7 +76,7 @@ def trial(env, net, *, sample=False):
             scores[name+"_contact"] = task.tapped.float().mean().item()
         elif goal.relation in ("hold", "inside"):
             scores[name+"_lift"] = task.picked.float().mean().item()
-        else:
+        elif goal.relation != "drop":
             scores[name+"_touch"] = task.controls.touched.float().mean().item()
         if task.pair and not task.is_chain:
             wrong_objects.append(task.wrong_object)
@@ -107,7 +115,7 @@ def trial(env, net, *, sample=False):
         scores["all_goals"] = outcomes.all(0).float().mean().item()
         scores["solver_limit"] = torch.stack(limits).float().mean().item()
         return scores, condition
-    placements = torch.stack([win for win, goal in zip(wins, task.goals, strict=True) if goal.destination])
+    placements = torch.stack([win for win, goal in zip(wins, task.goals, strict=True) if goal.relation == "inside"])
     if not task.direct:
         for side, layout in enumerate(("original", "swapped")):
             scores[layout+"_success"] = placements[:, swap == side].float().mean().item()
@@ -117,7 +125,7 @@ def trial(env, net, *, sample=False):
     else:
         scores["wrong_object"] = torch.stack(wrong_objects).float().mean().item()
         scores["seen_success"] = outcomes[task.allowed].float().mean().item()
-        seen = [i for i in task.allowed if task.goals[i].destination]
+        seen = [i for i in task.allowed if task.goals[i].relation == "inside"]
         scores["seen_placement_success"] = outcomes[seen].float().mean().item()
         scores["all_seen_placements"] = outcomes[seen].all(0).float().mean().item()
         for i, name in enumerate(task.names):

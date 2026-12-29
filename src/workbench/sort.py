@@ -118,11 +118,7 @@ class Sort:
         self.adaptive_window = int(w.sort.get("adaptive_window", 10))
         if not 0.0 < self.adaptive_min_share <= 1.0 or self.adaptive_window < 1:
             raise ValueError("adaptive_min_share must lie in (0, 1] and adaptive_window >= 1")
-        self.loaded_place_prob = float(w.sort.get("loaded_place_prob", 0.0))
-        if not 0.0 <= self.loaded_place_prob <= 1.0:
-            raise ValueError("loaded_place_prob must lie in [0, 1]")
-        if self.loaded_place_prob > 0 and self.is_chain:
-            raise ValueError("loaded_place_prob is only supported on atomic placement studies")
+        self.loaded_drop = bool(w.sort.get("loaded_drop", False))
         self.loaded_bank = None
         if self.adaptive_sampling:
             self.adaptive_history = torch.zeros(
@@ -166,16 +162,16 @@ class Sort:
         if self.pair:
             ids = {name: i for i, name in enumerate(self.pair.names)}
             self.objects = self.training_ids.new_tensor([
-                0 if g.subject in ("drawer", "switch") else ids[g.subject] for g in self.atomic_goals])
+                0 if g.subject in ("drawer", "switch", "drop") else ids[g.subject] for g in self.atomic_goals])
         self.touch_goals = torch.tensor([g.relation == "touch" for g in self.atomic_goals], device=env.q.device)
+        self.drop_goals = torch.tensor([g.relation == "drop" for g in self.atomic_goals], device=env.q.device)
         self.atomic_names = [g.subject+"_"+(g.destination or g.relation) for g in self.atomic_goals]
         self.atomic_index = {name: i for i, name in enumerate(self.atomic_names)}
-        if self.loaded_place_prob > 0 and not env.audit:
-            if self.pair and self.pair.expanded:
-                raise ValueError("loaded_place_prob requires fixed tray positions")
+        if self.loaded_drop:
             import numpy as np
             from src.workbench.loaded import LoadedBank
-            self.loaded_bank = LoadedBank(env, self, np.random.default_rng(w.seed + 70_000))
+            seed = (w.eval_seed if env.audit else w.seed) + 70_000
+            self.loaded_bank = LoadedBank(env, self, np.random.default_rng(seed))
 
     def place_object(self, body, size):
         body[:, :2] = self.origin + torch.empty_like(body[:, :2]).uniform_(-1, 1)*self.jitter
@@ -269,6 +265,7 @@ class Sort:
             self.pair.place(self, layout)
         else:
             self.place_object(env.sponge, env.half)
+        self.drop_object = layout.clone()
         goal = self.training_ids[goal_pos]
         self.initial_goal = goal.clone()
         self.switch_pending = torch.zeros_like(goal, dtype=torch.bool)
@@ -277,7 +274,7 @@ class Sort:
         self.switch_at = torch.zeros_like(goal)
         self.next_goal = goal.clone()
         if self.switch_prob > 0 and not env.audit:
-            self.switch_pending = torch.rand(env.n, device=env.q.device) < self.switch_prob
+            self.switch_pending = (torch.rand(env.n, device=env.q.device) < self.switch_prob) & ~self.drop_goals[goal]
             # Uniformly sample a distinct second goal from allowed atomic goals.
             offset = torch.randint(1, len(self.allowed), (env.n,), device=env.q.device)
             self.next_goal = self.training_ids[(goal_pos + offset) % len(self.allowed)]
@@ -292,8 +289,9 @@ class Sort:
                 self.show_brick = torch.ones_like(goal, dtype=torch.bool)
             else:
                 mixed = mixed_base | self.switch_pending
-                self.show_sponge = mixed | ((self.objects[goal] == 0) & ~self.drawer_goals[goal] & ~self.switch_goals[goal])
-                self.show_brick = mixed | (self.objects[goal] == 1)
+                active_obj = torch.where(self.drop_goals[goal], self.drop_object, self.objects[goal])
+                self.show_sponge = mixed | ((active_obj == 0) & ~self.drawer_goals[goal] & ~self.switch_goals[goal])
+                self.show_brick = mixed | (active_obj == 1)
                 # Preserve the original camera proposal center. Park unused bodies
                 # separately on the floor, outside the reachable workspace.
                 self.pair.sponge[:, 0].masked_fill_(~self.show_sponge, 2.)
@@ -301,8 +299,7 @@ class Sort:
         if self.pair:
             self.inherited = torch.zeros(
                 (env.n, len(self.pair.names)), dtype=torch.bool, device=env.q.device)
-        self.instruct(env, goal)
-        self.best = torch.zeros_like(env.xyz[:, 2])
+        self.best = torch.zeros(env.n, device=env.q.device, dtype=env.q.dtype)
         self.carried = torch.zeros_like(self.swap, dtype=torch.bool)
         self.released = torch.zeros_like(self.carried)
         self.picked = torch.zeros_like(self.carried)
@@ -314,23 +311,20 @@ class Sort:
         self.initial_touched = torch.zeros_like(self.carried)
         self.carry_side = torch.zeros_like(self.swap)
         self.loaded_place = torch.zeros_like(self.carried)
-        if self.loaded_bank is not None and not env.audit:
-            eligible = self.placement & ~self.switch_pending
-            self.loaded_place = eligible & (torch.rand(env.n, device=env.q.device) < self.loaded_place_prob)
-            # Pre-credit reach through carry so loaded starts only earn set-down and completion.
-            pre_setdown = self.c.reward.reach + self.r.touch + self.r.grasp + self.r.lift + self.c.reward.carry
-            self.best = torch.where(self.loaded_place, self.best.new_full((), pre_setdown), self.best)
-            self.carried = self.carried | self.loaded_place
-            self.carry_side = torch.where(self.loaded_place, self.side, self.carry_side)
+        self.instruct(env, goal)
 
-    def apply_loaded(self, env, q, raw):
-        if self.loaded_bank is None or env.audit:
+    def _pre_setdown(self):
+        return self.c.reward.reach + self.r.touch + self.r.grasp + self.r.lift + self.c.reward.carry
+
+    def apply_loaded(self, env, q, raw, *, force=False):
+        if self.loaded_bank is None or (env.audit and not force):
             return q, raw
         return self.loaded_bank.apply(env, self, q, raw)
 
     def _sync_active(self, env, active, *, move_fixtures, reset_mask=None):
         if self.pair:
-            self.pair.select(env, self.objects[active])
+            obj = torch.where(self.drop_goals[active], self.drop_object, self.objects[active])
+            self.pair.select(env, obj)
         if self.pair and self.pair.expanded:
             if reset_mask is None:
                 self.source = env.xyz[:, :2].clone()
@@ -377,6 +371,10 @@ class Sort:
             # A tap on a load already in the jaws would fail immediately.
             loaded = self.pair.raised[self.pair.rows, self.objects[candidate]]
             candidate = torch.where(self.touch_goals[candidate] & loaded, drawer, candidate)
+        if self.loaded_drop:
+            # Only hand off to a loaded drop when an object is already held in the jaws.
+            holding = self.pair.raised.any(1)
+            candidate = torch.where(self.drop_goals[candidate] & ~holding, drawer, candidate)
         return torch.where(candidate == self.goal,
                            torch.where(self.drawer_goals[self.goal], switch, drawer), candidate)
 
@@ -390,6 +388,13 @@ class Sort:
             self._sync_active(env, active, move_fixtures=False)
         else:
             self._sync_active(env, goal, move_fixtures=True)
+            is_drop = self.drop_goals[goal]
+            self.loaded_place = is_drop
+            if is_drop.any():
+                # Pre-credit reach through carry so drop tasks only earn set-down and completion.
+                self.best = torch.where(is_drop, self.best.new_full((), self._pre_setdown()), self.best)
+                self.carried = self.carried | is_drop
+                self.carry_side = torch.where(is_drop, self.side, self.carry_side)
 
     def done_target(self, env):
         """Causal completion supervision target for the currently active task."""
@@ -538,11 +543,17 @@ class Sort:
             self.command = torch.where(do_switch[:, None], self._command(self.goal), self.command)
             if self.pair:
                 self.inherited |= do_switch[:, None] & self.pair.raised
+                if self.loaded_drop:
+                    to_drop = do_switch & self.drop_goals[self.goal]
+                    self.drop_object = torch.where(to_drop, self.pair.raised.long().argmax(1), self.drop_object)
             self.tapped &= ~do_switch
             self.switch_pending = self.switch_pending & ~do_switch
             self.switched = self.switched | do_switch
             self.post_switched = self.post_switched | post_switch
             self.best = self.best.masked_fill(do_switch, 0.)
+            if self.loaded_drop:
+                to_drop = do_switch & self.drop_goals[self.goal]
+                self.best = torch.where(to_drop, self.best.new_full((), self._pre_setdown()), self.best)
             self.rest = self.rest.masked_fill(do_switch, 0)
             env.streak = env.streak.masked_fill(do_switch, 0)
             self.carried = self.carried & ~do_switch
@@ -577,16 +588,17 @@ class Sort:
             metrics["wrong_object"] = self.wrong_object.float().mean()
             if self.hold.any():
                 metrics["hold_success"] = (env.success & self.hold).sum()/self.hold.sum()
+        floor_place = self.placement & ~self.drop_goals[self.active_atomic]
         for i, name in enumerate(SIDES[:len(self.trays)]):
-            placement = (self.side == i) & self.placement
+            placement = (self.side == i) & floor_place
             if placement.any():
                 metrics[name+"_success"] = (env.success & placement).sum()/placement.sum()
         if self.pair or not self.direct:
-            original = (layout == 0) & self.placement
+            original = (layout == 0) & floor_place
             if original.any():
                 metrics["original_success"] = (env.success & original).sum()/original.sum()
             if self.flips:
-                swapped = (layout == 1) & self.placement
+                swapped = (layout == 1) & floor_place
                 if swapped.any():
                     metrics["swapped_success"] = (env.success & swapped).sum()/swapped.sum()
         rates = []
@@ -599,7 +611,7 @@ class Sort:
                 rates.append(rate)
                 if self.goals[i].relation in ("hold", "inside"):
                     metrics[name+"_lift"] = (self.picked & mask).sum()/mask.sum()
-                else:
+                elif self.goals[i].relation != "drop":
                     metrics[name+"_touch"] = (self.initial_touched & mask).sum()/mask.sum()
         if self.adaptive_sampling and rates:
             metrics["mean_goal_success"] = torch.stack(rates).mean()
@@ -612,8 +624,6 @@ class Sort:
                 metrics["switch_success"] = (env.success & self.switched).sum()/self.switched.sum()
             if self.post_switched.any():
                 metrics["post_switch_success"] = (env.success & self.post_switched).sum()/self.post_switched.sum()
-        if self.loaded_place.any():
-            metrics["loaded_place_success"] = (env.success & self.loaded_place).sum()/self.loaded_place.sum()
         if self.placement.any():
             metrics["wrong_tray"] = self.wrong.sum()/self.placement.sum()
         metrics["solver_limit"] = (env.overflow != 0).float().mean()

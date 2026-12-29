@@ -565,10 +565,11 @@ def test_adaptive_sampling_rejects_invalid_settings(scene):
             Sort(scene, np.full(scene.model.ngeom, -1, np.int32), TRAY, TRAY_WALL)
 
 
-def test_loaded_place_starts_gripped_over_tray_without_carry_reward_and_skips_audit():
+def test_loaded_drop_adds_object_agnostic_drop_tasks_without_carry_reward():
     from src.control.servo_target import ServoTargetLimiter
+    from src.policy.instruction import phrasings
 
-    cfg = config(["recipe=interactions", "lift.worlds=40", "lift.sort.loaded_place_prob=1.0"])
+    cfg = config(["recipe=interactions", "lift.worlds=48", "lift.sort.loaded_drop=true"])
     w, n = cfg.lift, cfg.lift.worlds
     model = lift_scene(w).compile()
     joints = torch.tensor([int(model.jnt_qposadr[model.actuator_trnid[j, 0]]) for j in range(model.nu)])
@@ -589,22 +590,30 @@ def test_loaded_place_starts_gripped_over_tray_without_carry_reward_and_skips_au
             render=lambda: rendered.__setitem__(0, rendered[0] + 1),
         )
         task = Sort(env, np.full(model.ngeom, -1, np.int32), TRAY, TRAY_WALL)
+        assert len(task.goals) == 12
+        assert task.names[-2:] == ["drop_left", "drop_right"]
+        assert task.instructions.unique(dim=0).shape[0] == 12
+        for g in task.goals[-2:]:
+            assert len(phrasings(g)) == 12
         task.reset(env)
         assert task.loaded_bank is not None
-        assert torch.equal(task.loaded_place, task.placement)
-        assert task.carried[task.loaded_place].all()
+        lp = task.loaded_place
+        # Exactly the 2 drop goals (4 worlds each = 8 worlds) start gripped, 50/50 sponge & brick.
+        assert int(lp.sum()) == 8
+        assert torch.equal(lp, task.drop_goals[task.goal])
+        assert int((task.drop_object[lp] == 0).sum()) == 4
+        assert int((task.drop_object[lp] == 1).sum()) == 4
+        assert task.carried[lp].all()
         base_q = torch.zeros(n, model.nu)
         base_raw = torch.zeros(n, model.nu)
         q_out, raw_out = task.apply_loaded(env, base_q, base_raw)
         assert rendered[0] == 1
-        # Loaded worlds get closed gripper targets and objects suspended over their target tray.
-        lp = task.loaded_place
         assert (q_out[lp, 5] < 0).all()
         assert (q_out[~lp] == 0).all()
         assert (raw_out[lp] != 0).any()
         assert (env.xyz[lp, 2] > task.c.base_height + task.c.rim + 0.02).all()
         assert ((env.xyz[lp, 1] < 0) == task.side[lp]).all()
-        # Stepping while hovering gripped over the tray yields zero reach/grasp/lift/carry reward.
+        # Hovering gripped over the tray earns zero reach/grasp/lift/carry shaping.
         flags, _ = prepare(env)
         env.grasp = lp.clone()
         env.free = lp.clone()
@@ -613,11 +622,15 @@ def test_loaded_place_starts_gripped_over_tray_without_carry_reward_and_skips_au
         reward = task.step(env, flags)
         assert (reward[lp] == 0).all()
         row = task.metrics(env)
-        assert "loaded_place_success" in row and row["loaded_place_success"].item() == 0.0
+        assert "drop_left_success" in row and "drop_right_success" in row
+        assert "drop_left_touch" not in row
 
-        # Audit mode never builds or applies loaded starts.
+        # In audit mode, default reset keeps floor starts; explicit force=True loads drop trials.
         env.audit = True
         audit_task = Sort(env, np.full(model.ngeom, -1, np.int32), TRAY, TRAY_WALL)
         audit_task.reset(env)
-        assert audit_task.loaded_bank is None
-        assert not audit_task.loaded_place.any()
+        q_floor, _ = audit_task.apply_loaded(env, base_q, base_raw)
+        assert (q_floor == 0).all()
+        audit_task.instruct(env, torch.full_like(audit_task.goal, audit_task.atomic_index["drop_left"]))
+        q_drop, _ = audit_task.apply_loaded(env, base_q, base_raw, force=True)
+        assert (q_drop[:, 5] < 0).all()
