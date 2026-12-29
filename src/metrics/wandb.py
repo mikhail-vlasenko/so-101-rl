@@ -15,7 +15,8 @@ import sys
 
 import yaml
 
-from src.metrics.schema import GROUPS, KEYS, Milestones, evaluation_metrics, run_config, training_metrics
+from src.metrics.schema import (GROUPS, KEYS, SORT_SUCCESS, Milestones, evaluation_metrics,
+                                run_config, training_metrics)
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -152,6 +153,8 @@ def _open_run(folder, raw_cfg, settings, *, revision=None):
     run.define_metric(axis)
     for group in (*GROUPS, task):
         run.define_metric(group + "/*", step_metric=axis)
+    if task == "sort":
+        run.define_metric(SORT_SUCCESS + "/*", step_metric=axis)
     return run, cfg
 
 

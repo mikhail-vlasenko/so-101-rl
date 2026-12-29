@@ -379,6 +379,21 @@ without a win. Episodes still unfinished at the deadline time out.
 Keep task-specific measures such as `drawer/open` and
 `sponge_machine/destination_accuracy` separate.
 
+### Sort success by task
+
+The `sort_success/` section shows training success for each task in the run.
+`place` pools objects, tray colors and sides. `drop` covers starts with an
+object already gripped. `drawer` combines open and close, and `switch` combines
+high and low. Other tasks are `hold`, `touch` and whole `chain` episodes.
+Each episode counts once under its starting instruction, even after a prompt
+change. The detailed `sort/` charts remain available. In particular,
+`sort/switch_success` measures success after a prompt change.
+
+The [multitask workspace](https://forge.coreweave.com/wandb/mvlasenko/robot-arm?nw=3dxrqxntklc)
+also covers earlier `interactions` runs. It averages the logged instruction
+rates equally within each task. With adaptive sampling, use `sort_success/`
+for rates weighted by the actual number of starts.
+
 ### Held-out conditions
 
 Use `src.eval --checkpoint final.pt --lift policy` or the matched lift audit.

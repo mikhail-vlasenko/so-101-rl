@@ -48,6 +48,15 @@ def fixtures(c):
     return TRAYS[:1] if "study" in c and c.study == "selection" else TRAYS
 
 
+def task_type(goal):
+    """Pool object and destination variants, keeping loaded drops separate."""
+    if isinstance(goal, tuple):
+        return "chain"
+    if goal.subject in ("drawer", "switch"):
+        return goal.subject
+    return "place" if goal.relation == "inside" else goal.relation
+
+
 def add_trays(spec, w):
     c = w.machine
     for i, name in enumerate(fixtures(w.sort)):
@@ -581,8 +590,42 @@ class Sort:
             self._sync_active(env, self.goal, move_fixtures=False, reset_mask=do_switch)
         return reward
 
-    def metrics(self, env):
+    def _goal_metrics(self, success):
+        """Attribute each episode to its starting instruction, even after a handoff."""
         metrics = {}
+        totals = {}
+        rates = []
+        for i in self.allowed:
+            mask = self.initial_goal == i
+            if not mask.any():
+                continue
+            wins, starts = (success & mask).sum(), mask.sum()
+            name, goal = self.names[i], self.goals[i]
+            rate = wins / starts
+            metrics[name+"_success"] = rate
+            rates.append(rate)
+            kind = task_type(goal)
+            # Adaptive sampling can give the two sides very different denominators.
+            won, count = totals.get(kind, (0, 0))
+            totals[kind] = won + wins, count + starts
+            if self.is_chain:
+                continue
+            if goal.relation in ("hold", "inside"):
+                metrics[name+"_lift"] = (self.picked & mask).sum()/starts
+            elif goal.relation != "drop":
+                metrics[name+"_touch"] = (self.initial_touched & mask).sum()/starts
+        for kind, (wins, starts) in totals.items():
+            metrics["task_success_"+kind] = wins / starts
+        if self.adaptive_sampling and rates:
+            metrics["mean_goal_success"] = torch.stack(rates).mean()
+            shares = self.pair_counts.float() / self.pair_counts.sum()
+            metrics["adaptive_min_share"] = shares.min()
+            metrics["adaptive_max_share"] = shares.max()
+        return metrics
+
+    def metrics(self, env):
+        metrics = self._goal_metrics(env.success)
+        metrics["solver_limit"] = (env.overflow != 0).float().mean()
         layout = self.pair.order if self.pair else self.swap
         if self.pair or not self.direct:
             metrics["swap_fraction"] = layout.float().mean()
@@ -591,18 +634,6 @@ class Sort:
             if (self.chain_lengths >= 3).any():
                 three = self.chain_lengths[self.goal] >= 3
                 metrics["chain_stage2"] = ((self.max_stage >= 2) & three).sum()/three.sum().clamp_min(1)
-            rates = []
-            for i in self.allowed:
-                mask = self.goal == i
-                rate = (env.success & mask).sum()/mask.sum()
-                metrics[self.names[i]+"_success"] = rate
-                rates.append(rate)
-            if self.adaptive_sampling:
-                metrics["mean_goal_success"] = torch.stack(rates).mean()
-                shares = self.pair_counts.float() / self.pair_counts.sum()
-                metrics["adaptive_min_share"] = shares.min()
-                metrics["adaptive_max_share"] = shares.max()
-            metrics["solver_limit"] = (env.overflow != 0).float().mean()
             return metrics
         if self.pair:
             metrics["wrong_object"] = self.wrong_object.float().mean()
@@ -610,6 +641,8 @@ class Sort:
                 metrics["hold_success"] = (env.success & self.hold).sum()/self.hold.sum()
         floor_place = self.placement & ~self.drop_goals[self.active_atomic]
         for i, name in enumerate(SIDES[:len(self.trays)]):
+            if name in self.names:  # Direction already reports the requested side.
+                continue
             placement = (self.side == i) & floor_place
             if placement.any():
                 metrics[name+"_success"] = (env.success & placement).sum()/placement.sum()
@@ -621,23 +654,6 @@ class Sort:
                 swapped = (layout == 1) & floor_place
                 if swapped.any():
                     metrics["swapped_success"] = (env.success & swapped).sum()/swapped.sum()
-        rates = []
-        for i in self.allowed:
-            name = self.names[i]
-            mask = self.initial_goal == i
-            if mask.any():
-                rate = (env.success & mask).sum()/mask.sum()
-                metrics[name+"_success"] = rate
-                rates.append(rate)
-                if self.goals[i].relation in ("hold", "inside"):
-                    metrics[name+"_lift"] = (self.picked & mask).sum()/mask.sum()
-                elif self.goals[i].relation != "drop":
-                    metrics[name+"_touch"] = (self.initial_touched & mask).sum()/mask.sum()
-        if self.adaptive_sampling and rates:
-            metrics["mean_goal_success"] = torch.stack(rates).mean()
-            shares = self.pair_counts.float() / self.pair_counts.sum()
-            metrics["adaptive_min_share"] = shares.min()
-            metrics["adaptive_max_share"] = shares.max()
         if self.switch_prob > 0:
             metrics["switch_rate"] = self.switched.float().mean()
             if self.switched.any():
@@ -646,5 +662,4 @@ class Sort:
                 metrics["post_switch_success"] = (env.success & self.post_switched).sum()/self.post_switched.sum()
         if self.placement.any():
             metrics["wrong_tray"] = self.wrong.sum()/self.placement.sum()
-        metrics["solver_limit"] = (env.overflow != 0).float().mean()
         return metrics

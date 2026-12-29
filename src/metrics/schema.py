@@ -23,6 +23,7 @@ GROUPS = {
 KEYS = {key: group+"/"+key for group, keys in GROUPS.items() for key in keys}
 KEYS.update(short="train/success_short", curriculum_progress="curriculum/progress",
             curriculum_level="curriculum/level", peak_z="train/peak_z_mm")
+SORT_SUCCESS = "sort_success"
 
 
 def run_config(cfg):
@@ -93,7 +94,9 @@ def training_metrics(row, task):
     result = {}
     for key, value in row.items():
         name = KEYS.get(key)
-        if name is None:
+        if task == "sort" and key.startswith("task_success_"):
+            name = SORT_SUCCESS + "/" + key.removeprefix("task_success_")
+        elif name is None:
             name = task+"/"+(key.removeprefix("drawer_") if task == "drawer" else key)
         result[name] = value*1000 if key == "peak_z" else value
     return result

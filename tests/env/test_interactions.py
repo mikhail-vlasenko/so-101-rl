@@ -59,6 +59,29 @@ def test_isolation_and_mixed_starts(scene):
         assert all(scene.model.geom("floor").id in c.geom for c in data.contact)
 
 
+def test_task_success_pools_starts_across_objects_and_sides_before_handoffs(scene):
+    task = scene.sort
+    # Unequal sampling. Six sponge-left starts win, ten other placements miss.
+    requests = ["sponge_left"]*6 + ["sponge_right"]*2 + ["brick_left"]*4 + ["brick_right"]*4
+    requests += ["sponge_hold", "brick_hold", "drawer_open", "drawer_close", "switch_high", "switch_low"]*4
+    task.initial_goal = torch.tensor([task.names.index(name) for name in requests])
+    task.goal = task.initial_goal.clone()
+    task.goal[:6] = task.names.index("drawer_open")
+    task.switched[:6] = True
+    task.switch_prob = .25
+    task._sync_active(scene, task.goal, move_fixtures=False)
+    scene.overflow = torch.zeros(scene.n, dtype=torch.int)
+    scene.success = torch.tensor([name in ("sponge_left", "brick_hold", "switch_low")
+                                  for name in requests])
+    row = task.metrics(scene)
+    assert row["task_success_place"] == 6/16
+    assert row["task_success_hold"] == .5
+    assert row["task_success_drawer"] == 0
+    assert row["task_success_switch"] == .5 and row["switch_success"] == 1
+    assert row["sponge_left_success"] == 1 and row["left_success"] == 0
+    assert "task_success_drop" not in row and "task_success_touch" not in row
+
+
 def test_switch_and_drawer_require_contact_correct_endpoint_and_release(scene):
     task = scene.sort
     controls = task.controls
@@ -217,6 +240,8 @@ def test_sparse_chain_advances_stages_without_intermediate_reward_or_command_cha
             else:
                 assert (r1 == task.r.complete).all()
         assert env.success.all() and task.done.all()
+        row = task.metrics(env)
+        assert row["task_success_chain"] == 1 and "task_success_drawer" not in row
         assert task.physics_state().shape == (n, 18)
 
 
@@ -408,6 +433,11 @@ def test_tabletop_verified_bank_binding_masks_and_tap(tmp_path, monkeypatch):
         assert task.instructions.shape == (20, 10, 384)
         assert set(task.goal.tolist()) == set(task.allowed)
         assert task.atomic_index["eraser_right"] not in task.next_goal
+        env.success = task.tap.clone()
+        env.overflow = torch.zeros(n, dtype=torch.int)
+        row = task.metrics(env)
+        assert row["task_success_touch"] == 1 and row["task_success_place"] == 0
+        assert "eraser_right_success" not in row
         assert torch.equal(task.pair.sponge[:, 0] > .21, task.pair.order.bool())
         mjw.fwd_kinematics(m, d)
         for side, tray in enumerate(("teal_tray", "orange_tray")):
@@ -621,7 +651,9 @@ def test_loaded_drop_adds_object_agnostic_drop_tasks_without_carry_reward():
         env.ee[lp] = env.xyz[lp]
         reward = task.step(env, flags)
         assert (reward[lp] == 0).all()
+        env.success = lp & (task.side == 0)
         row = task.metrics(env)
+        assert row["task_success_drop"] == .5 and row["task_success_place"] == 0
         assert "drop_left_success" in row and "drop_right_success" in row
         assert "drop_left_touch" not in row
 
