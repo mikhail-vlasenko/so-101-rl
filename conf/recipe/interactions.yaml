@@ -7,10 +7,15 @@ lift:
     study: interactions
     object_x: 0.206  # clear the open drawer front with the mounted camera
     yaw_jitter: 0.22
-    # With curriculum.enabled, start with only relevant loose objects.
-    mix_start: 0.20
-    mix_end: 0.50
-    mix_gated: false  # gate each goal's distractor mix on rolling lift/success; mix_start..mix_end acts as fallback floor
+    # With curriculum.enabled, gate each goal's distractor mix on rolling
+    # lift (objects) or success (fixtures/drops); mix_start..mix_end is the
+    # late fallback floor so every goal still reaches full mixed scenes.
+    mix_start: 0.55
+    mix_end: 0.80
+  curriculum:
+    threshold: 0.65
+    window_updates: 5
+    ramp_updates: 30
   machine:
     center_x: 0.172
   drawer:

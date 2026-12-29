@@ -91,7 +91,6 @@ class Sort:
         # Evaluation always tests both layouts, including early checkpoints.
         self.layout_level = 0. if w.curriculum.enabled and not env.audit else 1.
         self.goal_mix_levels = None
-        self.mix_gated = bool(w.sort.get("mix_gated", False))
         self.r = w.sort.reward
         self.jitter = env.q.new_tensor(list(w.sort.xy_jitter))
         self.yaw = w.sort.yaw_jitter
@@ -143,8 +142,6 @@ class Sort:
             if not self.is_chain and not 0 <= w.sort.mix_start < w.sort.mix_end <= 1:
                 raise ValueError("Expected 0 <= mix_start < mix_end <= 1")
             self.controls = Controls(env, jaw)
-        if self.mix_gated and (self.controls is None or self.is_chain):
-            raise ValueError("mix_gated requires non-chain interactions controls")
         self.mix_gate_keys = [] if self.is_chain else [
             (self.names[i], self.names[i] + ("_lift" if self.goals[i].relation in ("hold", "inside") else "_success"))
             for i in self.allowed

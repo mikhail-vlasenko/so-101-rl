@@ -87,7 +87,7 @@ def train(out, cfg):
     curriculum = Curriculum(w) if w.curriculum.enabled else None
     goal_curriculum = (
         GoalCurriculum(w, env.sort.mix_gate_keys)
-        if curriculum and env.sort and env.sort.controls and env.sort.mix_gated else None
+        if curriculum and env.sort and env.sort.controls and not env.sort.is_chain else None
     )
     if env.sort:
         # Match scene and exploration draws across network widths.
@@ -114,16 +114,13 @@ def train(out, cfg):
                 next_level = curriculum.level(next_iteration)
                 next_progress = next_level
                 if env.sort:
-                    if env.sort.controls:
+                    if goal_curriculum is not None:
                         start_mix, end_mix = w.sort.mix_start, w.sort.mix_end
                         fallback = min(1., max(0., (fraction-start_mix)/(end_mix-start_mix)))
-                        if goal_curriculum is not None:
-                            per_goal = goal_curriculum.levels(next_iteration, fallback=fallback)
-                            env.sort.goal_mix_levels = env.q.new_tensor(per_goal)
-                            next_level = sum(per_goal) / len(per_goal)
-                            next_progress = min(per_goal)
-                        else:
-                            next_level = next_progress = fallback
+                        per_goal = goal_curriculum.levels(next_iteration, fallback=fallback)
+                        env.sort.goal_mix_levels = env.q.new_tensor(per_goal)
+                        next_level = sum(per_goal) / len(per_goal)
+                        next_progress = min(per_goal)
                     env.sort.layout_level = next_level
                 elif next_level != env.randomization:
                     apply_level(env, w, next_level)
