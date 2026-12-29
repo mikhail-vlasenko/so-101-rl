@@ -121,6 +121,7 @@ def run_worker(
     *,
     gpu: str,
     session: str | None = None,
+    reuse_session: bool = False,
     idle_minutes: float = 5.0,
     retry_wait: float = 60.0,
     alloc_timeout: float = 3000.0,
@@ -147,9 +148,12 @@ def run_worker(
     prev_sigterm = signal.signal(signal.SIGTERM, _handle_sigterm)
     try:
         try:
-            allocate_session(
-                session_name, gpu, retry_wait=retry_wait, alloc_timeout=alloc_timeout
-            )
+            if reuse_session:
+                print(f"[colab-queue] Reusing existing session '{session_name}'...", flush=True)
+            else:
+                allocate_session(
+                    session_name, gpu, retry_wait=retry_wait, alloc_timeout=alloc_timeout
+                )
             created = True
         except BaseException:
             # Return the unclaimed job to pending/ if allocation itself failed.
@@ -274,6 +278,11 @@ def parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
     run.add_argument("--gpu", default="L4", choices=SUPPORTED_GPUS)
     run.add_argument("--session", default=None)
     run.add_argument(
+        "--reuse-session",
+        action="store_true",
+        help="Attach to an already-running Colab session instead of allocating a new one.",
+    )
+    run.add_argument(
         "--idle-minutes",
         type=float,
         default=5.0,
@@ -320,6 +329,7 @@ def main(argv: list[str] | None = None) -> None:
             root,
             gpu=args.gpu,
             session=args.session,
+            reuse_session=args.reuse_session,
             idle_minutes=args.idle_minutes,
             retry_wait=args.retry_wait,
             alloc_timeout=args.alloc_timeout,
