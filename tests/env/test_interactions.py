@@ -668,37 +668,40 @@ def test_loaded_drop_adds_object_agnostic_drop_tasks_without_carry_reward():
         assert (q_drop[:, 5] < 0).all()
 
 
-def test_sort_set_down_rewards_lowering_over_requested_tray_only(scene):
+def test_sort_carry_3d_rewards_approaching_and_lowering_into_requested_tray(scene):
     from src.sim.geometry import FOREIGN_CONTACT, TRAY_CONTACT
 
     task = scene.sort
-    task.c.reward.set_down = 2.0
     flags, _ = prepare(scene)
     task.reset(scene)
     task.instruct(scene, torch.full_like(task.goal, task.atomic_index["sponge_left"]))
 
-    # Wrong tray (side=1, y < 0) and non-carried floor push earn no lowering credit.
+    # Start gripped over the requested tray at high z (world 0), wrong tray (world 1),
+    # and pushed on the floor (world 2, never carried).
     scene.xyz[:, 0] = task.c.center_x
     scene.xyz[:, 1] = task.c.pitch
-    scene.xyz[1, 1] = -task.c.pitch  # wrong tray
+    scene.xyz[1, 1] = -task.c.pitch  # wrong tray: d3 >= 2 * pitch -> 0 carry
     scene.xyz[:, 2] = 0.14
     scene.ee.copy_(scene.xyz)
-    scene.grasp.fill_(True)
-    scene.free.fill_(True)
-    scene.touch.fill_(True)
-    scene.grasp[2] = False  # pushed, never carried
+    scene.grasp = torch.ones_like(scene.success)
+    scene.free = torch.ones_like(scene.success)
+    scene.touch = torch.ones_like(scene.success)
+    scene.grasp[2] = False
     scene.free[2] = False
-    r_carry = task.step(scene, flags)
-    assert (r_carry[0] > 0) and task.carried[0] and not task.carried[2]
+    r_high = task.step(scene, flags)
+    assert r_high[0] > r_high[1] and task.carried[0] and not task.carried[2]
 
-    # Lowering while carried over the requested tray pays strictly positive gain;
-    # wrong tray (world 1) and uncarried push (world 2) earn zero lowering credit.
+    # Hovering higher over the tray earns zero extra reward; lowering toward tray_z pays smoothly.
+    scene.xyz[:, 2] = 0.20
+    scene.ee.copy_(scene.xyz)
+    assert (task.step(scene, flags) == 0).all()
+
     scene.xyz[:, 2] = 0.06
     scene.ee.copy_(scene.xyz)
     r_low = task.step(scene, flags)
     assert r_low[0] > 0 and r_low[1] == 0 and r_low[2] == 0
 
-    # Reaching the tray floor while still supported (jaws touching) pays more lowering credit.
+    # Reaching the tray floor while still supported (jaws touching) pays remaining 3D carry credit.
     tray_z = task.c.base_height + scene.half[:, 2]
     scene.xyz[:, 2] = tray_z
     scene.ee.copy_(scene.xyz)
@@ -724,7 +727,7 @@ def test_sort_set_down_rewards_lowering_over_requested_tray_only(scene):
     flags.fill_(TRAY_CONTACT)
     assert task.step(scene, flags)[0] == 0
 
-    # Mid-air free-fall (not gripped, not supported) earns zero lowering credit.
+    # Mid-air free-fall (not gripped, not supported) earns zero carry credit.
     task.reset(scene)
     task.instruct(scene, torch.full_like(task.goal, task.atomic_index["sponge_left"]))
     scene.xyz[:, 0] = task.c.center_x
@@ -740,12 +743,6 @@ def test_sort_set_down_rewards_lowering_over_requested_tray_only(scene):
     scene.free.zero_()
     scene.xyz[:, 2] = 0.05
     assert (task.step(scene, flags) == 0).all()
-
-    # Negative set_down is rejected explicitly.
-    task.c.reward.set_down = -0.1
-    with pytest.raises(ValueError, match="set_down"):
-        Sort(scene, np.full(scene.model.ngeom, -1, np.int32), TRAY, TRAY_WALL)
-    task.c.reward.set_down = 0.0
 
 
 def test_per_goal_mix_curriculum_gates_fixtures_on_success_and_objects_on_lift(scene):
