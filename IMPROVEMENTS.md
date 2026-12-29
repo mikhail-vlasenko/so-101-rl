@@ -105,6 +105,59 @@ Each bullet records baseline → outcome, key caveats, and evidence links.
 
 ## Multi-task Workbench
 
+- **2026-12-29 · Stage 1 `interactions_dense`: `scenemix` + low-weight per-goal RND (`0.01`) + fast PPO (`lr=5e-4, epochs=4`).**
+  On 10 everyday-phrasing tabletop tasks (`bge_small`, 2-layer GRU + `SpatialQueries`,
+  L4, seed 241, `eval_seed=918731`), combining distractor mixing (`curriculum.enabled=true`)
+  with `curiosity.weight=0.01` (down from `0.04`, which competed with dense lift
+  shaping) and `lr=5e-4 → 1e-4, epochs=4` lifted 24M held-out eval from
+  **43.8% (2,101/4,800) → 57.7% (2,768/4,800)** and at 40M reached **59.04%
+  (2,834/4,800 — 98.4% of the 60% non-placement ceiling)** with `0.08%` wrong
+  object, `95.2%/96.9%` sponge/brick holds (near/far symmetric, solving the
+  historical `far_sponge` gap), and `95–98%` right-object lifts on placement
+  tasks. `SpatialQueries` beat a wider late-concat CNN (`ch=64, vis=256`:
+  `36.4%`, 20% slower, `4.7%` wrong object), and 2-layer GRU beat 1-layer
+  (`38.7%`, `0%` objects). Floor-start placements remained `~0%` at `set_down=0`.
+  Evidence:
+  [mt-atoms-dense](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-mt-atoms-24m-s241) →
+  [mt-scenemix-rnd01](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-mt-scenemix-rnd01-24m-s241) →
+  [mt-fastppo-rnd01](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-mt-fastppo-rnd01-24m-s241) →
+  [mt-champ-40m](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-mt-champ-40m-s241);
+  ablations [mt-rich-concat](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-mt-rich-concat-24m-s241),
+  [mt-1layer](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-mt-1layer-24m-s241).
+- **2026-12-29 · Large-rollout / large-batch PPO (`worlds=960, batch=9600`) on `size=32` + flatter LR (`5e-4 → 2e-4`).**
+  On 12-task `interactions_dense` (`loaded_drop=true`, 24M steps, L4, seed 241),
+  scaling `worlds=480, batch=4800, lr=5e-4` → **`worlds=960, batch=9600, lr=7e-4 → 1.4e-4`**
+  cut wall time **32%** vs `size=64, w480` (**42.6 min**, `71.4 ep/s` vs `62.6 min`,
+  `48.4 ep/s`) and raised held-out eval from **49.81% (`s32 w480`) / 55.66% (`s64 w480`) → 62.88%
+  (7,244/11,520, 94.3% of the 66.7% non-placement ceiling)** with `0.29%` wrong
+  object, `89.0%/87.7%` holds, `88–90%` placement lifts, and `100%/94.7%`
+  `drop_left/right`. Pushing further to `w1440, b14400, lr=1e-3` was faster
+  (`38.3 min`) but regressed (`58.59%`, `1.74%` wrong object), and `w1920` OOM'd
+  on L4 (22.5 GiB). With `set_down=2.0`, a flatter **`lr=5e-4 → 2e-4`** schedule
+  eliminated a `1.17` KL spike (`peakKL=0.054`), halved `wrong_object`
+  (`0.98% → 0.49%`), and lifted placement lifts `+10–20 pts` (`60–68%` vs `48–54%`).
+  Caveat: at `w480`, `size=32` still trailed `size=64 area2` (`-5.9 pts`, `4.4×`
+  wrong object), so `64 → area2` should be restored when adding visual DR.
+  Evidence:
+  [mt-loaded-drop](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-mt-loaded-drop-24m-s241),
+  [mt-loaded-drop-s32](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-mt-loaded-drop-s32-24m-s241) →
+  [mt-w960-b9600-lr70](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-mt-w960-b9600-24m-s241),
+  [mt-w960-b9600-setdown2](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-mt-w960-b9600-sd2-24m-s241),
+  [mt-w960-b9600-lr50-20-sd2](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-mt-w960-b9600-lr50-20-sd2-24m-s241).
+- **2026-12-29 · Placement failure diagnosis: separate `drop` tasks and 3D `carry` do not replace 2D `carry` + lowering/release shaping.**
+  200-vs-400 tick GPU diagnostics (`n=960`/goal) proved horizon (`200` ticks) is
+  not the bottleneck: `mt-w960-b9600-lr70` (2D XY `carry`, `set_down=0`) carries
+  `71–88%` to dead-center (`0.5–1.2 cm` XY) by ticks `70–94`, leaving `110+` ticks
+  while hovering at `12–19 cm` (`0%` release even at `400` ticks), whereas
+  separate `drop_left/right` prompts solve in `23` ticks (`95–100%`) without
+  transferring to floor-start `"put X in the Y tray"` prompts. Adding `set_down=2.0`
+  produced the first real held-out floor placements (`brick_left 6.5%` / `9.0%` at
+  `400t`, `brick_right 2.9%` with `minZ=8.9 cm`, `supp 9% → rel 4%`), while
+  replacing 2D `carry` with a `2*pitch`-scaled 3D `carry` pulled `minZ` down
+  (`4.3–10.1 cm`) at the cost of breaking XY carrying (`carry 0–36%`, `minXY 4.8–12.1 cm`,
+  `0.1%` floor placements despite `59.02%` overall / `65–71%` lifts).
+  Evidence:
+  [mt-w960-b9600-carry3d-mixgate](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-mt-w960-b9600-lr50-20-carry3d-mixgate-24m-s241).
 - **2026-12-24 · 10-command Workbench on single-CNN 2-layer GRU + segmentation.**
   Adding mask supervision to the 2-layer curriculum raised 60 min A100 success
   **3,139 → 4,035/4,800** and all-10 paired starts **0 → 209/480** while
