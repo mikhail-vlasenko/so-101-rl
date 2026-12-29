@@ -634,3 +634,83 @@ def test_loaded_drop_adds_object_agnostic_drop_tasks_without_carry_reward():
         audit_task.instruct(env, torch.full_like(audit_task.goal, audit_task.atomic_index["drop_left"]))
         q_drop, _ = audit_task.apply_loaded(env, base_q, base_raw, force=True)
         assert (q_drop[:, 5] < 0).all()
+
+
+def test_sort_set_down_rewards_lowering_over_requested_tray_only(scene):
+    from src.sim.geometry import FOREIGN_CONTACT, TRAY_CONTACT
+
+    task = scene.sort
+    task.c.reward.set_down = 2.0
+    flags, _ = prepare(scene)
+    task.reset(scene)
+    task.instruct(scene, torch.full_like(task.goal, task.atomic_index["sponge_left"]))
+
+    # Wrong tray (side=1, y < 0) and non-carried floor push earn no lowering credit.
+    scene.xyz[:, 0] = task.c.center_x
+    scene.xyz[:, 1] = task.c.pitch
+    scene.xyz[1, 1] = -task.c.pitch  # wrong tray
+    scene.xyz[:, 2] = 0.14
+    scene.ee.copy_(scene.xyz)
+    scene.grasp.fill_(True)
+    scene.free.fill_(True)
+    scene.touch.fill_(True)
+    scene.grasp[2] = False  # pushed, never carried
+    scene.free[2] = False
+    r_carry = task.step(scene, flags)
+    assert (r_carry[0] > 0) and task.carried[0] and not task.carried[2]
+
+    # Lowering while carried over the requested tray pays strictly positive gain;
+    # wrong tray (world 1) and uncarried push (world 2) earn zero lowering credit.
+    scene.xyz[:, 2] = 0.06
+    scene.ee.copy_(scene.xyz)
+    r_low = task.step(scene, flags)
+    assert r_low[0] > 0 and r_low[1] == 0 and r_low[2] == 0
+
+    # Reaching the tray floor while still supported (jaws touching) pays more lowering credit.
+    tray_z = task.c.base_height + scene.half[:, 2]
+    scene.xyz[:, 2] = tray_z
+    scene.ee.copy_(scene.xyz)
+    scene.free.zero_()
+    flags.fill_(TRAY_CONTACT | FOREIGN_CONTACT)
+    r_touch_base = task.step(scene, flags)
+    assert task.supported[0] and not task.released[0]
+    assert r_touch_base[0] > 0 and r_touch_base[1] == 0 and r_touch_base[2] == 0
+
+    # Clean release (no jaw contact) pays r.release, and withdrawal pays withdraw credit.
+    scene.grasp.zero_()
+    flags.fill_(TRAY_CONTACT)
+    r_release = task.step(scene, flags)
+    assert task.released[0] and r_release[0] == pytest.approx(task.r.release, abs=1e-5)
+
+    scene.ee[:, 2] += task.c.withdraw
+    r_withdraw = task.step(scene, flags)
+    assert r_withdraw[0] == pytest.approx(1.0, abs=1e-5)
+
+    # Re-grasping or hovering again cannot farm any additional shaping.
+    flags.fill_(TRAY_CONTACT | FOREIGN_CONTACT)
+    assert task.step(scene, flags)[0] == 0
+    flags.fill_(TRAY_CONTACT)
+    assert task.step(scene, flags)[0] == 0
+
+    # Mid-air free-fall (not gripped, not supported) earns zero lowering credit.
+    task.reset(scene)
+    task.instruct(scene, torch.full_like(task.goal, task.atomic_index["sponge_left"]))
+    scene.xyz[:, 0] = task.c.center_x
+    scene.xyz[:, 1] = task.c.pitch
+    scene.xyz[:, 2] = 0.14
+    scene.ee.copy_(scene.xyz)
+    scene.grasp.fill_(True)
+    scene.free.fill_(True)
+    scene.touch.fill_(True)
+    flags.zero_()
+    task.step(scene, flags)
+    scene.grasp.zero_()
+    scene.free.zero_()
+    scene.xyz[:, 2] = 0.05
+    assert (task.step(scene, flags) == 0).all()
+
+    # Negative set_down is rejected explicitly.
+    task.c.reward.set_down = -0.1
+    with pytest.raises(ValueError, match="set_down"):
+        Sort(scene, np.full(scene.model.ngeom, -1, np.int32), TRAY, TRAY_WALL)
+    task.c.reward.set_down = 0.0

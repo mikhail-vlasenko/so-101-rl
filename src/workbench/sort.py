@@ -67,6 +67,8 @@ class Sort:
     def __init__(self, env, jaw, base_tag, wall_tag):
         w = env.w
         self.c = c = w.machine
+        if c.reward.set_down < 0:
+            raise ValueError("set_down reward must be nonnegative")
         self.direct = "study" in w.sort
         if self.direct and not uses_pair(w) and w.curriculum.enabled:
             raise ValueError("Identical trays have no layout curriculum")
@@ -316,10 +318,19 @@ class Sort:
     def _pre_setdown(self):
         return self.c.reward.reach + self.r.touch + self.r.grasp + self.r.lift + self.c.reward.carry
 
+    def _low_progress(self, z, half_z):
+        tray_z = self.c.base_height + half_z
+        return self.c.lift_height / (self.c.lift_height + (z - tray_z).clamp_min(0))
+
     def apply_loaded(self, env, q, raw, *, force=False):
         if self.loaded_bank is None or (env.audit and not force):
             return q, raw
-        return self.loaded_bank.apply(env, self, q, raw)
+        q, raw = self.loaded_bank.apply(env, self, q, raw)
+        if self.c.reward.set_down and self.loaded_place.any():
+            low = self._low_progress(env.xyz[:, 2], env.half[:, 2])
+            credit = self._pre_setdown() + self.c.reward.set_down * low
+            self.best = torch.where(self.loaded_place, torch.maximum(self.best, credit), self.best)
+        return q, raw
 
     def _sync_active(self, env, active, *, move_fixtures, reset_mask=None):
         if self.pair:
@@ -460,7 +471,7 @@ class Sort:
         self.carried &= self.carry_side == actual_side
         self.carry_side = actual_side
         half = footprint(env.sponge[:, 3:], env.half)
-        self.carried, _, self.supported, self.released = placement(
+        self.carried, over, self.supported, self.released = placement(
             offset, half, -self.bounds, self.bounds, rim=c.rim, carried=self.carried,
             carrying=grip & (z >= c.base_height+c.rim+env.half[:, 2]),
             on_base=(flags[-1] & TRAY_CONTACT) != 0,
@@ -516,7 +527,16 @@ class Sort:
         progress = reach + r.touch*env.touch + r.grasp*env.grasp + r.lift*grip*height
         progress += c.reward.carry*grip*self.placement*carry
         landed = self.released & correct & self.placement
-        set_down = (c.reward.reach+r.touch+r.grasp+r.lift+c.reward.carry+r.release
+        if c.reward.set_down:
+            # Preserve earned lift credit while lowering a carried object into
+            # the requested tray; running-max prevents farming repeated descent.
+            low = self._low_progress(z, env.half[:, 2])
+            depositing = over & correct & self.placement & (grip | self.supported)
+            lowering = (c.reward.reach + r.touch + r.grasp + r.lift
+                        + c.reward.carry*carry + c.reward.set_down*low)
+            progress = torch.where(depositing, lowering, progress)
+        set_down = (c.reward.reach+r.touch+r.grasp+r.lift+c.reward.carry
+                    + c.reward.set_down + r.release
                     + (distance/c.withdraw).clamp_max(1))
         progress = torch.where(landed, set_down, progress)
         progress = torch.where(self.tap, reach+r.touch*self.tapped, progress)
