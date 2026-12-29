@@ -556,3 +556,61 @@ def test_adaptive_sampling_rejects_invalid_settings(scene):
         scene.w = cfg.lift
         with pytest.raises(ValueError, match="adaptive_min_share"):
             Sort(scene, np.full(scene.model.ngeom, -1, np.int32), TRAY, TRAY_WALL)
+
+
+def test_loaded_place_starts_gripped_over_tray_without_carry_reward_and_skips_audit():
+    from src.control.servo_target import ServoTargetLimiter
+
+    cfg = config(["recipe=interactions", "lift.worlds=40", "lift.sort.loaded_place_prob=1.0"])
+    w, n = cfg.lift, cfg.lift.worlds
+    model = lift_scene(w).compile()
+    joints = torch.tensor([int(model.jnt_qposadr[model.actuator_trnid[j, 0]]) for j in range(model.nu)])
+    with wp.ScopedDevice("cpu"):
+        m = mjw.put_model(model, batch_sizes={"geom_rgba": n, "geom_size": n})
+        q = torch.tensor(model.qpos0, dtype=torch.float32).repeat(n, 1)
+        obj = model.geom("cube_geom").id
+        start = int(model.joint("cube_joint").qposadr[0])
+        rendered = [0]
+        env = SimpleNamespace(
+            w=w, n=n, q=q, v=torch.zeros(n, model.nv), obj=obj, joints=joints,
+            ee_id=model.site("gripperframe").id,
+            drive=SimpleNamespace(limiter=ServoTargetLimiter(model, cfg.lift_env.action_scale)),
+            half=wp.to_torch(m.geom_size)[:, obj], model=model, m=m,
+            height=cfg.lift_env.target_height, audit=False, ee=torch.zeros(n, 3),
+            sponge=q[:, start:start+7], targets=wp.full(n, obj, dtype=int),
+            overflow=torch.zeros(n, dtype=torch.int),
+            render=lambda: rendered.__setitem__(0, rendered[0] + 1),
+        )
+        task = Sort(env, np.full(model.ngeom, -1, np.int32), TRAY, TRAY_WALL)
+        task.reset(env)
+        assert task.loaded_bank is not None
+        assert torch.equal(task.loaded_place, task.placement)
+        assert task.carried[task.loaded_place].all()
+        base_q = torch.zeros(n, model.nu)
+        base_raw = torch.zeros(n, model.nu)
+        q_out, raw_out = task.apply_loaded(env, base_q, base_raw)
+        assert rendered[0] == 1
+        # Loaded worlds get closed gripper targets and objects suspended over their target tray.
+        lp = task.loaded_place
+        assert (q_out[lp, 5] < 0).all()
+        assert (q_out[~lp] == 0).all()
+        assert (raw_out[lp] != 0).any()
+        assert (env.xyz[lp, 2] > task.c.base_height + task.c.rim + 0.02).all()
+        assert ((env.xyz[lp, 1] < 0) == task.side[lp]).all()
+        # Stepping while hovering gripped over the tray yields zero reach/grasp/lift/carry reward.
+        flags, _ = prepare(env)
+        env.grasp = lp.clone()
+        env.free = lp.clone()
+        env.touch = lp.clone()
+        env.ee[lp] = env.xyz[lp]
+        reward = task.step(env, flags)
+        assert (reward[lp] == 0).all()
+        row = task.metrics(env)
+        assert "loaded_place_success" in row and row["loaded_place_success"].item() == 0.0
+
+        # Audit mode never builds or applies loaded starts.
+        env.audit = True
+        audit_task = Sort(env, np.full(model.ngeom, -1, np.int32), TRAY, TRAY_WALL)
+        audit_task.reset(env)
+        assert audit_task.loaded_bank is None
+        assert not audit_task.loaded_place.any()

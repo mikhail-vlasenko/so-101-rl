@@ -118,6 +118,12 @@ class Sort:
         self.adaptive_window = int(w.sort.get("adaptive_window", 10))
         if not 0.0 < self.adaptive_min_share <= 1.0 or self.adaptive_window < 1:
             raise ValueError("adaptive_min_share must lie in (0, 1] and adaptive_window >= 1")
+        self.loaded_place_prob = float(w.sort.get("loaded_place_prob", 0.0))
+        if not 0.0 <= self.loaded_place_prob <= 1.0:
+            raise ValueError("loaded_place_prob must lie in [0, 1]")
+        if self.loaded_place_prob > 0 and self.is_chain:
+            raise ValueError("loaded_place_prob is only supported on atomic placement studies")
+        self.loaded_bank = None
         if self.adaptive_sampling:
             self.adaptive_history = torch.zeros(
                 (len(self.allowed), self.adaptive_window), device=env.q.device)
@@ -164,6 +170,12 @@ class Sort:
         self.touch_goals = torch.tensor([g.relation == "touch" for g in self.atomic_goals], device=env.q.device)
         self.atomic_names = [g.subject+"_"+(g.destination or g.relation) for g in self.atomic_goals]
         self.atomic_index = {name: i for i, name in enumerate(self.atomic_names)}
+        if self.loaded_place_prob > 0 and not env.audit:
+            if self.pair and self.pair.expanded:
+                raise ValueError("loaded_place_prob requires fixed tray positions")
+            import numpy as np
+            from src.workbench.loaded import LoadedBank
+            self.loaded_bank = LoadedBank(env, self, np.random.default_rng(w.seed + 70_000))
 
     def place_object(self, body, size):
         body[:, :2] = self.origin + torch.empty_like(body[:, :2]).uniform_(-1, 1)*self.jitter
@@ -301,6 +313,20 @@ class Sort:
         self.tapped = torch.zeros_like(self.carried)
         self.initial_touched = torch.zeros_like(self.carried)
         self.carry_side = torch.zeros_like(self.swap)
+        self.loaded_place = torch.zeros_like(self.carried)
+        if self.loaded_bank is not None and not env.audit:
+            eligible = self.placement & ~self.switch_pending
+            self.loaded_place = eligible & (torch.rand(env.n, device=env.q.device) < self.loaded_place_prob)
+            # Pre-credit reach through carry so loaded starts only earn set-down and completion.
+            pre_setdown = self.c.reward.reach + self.r.touch + self.r.grasp + self.r.lift + self.c.reward.carry
+            self.best = torch.where(self.loaded_place, self.best.new_full((), pre_setdown), self.best)
+            self.carried = self.carried | self.loaded_place
+            self.carry_side = torch.where(self.loaded_place, self.side, self.carry_side)
+
+    def apply_loaded(self, env, q, raw):
+        if self.loaded_bank is None or env.audit:
+            return q, raw
+        return self.loaded_bank.apply(env, self, q, raw)
 
     def _sync_active(self, env, active, *, move_fixtures, reset_mask=None):
         if self.pair:
@@ -586,6 +612,8 @@ class Sort:
                 metrics["switch_success"] = (env.success & self.switched).sum()/self.switched.sum()
             if self.post_switched.any():
                 metrics["post_switch_success"] = (env.success & self.post_switched).sum()/self.post_switched.sum()
+        if self.loaded_place.any():
+            metrics["loaded_place_success"] = (env.success & self.loaded_place).sum()/self.loaded_place.sum()
         if self.placement.any():
             metrics["wrong_tray"] = self.wrong.sum()/self.placement.sum()
         metrics["solver_limit"] = (env.overflow != 0).float().mean()

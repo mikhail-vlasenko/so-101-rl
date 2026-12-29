@@ -268,6 +268,8 @@ class LiftEnv:
         if self.sort:
             self.sort.reset(self)
         q, raw = self.workspace.place(self)
+        if self.sort:
+            q, raw = self.sort.apply_loaded(self, q, raw)
         wp.to_torch(self.d.act).copy_(q)
         wp.to_torch(self.d.ctrl).copy_(q)
         self.drive.reset(q, raw)
