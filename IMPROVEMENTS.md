@@ -105,6 +105,28 @@ Each bullet records baseline → outcome, key caveats, and evidence links.
 
 ## Multi-task Workbench
 
+- **2026-12-30 · Relaxed placement/fixture completion + delta-distance 3D carry + workspace-wide `drop` starts solves all 12 tasks (`94.75%` held-out).**
+  Dropping the `carried` memory flag and `7.5 cm` withdrawal gates from `Sort`
+  placement/fixture completion (`settle_ticks: 6 → 3`, `hold` unchanged),
+  randomizing `drop_left/drop_right` starts across the full tabletop workspace,
+  and rewarding non-exploitable per-cm 3D distance reduction from `start_dist`
+  (`carry / pitch`, running-max gated) raised 24M held-out 12-task eval
+  (`interactions_dense`, `w960, b9600, lr=5e-4 → 2e-4, s32, seed=241, eval_seed=918731`,
+  `48.7 min` on L4) from **62.88% (7,244/11,520, `0.03%–1.69%` floor placement)
+  → 94.75% (10,915/11,520)**, with **96.80% mean floor-start placement**
+  (`sponge_left 94.9%`, `sponge_right 97.4%`, `brick_left 95.4%`, `brick_right 99.5%`,
+  `all_placements 88.13%`, `all_goals 53.65%`), `95.4%/93.8%` holds,
+  `100.0%/84.0%` drawer, `94.0%/94.8%` switch, `90.0%/97.9%` drops, `0.36%`
+  wrong object, `0.07%` wrong tray, and `5.67%` `solver_limit`. Interestingly,
+  the policy lifted into the left tray (`89–92%` lift) and slid/pushed over the
+  rim into the right tray (`2–6%` lift, `97–99.5%` SR). Caveats: single seed,
+  `size=32`, no visual/dynamics DR yet, and `GoalCurriculum` still gates
+  placement goals on `_lift` rather than `_success` (so pushing-based goals
+  waited for the `mix_start=0.55` fallback floor).
+  Evidence:
+  [mt-w960-b9600-delta3d-relaxed](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-mt-w960-b9600-delta3d-relaxed-24m-s241) vs.
+  [mt-w960-b9600-lr70](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-mt-w960-b9600-24m-s241),
+  [mt-w960-b9600-carry3d-mixgate](https://forge.coreweave.com/wandb/mvlasenko/robot-arm/runs/wrist-colab-l4-mt-w960-b9600-lr50-20-carry3d-mixgate-24m-s241).
 - **2026-12-29 · Stage 1 `interactions_dense`: `scenemix` + low-weight per-goal RND (`0.01`) + fast PPO (`lr=5e-4, epochs=4`).**
   On 10 everyday-phrasing tabletop tasks (`bge_small`, 2-layer GRU + `SpatialQueries`,
   L4, seed 241, `eval_seed=918731`), combining distractor mixing (`curriculum.enabled=true`)
