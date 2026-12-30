@@ -692,6 +692,14 @@ def test_sort_carry_3d_rewards_approaching_and_lowering_into_requested_tray(scen
     r_low = task.step(scene, flags)
     assert r_low[0] > 0 and r_low[1] == 0 and r_low[2] == 0
 
+    # Moving away and returning to the same height cannot farm reward (running max).
+    scene.xyz[:, 2] = 0.14
+    scene.ee.copy_(scene.xyz)
+    assert (task.step(scene, flags) == 0).all()
+    scene.xyz[:, 2] = 0.06
+    scene.ee.copy_(scene.xyz)
+    assert (task.step(scene, flags) == 0).all()
+
     # Reaching the tray floor while still supported (jaws touching) pays remaining 3D carry credit.
     tray_z = task.c.base_height + scene.half[:, 2]
     scene.xyz[:, 2] = tray_z

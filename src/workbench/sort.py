@@ -331,23 +331,23 @@ class Sort:
         self.loaded_place = torch.zeros_like(self.supported)
         self.instruct(env, goal)
 
-    def _carry_3d(self, env):
+    def _target_dist(self, env):
         tray_z = self.c.base_height + env.half[:, 2]
         dx = env.xyz[:, 0] - self.target_x
         dy = env.xyz[:, 1] - self.target_y
         dz = env.xyz[:, 2] - tray_z
-        return (1. - torch.sqrt(dx*dx + dy*dy + dz*dz) / (2. * self.c.pitch)).clamp(0., 1.)
+        return torch.sqrt(dx*dx + dy*dy + dz*dz)
 
-    def _pre_setdown(self, env):
-        return (self.c.reward.reach + self.r.touch + self.r.grasp + self.r.lift
-                + self.c.reward.carry * self._carry_3d(env))
+    def _pre_setdown(self):
+        return self.c.reward.reach + self.r.touch + self.r.grasp + self.r.lift
 
     def apply_loaded(self, env, q, raw, *, force=False):
         if self.loaded_bank is None or (env.audit and not force):
             return q, raw
         q, raw = self.loaded_bank.apply(env, self, q, raw)
         if self.loaded_place.any():
-            self.best = torch.where(self.loaded_place, self._pre_setdown(env), self.best)
+            self.start_dist = torch.where(self.loaded_place, self._target_dist(env), self.start_dist)
+            self.best = torch.where(self.loaded_place, self.best.new_full((), self._pre_setdown()), self.best)
         return q, raw
 
     def _sync_active(self, env, active, *, move_fixtures, reset_mask=None):
@@ -376,6 +376,11 @@ class Sort:
         center = self.centers.gather(1, self.side[:, None, None].expand(-1, 1, 2))[:, 0]
         self.target_y = torch.where(self.placement, center[:, 1], 0.)
         self.target_x = center[:, 0]
+        dist = self._target_dist(env)
+        if reset_mask is None:
+            self.start_dist = dist
+        else:
+            self.start_dist = torch.where(reset_mask, dist, self.start_dist)
 
     def _command(self, goal):
         if self.instructions.size(1) == 1:
@@ -422,7 +427,7 @@ class Sort:
             if is_drop.any():
                 # Pre-credit progress at the initial pose so drop tasks only earn
                 # moving closer to the tray floor, release and settle.
-                self.best = torch.where(is_drop, self._pre_setdown(env), self.best)
+                self.best = torch.where(is_drop, self.best.new_full((), self._pre_setdown()), self.best)
 
     def done_target(self, env):
         """Causal completion supervision target for the currently active task."""
@@ -538,14 +543,15 @@ class Sort:
 
         reach = c.reward.reach*torch.exp(-(distance/c.reward.reach_width).square())
         height = ((z-env.base_z)/(env.height-env.base_z)).clamp(0, 1)
-        carry = self._carry_3d(env)
+        carry_rate = c.reward.carry / c.pitch
+        closer = (self.start_dist - self._target_dist(env)).clamp_min(0)
         progress = reach + r.touch*env.touch + r.grasp*env.grasp + r.lift*grip*height
-        progress += c.reward.carry*grip*self.placement*carry
+        progress += carry_rate*grip*self.placement*closer
         depositing = self.placement & centered & correct & (grip | self.supported)
-        lowering = c.reward.reach + r.touch + r.grasp + r.lift + c.reward.carry*carry
+        lowering = c.reward.reach + r.touch + r.grasp + r.lift + carry_rate*closer
         progress = torch.where(depositing, lowering, progress)
         landed = self.released & correct & self.placement
-        set_down = c.reward.reach+r.touch+r.grasp+r.lift+c.reward.carry+r.release
+        set_down = c.reward.reach+r.touch+r.grasp+r.lift+carry_rate*self.start_dist+r.release
         progress = torch.where(landed, set_down, progress)
         progress = torch.where(self.tap, reach+r.touch*self.tapped, progress)
         if self.controls:
@@ -581,7 +587,7 @@ class Sort:
             self.best = self.best.masked_fill(do_switch, 0.)
             if self.loaded_drop:
                 to_drop = do_switch & self.drop_goals[self.goal]
-                self.best = torch.where(to_drop, self._pre_setdown(env), self.best)
+                self.best = torch.where(to_drop, self.best.new_full((), self._pre_setdown()), self.best)
             self.rest = self.rest.masked_fill(do_switch, 0)
             env.streak = env.streak.masked_fill(do_switch, 0)
             self.supported = self.supported & ~do_switch
