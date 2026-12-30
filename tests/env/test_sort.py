@@ -51,7 +51,7 @@ def test_sort_swaps_colors_and_instructions_independently():
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires Warp on CUDA")
-def test_sort_requires_carry_and_stable_release_in_requested_color():
+def test_sort_accepts_stationary_release_in_requested_color():
     from src.sim.env import LiftEnv
     from src.sim.geometry import SUPPORT_CONTACT, TRAY_CONTACT
 
@@ -61,17 +61,11 @@ def test_sort_requires_carry_and_stable_release_in_requested_color():
     task.instruct(env, torch.ones_like(task.goal))  # teal, on either side
     env.xyz[:, 0] = task.c.center_x
     env.xyz[:, 1] = task.c.pitch
-    env.ee.zero_()
+    env.ee.copy_(env.xyz)  # gripper right next to object: no withdrawal needed
     env.load_buffer.zero_()
     env.flag_buffer.zero_()
     env.poses.zero_()
     flags = torch.zeros((env.steps, env.n), device=env.q.device, dtype=torch.int)
-    env.xyz[:, 2] = env.height
-    env.grasp.fill_(True)
-    env.free.fill_(True)
-    env.grasp[0] = False  # pushed, never carried
-    task.step(env, flags)
-    assert task.carried[1:].all() and not task.carried[0]
     env.grasp.zero_()
     env.free.zero_()
     flags.fill_(SUPPORT_CONTACT | TRAY_CONTACT)
@@ -80,11 +74,10 @@ def test_sort_requires_carry_and_stable_release_in_requested_color():
         task.step(env, flags)
     assert not env.done.any()
     task.step(env, flags)
-    assert not env.done[0]
-    assert torch.equal(env.success[1:], task.swap[1:] == 0)
-    assert torch.equal(task.wrong[1:], task.swap[1:] == 1)
-    assert env.done[1:].all()
-    assert not task.step(env, flags)[1:].any()
+    assert torch.equal(env.success, task.swap == 0)
+    assert torch.equal(task.wrong, task.swap == 1)
+    assert env.done.all()
+    assert not task.step(env, flags).any()
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires Warp on CUDA")

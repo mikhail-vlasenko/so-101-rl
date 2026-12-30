@@ -83,10 +83,14 @@ class Controls:
         self.positive = positive
         start = self.progress()
         if reset_mask is None:
+            self.start = start
             self.previous = start
+            self.started_far = start <= .5
             self.touched = torch.zeros_like(drawer)
         else:
+            self.start = torch.where(reset_mask, start, self.start)
             self.previous = torch.where(reset_mask, start, self.previous)
+            self.started_far = torch.where(reset_mask, start <= .5, self.started_far)
             self.touched = self.touched & ~reset_mask
 
     def instruct(self, drawer, switch, positive):
@@ -110,8 +114,9 @@ class Controls:
         contact = torch.where(self.switch, ((flags & SWITCH_CONTACT) != 0).any(0),
                               ((flags & HANDLE_CONTACT) != 0).any(0))
         # A pre-opened drawer from a previous stage cannot earn credit
-        # from a late tap. Include fast crossings during this control tick.
+        # without first being on its far half. Include fast crossings.
         self.touched |= self.active & contact & ~task.done & (self.previous <= .5)
+        self.started_far |= self.active & ~task.done & (self.previous <= .5)
         target = torch.where(self.switch[:, None], self.paddle, d.target)
         if self.mount is not None:
             target += self.mount
@@ -122,9 +127,10 @@ class Controls:
         self.previous = progress
         threshold = torch.where(self.switch, HIGH/TRAVEL, d.threshold/d.travel)
         still = torch.where(self.switch, self.speed, d.velocity).abs() < task.c.speed
-        ready = self.touched & (progress >= threshold) & still & ~contact
+        ready = self.started_far & (progress >= threshold) & still
         task.rest = torch.where(self.active, (task.rest+1)*ready, task.rest)
         reward = task.c.reward
         reach = reward.reach*torch.exp(-(distance/reward.reach_width).square())
-        gain = reach + self.touched*(task.r.handle + reward.carry*progress)
+        moved = (progress - self.start).clamp_min(0)
+        gain = reach + self.touched*task.r.handle + reward.carry*self.started_far*moved
         return gain, self.active & (task.rest >= task.c.settle_ticks)

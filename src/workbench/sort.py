@@ -16,7 +16,7 @@ from src.policy.instruction import (SIDES, SUBJECTS, TABLETOP, instruction_bank,
                                     uses_controls, uses_pair)
 from src.sim.geometry import FOREIGN_CONTACT, TRAY_CONTACT
 from src.tasks.lift import hold_progress
-from src.tasks.placement import footprint, placement, settled
+from src.tasks.placement import settled
 from src.workbench.chains import CHAINS, atomic_vocabulary
 from src.workbench.interactions import TRAVEL, Controls, add_controls
 from src.workbench.layouts import TAP_LIMIT
@@ -319,17 +319,16 @@ class Sort:
             self.inherited = torch.zeros(
                 (env.n, len(self.pair.names)), dtype=torch.bool, device=env.q.device)
         self.best = torch.zeros(env.n, device=env.q.device, dtype=env.q.dtype)
-        self.carried = torch.zeros_like(self.swap, dtype=torch.bool)
-        self.released = torch.zeros_like(self.carried)
-        self.picked = torch.zeros_like(self.carried)
-        self.wrong = torch.zeros_like(self.carried)
-        self.wrong_object = torch.zeros_like(self.carried)
-        self.done = torch.zeros_like(self.carried)
+        self.supported = torch.zeros_like(self.swap, dtype=torch.bool)
+        self.released = torch.zeros_like(self.supported)
+        self.picked = torch.zeros_like(self.supported)
+        self.wrong = torch.zeros_like(self.supported)
+        self.wrong_object = torch.zeros_like(self.supported)
+        self.done = torch.zeros_like(self.supported)
         self.rest = torch.zeros_like(self.swap)
-        self.tapped = torch.zeros_like(self.carried)
-        self.initial_touched = torch.zeros_like(self.carried)
-        self.carry_side = torch.zeros_like(self.swap)
-        self.loaded_place = torch.zeros_like(self.carried)
+        self.tapped = torch.zeros_like(self.supported)
+        self.initial_touched = torch.zeros_like(self.supported)
+        self.loaded_place = torch.zeros_like(self.supported)
         self.instruct(env, goal)
 
     def _carry_3d(self, env):
@@ -422,10 +421,8 @@ class Sort:
             self.loaded_place = is_drop
             if is_drop.any():
                 # Pre-credit progress at the initial pose so drop tasks only earn
-                # lowering closer to the tray floor, release, withdrawal and settle.
+                # moving closer to the tray floor, release and settle.
                 self.best = torch.where(is_drop, self._pre_setdown(env), self.best)
-                self.carried = self.carried | is_drop
-                self.carry_side = torch.where(is_drop, self.side, self.carry_side)
 
     def done_target(self, env):
         """Causal completion supervision target for the currently active task."""
@@ -439,7 +436,7 @@ class Sort:
         return env.success | at_goal
 
     def privileged(self):
-        state = torch.stack([self.target_y/self.c.pitch, self.carried, self.best,
+        state = torch.stack([self.target_y/self.c.pitch, self.supported, self.best,
                             self.rest/self.c.settle_ticks], 1)
         if self.controls:
             state = torch.cat((state, self.controls.privileged()), 1)
@@ -488,17 +485,15 @@ class Sort:
         actual_side = (y < 0).long()
         center = torch.where(actual_side[:, None].bool(), self.centers[:, 1], self.centers[:, 0])
         offset = env.xyz[:, :2]-center
-        self.carried &= self.carry_side == actual_side
-        self.carry_side = actual_side
-        half = footprint(env.sponge[:, 3:], env.half)
-        self.carried, _, self.supported, self.released = placement(
-            offset, half, -self.bounds, self.bounds, rim=c.rim, carried=self.carried,
-            carrying=grip & (z >= c.base_height+c.rim+env.half[:, 2]),
-            on_base=(flags[-1] & TRAY_CONTACT) != 0,
-            clear=((flags & FOREIGN_CONTACT) == 0).all(0))
+        centered = ((offset >= -self.bounds) & (offset <= self.bounds)).all(-1)
+        on_base = (flags[-1] & TRAY_CONTACT) != 0
+        clear = ((flags & FOREIGN_CONTACT) == 0).all(0)
+        self.supported = centered & on_base
+        self.released = self.supported & clear
         distance = (env.xyz-env.ee).norm(dim=1)
         speed, spin = (self.pair.velocity if self.pair else self.velocity).split(3, 1)
-        at_rest = settled(self.released, distance, speed.norm(dim=1), spin.norm(dim=1), c)
+        still = (speed.norm(dim=1) < c.speed) & (spin.norm(dim=1) < c.spin)
+        at_rest = self.released & still
         if self.controls:
             fixture_gain, fixture_won = self.controls.step(env, flags, self)
             self.initial_touched |= self.controls.touched & ~self.switched
@@ -535,7 +530,7 @@ class Sort:
                 self.best = self.best.masked_fill(advance, 0.)
                 self.rest = self.rest.masked_fill(advance, 0)
                 env.streak = env.streak.masked_fill(advance, 0)
-                self.carried = self.carried & ~advance
+                self.supported = self.supported & ~advance
                 self.released = self.released & ~advance
                 active = self.chain_atomic[self.goal, self.chain_stage]
                 self._sync_active(env, active, move_fixtures=False, reset_mask=advance)
@@ -546,12 +541,11 @@ class Sort:
         carry = self._carry_3d(env)
         progress = reach + r.touch*env.touch + r.grasp*env.grasp + r.lift*grip*height
         progress += c.reward.carry*grip*self.placement*carry
-        depositing = self.placement & self.carried & correct & (grip | self.supported)
+        depositing = self.placement & centered & correct & (grip | self.supported)
         lowering = c.reward.reach + r.touch + r.grasp + r.lift + c.reward.carry*carry
         progress = torch.where(depositing, lowering, progress)
         landed = self.released & correct & self.placement
-        set_down = (c.reward.reach+r.touch+r.grasp+r.lift+c.reward.carry+r.release
-                    + (distance/c.withdraw).clamp_max(1))
+        set_down = c.reward.reach+r.touch+r.grasp+r.lift+c.reward.carry+r.release
         progress = torch.where(landed, set_down, progress)
         progress = torch.where(self.tap, reach+r.touch*self.tapped, progress)
         if self.controls:
@@ -590,7 +584,7 @@ class Sort:
                 self.best = torch.where(to_drop, self._pre_setdown(env), self.best)
             self.rest = self.rest.masked_fill(do_switch, 0)
             env.streak = env.streak.masked_fill(do_switch, 0)
-            self.carried = self.carried & ~do_switch
+            self.supported = self.supported & ~do_switch
             self.released = self.released & ~do_switch
             self._sync_active(env, self.goal, move_fixtures=False, reset_mask=do_switch)
         return reward

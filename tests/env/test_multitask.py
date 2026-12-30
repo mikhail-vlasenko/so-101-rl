@@ -115,7 +115,6 @@ def test_changing_which_target_is_scored_preserves_contact_semantics():
     env.load_buffer.zero_()
     env.flag_buffer.zero_()
     env.poses.zero_()
-    task.carried.fill_(True)
     env.xyz[:, 0] = task.c.center_x
     env.xyz[:, 1] = task.c.pitch
     env.xyz[:, 2] = task.c.base_height + env.half[:, 2]

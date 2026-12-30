@@ -82,28 +82,20 @@ def test_task_success_pools_starts_across_objects_and_sides_before_handoffs(scen
     assert "task_success_drop" not in row and "task_success_touch" not in row
 
 
-def test_switch_and_drawer_require_contact_correct_endpoint_and_release(scene):
+def test_switch_and_drawer_require_endpoint_and_settle_without_release(scene):
     task = scene.sort
     controls = task.controls
     drawer = controls.drawer
     flags = torch.zeros((2, scene.n), dtype=torch.int32)
-    controls.z.copy_(controls.positive.float()*TRAVEL)
-    drawer.position.copy_(controls.positive.float()*drawer.travel)
-    for _ in range(task.c.settle_ticks):
-        assert not controls.step(scene, flags, task)[1].any()
-    # Contact must start on the opposite half, before moving the device.
-    controls.z.copy_((~controls.positive).float()*TRAVEL)
-    drawer.position.copy_((~controls.positive).float()*drawer.travel)
-    controls.step(scene, flags, task)
+    # Starting at the opposite half, reaching the target endpoint and settling wins
+    # even while still in contact and without handle-only contact.
     flags[0] = torch.where(controls.switch, SWITCH_CONTACT, HANDLE_CONTACT)
-    for _ in range(task.c.settle_ticks):
-        assert not controls.step(scene, flags, task)[1].any()
-    flags.zero_()
     drawer.position.copy_(controls.positive.float()*drawer.travel)
     controls.z.copy_((~controls.positive).float()*TRAVEL)
     for _ in range(task.c.settle_ticks):
         _, won = controls.step(scene, flags, task)
     assert torch.equal(won, controls.active & ~controls.switch)
+    flags.zero_()
     controls.z.copy_(controls.positive.float()*TRAVEL)
     for _ in range(task.c.settle_ticks):
         _, won = controls.step(scene, flags, task)
@@ -322,7 +314,7 @@ def test_no_rnd_signal_from_changing_only_the_target_or_judge(scene):
     before = LiftEnv.physics_state(scene)
     task.instruct(scene, torch.full_like(task.goal, task.atomic_index["brick_left"]))
     task.best.fill_(10.)
-    task.carried.fill_(True)
+    task.supported.fill_(True)
     task.rest.fill_(2)
     task.controls.touched.fill_(True)
     task.pair.brick[:, 3:].neg_()
@@ -345,15 +337,13 @@ def test_wrong_tray_never_labels_done_and_switch_discards_settle(scene):
     scene.xyz[0, 1] = task.c.pitch
     scene.xyz[:, 2] = task.c.base_height + scene.half[:, 2]
     task.pair.sponge[:, :3].copy_(scene.xyz)
-    task.carried.fill_(True)
-    task.carry_side[1:] = 1
     flags.fill_(TRAY_CONTACT)
     task.step(scene, flags)
     assert task.done_target(scene).nonzero().flatten().tolist() == [0]
     scene.tick = 2
     task.step(scene, flags)
     assert not task.done_target(scene).any()
-    assert task.switched[0] and not task.carried[0] and task.rest[0] == 0
+    assert task.switched[0] and not task.supported[0] and task.rest[0] == 0
     for _ in range(task.c.settle_ticks):
         task.step(scene, flags)
     assert task.wrong[1:].all() and not task.done_target(scene).any()
@@ -633,7 +623,9 @@ def test_loaded_drop_adds_object_agnostic_drop_tasks_without_carry_reward():
         assert torch.equal(lp, task.drop_goals[task.goal])
         assert int((task.drop_object[lp] == 0).sum()) == 4
         assert int((task.drop_object[lp] == 1).sum()) == 4
-        assert task.carried[lp].all()
+        # Loaded bank spans both sides of the tabletop, independent of target tray side.
+        ys = task.loaded_bank.obj_pose[:, :, 1]
+        assert (ys > 0.05).any() and (ys < -0.05).any()
         base_q = torch.zeros(n, model.nu)
         base_raw = torch.zeros(n, model.nu)
         q_out, raw_out = task.apply_loaded(env, base_q, base_raw)
@@ -642,7 +634,6 @@ def test_loaded_drop_adds_object_agnostic_drop_tasks_without_carry_reward():
         assert (q_out[~lp] == 0).all()
         assert (raw_out[lp] != 0).any()
         assert (env.xyz[lp, 2] > task.c.base_height + task.c.rim + 0.02).all()
-        assert ((env.xyz[lp, 1] < 0) == task.side[lp]).all()
         # Hovering gripped over the tray earns zero reach/grasp/lift/carry shaping.
         flags, _ = prepare(env)
         env.grasp = lp.clone()
@@ -689,7 +680,7 @@ def test_sort_carry_3d_rewards_approaching_and_lowering_into_requested_tray(scen
     scene.grasp[2] = False
     scene.free[2] = False
     r_high = task.step(scene, flags)
-    assert r_high[0] > r_high[1] and task.carried[0] and not task.carried[2]
+    assert r_high[0] > r_high[1] and r_high[0] > r_high[2]
 
     # Hovering higher over the tray earns zero extra reward; lowering toward tray_z pays smoothly.
     scene.xyz[:, 2] = 0.20
@@ -709,19 +700,21 @@ def test_sort_carry_3d_rewards_approaching_and_lowering_into_requested_tray(scen
     flags.fill_(TRAY_CONTACT | FOREIGN_CONTACT)
     r_touch_base = task.step(scene, flags)
     assert task.supported[0] and not task.released[0]
-    assert r_touch_base[0] > 0 and r_touch_base[1] == 0 and r_touch_base[2] == 0
+    assert r_touch_base[0] > 0 and r_touch_base[1] == 0
 
-    # Clean release (no jaw contact) pays r.release, and withdrawal pays withdraw credit.
+    # Clean release (no jaw contact) pays r.release and settles WITHOUT withdrawing the gripper
+    # or requiring prior carry (world 2 also wins once stationary on the tray base).
     scene.grasp.zero_()
     flags.fill_(TRAY_CONTACT)
     r_release = task.step(scene, flags)
-    assert task.released[0] and r_release[0] == pytest.approx(task.r.release, abs=1e-5)
+    assert task.released[0] and task.released[2]
+    assert r_release[0] == pytest.approx(task.r.release, abs=1e-5)
 
-    scene.ee[:, 2] += task.c.withdraw
-    r_withdraw = task.step(scene, flags)
-    assert r_withdraw[0] == pytest.approx(1.0, abs=1e-5)
+    for _ in range(task.c.settle_ticks - 1):
+        task.step(scene, flags)
+    assert scene.success[0] and scene.success[2] and task.wrong[1]
 
-    # Re-grasping or hovering again cannot farm any additional shaping.
+    # Re-grasping or hovering again after completion earns zero.
     flags.fill_(TRAY_CONTACT | FOREIGN_CONTACT)
     assert task.step(scene, flags)[0] == 0
     flags.fill_(TRAY_CONTACT)
