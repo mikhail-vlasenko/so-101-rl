@@ -104,7 +104,7 @@ def test_matched_cpu_warp_jaw_loads():
             wp.launch(contacts, data.naconmax, inputs=[
                 data.nacon, c.worldid, c.geom, c.frame, c.dist, c.efc_address,
                 data.efc.force, data.geom_xquat, wp.array(jaw, dtype=int),
-                wp.full(1, geom, dtype=int), r.floor, flags, loads, None, None])
+                wp.full(1, geom, dtype=int), r.floor, flags, loads, None, None, None])
             dist = d.geom(geom).xpos-d.site("gripperframe").xpos
             assert grasped(wp.to_torch(loads), torch.tensor([dist @ dist])).item()
 

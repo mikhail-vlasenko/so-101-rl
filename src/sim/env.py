@@ -144,9 +144,10 @@ class LiftEnv:
             for name in names:
                 jaw[model.geom(name).id] = i
         self.obj = model.geom("cube_geom").id
-        # The captured physics graph keeps this address. Change its contents
-        # at reset so contact loads, geometry labels and hold checks agree.
+        # The captured physics graph keeps these addresses. Change their contents
+        # at reset so contact loads, support checks, geometry labels and holds agree.
         self.targets = wp.full(n, self.obj, dtype=int)
+        self.support_targets = wp.full(n, -1, dtype=int)
         self.floor = model.geom("floor").id
         self.half = wp.to_torch(self.m.geom_size)[:, self.obj].expand(n, -1)
         self.base_z = self.half[:, 2]
@@ -244,7 +245,8 @@ class LiftEnv:
             wp.launch(contacts, d.naconmax, inputs=[
                 d.nacon, c.worldid, c.geom, c.frame, c.dist, c.efc_address, d.efc.force,
                 d.xquat if self.frames is not None else d.geom_xquat, self.jaw, self.targets, self.floor,
-                self.flag_buffer[k], self.load_buffer[k], self.table_buffer[k], self.frames])
+                self.flag_buffer[k], self.load_buffer[k], self.table_buffer[k], self.frames,
+                self.support_targets])
             if self.poses is not None:
                 wp.launch(_snapshot, self.n, inputs=[
                     d.xpos if self.frames is not None else d.geom_xpos, d.site_xpos,

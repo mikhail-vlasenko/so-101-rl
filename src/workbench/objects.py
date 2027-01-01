@@ -51,6 +51,10 @@ class Objects:
             self.available = torch.tensor([entry.active for entry in bank], device=env.q.device)
             if not torch.equal(self.available[::2], self.available[1::2]) or not self.available.any(0).all():
                 raise ValueError("Every tabletop object needs a matched near/far layout pair")
+            if spec.has_stack:
+                co = self.available[::2].float().T @ self.available[::2].float()
+                if not (co > 0).all():
+                    raise ValueError("Every stack object pair must co-occur in the layout bank")
             self.layouts = env.q.new_tensor([entry.poses for entry in bank])
             self.trays = env.q.new_tensor([entry.trays for entry in bank])
             self.mounts = env.q.new_tensor([entry.mount for entry in bank])
@@ -67,8 +71,12 @@ class Objects:
         self.order = order
         if self.expanded:
             # Both rows of a near/far pair have the same inventory. Filter
-            # by noun only, so different verbs and sides share possible starts.
+            # by requested object(s) so verbs and sides share possible starts.
             eligible = self.available[::2].T[task.objects[goal]]
+            if task.has_stack:
+                needs_base = task.stack_goals[goal] | task.stack_drop_goals[goal]
+                base_ok = self.available[::2].T[task.stack_bases[goal]]
+                eligible = torch.where(needs_base[:, None], eligible & base_ok, eligible)
             scores = torch.rand(eligible.shape, device=order.device)
             self.layout = 2*scores.masked_fill(~eligible, -1).argmax(1)+order
             self.active = self.available[self.layout]
@@ -95,8 +103,10 @@ class Objects:
 
     def refresh(self, env):
         poses = torch.stack(self.poses, 1)
+        self.all_poses = poses
+        self.all_velocities = torch.stack(self.velocities, 1)
         env.sponge = poses[self.rows, self.index]
         env.xyz = env.sponge[:, :3]
-        self.velocity = torch.stack(self.velocities, 1)[self.rows, self.index]
+        self.velocity = self.all_velocities[self.rows, self.index]
         self.raised = poses[:, :, 2] >= self.wrong_height
         self.other_raised = self.raised.scatter(1, self.index[:, None], False)

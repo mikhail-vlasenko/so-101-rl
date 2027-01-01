@@ -23,8 +23,16 @@ from src.workbench.layouts import TAP_LIMIT
 from src.workbench.masks import Masks
 from src.workbench.objects import Objects
 from src.policy.workbench_spec import resolve_workbench
-from src.workbench.vocabulary import GOALS, direct_goals, goal_vectors, vocabulary
+from src.workbench.vocabulary import GOALS, direct_goals, goal_name, goal_vectors, vocabulary
 from src.workbench.world import TRAYS, TRAY_COLORS, add_fixture
+
+
+def _rotate_inv(quat, vec):
+    """Rotate world-frame vectors into a body's local frame given wxyz quaternions."""
+    w, x, y, z = quat.unbind(-1)
+    xyz = torch.stack((x, y, z), -1)
+    t = 2.0 * torch.cross(xyz, vec, dim=-1)
+    return vec - w.unsqueeze(-1) * t + torch.cross(xyz, t, dim=-1)
 
 
 def goal_history(w):
@@ -40,7 +48,7 @@ def goal_history(w):
     # Older parents stored only chain names. Their placement bindings also
     # count as exposure when selecting a compositional holdout.
     for key in current.intersection(CHAINS):
-        current.update(g.subject+"_"+(g.destination or g.relation) for g in CHAINS[key])
+        current.update(goal_name(g) for g in CHAINS[key])
     if spec.holdout is not None and spec.holdout in current:
         raise ValueError(f"Parent already trained on {spec.holdout}")
     return sorted(current)
@@ -56,6 +64,8 @@ def task_type(goal):
         return "chain"
     if goal.subject in ("drawer", "switch"):
         return goal.subject
+    if goal.relation == "on":
+        return "stack"
     return "place" if goal.relation == "inside" else goal.relation
 
 
@@ -78,10 +88,13 @@ class Sort:
             raise ValueError("Identical trays have no layout curriculum")
         self.goals, self.names, self.allowed = vocabulary(w.sort)
         self.training_ids = torch.tensor(self.allowed, device=env.q.device)
+        self.has_stack = spec.has_stack
         self.gate_keys = [self.names[i]+"_success" for i in self.allowed
-                          if self.direct or self.goals[i].destination]
+                          if (self.direct or self.goals[i].destination)
+                          and (spec.is_chain or self.goals[i].relation not in ("on", "stack_drop"))]
         self.hold_radius = w.sort.hold_radius if self.direct else None
-        if (env.n % (2*len(self.allowed)) or w.drawer.enabled or c.enabled
+        bad_worlds = (env.n % 2 != 0) if self.has_stack else (env.n % (2*len(self.allowed)) != 0)
+        if (bad_worlds or w.drawer.enabled or c.enabled
                 or w.latency.enabled or w.dr.scale or w.dynamics.scale or w.hiwonder.enabled
                 or w.workspace.size_jitter or not w.mount.enabled or not w.episode_ticks):
             raise ValueError("Use balanced pairs for every training goal and fixed sensors and dynamics")
@@ -127,6 +140,25 @@ class Sort:
         if not 0.0 < self.adaptive_min_share <= 1.0 or self.adaptive_window < 1:
             raise ValueError("adaptive_min_share must lie in (0, 1] and adaptive_window >= 1")
         self.loaded_drop = spec.loaded_drop
+        self.loaded_stack = spec.loaded_stack
+        self.stack_hover_m = float(w.sort.get("stack_hover_m", 0.018))
+        self.stack_share = float(w.sort.get("stack_share", 0.25)) if spec.stack else 0.0
+        self.loaded_stack_share = float(w.sort.get("loaded_stack_share", 0.15)) if spec.loaded_stack else 0.0
+        if self.stack_hover_m < 0:
+            raise ValueError("stack_hover_m must be nonnegative")
+        if self.has_stack:
+            if not 0.0 <= self.stack_share < 1.0 or not 0.0 <= self.loaded_stack_share < 1.0:
+                raise ValueError("Stack shares must lie in [0, 1)")
+            if self.stack_share + self.loaded_stack_share >= 1.0:
+                raise ValueError("Combined stack shares must leave room for non-stack tasks")
+        self.stack_pos = [pos for pos, i in enumerate(self.allowed)
+                          if not self.is_chain and self.goals[i].relation == "on"]
+        self.loaded_stack_pos = [pos for pos, i in enumerate(self.allowed)
+                                 if not self.is_chain and self.goals[i].relation == "stack_drop"]
+        self.base_pos = [pos for pos, i in enumerate(self.allowed)
+                         if self.is_chain or self.goals[i].relation not in ("on", "stack_drop")]
+        if self.has_stack and env.n // 2 < (bool(self.base_pos) + bool(self.stack_pos) + bool(self.loaded_stack_pos)):
+            raise ValueError("Need enough worlds for at least one pair per active task group")
         self.loaded_bank = None
         if self.adaptive_sampling:
             self.adaptive_history = torch.zeros(
@@ -141,7 +173,7 @@ class Sort:
                 raise ValueError("Expected 0 <= mix_start < mix_end <= 1")
             self.controls = Controls(env, jaw)
         self.mix_gate_keys = [] if self.is_chain else [
-            (self.names[i], self.names[i] + ("_lift" if self.goals[i].relation in ("hold", "inside") else "_success"))
+            (self.names[i], self.names[i] + ("_lift" if self.goals[i].relation in ("hold", "inside", "on") else "_success"))
             for i in self.allowed
         ]
         self.atomic_goals = (
@@ -165,9 +197,10 @@ class Sort:
         else:
             bank = goal_vectors(w, self.goals)[:, None]
         self.instructions = bank.to(device=env.q.device, dtype=env.q.dtype)
-        self.destinations = torch.tensor([(-1 if not g.destination else
-                                          (SIDES if self.direct else TRAYS).index(g.destination))
-                                         for g in self.atomic_goals], device=env.q.device)
+        tray_names = SIDES if self.direct else TRAYS
+        self.destinations = torch.tensor([
+            tray_names.index(g.destination) if g.relation in ("inside", "drop") else -1
+            for g in self.atomic_goals], device=env.q.device)
         dof = int(env.model.joint("cube_joint").dofadr[0])
         self.velocity = env.v[:, dof:dof+6]
         self.pair = Objects(env, jaw, self.velocity) if spec.multi_object else None
@@ -175,11 +208,15 @@ class Sort:
             ids = {name: i for i, name in enumerate(self.pair.names)}
             self.objects = self.training_ids.new_tensor([
                 0 if g.subject in ("drawer", "switch", "drop") else ids[g.subject] for g in self.atomic_goals])
+            self.stack_bases = self.training_ids.new_tensor([
+                ids[g.destination] if g.relation in ("on", "stack_drop") else 0 for g in self.atomic_goals])
         self.touch_goals = torch.tensor([g.relation == "touch" for g in self.atomic_goals], device=env.q.device)
-        self.drop_goals = torch.tensor([g.relation == "drop" for g in self.atomic_goals], device=env.q.device)
-        self.atomic_names = [g.subject+"_"+(g.destination or g.relation) for g in self.atomic_goals]
+        self.stack_goals = torch.tensor([g.relation == "on" for g in self.atomic_goals], device=env.q.device)
+        self.stack_drop_goals = torch.tensor([g.relation == "stack_drop" for g in self.atomic_goals], device=env.q.device)
+        self.drop_goals = torch.tensor([g.relation in ("drop", "stack_drop") for g in self.atomic_goals], device=env.q.device)
+        self.atomic_names = [goal_name(g, multi_object=spec.multi_object) for g in self.atomic_goals]
         self.atomic_index = {name: i for i, name in enumerate(self.atomic_names)}
-        if self.loaded_drop:
+        if self.loaded_drop or self.loaded_stack:
             import numpy as np
             from src.workbench.loaded import LoadedBank
             seed = (w.eval_seed if env.audit else w.seed) + 70_000
@@ -246,7 +283,37 @@ class Sort:
         # Each pair shares a goal. Flip only the second member of selected
         # pairs, equally often for every instruction, including HOLD.
         case = torch.randperm(env.n, device=env.q.device)
-        if self.adaptive_sampling and not env.audit:
+        if self.has_stack:
+            dev = env.q.device
+            total_pairs = env.n // 2
+            stack_pairs = max(1, round(total_pairs * self.stack_share)) if self.stack_pos else 0
+            sd_pairs = max(1, round(total_pairs * self.loaded_stack_share)) if self.loaded_stack_pos else 0
+            base_pairs = total_pairs - stack_pairs - sd_pairs
+            chunks = []
+            if base_pairs > 0:
+                base_t = torch.tensor(self.base_pos, dtype=torch.long, device=dev)
+                reps = base_pairs // len(self.base_pos)
+                rem = base_pairs % len(self.base_pos)
+                if reps:
+                    chunks.append(base_t.repeat(reps))
+                if rem:
+                    chunks.append(base_t[torch.randperm(len(self.base_pos), device=dev)[:rem]])
+            if stack_pairs > 0:
+                stack_t = torch.tensor(self.stack_pos, dtype=torch.long, device=dev)
+                chunks.append(stack_t[torch.randint(len(self.stack_pos), (stack_pairs,), device=dev)])
+            if sd_pairs > 0:
+                sd_t = torch.tensor(self.loaded_stack_pos, dtype=torch.long, device=dev)
+                chunks.append(sd_t[torch.randint(len(self.loaded_stack_pos), (sd_pairs,), device=dev)])
+            pair_goal_pos = torch.cat(chunks)
+            pair_id = case // 2
+            goal_pos = pair_goal_pos[pair_id]
+            self.flips = total_pairs if self.controls else round(self.layout_level * total_pairs)
+            layout = (case % 2) * (pair_id < self.flips).long()
+            if self.goal_mix_levels is not None:
+                mixed_base = (torch.rand(total_pairs, device=dev) < self.goal_mix_levels[pair_goal_pos])[pair_id]
+            else:
+                mixed_base = pair_id < round(self.layout_level * total_pairs)
+        elif self.adaptive_sampling and not env.audit:
             pair_counts = self._pair_counts(env.n)
             self.pair_counts = pair_counts
             dev = env.q.device
@@ -283,9 +350,17 @@ class Sort:
             self.pair.place(self, layout, goal)
         else:
             self.place_object(env.sponge, env.half)
-        if self.pair and self.pair.expanded:
-            scores = torch.rand(self.pair.active.shape, device=layout.device)
-            self.drop_object = scores.masked_fill(~self.pair.active, -1).argmax(1)
+        if self.pair:
+            eligible_drop = self.pair.active.clone()
+            is_sd = self.stack_drop_goals[goal]
+            if is_sd.any():
+                eligible_drop[self.pair.rows[is_sd], self.stack_bases[goal][is_sd]] = False
+            if self.pair.expanded or is_sd.any():
+                scores = torch.rand(eligible_drop.shape, device=layout.device)
+                sampled = scores.masked_fill(~eligible_drop, -1).argmax(1)
+                self.drop_object = sampled if self.pair.expanded else torch.where(is_sd, sampled, layout)
+            else:
+                self.drop_object = layout.clone()
         else:
             self.drop_object = layout.clone()
         self.initial_goal = goal.clone()
@@ -299,6 +374,10 @@ class Sort:
             # Uniformly sample a distinct second goal from allowed atomic goals.
             if self.pair and self.pair.expanded:
                 eligible = self.pair.active[:, self.objects[self.training_ids]]
+                if self.has_stack:
+                    needs_base = self.stack_goals[self.training_ids] | self.stack_drop_goals[self.training_ids]
+                    base_ok = self.pair.active[:, self.stack_bases[self.training_ids]]
+                    eligible = eligible & (~needs_base[None, :] | base_ok)
                 eligible[self.pair.rows, goal_pos] = False
                 scores = torch.rand(eligible.shape, device=goal.device)
                 self.next_goal = self.training_ids[scores.masked_fill(~eligible, -1).argmax(1)]
@@ -313,6 +392,8 @@ class Sort:
             self.controls.reset(zero=self.is_chain)
             if not self.is_chain and not self.pair.expanded:
                 mixed = mixed_base | self.switch_pending
+                if self.has_stack:
+                    mixed = mixed | self.stack_goals[goal] | self.stack_drop_goals[goal]
                 active_obj = torch.where(self.drop_goals[goal], self.drop_object, self.objects[goal])
                 fixture = self.drawer_goals[goal] | self.switch_goals[goal]
                 self.pair.active[:, 0] = mixed | ((active_obj == 0) & ~fixture)
@@ -337,12 +418,22 @@ class Sort:
         self.loaded_place = torch.zeros_like(self.supported)
         self.instruct(env, goal)
 
+    def _stack_base(self):
+        rows = self.pair.rows
+        pose = self.pair.all_poses[rows, self.base_idx]
+        vel = self.pair.all_velocities[rows, self.base_idx]
+        half = self.pair.sizes[rows, self.base_idx]
+        return pose[:, :3], pose[:, 3:], vel, half
+
     def _target_dist(self, env):
         tray_z = self.c.base_height + env.half[:, 2]
-        dx = env.xyz[:, 0] - self.target_x
-        dy = env.xyz[:, 1] - self.target_y
-        dz = env.xyz[:, 2] - tray_z
-        return torch.sqrt(dx*dx + dy*dy + dz*dz)
+        target = torch.stack((self.target_x, self.target_y, tray_z), 1)
+        if self.has_stack and self.stack.any():
+            base_xyz, _, _, base_half = self._stack_base()
+            hover_z = base_xyz[:, 2] + base_half[:, 2] + env.half[:, 2] + self.stack_hover_m
+            stack_target = torch.stack((base_xyz[:, 0], base_xyz[:, 1], hover_z), 1)
+            target = torch.where(self.stack[:, None], stack_target, target)
+        return (env.xyz - target).norm(dim=1)
 
     def _pre_setdown(self):
         return self.c.reward.reach + self.r.touch + self.r.grasp + self.r.lift
@@ -357,9 +448,15 @@ class Sort:
         return q, raw
 
     def _sync_active(self, env, active, *, move_fixtures, reset_mask=None):
+        self.stack = self.stack_goals[active] | self.stack_drop_goals[active]
         if self.pair:
             obj = torch.where(self.drop_goals[active], self.drop_object, self.objects[active])
             self.pair.select(env, obj)
+            self.base_idx = self.stack_bases[active]
+            self.subject_half_z = env.half[:, 2]
+            if hasattr(env, "support_targets") and env.support_targets is not None:
+                support_ids = torch.where(self.stack, self.pair.geom_ids[self.base_idx], -1)
+                wp.to_torch(env.support_targets).copy_(support_ids)
         if self.has_touch:
             if reset_mask is None:
                 self.source = env.xyz[:, :2].clone()
@@ -370,7 +467,7 @@ class Sort:
         destination = self.destinations[active]
         self.placement = destination >= 0
         self.tap = self.touch_goals[active]
-        self.hold = ~self.placement & ~self.tap
+        self.hold = ~self.placement & ~self.stack & ~self.tap
         if self.controls:
             d, s, pos = self.drawer_goals[active], self.switch_goals[active], self.positive[active]
             if move_fixtures:
@@ -411,10 +508,15 @@ class Sort:
             # A tap on a load already in the jaws would fail immediately.
             loaded = self.pair.raised[self.pair.rows, self.objects[candidate]]
             candidate = torch.where(self.touch_goals[candidate] & loaded, drawer, candidate)
-        if self.loaded_drop:
-            # Only hand off to a loaded drop when an object is already held in the jaws.
+        if self.loaded_drop or self.loaded_stack:
+            # Only hand off to a loaded drop when an eligible object is already held in the jaws.
             holding = self.pair.raised.any(1)
-            candidate = torch.where(self.drop_goals[candidate] & ~holding, drawer, candidate)
+            is_tray_drop = self.drop_goals[candidate] & ~self.stack_drop_goals[candidate]
+            candidate = torch.where(is_tray_drop & ~holding, drawer, candidate)
+            if self.loaded_stack:
+                base = self.stack_bases[candidate]
+                other_held = self.pair.raised.scatter(1, base[:, None], False).any(1)
+                candidate = torch.where(self.stack_drop_goals[candidate] & ~other_held, drawer, candidate)
         return torch.where(candidate == self.goal,
                            torch.where(self.drawer_goals[self.goal], switch, drawer), candidate)
 
@@ -427,6 +529,16 @@ class Sort:
             active = self.chain_atomic[goal, self.chain_stage]
             self._sync_active(env, active, move_fixtures=False)
         else:
+            if self.pair and self.stack_drop_goals[goal].any():
+                is_sd = self.stack_drop_goals[goal]
+                base = self.stack_bases[goal]
+                bad = is_sd & ((self.drop_object == base) | ~self.pair.active[self.pair.rows, self.drop_object])
+                if bad.any():
+                    eligible = self.pair.active.clone()
+                    eligible[self.pair.rows[bad], base[bad]] = False
+                    scores = torch.rand(eligible.shape, device=goal.device)
+                    picked = scores.masked_fill(~eligible, -1).argmax(1)
+                    self.drop_object = torch.where(bad, picked, self.drop_object)
             self._sync_active(env, goal, move_fixtures=True)
             is_drop = self.drop_goals[goal]
             self.loaded_place = is_drop
@@ -451,6 +563,17 @@ class Sort:
                             self.rest/self.c.settle_ticks], 1)
         if self.controls:
             state = torch.cat((state, self.controls.privileged()), 1)
+        if self.has_stack:
+            base_xyz, _, _, base_half = self._stack_base()
+            place_z = base_xyz[:, 2] + base_half[:, 2] + self.subject_half_z
+            goal_xyz = torch.where(
+                self.stack[:, None],
+                torch.stack((base_xyz[:, 0], base_xyz[:, 1], place_z), 1),
+                torch.stack((self.target_x, self.target_y, self.c.base_height + self.subject_half_z), 1),
+            )
+            subject_xyz = self.pair.all_poses[self.pair.rows, self.pair.index, :3]
+            rel = torch.where((self.placement | self.stack)[:, None], (goal_xyz - subject_xyz) * 10., 0.)
+            state = torch.cat((state, goal_xyz * 5., rel, self.stack.float()[:, None]), 1)
         return state
 
     def physics_state(self):
@@ -501,16 +624,35 @@ class Sort:
         centered = ((offset >= -self.bounds) & (offset <= self.bounds)).all(-1)
         on_base = (flags[-1] & TRAY_CONTACT) != 0
         clear = ((flags & FOREIGN_CONTACT) == 0).all(0)
-        self.supported = centered & on_base
-        self.released = self.supported & clear
+        tray_supported = centered & on_base
+        tray_released = tray_supported & clear
         distance = (env.xyz-env.ee).norm(dim=1)
         speed, spin = (self.pair.velocity if self.pair else self.velocity).split(3, 1)
         still = (speed.norm(dim=1) < c.speed) & (spin.norm(dim=1) < c.spin)
-        at_rest = self.released & still
+        at_rest = tray_released & still
+        if self.has_stack:
+            base_xyz, base_quat, base_vel, base_half = self._stack_base()
+            local = _rotate_inv(base_quat, env.xyz - base_xyz)
+            stack_centered = (local[:, 0].abs() <= base_half[:, 0]) & (local[:, 1].abs() <= base_half[:, 1])
+            above_base = env.xyz[:, 2] >= base_xyz[:, 2] + base_half[:, 2]
+            base_grounded = ~self.pair.raised[self.pair.rows, self.base_idx]
+            stack_supported = stack_centered & above_base & on_base & base_grounded
+            stack_released = stack_supported & clear
+            base_speed, base_spin = base_vel.split(3, 1)
+            base_still = (base_speed.norm(dim=1) < c.speed) & (base_spin.norm(dim=1) < c.spin)
+            stack_at_rest = stack_released & still & base_still
+            self.supported = torch.where(self.stack, stack_supported, tray_supported)
+            self.released = torch.where(self.stack, stack_released, tray_released)
+        else:
+            stack_centered = above_base = torch.zeros_like(tray_supported)
+            self.supported = tray_supported
+            self.released = tray_released
         if self.controls:
             fixture_gain, fixture_won = self.controls.step(env, flags, self)
             self.initial_touched |= self.controls.touched & ~self.switched
         self.rest = torch.where(self.placement, (self.rest+1)*at_rest, self.rest)
+        if self.has_stack:
+            self.rest = torch.where(self.stack, (self.rest+1)*stack_at_rest, self.rest)
         if self.has_touch:
             contact = ((flags & 3) != 0).any(0)
             self.tapped |= live & self.tap & contact
@@ -523,10 +665,11 @@ class Sort:
             clear_tap = settled(clear, distance, speed.norm(dim=1), spin.norm(dim=1), c)
             self.rest = torch.where(self.tap, (self.rest+1)*clear_tap, self.rest)
         placed = live & self.placement & (self.rest >= c.settle_ticks)
+        stacked = live & self.stack & (self.rest >= c.settle_ticks)
         correct = (y < 0) == self.side
         if not self.is_chain:
             self.wrong |= placed & ~correct
-        stage_won = live & ((self.hold & held) | (placed & correct) |
+        stage_won = live & ((self.hold & held) | (placed & correct) | stacked |
                             (self.tap & (self.rest >= c.settle_ticks)))
         if self.controls:
             stage_won |= live & fixture_won
@@ -553,12 +696,14 @@ class Sort:
         height = ((z-env.base_z)/(env.height-env.base_z)).clamp(0, 1)
         carry_rate = c.reward.carry / c.pitch
         closer = (self.start_dist - self._target_dist(env)).clamp_min(0)
+        carrying = self.placement | self.stack
         progress = reach + r.touch*env.touch + r.grasp*env.grasp + r.lift*grip*height
-        progress += carry_rate*grip*self.placement*closer
-        depositing = self.placement & centered & correct & (grip | self.supported)
+        progress += carry_rate*grip*carrying*closer
+        depositing = ((self.placement & centered & correct)
+                      | (self.stack & stack_centered & above_base)) & (grip | self.supported)
         lowering = c.reward.reach + r.touch + r.grasp + r.lift + carry_rate*closer
         progress = torch.where(depositing, lowering, progress)
-        landed = self.released & correct & self.placement
+        landed = (self.released & correct & self.placement) | (self.released & self.stack)
         set_down = c.reward.reach+r.touch+r.grasp+r.lift+carry_rate*self.start_dist+r.release
         progress = torch.where(landed, set_down, progress)
         progress = torch.where(self.tap, reach+r.touch*self.tapped, progress)
@@ -585,15 +730,21 @@ class Sort:
             self.command = torch.where(do_switch[:, None], self._command(self.goal), self.command)
             if self.pair:
                 self.inherited |= do_switch[:, None] & self.pair.raised
-                if self.loaded_drop:
+                if self.loaded_drop or self.loaded_stack:
                     to_drop = do_switch & self.drop_goals[self.goal]
-                    self.drop_object = torch.where(to_drop, self.pair.raised.long().argmax(1), self.drop_object)
+                    held_mask = self.pair.raised
+                    if self.loaded_stack:
+                        to_sd = to_drop & self.stack_drop_goals[self.goal]
+                        if to_sd.any():
+                            held_mask = held_mask.clone()
+                            held_mask[self.pair.rows[to_sd], self.stack_bases[self.goal][to_sd]] = False
+                    self.drop_object = torch.where(to_drop, held_mask.long().argmax(1), self.drop_object)
             self.tapped &= ~do_switch
             self.switch_pending = self.switch_pending & ~do_switch
             self.switched = self.switched | do_switch
             self.post_switched = self.post_switched | post_switch
             self.best = self.best.masked_fill(do_switch, 0.)
-            if self.loaded_drop:
+            if self.loaded_drop or self.loaded_stack:
                 to_drop = do_switch & self.drop_goals[self.goal]
                 self.best = torch.where(to_drop, self.best.new_full((), self._pre_setdown()), self.best)
             self.rest = self.rest.masked_fill(do_switch, 0)
@@ -623,9 +774,9 @@ class Sort:
             totals[kind] = won + wins, count + starts
             if self.is_chain:
                 continue
-            if goal.relation in ("hold", "inside"):
+            if goal.relation in ("hold", "inside", "on"):
                 metrics[name+"_lift"] = (self.picked & mask).sum()/starts
-            elif goal.relation != "drop":
+            elif goal.relation not in ("drop", "stack_drop"):
                 metrics[name+"_touch"] = (self.initial_touched & mask).sum()/starts
         for kind, (wins, starts) in totals.items():
             metrics["task_success_"+kind] = wins / starts

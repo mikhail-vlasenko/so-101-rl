@@ -52,8 +52,14 @@ def phrase(goal):
         dest = (f"the {goal.destination} tray" if goal.destination in SIDES
                 else f"the {goal.destination.replace('_', ' ')}")
         return f"put the {noun} in {dest}"
+    if goal.relation == "on":
+        dest = NOUNS.get(goal.destination, goal.destination)
+        return f"put the {noun} on the {dest}"
     if goal.relation == "drop":
         return f"drop the held object in the {goal.destination} tray"
+    if goal.relation == "stack_drop":
+        dest = NOUNS.get(goal.destination, goal.destination)
+        return f"set the held object down on the {dest}"
     if goal.relation in ("open", "close"):
         return f"{goal.relation} the {noun}"
     if goal.relation == "high":
@@ -113,6 +119,7 @@ def phrasings(goal):
             part.removeprefix("please ") for part in parts[1:]) for parts in variants)
     noun = NOUNS.get(goal.subject, goal.subject)
     side = goal.destination
+    dest_noun = NOUNS.get(side, side)
     variants = {
         "hold": (
             f"pick up the {noun} and hold it", f"keep the {noun} raised",
@@ -134,6 +141,15 @@ def phrasings(goal):
             f"pick up the {noun} and place it in the {side} tray",
             f"put the {noun} in the tray on the {side}", f"place the {noun} into the {side} tray",
             f"set the {noun} in the tray on the {side}", f"please move the {noun} to the {side} tray"),
+        "on": (
+            f"stack the {noun} on the {dest_noun}", f"place the {noun} on top of the {dest_noun}",
+            f"set the {noun} on the {dest_noun}", f"put the {noun} on top of the {dest_noun}",
+            f"please stack the {noun} on the {dest_noun}",
+            f"lift the {noun} and place it on the {dest_noun}",
+            f"set the {noun} down on the {dest_noun}", f"move the {noun} onto the {dest_noun}",
+            f"balance the {noun} on the {dest_noun}",
+            f"stack the {noun} on top of the {dest_noun}",
+            f"please put the {noun} on the {dest_noun}"),
         "drop": (
             f"set it down in the {side} tray", f"lower it into the {side} tray",
             f"drop what you are holding into the {side} tray", f"release the object into the {side} tray",
@@ -141,6 +157,14 @@ def phrasings(goal):
             f"let go of it over the {side} tray", f"set the held object down on the {side}",
             f"put it down in the tray on the {side}", f"release it inside the {side} tray",
             f"lower the held item into the tray on the {side}"),
+        "stack_drop": (
+            f"set it down on the {dest_noun}", f"put what you are holding on the {dest_noun}",
+            f"stack the held item on the {dest_noun}", f"lower it onto the {dest_noun}",
+            f"place the held object on top of the {dest_noun}",
+            f"drop what you are holding onto the {dest_noun}",
+            f"release the object on top of the {dest_noun}", f"put it down on the {dest_noun}",
+            f"stack it on top of the {dest_noun}", f"lower the held item onto the {dest_noun}",
+            f"please set it down on the {dest_noun}"),
         "open": (
             "pull the drawer open", "open up the drawer", "please open the drawer",
             "pull out the drawer", "slide the drawer open", "pull the drawer toward you",

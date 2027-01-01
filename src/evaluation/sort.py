@@ -37,10 +37,17 @@ def trial(env, net, *, sample=False):
             if task.pair:
                 torch.testing.assert_close(task.pair.order, order)
                 torch.testing.assert_close(task.centers, condition.initial[4])
-        # Preserve identical starts across prompts. Worlds without the noun
-        # run their original request as padding and never enter the scorer.
-        valid = (task.pair.active[:, task.objects[i]] if task.pair and task.pair.expanded
-                 else torch.ones_like(task.goal, dtype=torch.bool))
+        # Preserve identical starts across prompts. Worlds without the required
+        # object(s) run their original request as padding and never enter the scorer.
+        if task.pair and task.pair.expanded:
+            if not task.is_chain and goal.relation == "on":
+                valid = task.pair.active[:, task.objects[i]] & task.pair.active[:, task.stack_bases[i]]
+            elif not task.is_chain and goal.relation == "stack_drop":
+                valid = task.pair.active[:, task.stack_bases[i]]
+            else:
+                valid = task.pair.active[:, task.objects[i]]
+        else:
+            valid = torch.ones_like(task.goal, dtype=torch.bool)
         available.append(valid)
         task.instruct(env, torch.where(valid, i, task.goal))
         if task.loaded_place.any():
@@ -79,9 +86,9 @@ def trial(env, net, *, sample=False):
             scores[name+"_stage1"] = (task.max_stage >= 1).float().mean().item()
         elif goal.relation == "touch":
             scores[name+"_contact"] = task.tapped[valid].float().mean().item()
-        elif goal.relation in ("hold", "inside"):
+        elif goal.relation in ("hold", "inside", "on"):
             scores[name+"_lift"] = task.picked[valid].float().mean().item()
-        elif goal.relation != "drop":
+        elif goal.relation not in ("drop", "stack_drop"):
             scores[name+"_touch"] = task.controls.touched.float().mean().item()
         if task.pair and not task.is_chain:
             wrong_objects.append(task.wrong_object)
@@ -90,7 +97,7 @@ def trial(env, net, *, sample=False):
                 scores[name+"_sponge_"+slot] = env.success[valid & (order == side)].float().mean().item()
         wins.append(env.success)
         limits.append(env.overflow != 0)
-        if not task.is_chain and goal.destination:
+        if not task.is_chain and goal.relation in ("inside", "drop"):
             mistakes.append(task.wrong[valid])
     # All instructions share the arm and loose object starts. Keep the scorer's
     # per-tick weighting across all trials, including wrong-tray terminals.
@@ -141,6 +148,12 @@ def trial(env, net, *, sample=False):
                 scores["held_out_goal"] = name
                 scores["held_out_success"] = scores[name+"_success"]
                 scores["generalization_gap"] = scores["seen_placement_success"]-scores["held_out_success"]
+        stack_ids = [i for i, g in enumerate(task.goals) if g.relation == "on"]
+        if stack_ids:
+            scores["stack_success"] = outcomes[stack_ids][valid[stack_ids]].float().mean().item()
+        sd_ids = [i for i, g in enumerate(task.goals) if g.relation == "stack_drop"]
+        if sd_ids:
+            scores["stack_drop_success"] = outcomes[sd_ids][valid[sd_ids]].float().mean().item()
         for side, slot in enumerate(("near", "far")):
             scores["sponge_"+slot+"_success"] = outcomes[valid & (order == side)].float().mean().item()
     scores["all_goals"] = outcomes.all(0).float().mean().item()

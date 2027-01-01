@@ -864,3 +864,146 @@ def test_configurable_workbench_subset_with_loaded_drop_and_no_touch(tmp_path, m
         assert task.pair.active[lp, task.drop_object[lp]].all()
         q_out, raw_out = task.apply_loaded(env, torch.zeros(n, model.nu), torch.zeros(n, model.nu))
         assert (q_out[lp, 5] < 0).all() and (raw_out[lp] != 0).any()
+
+
+def test_stack_and_loaded_stack_sampling_reward_anti_cheat_and_eval(tmp_path, monkeypatch):
+    import json
+    import math
+    from src.control.servo_target import ServoTargetLimiter
+    from src.policy import instruction
+    from src.sim.geometry import FOREIGN_CONTACT, SUPPORT_CONTACT, TRAY_CONTACT
+    from src.workbench.sort import vocabulary
+
+    cfg = config([
+        "recipe=tabletop",
+        "lift.worlds=80",  # deliberately not divisible by 2 * num_goals
+        "lift.sort.stack=true",
+        "lift.sort.loaded_stack=true",
+        "lift.sort.holdout=null",
+    ])
+    w, n = cfg.lift, cfg.lift.worlds
+    goals, _, _ = vocabulary(w.sort)
+    raw = {text: torch.randn(384).tolist() for g in goals for text in instruction.phrasings(g)}
+    (tmp_path / "bge_small.json").write_text(json.dumps(raw))
+    monkeypatch.setattr(instruction, "CACHE_DIR", tmp_path)
+
+    model = lift_scene(w).compile()
+    model.opt.disableflags |= int(mujoco.mjtDisableBit.mjDSBL_NATIVECCD)
+    joints = torch.tensor([int(model.jnt_qposadr[model.actuator_trnid[j, 0]]) for j in range(model.nu)])
+    with wp.ScopedDevice("cpu"):
+        m = mjw.put_model(model, batch_sizes={"geom_rgba": n, "geom_size": n})
+        d = mjw.make_data(model, nworld=n, nconmax=48, njmax=768)
+        q = wp.to_torch(d.qpos)
+        obj = model.geom("cube_geom").id
+        start = int(model.joint("cube_joint").qposadr[0])
+        env = SimpleNamespace(
+            w=w, n=n, limit=w.episode_ticks, q=q, v=wp.to_torch(d.qvel), obj=obj, joints=joints,
+            ee_id=model.site("gripperframe").id,
+            drive=SimpleNamespace(limiter=ServoTargetLimiter(model, cfg.lift_env.action_scale)),
+            steps=cfg.lift_env.n_substeps, required=w.hold_ticks * cfg.lift_env.n_substeps,
+            half=wp.to_torch(m.geom_size)[:, obj], model=model, m=m, d=d,
+            height=cfg.lift_env.target_height, audit=False, ee=torch.zeros(n, 3),
+            sponge=q[:, start:start+7], targets=wp.full(n, obj, dtype=int),
+            support_targets=wp.full(n, -1, dtype=int),
+            overflow=torch.zeros(n, dtype=torch.int),
+            render=lambda: None,
+        )
+        task = Sort(env, np.full(model.ngeom, -1, np.int32), TRAY, TRAY_WALL)
+        task.reset(env)
+
+        # Every stack world has both A and B active, and every loaded_stack has B active with A != B.
+        is_on = task.stack_goals[task.goal]
+        is_sd = task.stack_drop_goals[task.goal]
+        assert int(is_on.sum()) == 20 and int(is_sd.sum()) == 12
+        rows = task.pair.rows
+        assert task.pair.active[rows[is_on], task.objects[task.goal][is_on]].all()
+        assert task.pair.active[rows[is_on], task.stack_bases[task.goal][is_on]].all()
+        assert task.pair.active[rows[is_sd], task.stack_bases[task.goal][is_sd]].all()
+        assert task.pair.active[rows[is_sd], task.drop_object[is_sd]].all()
+        assert (task.drop_object[is_sd] != task.stack_bases[task.goal][is_sd]).all()
+        # support_targets matches B on stack worlds and -1 elsewhere.
+        st = wp.to_torch(env.support_targets)
+        assert torch.equal(st[task.stack], task.pair.geom_ids[task.base_idx[task.stack]])
+        assert (st[~task.stack] == -1).all()
+        # Critic privileged state includes 3D target & relative offset (4 + 5 controls + 7 stack = 16).
+        assert task.privileged().shape == (n, 16)
+
+        # Apply loaded starts for loaded_stack worlds: pre-credited, hovering earns 0.
+        q_out, raw_out = task.apply_loaded(env, torch.zeros(n, model.nu), torch.zeros(n, model.nu))
+        assert (q_out[is_sd, 5] < 0).all() and (raw_out[is_sd] != 0).any()
+        flags, _ = prepare(env)
+        env.grasp = is_sd.clone()
+        env.free = is_sd.clone()
+        env.touch = is_sd.clone()
+        env.ee[is_sd] = env.xyz[is_sd]
+        assert (task.step(env, flags)[is_sd] == 0).all()
+
+        # Test hover-carry, release, settle and anti-cheat on brick_on_sponge across worlds 0..4.
+        task.reset(env)
+        task.switch_pending.zero_()
+        stack_id = task.atomic_index["brick_on_sponge"]
+        task.initial_goal.fill_(stack_id)
+        task.instruct(env, torch.full_like(task.goal, stack_id))
+        flags, _ = prepare(env)
+        # Place sponge (base) at (.20, .00) rotated 45 deg; brick (subject) starts away at (.12, -.08).
+        ang = math.pi / 8  # half of 45 deg
+        sponge_z = float(task.pair.sizes[0, 0, 2])
+        brick_z = float(task.pair.sizes[0, 1, 2])
+        task.pair.poses[0][:, :3] = torch.tensor([.20, .00, sponge_z])
+        task.pair.poses[0][:, 3:] = torch.tensor([math.cos(ang), 0., 0., math.sin(ang)])
+        task.pair.poses[1][:, :3] = torch.tensor([.12, -.08, brick_z])
+        task.pair.refresh(env)
+        task.start_dist = task._target_dist(env)
+        task.best.zero_()
+
+        # World 0: lifts and carries cleanly to hover_pos above sponge.
+        # World 1: beside sponge on floor (leaning) -> cannot win.
+        # World 2: centered on sponge, jaws still touching (FOREIGN_CONTACT) -> cannot settle.
+        # World 3: centered on sponge, but sponge is moving -> cannot settle.
+        # World 4: centered on sponge with 45-deg rotated footprint check -> outside narrow local Y.
+        place_z = sponge_z * 2 + brick_z
+        hover_z = place_z + task.stack_hover_m
+        env.grasp.fill_(True)
+        env.free.fill_(True)
+        env.touch.fill_(True)
+        task.pair.poses[1][0, :3] = torch.tensor([.20, .00, hover_z])
+        task.pair.refresh(env)
+        env.ee.copy_(env.xyz)
+        r_hover = task.step(env, flags)
+        assert r_hover[0] > 3.0  # reach + touch + grasp + lift + carry to hover
+        # Oscillating away and back to hover_pos pays 0 (running max).
+        task.pair.poses[1][0, :3] = torch.tensor([.15, -.05, hover_z + .04])
+        task.pair.refresh(env)
+        env.ee.copy_(env.xyz)
+        assert task.step(env, flags)[0] == 0
+        task.pair.poses[1][0, :3] = torch.tensor([.20, .00, hover_z])
+        task.pair.refresh(env)
+        env.ee.copy_(env.xyz)
+        assert task.step(env, flags)[0] == 0
+
+        # Lower and release onto sponge.
+        env.grasp.zero_()
+        env.free.zero_()
+        env.touch.zero_()
+        task.pair.poses[1][0, :3] = torch.tensor([.20, .00, place_z])
+        task.pair.poses[1][1, :3] = torch.tensor([.20, .00, brick_z])  # on floor, below base top
+        task.pair.poses[1][2, :3] = torch.tensor([.20, .00, place_z])
+        task.pair.poses[1][3, :3] = torch.tensor([.20, .00, place_z])
+        # Offset 2.5 cm along sponge's local Y (half_y = 2.0 cm) -> outside rotated footprint!
+        s45 = math.sin(math.pi / 4)
+        task.pair.poses[1][4, :3] = torch.tensor([.20 - .025 * s45, .025 * s45, place_z])
+        task.pair.velocities[0][3, 0] = 0.2  # moving base
+        task.pair.refresh(env)
+        flags.fill_(SUPPORT_CONTACT | TRAY_CONTACT)
+        flags[:, 2] = SUPPORT_CONTACT | TRAY_CONTACT | FOREIGN_CONTACT
+        r_rel = task.step(env, flags)
+        assert r_rel[0] == pytest.approx(task.r.release, abs=1e-5)
+        assert task.released[0] and not task.released[1] and not task.released[2] and not task.released[4]
+        assert task.done_target(env)[0] and not task.done_target(env)[1:5].any()
+
+        for _ in range(task.c.settle_ticks - 1):
+            r_win = task.step(env, flags)
+        assert env.success[0] and r_win[0] == pytest.approx(task.r.complete, abs=1e-5)
+        assert not env.success[1:5].any()
+        row = task.metrics(env)
+        assert row["task_success_stack"] > 0 and "brick_on_sponge_lift" in row

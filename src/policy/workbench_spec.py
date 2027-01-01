@@ -41,7 +41,9 @@ class WorkbenchSpec:
     fixtures: bool
     layout: str
     touch: bool
+    stack: bool
     loaded_drop: bool
+    loaded_stack: bool
     is_chain: bool
     crushable_carton: bool
     holdout: str | None
@@ -54,6 +56,10 @@ class WorkbenchSpec:
     @property
     def uses_bank(self) -> bool:
         return self.layout == "bank"
+
+    @property
+    def has_stack(self) -> bool:
+        return self.stack or self.loaded_stack
 
     @property
     def mask_channels(self) -> int:
@@ -91,7 +97,9 @@ def resolve_workbench(sort) -> WorkbenchSpec:
     fixtures = bool(_get(sort, "fixtures", base["fixtures"]))
     layout = str(_get(sort, "layout", base["layout"]))
     touch = bool(_get(sort, "touch", base["touch"]))
+    stack = bool(_get(sort, "stack", False))
     loaded_drop = bool(_get(sort, "loaded_drop", False))
+    loaded_stack = bool(_get(sort, "loaded_stack", False))
     has_chains = "chains" in sort and sort["chains"] is not None
     is_chain = bool(base["is_chain"] or has_chains)
     crushable_carton = bool(_get(sort, "crushable_carton", False))
@@ -107,7 +115,7 @@ def resolve_workbench(sort) -> WorkbenchSpec:
     if trays not in (1, 2):
         raise ValueError(f"Workbench trays must be 1 or 2, got {trays}")
     if not direct and (len(objects) > 1 or fixtures or trays != 2 or layout != "jitter"
-                       or touch or loaded_drop or is_chain):
+                       or touch or stack or loaded_drop or loaded_stack or is_chain):
         raise ValueError("Color-shuffled sort only supports one sponge, two trays and jitter layout")
     if fixtures and trays != 2:
         raise ValueError("Workbench fixtures require two trays")
@@ -119,6 +127,8 @@ def resolve_workbench(sort) -> WorkbenchSpec:
         raise ValueError("Bank layout requires at least three objects and fixtures=true")
     if loaded_drop and (not direct or trays != 2 or is_chain):
         raise ValueError("loaded_drop requires direct two-tray non-chain tasks")
+    if (stack or loaded_stack) and (not direct or len(objects) < 2 or is_chain):
+        raise ValueError("stack and loaded_stack require direct multi-object non-chain tasks")
 
     return WorkbenchSpec(
         direct=direct,
@@ -127,7 +137,9 @@ def resolve_workbench(sort) -> WorkbenchSpec:
         fixtures=fixtures,
         layout=layout,
         touch=touch,
+        stack=stack,
         loaded_drop=loaded_drop,
+        loaded_stack=loaded_stack,
         is_chain=is_chain,
         crushable_carton=crushable_carton,
         holdout=holdout,

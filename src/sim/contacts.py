@@ -19,7 +19,7 @@ def contacts(count: wp.array[int], ids: wp.array[int], pair: wp.array[wp.vec2i],
               address: wp.array2d[int], force: wp.array2d[float],
               rotation: wp.array2d[wp.quat], jaw: wp.array[int], targets: wp.array[int], floor: int,
               flags: wp.array[int], loads: wp.array3d[float], table_force: wp.array[float],
-              frames: wp.array[wp.vec3i]):
+              frames: wp.array[wp.vec3i], support_targets: wp.array[int]):
     i = wp.tid()
     if i >= count[0]:
         return
@@ -32,6 +32,8 @@ def contacts(count: wp.array[int], ids: wp.array[int], pair: wp.array[wp.vec2i],
     if frames:
         a = frames[a][0]
         b = frames[b][0]
+    if a == b:
+        return
     if a != cube and b != cube:
         # A non-target object resting on the ground is not an arm strike.
         if jaw[a] == LOOSE_OBJECT or jaw[b] == LOOSE_OBJECT:
@@ -53,10 +55,12 @@ def contacts(count: wp.array[int], ids: wp.array[int], pair: wp.array[wp.vec2i],
     other = b if a == cube else a
     row = address[i, 0]
     j = jaw[other]
-    if other == floor or j == TRAY:
+    support = support_targets[w] if support_targets else -1
+    goal_support = (other == support) if support >= 0 else (j == TRAY)
+    if other == floor or j == TRAY or goal_support:
         if row >= 0 and distance[i] <= 0.0:
             mask = SUPPORT_CONTACT
-            if j == TRAY:
+            if goal_support:
                 mask = SUPPORT_CONTACT | TRAY_CONTACT
             wp.atomic_or(flags, w, mask)
     elif j != TRAY_WALL:

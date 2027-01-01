@@ -227,3 +227,60 @@ def test_partial_desks_exclude_absent_requests_from_paired_scores():
     assert scores["all_goals"] == scores["held_out_success"] == scores["success"] == 1
     assert scores["wrong_tray"] == scores["wrong_object"] == scores["solver_limit"] == 0
     assert condition.scores["table_rate"] == 0
+
+
+def test_partial_desk_evaluation_filters_stack_by_both_objects_and_stack_drop_by_base():
+    from types import SimpleNamespace
+    from src.evaluation.sort import trial
+    from src.workbench.world import Goal
+
+    n = 4
+    # World 0: sponge+brick+charger; World 1: sponge+brick; World 2: sponge+charger; World 3: sponge only.
+    active = torch.tensor([
+        [True, True, True],
+        [True, True, False],
+        [True, False, True],
+        [True, False, False],
+    ])
+    goals = (
+        Goal("inside", "sponge", "left"),
+        Goal("on", "brick", "charger"),     # valid only in world 0 (both brick and charger active)
+        Goal("stack_drop", "drop", "charger"),  # valid in worlds 0 and 2 (charger active)
+    )
+    task = SimpleNamespace(
+        pair=SimpleNamespace(expanded=True, active=active, order=torch.arange(n) % 2),
+        swap=torch.zeros(n, dtype=torch.long), centers=torch.zeros(n, 2, 2),
+        goals=goals, names=["sponge_left", "brick_on_charger", "drop_on_charger"],
+        allowed=[0, 1, 2], objects=torch.tensor([0, 1, 0]), stack_bases=torch.tensor([0, 2, 2]),
+        direct=True, is_chain=False, controls=None, loaded_place=torch.zeros(n, dtype=torch.bool),
+    )
+    w = config(["recipe=tabletop", "lift.episode_ticks=2"]).lift
+    env = SimpleNamespace(n=n, w=w, sort=task, limit=2, height=.1, machine=None, drawer=None,
+                          dynamics=None, latency=None, noise_model=None, joints=[0], q=torch.zeros(n, 1),
+                          target=torch.zeros(n, 1), joint_limited=torch.zeros(n, 1, dtype=torch.bool),
+                          xyz=torch.zeros(n, 3), half=torch.zeros(n, 3), rgb=None,
+                          observe=lambda: (None, None), check=lambda: None)
+
+    def reset():
+        task.goal = torch.zeros(n, dtype=torch.long)
+        env.tick = 0
+        env.done = torch.zeros(n, dtype=torch.bool)
+
+    def instruct(env, goal):
+        task.goal = goal
+
+    def step(action):
+        env.tick += 1
+        env.done = env.success = task.picked = torch.ones(n, dtype=torch.bool)
+        env.touch = env.grasp = env.free = env.done
+        task.wrong = task.wrong_object = env.table_contact = torch.zeros(n, dtype=torch.bool)
+        env.overflow = torch.zeros(n, dtype=torch.int)
+        env.table_peak_n = env.table_impulse_ns = torch.zeros(n)
+
+    env.reset, env.step, task.instruct = reset, step, instruct
+    actor = SimpleNamespace(distribution=lambda rgb, state: (env.target, None))
+    scores, _ = trial(env, SimpleNamespace(episode=lambda: actor, done=None))
+    # 4 valid sponge_left + 1 valid brick_on_charger + 2 valid drop_on_charger = 7 trials
+    assert scores["trials"] == scores["successes"] == 7
+    assert scores["stack_success"] == 1.0 and scores["stack_drop_success"] == 1.0
+    assert scores["all_goals"] == 1.0 and scores["wrong_tray"] == 0.0

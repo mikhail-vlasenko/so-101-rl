@@ -239,3 +239,43 @@ def test_unified_workbench_spec_supports_custom_knobs_and_legacy_configs():
         resolve_workbench({"direct": True, "objects": ["sponge", "brick", "charger"], "layout": "jitter"})
     with pytest.raises(ValueError, match="at least three objects"):
         resolve_workbench({"direct": True, "objects": ["sponge", "brick"], "fixtures": True, "layout": "bank"})
+
+
+def test_stack_and_loaded_stack_vocabulary_and_disjoint_phrasings():
+    from src.policy.instruction import NOUNS, phrasings
+    from src.workbench.vocabulary import goal_vectors, vocabulary
+
+    w = config([
+        "recipe=tabletop",
+        "lift.sort.stack=true",
+        "lift.sort.loaded_stack=true",
+        "lift.sort.loaded_drop=true",
+        "lift.sort.holdout=null",
+    ]).lift
+    goals, names, allowed = vocabulary(w.sort)
+    # 6*(hold+left+right+touch) + 4 fixtures + 2 drops + 30 stacks + 6 loaded_stacks = 66
+    assert len(goals) == len(allowed) == 66
+    assert "brick_on_sponge" in names and "sponge_on_brick" in names
+    assert "drop_on_sponge" in names and "drop_on_carton" in names
+
+    seen = set()
+    for goal in goals:
+        bank = phrasings(goal)
+        assert len(set(bank)) == len(bank) == 12
+        assert not seen.intersection(bank)
+        seen.update(bank)
+        if goal.relation == "on":
+            a = NOUNS.get(goal.subject, goal.subject)
+            b = NOUNS.get(goal.destination, goal.destination)
+            for text in bank:
+                assert a in text and b in text
+        elif goal.relation == "stack_drop":
+            b = NOUNS.get(goal.destination, goal.destination)
+            for text in bank:
+                assert b in text
+
+    # Stack tasks require a dense goal encoder (not bits).
+    w_bits = config(["recipe=interactions", "lift.sort.stack=true"]).lift
+    g_bits, _, _ = vocabulary(w_bits.sort)
+    with pytest.raises(ValueError, match="dense encoder"):
+        goal_vectors(w_bits, g_bits)

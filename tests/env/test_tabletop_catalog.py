@@ -127,7 +127,7 @@ def test_catalog_grip_loads():
             target = wp.full(1, geom, dtype=int)
             args = [data.nacon, c.worldid, c.geom, c.frame, c.dist, c.efc_address,
                     data.efc.force, data.xquat, wp.array(jaw, dtype=int),
-                    target, r.floor, wp.zeros(1, dtype=int), loads, None, frames]
+                    target, r.floor, wp.zeros(1, dtype=int), loads, None, frames, None]
             site = m.site("gripperframe").id
             # Continue under gravity with the final control held fixed.
             poses = wp.zeros((1, 2))
@@ -273,3 +273,48 @@ def test_warp_stack(names):
     assert m.opt.iterations == 10
     with wp.ScopedDevice("cpu"):
         settle_stack(m, names)
+
+
+def test_stack_contacts_recognize_compound_support_target():
+    from src.sim.geometry import FOREIGN_CONTACT, SUPPORT_CONTACT, TRAY_CONTACT
+
+    _, m = catalog(crushable_carton=False)
+    with wp.ScopedDevice("cpu"):
+        d = settle_stack(m, ("carton", "charger", "pad"))
+        model = mjw.put_model(m)
+        data = mjw.put_data(m, d, nconmax=48, njmax=CONSTRAINT_ROWS)
+        mjw.step(model, data)
+        frames = wp.array(contact_frames(m, TABLETOP), dtype=wp.vec3i)
+        jaw = np.full(m.ngeom, -1, np.int32)
+        for name in TABLETOP:
+            jaw[list(object_geoms(m, name))] = LOOSE_OBJECT
+        c = data.contact
+        charger = m.geom("charger").id
+        carton = m.geom("carton").id
+        pad = m.geom("pad").id
+        floor = m.geom("floor").id
+
+        def probe(target_id, support_id):
+            flags = wp.zeros(1, dtype=int)
+            loads = wp.zeros((1, 2, 8))
+            wp.launch(contacts, data.naconmax, inputs=[
+                data.nacon, c.worldid, c.geom, c.frame, c.dist, c.efc_address,
+                data.efc.force, data.xquat, wp.array(jaw, dtype=int),
+                wp.full(1, target_id, dtype=int), floor, flags, loads, None, frames,
+                wp.full(1, support_id, dtype=int)])
+            return int(flags.numpy()[0])
+
+        # Pad resting on charger: with support=charger it sets SUPPORT|TRAY and no FOREIGN.
+        f_stack = probe(pad, charger)
+        assert (f_stack & (SUPPORT_CONTACT | TRAY_CONTACT)) == (SUPPORT_CONTACT | TRAY_CONTACT)
+        assert not (f_stack & FOREIGN_CONTACT)
+        # Without support target (-1), touching charger is a foreign contact.
+        f_nonstack = probe(pad, -1)
+        assert (f_nonstack & FOREIGN_CONTACT) and not (f_nonstack & TRAY_CONTACT)
+        # Sponge resting on the floor with support=charger sets SUPPORT only, NOT TRAY_CONTACT.
+        sponge = m.geom("cube_geom").id
+        f_floor = probe(sponge, charger)
+        assert (f_floor & SUPPORT_CONTACT) and not (f_floor & TRAY_CONTACT) and not (f_floor & FOREIGN_CONTACT)
+        # Carton touching floor + charger with support=pad sees SUPPORT|FOREIGN, NOT TRAY_CONTACT.
+        f_wrong_obj = probe(carton, pad)
+        assert (f_wrong_obj & SUPPORT_CONTACT) and (f_wrong_obj & FOREIGN_CONTACT) and not (f_wrong_obj & TRAY_CONTACT)

@@ -12,6 +12,16 @@ def direct_goals(subjects, sides):
                  for subject in subjects for side in (None, *sides))
 
 
+def goal_name(g, *, multi_object=True):
+    if g.relation == "on":
+        return f"{g.subject}_on_{g.destination}"
+    if g.relation == "stack_drop":
+        return f"drop_on_{g.destination}"
+    if not multi_object:
+        return g.destination or g.relation
+    return g.subject+"_"+(g.destination or g.relation)
+
+
 def vocabulary(c):
     """Evaluation goals and allowed training IDs, independent of simulation."""
     spec = resolve_workbench(c)
@@ -30,9 +40,11 @@ def vocabulary(c):
         goals += FIXTURE_COMMANDS
     if spec.loaded_drop:
         goals += tuple(Goal("drop", "drop", side) for side in sides)
-    names = [(g.destination or g.relation) if not spec.multi_object
-             else g.subject+"_"+(g.destination or g.relation)
-             for g in goals]
+    if spec.stack:
+        goals += tuple(Goal("on", a, b) for a in spec.objects for b in spec.objects if a != b)
+    if spec.loaded_stack:
+        goals += tuple(Goal("stack_drop", "drop", b) for b in spec.objects)
+    names = [goal_name(g, multi_object=spec.multi_object) for g in goals]
     if spec.holdout is not None:
         if not spec.multi_object:
             raise ValueError("Holdout exclusion requires a multi-object scene")
@@ -45,7 +57,7 @@ def goal_vectors(w, goals):
     """Encode the same ordered goals for training and frozen inference."""
     spec = resolve_workbench(w.sort)
     mode = w.sort.get("goal_encoder", "bits")
-    if (len(spec.objects) > 2 or spec.touch) and mode == "bits":
-        raise ValueError("Tabletop requests require a dense encoder")
+    if (len(spec.objects) > 2 or spec.touch or spec.has_stack) and mode == "bits":
+        raise ValueError("Tabletop and stack requests require a dense encoder")
     return encode_goals(goals, mode=mode,
                         direct=spec.direct, interactions=spec.fixtures, trays=TRAYS)
