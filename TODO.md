@@ -103,7 +103,11 @@
 
 - Measure the [catalog](research/tabletop_catalog.md) samples and compare
   wrist crops against the simulated palette. Measure first-slip and first-crease
-  loads for both full cartons before selecting hardware pinch limits.
+  loads for the empty servo box before fitting its yield model and selecting
+  hardware pinch limits.
+- Profile the shaped [tabletop](research/tabletop_catalog.md) on CUDA with
+  and without the mesh objects and carton slide. Compare steps per second
+  and check the eraser jaw load against CPU MuJoCo at transfer.
 
 - Compare 4,800 and 6,400 updates across all four omitted bindings on the
   [clean desk](research/language_capacity_report.md#had-training-plateaued).

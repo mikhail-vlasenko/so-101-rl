@@ -13,16 +13,16 @@ from src.control.servo_target import ServoTargetLimiter
 from src.policy.instruction import TABLETOP
 from src.policy.settings import config
 from src.sim.contacts import contacts, grasped, LOOSE_OBJECT
-from src.sim.env import CONSTRAINT_ROWS
-from src.sim.geometry import opposed_grip
+from src.sim.env import CONSTRAINT_ROWS, _snapshot
+from src.sim.geometry import HEX_AXES, opposed_grip
 from src.sim.scene import lift_scene
 from src.workbench.layouts import candidates
 from src.workbench.loaded import LoadedBank
 from src.workbench.reachability import Replay
-from src.workbench.world import OBJECTS, _geom_name
+from src.workbench.world import OBJECTS, _geom_name, contact_frames, half_size, object_geoms
 
 
-STACKS = (("sponge", "brick", "eraser"), ("block", "cards", "staples"))
+STACKS = (("sponge", "brick", "eraser"), ("carton", "charger", "pad"))
 
 
 def catalog():
@@ -39,17 +39,31 @@ def pickup(m, name):
     return r
 
 
-def test_catalog_boxes():
+def test_catalog_shapes():
     _, m = catalog()
     assert TABLETOP == ("sponge", *OBJECTS)
     for name in OBJECTS:
-        body = m.body(name)
-        geom = m.geom(name)
-        assert body.geomnum[0] == 1 and geom.type[0] == mj.mjtGeom.mjGEOM_BOX
-        assert geom.condim[0] == 6
-        np.testing.assert_allclose(geom.solref, [.01, 1.])
-        assert .018 <= 2*geom.size[1] <= .045
-        assert .008 <= body.mass[0] <= .040
+        ids = list(object_geoms(m, name))
+        assert (m.geom_condim[ids] == 6).all()
+        np.testing.assert_allclose(m.geom_solref[ids], [[.01, 1.]]*len(ids))
+        assert .018 <= 2*half_size(m, name)[1] <= .045
+        assert .008 <= m.body_subtreemass[m.body(name).id] <= .040
+    for name in ("charger", "eraser", "pad"):
+        assert m.geom(name).type[0] == mj.mjtGeom.mjGEOM_MESH
+    assert len(object_geoms(m, "charger")) == 3
+    assert m.jnt_springyield[m.joint("carton_crush").id] > 0
+
+
+def test_hexagon_distinguishes_oblique_faces():
+    """Two slanted normals with opposite X signs need not be opposed."""
+    from src.sim.geometry import _cube_faces_opposed, _dominant_loaded_cube_face
+
+    def face(n):
+        return _dominant_loaded_cube_face(np.eye(3), [n], [1.], hexagonal=True)
+
+    for n in HEX_AXES:
+        assert _cube_faces_opposed(face(n), face(-n))
+    assert not _cube_faces_opposed(face(HEX_AXES[0]), face(-HEX_AXES[3]))
 
 
 def test_catalog_loaded_starts():
@@ -65,12 +79,39 @@ def test_catalog_loaded_starts():
     assert torch.isfinite(bank.obj_pose).all()
     assert (bank.obj_pose[:, :, 2] > task.c.base_height + task.c.rim).all()
     np.testing.assert_array_equal(m.opt.gravity, gravity)
+    assert torch.isfinite(bank.compression).all()
+    compression, dent = bank.compression.T
+    assert (dent > 0).any() and (dent >= 0).all()
+    assert (compression >= dent).all() and (compression <= m.joint("carton_crush").range[1]).all()
+
+
+def cpu_loads(r, geom, jaw):
+    m, d = r.model, r.data
+    expected = np.zeros((2, 8))
+    parts = r.parts[geom]
+    body = m.geom_bodyid[geom]
+    wrench = np.zeros(6)
+    for i, c in enumerate(d.contact):
+        if not r.loose_target(geom, c):
+            continue
+        side = jaw[c.geom2 if c.geom1 in parts else c.geom1]
+        if side < 0:
+            continue
+        mj.mj_contactForce(m, d, i, wrench)
+        normal = c.frame[:3] if c.geom1 in parts else -c.frame[:3]
+        local = normal @ d.xmat[body].reshape(3, 3)
+        if m.body(body).name == "pad":
+            local = HEX_AXES @ local
+        axis = np.argmax(abs(local))
+        expected[side, 2*axis + int(local[axis] > 0)] += abs(wrench[0])
+    return expected
 
 
 def test_catalog_grip_loads():
     _, m = catalog()
     with wp.ScopedDevice("cpu"):
         model = mjw.put_model(m)
+        frames = wp.array(contact_frames(m, TABLETOP), dtype=wp.vec3i)
         for name in TABLETOP:
             r = pickup(m, name)
             d = r.data
@@ -80,39 +121,82 @@ def test_catalog_grip_loads():
             jaw[list(r.fixed)] = 0
             jaw[list(r.jaws-r.fixed)] = 1
             data = mjw.put_data(m, d, nconmax=48, njmax=CONSTRAINT_ROWS)
-            # Compare forces at the same state, before either integrator advances.
-            mj.mj_forward(m, d)
-            assert opposed_grip(m, d, geom, r.jaws, r.fixed)
-            expected = np.zeros((2, 6))
-            wrench = np.zeros(6)
-            for i, c in enumerate(d.contact):
-                if geom not in c.geom:
-                    continue
-                side = jaw[c.geom2 if geom == c.geom1 else c.geom1]
-                if side < 0:
-                    continue
-                mj.mj_contactForce(m, d, i, wrench)
-                normal = c.frame[:3] if geom == c.geom1 else -c.frame[:3]
-                local = normal @ d.geom(geom).xmat.reshape(3, 3)
-                axis = np.argmax(abs(local))
-                expected[side, 2*axis + int(local[axis] > 0)] += abs(wrench[0])
+            mesh = m.geom_type[geom] == mj.mjtGeom.mjGEOM_MESH
             c = data.contact
-            loads = wp.zeros((1, 2, 6))
+            loads = wp.zeros((1, 2, 8))
+            target = wp.full(1, geom, dtype=int)
             args = [data.nacon, c.worldid, c.geom, c.frame, c.dist, c.efc_address,
-                    data.efc.force, data.geom_xquat, wp.array(jaw, dtype=int),
-                    wp.full(1, geom, dtype=int), r.floor, wp.zeros(1, dtype=int), loads, None]
+                    data.efc.force, data.xquat, wp.array(jaw, dtype=int),
+                    target, r.floor, wp.zeros(1, dtype=int), loads, None, frames]
             site = m.site("gripperframe").id
             # Continue under gravity with the final control held fixed.
+            poses = wp.zeros((1, 2))
             for tick in range(150):
+                mj.mj_step(m, d)
                 mjw.step(model, data)
                 loads.zero_()
                 wp.launch(contacts, data.naconmax, inputs=args)
-                pos = data.geom_xpos.numpy()[0, geom]
-                delta = pos - data.site_xpos.numpy()[0, site]
-                assert pos[2] > .10 and grasped(wp.to_torch(loads), torch.tensor([delta @ delta])).item()
-                if tick == 0:
-                    print(name, "jaw loads (N)", expected.max(1), loads.numpy()[0].max(1))
-                    np.testing.assert_allclose(loads.numpy()[0], expected, atol=.01, rtol=.005)
+                wp.launch(_snapshot, 1, inputs=[data.xpos, data.site_xpos, target, site, poses, frames])
+                dist2, height = wp.to_torch(poses).unbind(1)
+                assert height.item() > .10 and grasped(wp.to_torch(loads), dist2).item()
+                assert opposed_grip(m, d, geom, r.jaws, r.fixed)
+                if tick in (0, 149):
+                    expected = cpu_loads(r, geom, jaw)
+                    actual = loads.numpy()[0]
+                    print(name, tick, "jaw loads (N)", expected.max(1), actual.max(1))
+                    np.testing.assert_array_equal(actual.argmax(1), expected.argmax(1))
+                    # Convex mesh solvers can pick different contact points.
+                    # Compare at transfer and again after independent integration.
+                    tolerance = .005
+                    if mesh:
+                        tolerance = .10 if tick == 0 else .05
+                    np.testing.assert_allclose(actual, expected, atol=.01, rtol=tolerance)
+
+
+def test_carton_yields_then_resets():
+    _, m = catalog()
+    d = pickup(m, "carton").data
+    slide = m.joint("carton_crush")
+    pos = slide.qposadr[0]
+    plastic = m.jnt_plasticadr[slide.id]
+    assert 0 < d.plastic[plastic] < d.qpos[pos]
+    with wp.ScopedDevice("cpu"):
+        model = mjw.put_model(m)
+        data = mjw.put_data(m, d, nconmax=48, njmax=CONSTRAINT_ROWS)
+        d.ctrl[-1] = .72
+        wp.to_torch(data.ctrl)[:, -1] = .72
+        for _ in range(20):
+            mj.mj_step(m, d)
+            mjw.step(model, data)
+        dent = data.plastic.numpy()[0, plastic]
+        print("permanent dent (mm)", 1000*dent)
+        assert dent > .001
+        assert d.plastic[plastic] == pytest.approx(dent, abs=.0001)
+        assert data.qpos.numpy()[0, pos] == pytest.approx(dent, abs=.0001)
+        mjw.reset_data(model, data)
+        assert data.qpos.numpy()[0, pos] == data.plastic.numpy()[0, plastic] == 0.
+
+
+def test_carton_full_close_stays_within_half_shell():
+    """A hard close must not push a panel through the opposite jaw."""
+    _, m = catalog()
+    d = pickup(m, "carton").data
+    d.ctrl[-1] = m.actuator_ctrlrange[-1, 0]
+    slide = m.joint("carton_crush")
+    pos = slide.qposadr[0]
+    with wp.ScopedDevice("cpu"):
+        model = mjw.put_model(m)
+        data = mjw.put_data(m, d, nconmax=48, njmax=CONSTRAINT_ROWS)
+        peak = 0.
+        for _ in range(150):
+            mj.mj_step(m, d)
+            mjw.step(model, data)
+            assert not data.overflow.numpy()[0]
+            peak = max(peak, d.qpos[pos], data.qpos.numpy()[0, pos])
+        # The limit is soft. Bound the transient overshoot and steady error.
+        assert peak < slide.range[1]+.002
+        assert data.qpos.numpy()[0, pos] == pytest.approx(slide.range[1], abs=.0002)
+        assert d.qpos[pos] == pytest.approx(slide.range[1], abs=.0002)
 
 
 def settle_stack(m, names):
@@ -120,12 +204,12 @@ def settle_stack(m, names):
     d = r.data
     for i, name in enumerate(TABLETOP):
         geom = m.geom(_geom_name(name))
-        d.joint(m.body_jntadr[geom.bodyid[0]]).qpos[:] = [2+i, -1, geom.size[2], 1, 0, 0, 0]
+        d.joint(m.body_jntadr[geom.bodyid[0]]).qpos[:] = [2+i, -1, half_size(m, name)[2], 1, 0, 0, 0]
     z = 0.
     joints = []
     for name in names:
         geom = m.geom(_geom_name(name))
-        half = geom.size[2]
+        half = half_size(m, name)[2]
         joint = m.body_jntadr[geom.bodyid[0]]
         joints.append(joint)
         d.joint(joint).qpos[:] = [.21, 0, z+half, 1, 0, 0, 0]
@@ -156,6 +240,7 @@ def settle_stack(m, names):
     assert speeds[:, :, :3].max() < .001
     assert speeds[:, :, 3:].max() < .01
     d.qpos[:] = data.qpos.numpy()[0]
+    d.plastic[:] = data.plastic.numpy()[0]
     mj.mj_forward(m, d)
     return d
 

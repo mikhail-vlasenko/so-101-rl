@@ -29,9 +29,12 @@ def setup(seed):
 
 @wp.kernel
 def _snapshot(geoms: wp.array2d[wp.vec3], sites: wp.array2d[wp.vec3],
-              targets: wp.array[int], ee: int, out: wp.array2d[float]):
+              targets: wp.array[int], ee: int, out: wp.array2d[float], frames: wp.array[wp.vec3i]):
     w = wp.tid()
-    xyz = geoms[w, targets[w]]
+    target = targets[w]
+    if frames:
+        target = frames[target][1]
+    xyz = geoms[w, target]
     out[w, 0] = wp.length_sq(xyz-sites[w, ee])
     out[w, 1] = xyz[2]
 
@@ -132,7 +135,6 @@ class LiftEnv:
         self.limit = w.episode_ticks if self.terminate or is_drawer or sorting or sponge_machine.enabled(w) else w.horizon
         self.required = w.hold_ticks * (self.steps if self.terminate or is_drawer or sorting else 1)
         self.flag_buffer = wp.zeros((self.steps, n), dtype=int)
-        self.load_buffer = wp.zeros((self.steps, n, 2, 6))
         self.table_buffer = wp.zeros((self.steps, n))
         self.poses = wp.empty((self.steps, n, 2)) if evaluation or self.terminate else None
         self.ee_id = model.site("gripperframe").id
@@ -178,6 +180,8 @@ class LiftEnv:
             self.sort = Sort(self, jaw, TRAY, TRAY_WALL)
         self.controls = self.sort.controls if sorting else None
         self.jaw = wp.array(jaw, dtype=int)
+        self.frames = self.sort.pair.frames if sorting and self.sort.pair else None
+        self.load_buffer = wp.zeros((self.steps, n, 2, 8 if self.frames is not None else 6))
         rng = np.random.default_rng(w.eval_seed if evaluation else w.seed)
         self.workspace = Workspace(self, rng)
         self.desk = Desk(self) if use_desk else None
@@ -239,11 +243,12 @@ class LiftEnv:
             c = d.contact
             wp.launch(contacts, d.naconmax, inputs=[
                 d.nacon, c.worldid, c.geom, c.frame, c.dist, c.efc_address, d.efc.force,
-                d.geom_xquat, self.jaw, self.targets, self.floor,
-                self.flag_buffer[k], self.load_buffer[k], self.table_buffer[k]])
+                d.xquat if self.frames is not None else d.geom_xquat, self.jaw, self.targets, self.floor,
+                self.flag_buffer[k], self.load_buffer[k], self.table_buffer[k], self.frames])
             if self.poses is not None:
                 wp.launch(_snapshot, self.n, inputs=[
-                    d.geom_xpos, d.site_xpos, self.targets, self.ee_id, self.poses[k]])
+                    d.xpos if self.frames is not None else d.geom_xpos, d.site_xpos,
+                    self.targets, self.ee_id, self.poses[k], self.frames])
         if self.latency:
             mjw.fwd_kinematics(self.m, d)
             self.latency.expose()

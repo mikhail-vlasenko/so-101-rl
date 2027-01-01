@@ -7,7 +7,7 @@ on the same infinite floor, out of camera range and clear of all fixtures.
 from dataclasses import dataclass
 from math import cos, pi, sin
 
-from src.workbench.world import TRAYS, _geom_name
+from src.workbench.world import TRAYS, half_size
 
 
 TAP_LIMIT = .015  # maximum horizontal displacement during a tap (m)
@@ -33,7 +33,7 @@ def candidates(model, subjects):
         sign = 1 if rotation % 2 == 0 else -1
         poses = []
         for i, name in enumerate(subjects):
-            z = model.geom(_geom_name(name)).size[2]
+            z = half_size(model, name)[2]
             rank = 0 if i == 0 else 1 + (i-1-rotation) % boxes
             if rank >= count:
                 poses.append((2.+i, -1., z, 1., 0., 0., 0.))

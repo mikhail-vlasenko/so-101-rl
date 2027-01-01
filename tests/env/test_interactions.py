@@ -398,6 +398,7 @@ def test_tabletop_verified_bank_binding_masks_and_tap(tmp_path, monkeypatch):
     import json
     from src.policy import instruction
     from src.workbench.sort import vocabulary
+    from src.workbench.world import half_size, visible_geoms
     cfg = config(["recipe=tabletop", "lift.worlds=108"])
     w, n = cfg.lift, cfg.lift.worlds
     goals, _, _ = vocabulary(w.sort)
@@ -444,17 +445,18 @@ def test_tabletop_verified_bank_binding_masks_and_tap(tmp_path, monkeypatch):
             assert active[task.pair.rows, task.objects[goals]].all()
         for i, pose in enumerate(task.pair.poses):
             assert torch.equal(pose[:, 0] < 1., active[:, i])
-        for channel, name in enumerate(instruction.TABLETOP[2:], 6):
-            tag = model.geom(name).id
+        for channel, name in zip((0, 1, 6, 7, 8, 9), instruction.TABLETOP, strict=True):
+            tag = task.pair.ids[task.pair.names.index(name)]
             task.instruct(env, torch.full_like(task.goal, task.atomic_index[name+"_touch"]))
             assert (wp.to_torch(env.targets) == tag).all()
-            assert (task.masks.classes[tag] == torch.nn.functional.one_hot(torch.tensor(channel), 10)).all()
+            classes = task.masks.classes[list(visible_geoms(model, name))]
+            assert (classes == torch.nn.functional.one_hot(torch.tensor(channel), 10)).all()
         eraser = task.pair.poses[task.pair.names.index("eraser")]
         eraser[:, 2] = .12
         task.next_goal.fill_(task.atomic_index["eraser_touch"])
         task.instruct(env, torch.full_like(task.goal, task.atomic_index["eraser_hold"]))
         assert task.drawer_goals[task._handoff()].all()
-        eraser[:, 2] = model.geom("eraser").size[2]
+        eraser[:, 2] = half_size(model, "eraser")[2]
         task.instruct(env, torch.full_like(task.goal, task.atomic_index["eraser_touch"]))
         flags, _ = prepare(env)
         task.switch_pending.zero_()

@@ -7,8 +7,8 @@ from torch.nn import functional as F
 
 SIDES = ("left", "right")
 SUBJECTS = ("sponge", "brick")
-TABLETOP = (*SUBJECTS, "block", "eraser", "cards", "staples")
-NOUNS = {"cards": "deck of cards", "staples": "box of staples"}
+TABLETOP = (*SUBJECTS, "charger", "eraser", "pad", "carton")
+NOUNS = {"charger": "USB charger", "pad": "ink pad", "carton": "cardboard carton"}
 EMBEDDERS = {
     "bge_small": ("BAAI/bge-small-en-v1.5", "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a", 384),
     "bge_base": ("BAAI/bge-base-en-v1.5", "a5beb1e3e68b9ab74eb54cfd186867f64f240e1a", 768),

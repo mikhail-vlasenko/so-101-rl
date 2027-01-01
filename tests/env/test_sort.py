@@ -181,7 +181,7 @@ def test_mask_labels_match_the_trays_present(recipe):
 
 
 def test_partial_desks_exclude_absent_requests_from_paired_scores():
-    """Four sponge starts, two with cards. All real requests win, padding fails."""
+    """Four sponge starts, two with chargers. All real requests win, padding fails."""
     from types import SimpleNamespace
     from src.evaluation.sort import trial
     from src.workbench.world import Goal
@@ -191,8 +191,8 @@ def test_partial_desks_exclude_absent_requests_from_paired_scores():
     task = SimpleNamespace(
         pair=SimpleNamespace(expanded=True, active=active, order=torch.arange(n) % 2),
         swap=torch.zeros(n, dtype=torch.long), centers=torch.zeros(n, 2, 2),
-        goals=(Goal("inside", "sponge", "left"), Goal("inside", "cards", "right")),
-        names=["sponge_left", "cards_right"], allowed=[0], objects=torch.arange(2),
+        goals=(Goal("inside", "sponge", "left"), Goal("inside", "charger", "right")),
+        names=["sponge_left", "charger_right"], allowed=[0], objects=torch.arange(2),
         direct=True, is_chain=False, controls=None, loaded_place=torch.zeros(n, dtype=torch.bool))
     w = config(["recipe=tabletop", "lift.episode_ticks=2"]).lift
     env = SimpleNamespace(n=n, w=w, sort=task, limit=2, height=.1, machine=None, drawer=None,
@@ -212,7 +212,7 @@ def test_partial_desks_exclude_absent_requests_from_paired_scores():
 
     def step(action):
         env.tick += 1
-        # The second batch has two live card requests and two padding rows.
+        # The second batch has two live charger requests and two padding rows.
         live = task.goal.bool() if task.goal.any() else torch.ones(n, dtype=torch.bool)
         env.done = env.success = task.picked = live
         env.touch = env.grasp = env.free = live

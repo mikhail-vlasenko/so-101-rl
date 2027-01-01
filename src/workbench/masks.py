@@ -6,7 +6,7 @@ import torch
 
 from src.policy.instruction import TABLETOP, mask_channels
 from src.sim.scene import JAW_MATERIALS, LAYERS
-from src.workbench.world import TRAYS
+from src.workbench.world import TRAYS, visible_geoms
 
 
 class Masks:
@@ -14,13 +14,14 @@ class Masks:
         jaws = {model.material(name).id for name in JAW_MATERIALS}
         payload = model.body("wrist_payload").id
         classes = torch.zeros(model.ngeom+1, mask_channels(sort))
+        if sort.get("study") == "tabletop":
+            for channel, name in enumerate(TABLETOP[2:], 6):
+                classes[list(visible_geoms(model, name)), channel] = 1
         for i in range(model.ngeom):
             geom = model.geom(i)
             body = model.body(int(geom.bodyid[0]))
             if geom.name in LAYERS:
                 classes[i, 0] = 1
-            elif geom.name in TABLETOP[2:]:
-                classes[i, 6 + TABLETOP[2:].index(geom.name)] = 1
             elif geom.name == "brick":
                 classes[i, 1] = 1
             elif model.geom_matid[i] in jaws and body.id != payload:

@@ -9,6 +9,7 @@ import numpy as np
 import torch
 
 from src.sim.geometry import FIXED_JAW_NAMES, GRASP_MAX_DISTANCE_M, MOVING_JAW_NAMES, opposed_grip
+from src.workbench.world import half_size, object_geoms
 
 _ALIGN_OBJECT = np.array([[0., 0., -1.], [1., 0., 0.], [0., 1., 0.]], dtype=np.float64)
 _CLOSE_TARGET = -0.15
@@ -69,11 +70,18 @@ class LoadedBank:
         raw_cmd = np.zeros((n_obj, per_obj, model.nu), dtype=np.float32)
         obj_pose = np.zeros((n_obj, per_obj, 7), dtype=np.float32)
 
+        # The carton also needs its internal slide and yielded spring reference.
+        self.carton = obj_names.index("carton") if "carton" in obj_names else None
+        if self.carton is not None:
+            crush = model.joint("carton_crush")
+            self.slide = int(crush.qposadr[0])
+            self.plastic = int(model.jnt_plasticadr[crush.id])
+            compression = np.zeros((per_obj, 2), dtype=np.float32)
         grav = model.opt.gravity.copy()
         try:
             for o, (gid, qadr) in enumerate(zip(geom_ids, qadrs, strict=True)):
-                half_y = float(model.geom_size[gid, 1])
-                half_z = float(model.geom_size[gid, 2])
+                _, half_y, half_z = half_size(model, obj_names[o])
+                parts = object_geoms(model, obj_names[o])
                 found = 0
                 for _ in range(per_obj * 12):
                     if found >= per_obj:
@@ -117,8 +125,8 @@ class LoadedBank:
                     for k in range(data.ncon):
                         con = data.contact[k]
                         a, b = con.geom1, con.geom2
-                        if gid in (a, b):
-                            other = b if a == gid else a
+                        if a in parts or b in parts:
+                            other = b if a in parts else a
                             if int(model.geom_bodyid[other]) not in jaw_bodies:
                                 bad = True
                         elif floor_id not in (a, b):
@@ -129,6 +137,13 @@ class LoadedBank:
                             or pos[2] < min_z + half_z + 0.015
                             or np.linalg.norm(pos - ee_now) >= GRASP_MAX_DISTANCE_M):
                         continue
+                    if o == self.carton:
+                        # Reject overtravel at the soft joint limits.
+                        width_change = data.qpos[self.slide]
+                        dent = data.plastic[self.plastic]
+                        if not (0 <= dent <= width_change <= crush.range[1]):
+                            continue
+                        compression[found] = width_change, dent
                     cmd = data.ctrl.copy()
                     env.drive.limiter.reset(cmd)
                     q_phys[o, found] = data.qpos[joints]
@@ -143,6 +158,8 @@ class LoadedBank:
             model.opt.gravity[:] = grav
 
         dev = env.q.device
+        if self.carton is not None:
+            self.compression = torch.tensor(compression, device=dev)
         self.per_obj = per_obj
         self.q_phys = torch.tensor(q_phys, device=dev)
         self.q_cmd = torch.tensor(q_cmd, device=dev)
@@ -168,6 +185,13 @@ class LoadedBank:
                 sel = obj_idx == o
                 if sel.any():
                     pose[rows[sel]] = self.obj_pose[o, pick[sel]]
+            if self.carton is not None:
+                import warp as wp
+                selected = obj_idx == self.carton
+                idx = rows[selected]
+                state = self.compression[pick[selected]]
+                env.q[idx, self.slide] = state[:, 0]
+                wp.to_torch(env.d.plastic)[idx, self.plastic] = state[:, 1]
             task.pair.refresh(env)
         else:
             env.sponge[rows] = self.obj_pose[0, pick]

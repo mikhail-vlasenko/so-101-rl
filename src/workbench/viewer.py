@@ -9,7 +9,7 @@ from PIL import Image
 
 from src.sim.scene import LAYERS
 from .scoring import Monitor
-from .world import generate
+from .world import generate, visible_geoms
 
 
 def _image(pixels):
@@ -58,7 +58,7 @@ def render(world, cfg):
         seg = r.render()[:, :, 0]
         counts = {}
         for name in world.sources:
-            ids = [m.geom(n).id for n in LAYERS] if name == "sponge" else [world.geom(name)]
+            ids = visible_geoms(m, name)
             counts[name] = sum(int((seg == gid).sum()) for gid in ids)
     return dict(overview=overview, cutaway=cutaway, wrist=wrist, pixels=counts)
 

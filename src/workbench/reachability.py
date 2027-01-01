@@ -13,7 +13,7 @@ from src.sim.geometry import FIXED_JAW_NAMES, MOVING_JAW_NAMES, opposed_grip
 from src.tasks.placement import placement, settled
 from src.workbench.interactions import HIGH, SPRING, TRAVEL
 from src.workbench.layouts import TAP_LIMIT, candidates
-from src.workbench.world import TRAYS, _geom_name
+from src.workbench.world import TRAYS, _geom_name, bounds, half_size, object_geoms
 
 
 class Unreachable(ValueError):
@@ -45,19 +45,21 @@ class Replay:
         self.fingers = {i for i in range(m.ngeom) if m.body(m.geom_bodyid[i]).name in
                         ("gripper", "moving_jaw_so101_v1")}
         self.floor = m.geom("floor").id
-        self.loose = {m.geom(_geom_name(n)).id for n in subjects}
+        self.parts = {m.geom(_geom_name(n)).id: object_geoms(m, n) for n in subjects}
+        self.loose = {g for parts in self.parts.values() for g in parts}
         self.steps = 0
         mj.mj_forward(m, d)
         self.check(None, None)
 
     def check(self, target, support):
         touched = False
+        parts = self.parts.get(target, (target,))
         for c in self.data.contact:
             a, b = c.geom
             if (a == self.floor and b in self.loose) or (b == self.floor and a in self.loose):
                 continue
-            if a == target or b == target:
-                other = b if a == target else a
+            if a in parts or b in parts:
+                other = b if a in parts else a
                 if other in self.fingers:
                     touched |= other in self.jaws or target not in self.loose
                     continue
@@ -109,23 +111,24 @@ class Replay:
         return touched
 
     def tap(self, name):
-        obj = self.data.geom(_geom_name(name))
+        target = self.model.geom(_geom_name(name))
+        obj = self.data.body(target.bodyid[0])
         x, y, z = obj.xpos.copy()
         # Lower the fixed tip onto the top and withdraw without a pinch.
         self.go(x+.020, y, .08, .20, .18)
-        touched = self.go(x+.020, y, 2*z+.001, .20, target=obj.id)
-        self.go(x+.020, y, .122, .20, .35, target=obj.id)
+        touched = self.go(x+.020, y, 2*z+.001, .20, target=target.id)
+        self.go(x+.020, y, .122, .20, .35, target=target.id)
         if not touched or np.linalg.norm(obj.xpos-[x, y, z]) > TAP_LIMIT:
             raise Unreachable(f"missed tap on {name}")
 
     def pick(self, name, *, hold=0):
         m, d = self.model, self.data
         geom = m.geom(_geom_name(name))
-        obj = d.geom(geom.id)
+        obj = d.body(geom.bodyid[0])
         x, y, z = obj.xpos
         angle = np.arctan2(-obj.xmat[0], obj.xmat[3])
         axis = np.array([np.cos(angle), np.sin(angle)])
-        width = geom.size[1]
+        width = half_size(m, name)[1]
         # At zero tilt the inner fixed pad is 20 mm behind the site.
         # Keep it 6 mm off the near face during descent. Approximate the
         # moving fingertip arc locally, then preload the fitted drive.
@@ -154,25 +157,28 @@ class Replay:
         base = m.geom(TRAYS[side]+"_base").id
         self.go(tx, ty, .036, .47, 0., angle, target=geom.id, support=base)
         self.go(tx, ty, .122, .47, .3, angle, target=geom.id, support=base)
-        if not any(base in c.geom and geom.id in c.geom for c in d.contact):
+        if not any(base in c.geom and self.loose_target(geom.id, c) for c in d.contact):
             raise Unreachable("no tray contact")
+
+    def loose_target(self, target, contact):
+        return contact.geom1 in self.parts[target] or contact.geom2 in self.parts[target]
 
     def verify_release(self, name, side, cfg, steps):
         """Require the full withdrawal and quiet contact window, even after landing."""
         m, d = self.model, self.data
         target = m.geom(_geom_name(name))
-        obj = d.geom(target.id)
+        obj = d.body(target.bodyid[0])
         base = m.geom(TRAYS[side]+"_base").id
-        bounds = m.geom_size[base, :2]-cfg.wall
+        limits = m.geom_size[base, :2]-cfg.wall
         joint = m.body_jntadr[m.geom_bodyid[target.id]]
         velocity = d.joint(joint).qvel
         for _ in range(cfg.settle_ticks*steps):
             self.advance()
             touched = self.check(target.id, base)
-            delta = obj.xpos-d.geom(base).xpos
-            extent = abs(obj.xmat.reshape(3, 3)) @ target.size
-            on_base = any(base in c.geom and target.id in c.geom for c in d.contact)
-            released = placement(delta[:2], extent[:2], -bounds, bounds, rim=cfg.rim,
+            center, extent = bounds(m, d, self.parts[target.id])
+            delta = center-d.geom(base).xpos
+            on_base = any(base in c.geom and self.loose_target(target.id, c) for c in d.contact)
+            released = placement(delta[:2], extent[:2], -limits, limits, rim=cfg.rim,
                                  carried=True, carrying=False, on_base=on_base, clear=not touched)[3]
             distance = np.linalg.norm(d.site("gripperframe").xpos-obj.xpos)
             if not settled(released, distance, np.linalg.norm(velocity[:3]), np.linalg.norm(velocity[3:]), cfg):

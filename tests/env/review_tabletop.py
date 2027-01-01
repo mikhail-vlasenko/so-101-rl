@@ -21,10 +21,10 @@ from src.control.servo_target import ServoTargetLimiter
 from src.policy.instruction import SUBJECTS, TABLETOP
 from src.policy.settings import config
 from src.sim.reset import _arm_bank
-from src.sim.scene import LAYERS, lift_scene
+from src.sim.scene import lift_scene
 from src.workbench.layouts import Layout, candidates
 from src.workbench.reachability import Replay
-from src.workbench.world import TRAYS
+from src.workbench.world import TRAYS, _geom_name, half_size, visible_geoms
 
 
 @pytest.mark.parametrize("recipe,native", [("interactions_dense", False), ("tabletop", False), ("tabletop", True)])
@@ -86,16 +86,16 @@ def render(recipe, native):
             mjw.refit_bvh(m, data, rc)
             mjw.render(m, data, rc)
             mjw.get_rgb(rc, 0, image)
-            groups = [LAYERS, *((name,) for name, active in
-                                zip(subjects[1:], layout.active[1:], strict=True) if active)]
-            pixels = torch.stack([sum((ids == model.geom(g).id).sum(1) for g in group)
+            groups = [visible_geoms(model, name) for name, active in
+                      zip(subjects, layout.active, strict=True) if active]
+            pixels = torch.stack([sum((ids == g).sum(1) for g in group)
                                   for group in groups], 1).amin(1)
             visible = (pixels >= w.workspace.min_pixels).sum().item()
             # Prefer complete silhouettes for the gallery. The production
             # reset only requires a minimum number of visible pixels.
             square = ids.reshape(n, w.size, w.size)
             edge = torch.cat([square[:, 0], square[:, -1], square[:, :, 0], square[:, :, -1]], 1)
-            clipped = torch.isin(edge, torch.tensor([model.geom(g).id for group in groups for g in group])).any(1)
+            clipped = torch.isin(edge, torch.tensor([g for group in groups for g in group])).any(1)
             print(recipe, w.size, i, visible, "of", n)
             assert visible > 0
             index = pixels.masked_fill(clipped, -1).argmax().item()
@@ -137,7 +137,6 @@ def test_camera_clearance_sweep():
 def test_catalog_views():
     """Save full scenes, individual pinches and native policy-resolution images."""
     from src.workbench.viewer import scene_options
-    from src.workbench.world import _geom_name
     from tests.env.test_tabletop_catalog import STACKS, catalog, pickup, settle_stack
 
     cfg, m = catalog()
@@ -163,7 +162,7 @@ def test_catalog_views():
             if isolate:
                 renderer.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW] = 0
                 for geom in renderer.scene.geoms[:renderer.scene.ngeom]:
-                    if geom.objtype == mujoco.mjtObj.mjOBJ_GEOM and m.geom(geom.objid).name not in (*isolate, "floor"):
+                    if geom.objtype == mujoco.mjtObj.mjOBJ_GEOM and geom.objid not in (*isolate, m.geom("floor").id):
                         geom.rgba[3] = 0
             Image.fromarray(renderer.render()).save(out/f"{key}.png")
 
@@ -177,18 +176,36 @@ def test_catalog_views():
         for i, name in enumerate(TABLETOP):
             desk = next(d for d in bank if d.active[i])
             r = Replay(m, desk, TABLETOP, opened=True, high=True)
-            geom = _geom_name(name)
-            at = r.data.geom(geom).xpos.copy()
-            yaw = np.degrees(np.arctan2(r.data.geom(geom).xmat[3], r.data.geom(geom).xmat[0]))
-            save(r.data, name, at, .105, -28, yaw+57, isolate=LAYERS if name == "sponge" else (name,))
+            body = m.geom(_geom_name(name)).bodyid[0]
+            at = r.data.xpos[body].copy()
+            yaw = np.degrees(np.arctan2(r.data.xmat[body, 3], r.data.xmat[body, 0]))
+            save(r.data, name, at, .105, -34, yaw+115, isolate=visible_geoms(m, name))
             r.go(*at[:2], .074, .58, .12)
             states.append(r.data)
             d = pickup(m, name).data
             save(d, f"{name}-arm", [.225, 0., .115], .68, -31, 113)
-            save(d, f"{name}-grip", d.geom(geom).xpos + [0, 0, .014], .145, -12, yaw-19)
+            # View the charger from its plug end so both blades are visible.
+            angle = yaw+145 if name == "charger" else yaw-19
+            save(d, f"{name}-grip", d.xpos[body] + [0, 0, .014], .145, -12, angle)
         for size in (32, 64):
             wrist_sheet(m, states, out, size, cfg.lift.workspace.min_pixels)
-        gallery(m, out, bank, STACKS)
+        # Replay a single closure and release. Show its slide displacement
+        # with the free pose aligned for a direct comparison of widths.
+        d = pickup(m, "carton").data
+        joint = d.joint("carton_crush")
+        held = joint.qpos[0]
+        d.ctrl[-1] = .72
+        mujoco.mj_step(m, d, 20)
+        widths = []
+        carton = mujoco.MjData(m)
+        parts = visible_geoms(m, "carton")
+        for i, shift in enumerate((0., held, joint.qpos[0])):
+            carton.joint("carton_joint").qpos[:3] = [.21, 0., half_size(m, "carton")[2]]
+            carton.joint("carton_crush").qpos[0] = shift
+            mujoco.mj_forward(m, carton)
+            save(carton, f"compression-{i}", [.21, 0., .014], .115, -90, 90, isolate=parts)
+            widths.append(round(1000*(2*half_size(m, "carton")[1]-shift), 2))
+        gallery(m, out, bank, STACKS, widths)
 
 
 def wrist_sheet(m, states, out, size, min_pixels):
@@ -210,8 +227,7 @@ def wrist_sheet(m, states, out, size, min_pixels):
     sheet = Image.new("RGB", (3*size, 2*size))
     colors = []
     for i, name in enumerate(TABLETOP):
-        geoms = LAYERS if name == "sponge" else (name,)
-        mask = np.isin(ids[i], [m.geom(g).id for g in geoms])
+        mask = np.isin(ids[i], visible_geoms(m, name))
         assert mask.sum() >= min_pixels
         assert not (mask[[0, -1]].any() or mask[:, [0, -1]].any())
         colors.append(np.median(rgb[i][mask], axis=0))
@@ -237,12 +253,11 @@ def wrist_sheet(m, states, out, size, min_pixels):
     sheet.resize((960, 640), Image.Resampling.NEAREST).save(out/f"wrist-{size}.png")
 
 
-def gallery(m, out, bank, stacks):
+def gallery(m, out, bank, stacks, widths):
     """Bundle only this render pass, so the report is portable and self-contained."""
     import base64
     import json
     from src.policy.instruction import NOUNS
-    from src.workbench.world import _geom_name
 
     def image(key):
         return "data:image/png;base64," + base64.b64encode((out/f"{key}.png").read_bytes()).decode()
@@ -250,14 +265,15 @@ def gallery(m, out, bank, stacks):
     items = []
     for name in TABLETOP:
         geom = m.geom(_geom_name(name))
-        items.append(dict(name=NOUNS.get(name, name), dimensions=(geom.size*2000).round(1).tolist(),
-                          grams=round(m.body_mass[geom.bodyid[0]]*1000),
+        items.append(dict(name=NOUNS.get(name, name), dimensions=(half_size(m, name)*2000).round(1).tolist(),
+                          grams=round(m.body_subtreemass[geom.bodyid[0]]*1000),
                           images=[image(name+suffix) for suffix in ("", "-grip", "-arm", "-32", "-64")]))
     desks = [dict(image=image(f"desk-{i}"), names=[item["name"] for item, visible in
                    zip(items, layout.active, strict=True) if visible]) for i, layout in enumerate(bank)]
     towers = [dict(image=image(f"stack-{i}"), names=[NOUNS.get(n, n) for n in names])
               for i, names in enumerate(stacks)]
-    data = dict(items=items, desks=desks, stacks=towers, wrists=[image(f"wrist-{s}") for s in (32, 64)])
+    data = dict(items=items, desks=desks, stacks=towers, wrists=[image(f"wrist-{s}") for s in (32, 64)],
+                compression=[dict(image=image(f"compression-{i}"), width=w) for i, w in enumerate(widths)])
     template = Path(__file__).with_name("tabletop_catalog.html").read_text()
     (out/"index.html").write_text(template.replace("/*CATALOG*/", json.dumps(data)))
 

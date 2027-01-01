@@ -273,6 +273,11 @@ Each bullet records baseline → outcome, key caveats, and evidence links.
 
 ## 3D workbench
 
+- **2027-01-01 · Shaped object releases.** In the [desk replay](research/tabletop_catalog.md#grip-and-clearance),
+  inset 1 mm soles on the tapered eraser and hexagonal ink pad plus carton
+  contact tuning reduced unstable releases from 19/68 to 0/68. The soles
+  approximate flat support on trays. This checks fitted paths in CPU MuJoCo.
+
 - **2027-01-01 · Open-drawer pickup clearance.** In the six-object
   [catalog replay](research/tabletop_catalog.md#grip-and-clearance), the lens
   struck the pull on two card deliveries and the moving jaw hit the floor

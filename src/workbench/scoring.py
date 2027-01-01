@@ -12,7 +12,7 @@ import numpy as np
 from src.control.robot_spec import EE_SITE_NAME
 from src.sim.geometry import FIXED_JAW_NAMES, MOVING_JAW_NAMES, GRASP_MAX_DISTANCE_M, opposed_grip
 from src.tasks.placement import placement, settled
-from .world import Goal, World
+from .world import Goal, World, bounds, object_geoms
 
 
 @dataclass(frozen=True)
@@ -53,6 +53,8 @@ class Monitor:
         # pinch. Only named jaw pads can establish the opposing loads.
         self.fingers = self.jaws | set(np.flatnonzero(model.geom_group == 4))
         self.slide = goal.subject == "drawer"
+        if not self.slide:
+            self.parts = object_geoms(model, goal.subject)
         if cfg.workbench.closed_m < 0 or cfg.workbench.closed_m >= cfg.lift.drawer.open_m:
             raise ValueError("Drawer closed and open ranges must be disjoint")
         if cfg.workbench.slide_speed <= 0:
@@ -92,8 +94,8 @@ class Monitor:
     def _object(self, events):
         m, d = self.world.model, self.world.data
         gid = self.world.geom(self.goal.subject)
-        others = _contacts(d, gid)
-        xyz = d.geom_xpos[gid]
+        others = set().union(*(_contacts(d, g) for g in self.parts))
+        xyz = d.xpos[m.geom_bodyid[gid]]
         distance = np.linalg.norm(d.site(EE_SITE_NAME).xpos-xyz)
         touch = bool(others & self.fingers)
         if touch:
@@ -110,9 +112,8 @@ class Monitor:
             return lifted
 
         target = self.world.supports[self.goal.destination]
-        delta = xyz-target.center(m, d)
-        # World-space half extents include tilt. All supports stay axis aligned.
-        extent = abs(d.geom_xmat[gid].reshape(3, 3)) @ m.geom_size[gid]
+        center, extent = bounds(m, d, self.parts)
+        delta = center-target.center(m, d)
         base = m.geom(target.geom).id
         self.carried, over, _, released = placement(
             delta[:2], extent[:2], target.low, target.high, rim=target.rim,

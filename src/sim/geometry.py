@@ -40,25 +40,36 @@ MOVING_JAW_NAMES = [
 ]
 
 
+# A regular hexagonal prism has three opposing side pairs and two end caps.
+HEX_COS = 3**.5/2
+HEX_AXES = np.array([[HEX_COS, .5, 0.], [0., 1., 0.], [0., 0., 1.], [HEX_COS, -.5, 0.]])
+
+
+def is_hexagonal(model, root):
+    return model.body(root).name == "pad"
+
+
 def _dominant_loaded_cube_face(
         cube_rotation: np.ndarray,
         world_normals: list[np.ndarray],
-        normal_forces: list[float],
+        normal_forces: list[float], *, hexagonal=False,
 ) -> tuple[int, int] | None:
-    """Return the cube face carrying most of one jaw's normal contact load.
+    """Return the object face carrying most of one jaw's normal contact load.
 
-    A face is ``(axis, sign)`` in the cube-local frame.  Summing load per face
+    A face is ``(axis, sign)`` in the free body frame.  Summing load per face
     makes the result insensitive to the number of small collision geoms used
     to approximate each jaw.  Unloaded/touching-only contacts do not constitute
     a grip.
     """
     if len(world_normals) != len(normal_forces):
         raise ValueError("world_normals and normal_forces must have equal length")
-    face_loads = np.zeros((3, 2))
+    face_loads = np.zeros((4 if hexagonal else 3, 2))
     for world_normal, normal_force in zip(world_normals, normal_forces):
         if normal_force < 0.0:
             raise ValueError("normal contact force must be non-negative")
         local_normal = cube_rotation.T @ world_normal
+        if hexagonal:
+            local_normal = HEX_AXES @ local_normal
         axis = int(np.argmax(np.abs(local_normal)))
         sign_index = int(local_normal[axis] > 0.0)
         face_loads[axis, sign_index] += normal_force
@@ -81,9 +92,11 @@ def _cube_faces_opposed(
 
 
 def opposed_grip(model, data, geom, jaws, fixed):
-    """Check opposing loaded faces on a box. Contact normals point from geom1 to geom2."""
+    """Sum loads across the target free body, including any sliding panels."""
     import mujoco
 
+    root = model.geom_bodyid[geom]
+    hexagonal = is_hexagonal(model, root)
     fixed_normals = []
     fixed_forces = []
     moving_normals = []
@@ -91,10 +104,10 @@ def opposed_grip(model, data, geom, jaws, fixed):
     wrench = np.zeros(6)
     for i in range(data.ncon):
         contact = data.contact[i]
-        if contact.geom1 == geom:
+        if model.body_rootid[model.geom_bodyid[contact.geom1]] == root:
             other = contact.geom2
             cube_normal = contact.frame[:3]
-        elif contact.geom2 == geom:
+        elif model.body_rootid[model.geom_bodyid[contact.geom2]] == root:
             other = contact.geom1
             cube_normal = -contact.frame[:3]
         else:
@@ -110,9 +123,9 @@ def opposed_grip(model, data, geom, jaws, fixed):
             moving_normals.append(cube_normal.copy())
             moving_forces.append(normal_force)
 
-    cube_rotation = data.geom_xmat[geom].reshape(3, 3)
+    cube_rotation = data.xmat[root].reshape(3, 3)
     fixed_face = _dominant_loaded_cube_face(
-        cube_rotation, fixed_normals, fixed_forces)
+        cube_rotation, fixed_normals, fixed_forces, hexagonal=hexagonal)
     moving_face = _dominant_loaded_cube_face(
-        cube_rotation, moving_normals, moving_forces)
+        cube_rotation, moving_normals, moving_forces, hexagonal=hexagonal)
     return _cube_faces_opposed(fixed_face, moving_face)

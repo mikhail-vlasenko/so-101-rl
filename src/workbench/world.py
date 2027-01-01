@@ -7,11 +7,13 @@ unoccupied destinations are offered. The goal never changes the reset.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import product
 from math import cos, pi, sin
 
 import numpy as np
 
 from src.policy.settings import config
+from src.sim.geometry import HEX_COS, is_hexagonal
 from src.tasks.drawer import add_cabinet, SPAWN_OFFSET_X
 from src.tasks.placement import Support, add_support
 
@@ -24,22 +26,66 @@ def settings(overrides=()):
     return config(["+workbench=default", *overrides])
 
 
-# Half extents (m), mass (kg), RGB. The sponge always comes from the lift XML.
-# See research/tabletop_catalog.md for retail sizes and carton crush risks.
+# Nominal half dimensions in the free body's frame, mass in kg and RGB.
+# The charger dimensions describe its housing. The blades extend along +X.
+# Mesh compilation can permute local axes, so never read grasp width from
+# a compiled mesh's geom_size. See research/tabletop_catalog.md.
 OBJECTS = {
     "brick": ((.026, .016, .014), .018, (.85, .17, .11)),
-    "block": ((.018, .018, .018), .025, (.10, .36, .86)),
-    "eraser": ((.024, .012, .010), .014, (.97, .29, .52)),
-    "cards": ((.02225, .016, .0095), .020, (.34, .88, .025)),
-    "staples": ((.0305, .014, .007), .025, (.31, .065, .61)),
+    "charger": ((.018, .016, .015), .034, (.10, .36, .86)),
+    "eraser": ((.026, .013, .011), .016, (.97, .29, .52)),
+    "pad": ((.021, .021*HEX_COS, .011), .019, (.34, .88, .025)),
+    "carton": ((.029, .018, .014), .012, (.38, .08, .70)),
 }
+
+
+def half_size(model, name):
+    if name == "sponge":
+        return model.geom("cube_geom").size
+    return np.asarray(OBJECTS[name][0])
+
+
+def object_geoms(model, name):
+    """All physical parts of one free joint, including sliding children."""
+    root = model.geom(_geom_name(name)).bodyid[0]
+    return tuple(np.flatnonzero((model.body_rootid[model.geom_bodyid] == root) & (model.geom_contype != 0)))
+
+
+def visible_geoms(model, name):
+    from src.sim.scene import LAYERS
+    if name == "sponge":
+        return tuple(model.geom(layer).id for layer in LAYERS)
+    return object_geoms(model, name)
+
+
+def contact_frames(model, names):
+    """For each geom, map contacts to a target ID, free body and face layout."""
+    frames = np.zeros((model.ngeom, 3), dtype=np.int32)
+    frames[:, 0] = np.arange(model.ngeom)
+    for name in names:
+        geom = model.geom(_geom_name(name))
+        frames[list(object_geoms(model, name))] = [geom.id, geom.bodyid[0], is_hexagonal(model, geom.bodyid[0])]
+    return frames
+
+
+def bounds(model, data, parts):
+    """Conservative world AABB across all current parts, including prongs."""
+    ids = list(parts)
+    rot = data.geom_xmat[ids].reshape(-1, 3, 3)
+    box = model.geom_aabb[ids]
+    center = data.geom_xpos[ids] + (rot @ box[:, :3, None]).squeeze(-1)
+    half = (abs(rot) @ box[:, 3:, None]).squeeze(-1)
+    lo, hi = (center-half).min(0), (center+half).max(0)
+    return (lo+hi)/2, (hi-lo)/2
+
+
 TRAY_COLORS = {"teal_tray": (.08, .57, .53), "orange_tray": (.92, .47, .12)}
 TRAYS = tuple(TRAY_COLORS)
 LAYOUTS = ("retrieve", "sort", "search", "arrange")
 RELATIONS = ("hold", "open", "close", "inside", "on")
-# Stable CPU instruction IDs, including fixtures in saved scenes.
-ENTITY_IDS = {name: i for i, name in enumerate((
-    None, "sponge", "brick", "block", "eraser", "drawer", *TRAYS, "cards", "staples", "platform"))}
+# Do not recycle retired IDs 3, 8 and 9 in saved CPU instructions.
+ENTITY_IDS = {None: 0, "sponge": 1, "brick": 2, "eraser": 4, "drawer": 5,
+              TRAYS[0]: 6, TRAYS[1]: 7, "platform": 10, "charger": 11, "pad": 12, "carton": 13}
 
 
 @dataclass(frozen=True)
@@ -117,14 +163,71 @@ def _layout(layout, rng, spec, w):
     return supports, slots[-2:], opened
 
 
+def _rounded_case(half, radius):
+    # Sample an octant at each corner. The convex hull connects the arcs
+    # with flat pads and leaves the gap between the separate blades open.
+    rays = np.array([v for v in product(range(4), repeat=3) if sum(v) == 3], dtype=float)
+    rays /= np.linalg.norm(rays, axis=1, keepdims=True)
+    corners = np.array(list(product((-1, 1), repeat=3)))
+    return (np.array(half)-radius+radius*rays)*corners[:, None, :]
+
+
 def add_object(spec, other):
     import mujoco
 
     half, mass, rgb = OBJECTS[other]
+    x, y, z = half
     body = spec.worldbody.add_body(name=other)
     body.add_freejoint(name=other+"_joint")
-    body.add_geom(name=other, type=mujoco.mjtGeom.mjGEOM_BOX, size=half, mass=mass,
-                  rgba=[*rgb, 1], friction=[1.2, .01, .001], condim=6, solref=[.01, 1])
+
+    rolling = .003 if other == "carton" else .001
+
+    def part(parent, name, size, kg, *, pos=(0., 0., 0.), vertices=None):
+        geom = parent.add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_BOX, size=size,
+                               pos=pos, mass=kg, rgba=[*rgb, 1], friction=[1.2, .01, rolling],
+                               condim=6, solref=[.01, 1])
+        if vertices is not None:
+            spec.add_mesh(name=name, uservert=np.asarray(vertices).ravel().tolist())
+            geom.type = mujoco.mjtGeom.mjGEOM_MESH
+            geom.meshname = name
+        return geom
+
+    def prism(points, foot):
+        # Mesh-on-box contacts can alternate between corners after release.
+        # An inset 1 mm sole gets the primitive box manifold on a flat tray.
+        depth = .001
+        vertices = [(a, b, h) for a, b in points for h in (-z+depth, z)]
+        part(body, other, half, mass, vertices=vertices)
+        part(body, other+"_sole", (*foot, depth/2), 0., pos=(0., 0., -z+depth/2))
+
+    if other == "charger":
+        blade = (.008, .001, .0032)
+        blade_mass = .0015
+        case = part(body, other, half, mass-2*blade_mass, vertices=_rounded_case(half, .005))
+        # Override priority-1 jaw friction for the slick plastic housing.
+        case.priority = 2
+        case.friction = [.65, .006, .0005]
+        for i, sign in enumerate((-1, 1)):
+            part(body, f"blade_{i}", blade, blade_mass, pos=(x+blade[0], sign*.00635, 0.))
+    elif other == "eraser":
+        # Narrow from 34 to 18 mm in plan, keeping the central grasp width.
+        prism([(a*x, b*(y-a*.004)) for a, b in product((-1, 1), repeat=2)], (.024, .009))
+    elif other == "pad":
+        prism([(x*cos(i*pi/3), x*sin(i*pi/3)) for i in range(6)], (.013, .013))
+    elif other == "carton":
+        # Two telescoping half shells. The joint retains plastic set after
+        # 1 mm of elastic travel. Armature slows only the internal motion to
+        # keep a hard squeeze stable at 150 Hz. The fit is illustrative.
+        shell = (x, y/2, z)
+        part(body, other, shell, mass/2, pos=(0., -y/2, 0.))
+        panel = body.add_body(name="carton_panel", pos=[0., y/2, 0.])
+        panel.add_joint(name="carton_crush", type=mujoco.mjtJoint.mjJNT_SLIDE,
+                        axis=[0, -1, 0], limited=True, range=[0., .007],
+                        stiffness=3000., springyield=.001, damping=10., armature=.04,
+                        solref_limit=[.014, 1.], solimp_limit=[.999, .999, .001, .5, 2.])
+        part(panel, "carton_panel", shell, mass/2)
+    else:
+        part(body, other, half, mass)
     return body
 
 
@@ -169,7 +272,7 @@ def generate(seed, cfg, layout=None):
             center[0] += SPAWN_OFFSET_X
         yaw = pi/2 + rng.uniform(-.18, .18) if source == "drawer" else rng.uniform(-pi, pi)
         obj = "cube" if name == "sponge" else name
-        center[2] += model.geom(_geom_name(name)).size[2]
+        center[2] += half_size(model, name)[2]
         data.joint(obj+"_joint").qpos[:] = [*center, cos(yaw/2), 0., 0., sin(yaw/2)]
     mujoco.mj_forward(model, data)
     goals = [Goal("on" if dest == "platform" else "inside", name, dest)

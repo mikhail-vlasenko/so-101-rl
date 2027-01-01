@@ -7,7 +7,7 @@ import pytest
 from scipy.optimize import least_squares
 
 from src.workbench import Goal, Monitor, generate, settings
-from src.workbench.world import LAYOUTS
+from src.workbench.world import LAYOUTS, bounds, object_geoms
 
 
 @pytest.fixture(scope="module")
@@ -33,9 +33,11 @@ def test_reproducible_goals_and_passive_resets(cfg, layout):
             for monitor in monitors:
                 result = monitor.step()
                 assert not result.earned and not result.success
-        supports = {w.geom(obj): m.geom("floor" if src == "table" else w.supports[src].geom).id
-                    for obj, src in w.sources.items()}
-        assert {frozenset(c.geom) for c in d.contact} == {frozenset(pair) for pair in supports.items()}
+        owners = {g: name for name in w.sources for g in object_geoms(m, name)}
+        supports = {(name, m.geom("floor" if src == "table" else w.supports[src].geom).id)
+                    for name, src in w.sources.items()}
+        assert {(owners[a], b) if a in owners else (owners[b], a)
+                for a, b in (c.geom for c in d.contact)} == supports
         for name in w.sources:
             joint = m.body_jntadr[m.geom_bodyid[w.geom(name)]]
             idx = m.jnt_qposadr[joint]
@@ -48,9 +50,8 @@ def test_search_contents_out_of_view(cfg):
         cam = w.data.camera("wrist")
         tangent = np.tan(np.deg2rad(cfg.lift.fovy/2))
         for name in w.sources:
-            geom = w.geom(name)
-            corners = np.array(list(product([-1, 1], repeat=3))) * w.model.geom_size[geom]
-            xyz = corners @ w.data.geom_xmat[geom].reshape(3, 3).T + w.data.geom_xpos[geom]
+            center, half = bounds(w.model, w.data, object_geoms(w.model, name))
+            xyz = center + np.array(list(product([-1, 1], repeat=3))) * half
             local = (xyz-cam.xpos) @ cam.xmat.reshape(3, 3)
             assert any(np.all(sign*local[:, axis] > -local[:, 2]*tangent)
                        for sign in (-1, 1) for axis in (0, 1))
@@ -241,7 +242,7 @@ def test_search_can_lower_open_jaws_into_both_trays(cfg, seed):
     assert set(w.sources.values()) == {"teal_tray", "orange_tray"}
     m, d = w.model, w.data
     joints = m.jnt_qposadr[m.actuator_trnid[:, 0]]
-    objects = {w.geom(name) for name in w.sources}
+    objects = {g for name in w.sources for g in object_geoms(m, name)}
 
     def residual(q):
         d.qpos[joints] = [*q, .50]
@@ -249,9 +250,10 @@ def test_search_can_lower_open_jaws_into_both_trays(cfg, seed):
         rot = d.body("gripper").xmat.reshape(3, 3)
         return np.r_[d.site("gripperframe").xpos-target, .02*rot[:2, 2], .04*(short @ rot[:, 1])]
 
-    for gid in objects:
-        target = d.geom_xpos[gid].copy()
-        short = d.geom_xmat[gid].reshape(3, 3)[:, 1].copy()
+    for name in w.sources:
+        root = m.geom_bodyid[w.geom(name)]
+        target = d.xpos[root].copy()
+        short = d.xmat[root].reshape(3, 3)[:, 1].copy()
         x, y = target[:2]-d.joint("shoulder_pan").xanchor[:2]
         q = np.array(cfg.lift.arm_high[:5])
         q[0] = -np.arctan2(y, x)

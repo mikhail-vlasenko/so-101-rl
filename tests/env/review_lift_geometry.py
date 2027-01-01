@@ -274,11 +274,11 @@ def test_table_normals():
               wp.array([[2., 11., 13., 3., 17.], [1., 1., 1., 1., 1.]], dtype=float),
               wp.zeros((2, 4), dtype=wp.quat), wp.array([-1, -1, 0, 1], dtype=int), wp.full(2, 1, dtype=int), 0,
               flags, wp.zeros((2, 2, 6))]
-    wp.launch(contacts, n, inputs=[*inputs, normal])
+    wp.launch(contacts, n, inputs=[*inputs, normal, None])
     np.testing.assert_array_equal(normal.numpy(), [5., 0.])
     np.testing.assert_array_equal(flags.numpy(), [16 | 4, 16])
     flags.zero_()
-    wp.launch(contacts, n, inputs=[*inputs, None])  # Throughput probe omits force output.
+    wp.launch(contacts, n, inputs=[*inputs, None, None])  # Throughput probe omits force output.
     np.testing.assert_array_equal(flags.numpy(), [16 | 4, 16])
 
 

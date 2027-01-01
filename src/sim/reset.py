@@ -196,8 +196,11 @@ class Workspace:
             if pair:
                 # The requested subject must never change pose rejection.
                 pixels.masked_fill_(~pair.active[:, 0], self.cfg.min_pixels)
-                for i, geom in enumerate(pair.ids[1:], start=1):
-                    count = (self.seg[..., 0] == geom).sum(1)
+                ids = self.seg[..., 0]
+                for i, parts in enumerate(pair.parts[1:], start=1):
+                    count = (ids == parts[0]).sum(1)
+                    for geom in parts[1:]:
+                        count += (ids == geom).sum(1)
                     count.masked_fill_(~pair.active[:, i], self.cfg.min_pixels)
                     pixels = torch.minimum(pixels, count)
             if env.machine and env.machine.c.single_tray:

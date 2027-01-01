@@ -4,7 +4,7 @@ import warp as wp
 
 from src.policy.instruction import SUBJECTS, TABLETOP
 from src.sim.contacts import LOOSE_OBJECT
-from src.workbench.world import TRAYS
+from src.workbench.world import TRAYS, contact_frames, half_size, object_geoms
 
 
 class Objects:
@@ -22,10 +22,18 @@ class Objects:
             self.velocities.append(env.v[:, v:v+6])
             self.ids.append(env.model.geom(name).id)
         self.sponge, self.brick = self.poses[:2]
-        jaw[self.ids] = LOOSE_OBJECT
+        self.parts = [object_geoms(env.model, name) for name in self.names]
+        for parts in self.parts:
+            jaw[list(parts)] = LOOSE_OBJECT
+        self.frames = None
         self.rows = torch.arange(env.n, device=env.q.device)
         self.geom_ids = self.rows.new_tensor(self.ids)
-        self.sizes = wp.to_torch(env.m.geom_size)[:, self.geom_ids]
+        if self.expanded:
+            self.frames = wp.array(contact_frames(env.model, self.names), dtype=wp.vec3i)
+            sizes = env.q.new_tensor([half_size(env.model, n).tolist() for n in self.names])
+            self.sizes = sizes.expand(env.n, -1, -1)
+        else:
+            self.sizes = wp.to_torch(env.m.geom_size)[:, self.geom_ids]
         self.wrong_height = c.wrong_height
         if not self.sizes[0, :, 2].max() < self.wrong_height < env.height:
             raise ValueError("Wrong-object height must distinguish rest from a pickup")
