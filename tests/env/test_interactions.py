@@ -804,3 +804,63 @@ def test_per_goal_mix_curriculum_gates_fixtures_on_success_and_objects_on_lift(s
     assert task.pair.active[d_open].all()
     assert task.pair.active[sp_left, 0].all() and not task.pair.active[sp_left, 1].any()
     task.goal_mix_levels = None
+
+
+def test_configurable_workbench_subset_with_loaded_drop_and_no_touch(tmp_path, monkeypatch):
+    import json
+    from src.control.servo_target import ServoTargetLimiter
+    from src.policy import instruction
+    from src.workbench.sort import vocabulary
+    from src.workbench.world import visible_geoms
+
+    cfg = config([
+        "recipe=tabletop",
+        "lift.worlds=72",  # 18 goals * 4 worlds
+        "lift.sort.objects=[sponge,brick,charger,eraser]",
+        "lift.sort.touch=false",
+        "lift.sort.loaded_drop=true",
+        "lift.sort.holdout=null",
+    ])
+    w, n = cfg.lift, cfg.lift.worlds
+    goals, names, allowed = vocabulary(w.sort)
+    assert len(goals) == len(allowed) == 18
+    raw = {text: torch.randn(384).tolist() for g in goals for text in instruction.phrasings(g)}
+    (tmp_path / "bge_small.json").write_text(json.dumps(raw))
+    monkeypatch.setattr(instruction, "CACHE_DIR", tmp_path)
+
+    model = lift_scene(w).compile()
+    model.opt.disableflags |= int(mujoco.mjtDisableBit.mjDSBL_NATIVECCD)
+    assert mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "pad") == -1
+    assert mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "carton") == -1
+    joints = torch.tensor([int(model.jnt_qposadr[model.actuator_trnid[j, 0]]) for j in range(model.nu)])
+    with wp.ScopedDevice("cpu"):
+        m = mjw.put_model(model, batch_sizes={"geom_rgba": n, "geom_size": n})
+        d = mjw.make_data(model, nworld=n, nconmax=48, njmax=768)
+        q = wp.to_torch(d.qpos)
+        obj = model.geom("cube_geom").id
+        start = int(model.joint("cube_joint").qposadr[0])
+        env = SimpleNamespace(
+            w=w, n=n, limit=w.episode_ticks, q=q, v=wp.to_torch(d.qvel), obj=obj, joints=joints,
+            ee_id=model.site("gripperframe").id,
+            drive=SimpleNamespace(limiter=ServoTargetLimiter(model, cfg.lift_env.action_scale)),
+            steps=cfg.lift_env.n_substeps, required=w.hold_ticks * cfg.lift_env.n_substeps,
+            half=wp.to_torch(m.geom_size)[:, obj], model=model, m=m, d=d,
+            height=cfg.lift_env.target_height, audit=False, ee=torch.zeros(n, 3),
+            sponge=q[:, start:start+7], targets=wp.full(n, obj, dtype=int),
+            render=lambda: None,
+        )
+        task = Sort(env, np.full(model.ngeom, -1, np.int32), TRAY, TRAY_WALL)
+        task.reset(env)
+        assert not task.has_touch
+        assert task.pair.names == ("sponge", "brick", "charger", "eraser")
+        assert len(task.pair.layouts) == 6
+        assert task.masks.classes.shape[1] == 8
+        for channel, name in zip((0, 1, 6, 7), task.pair.names, strict=True):
+            classes = task.masks.classes[list(visible_geoms(model, name))]
+            assert (classes == torch.nn.functional.one_hot(torch.tensor(channel), 8)).all()
+        lp = task.loaded_place
+        assert int(lp.sum()) == 8
+        # Drop objects must always be active on their partial desk.
+        assert task.pair.active[lp, task.drop_object[lp]].all()
+        q_out, raw_out = task.apply_loaded(env, torch.zeros(n, model.nu), torch.zeros(n, model.nu))
+        assert (q_out[lp, 5] < 0).all() and (raw_out[lp] != 0).any()

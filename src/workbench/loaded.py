@@ -70,8 +70,9 @@ class LoadedBank:
         raw_cmd = np.zeros((n_obj, per_obj, model.nu), dtype=np.float32)
         obj_pose = np.zeros((n_obj, per_obj, 7), dtype=np.float32)
 
-        # The carton also needs its internal slide and yielded spring reference.
-        self.carton = obj_names.index("carton") if "carton" in obj_names else None
+        # The crushable carton also needs its internal slide and yielded spring reference.
+        has_crush = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "carton_crush") >= 0
+        self.carton = obj_names.index("carton") if "carton" in obj_names and has_crush else None
         if self.carton is not None:
             crush = model.joint("carton_crush")
             self.slide = int(crush.qposadr[0])

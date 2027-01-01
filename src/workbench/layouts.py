@@ -29,7 +29,7 @@ def candidates(model, subjects):
     boxes = len(subjects)-1
     for k in range(2*boxes):
         rotation = k//2
-        count = 3 + rotation % 2
+        count = min(len(subjects), 3 + rotation % 2)
         sign = 1 if rotation % 2 == 0 else -1
         poses = []
         for i, name in enumerate(subjects):

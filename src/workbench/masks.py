@@ -4,33 +4,33 @@ import math
 import mujoco
 import torch
 
-from src.policy.instruction import TABLETOP, mask_channels
-from src.sim.scene import JAW_MATERIALS, LAYERS
+from src.sim.scene import JAW_MATERIALS
+from src.policy.workbench_spec import resolve_workbench
 from src.workbench.world import TRAYS, visible_geoms
 
 
 class Masks:
     def __init__(self, model, sort, device):
+        spec = resolve_workbench(sort)
         jaws = {model.material(name).id for name in JAW_MATERIALS}
         payload = model.body("wrist_payload").id
-        classes = torch.zeros(model.ngeom+1, mask_channels(sort))
-        if sort.get("study") == "tabletop":
-            for channel, name in enumerate(TABLETOP[2:], 6):
-                classes[list(visible_geoms(model, name)), channel] = 1
+        classes = torch.zeros(model.ngeom+1, spec.mask_channels)
+        classes[list(visible_geoms(model, spec.objects[0])), 0] = 1
+        if len(spec.objects) >= 2:
+            classes[list(visible_geoms(model, spec.objects[1])), 1] = 1
+        extra_start = 6 if spec.fixtures else 4
+        for channel, name in enumerate(spec.objects[2:], extra_start):
+            classes[list(visible_geoms(model, name)), channel] = 1
         for i in range(model.ngeom):
             geom = model.geom(i)
             body = model.body(int(geom.bodyid[0]))
-            if geom.name in LAYERS:
-                classes[i, 0] = 1
-            elif geom.name == "brick":
-                classes[i, 1] = 1
-            elif model.geom_matid[i] in jaws and body.id != payload:
+            if model.geom_matid[i] in jaws and body.id != payload:
                 classes[i, 2] = 1
             elif body.name in TRAYS:
                 classes[i, 3] = 1
-            elif body.name == "drawer":
+            elif spec.fixtures and body.name == "drawer":
                 classes[i, 4] = 1
-            elif body.name in ("switch", "toggle"):
+            elif spec.fixtures and body.name in ("switch", "toggle"):
                 classes[i, 5] = 1
         self.classes = classes.to(device)
 

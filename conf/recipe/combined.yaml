@@ -5,3 +5,4 @@ defaults:
 lift:
   sort:
     study: combined
+    trays: 2

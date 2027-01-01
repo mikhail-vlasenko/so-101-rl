@@ -9,6 +9,9 @@ lift:
     pitch: 0.16
   sort:
     study: tabletop
+    objects: [sponge, brick, charger, eraser, pad, carton]
+    layout: bank
+    touch: true
     holdout: eraser_right
     # Discrete collision-checked layouts replace continuous pair jitter.
     xy_jitter: [0., 0.]

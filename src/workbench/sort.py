@@ -13,8 +13,7 @@ from omegaconf import OmegaConf
 import torch
 import warp as wp
 
-from src.policy.instruction import (SIDES, SUBJECTS, instruction_bank,
-                                    uses_controls, uses_pair)
+from src.policy.instruction import SIDES, instruction_bank
 from src.sim.geometry import FOREIGN_CONTACT, TRAY_CONTACT
 from src.tasks.lift import hold_progress
 from src.tasks.placement import settled
@@ -23,12 +22,14 @@ from src.workbench.interactions import TRAVEL, Controls
 from src.workbench.layouts import TAP_LIMIT
 from src.workbench.masks import Masks
 from src.workbench.objects import Objects
+from src.policy.workbench_spec import resolve_workbench
 from src.workbench.vocabulary import GOALS, direct_goals, goal_vectors, vocabulary
 from src.workbench.world import TRAYS, TRAY_COLORS, add_fixture
 
 
 def goal_history(w):
     """Reject contaminated transfers, including indirect exposure in earlier stages."""
+    spec = resolve_workbench(w.sort)
     _, names, allowed = vocabulary(w.sort)
     current = {names[i] for i in allowed}
     if w.init_checkpoint is not None:
@@ -40,13 +41,13 @@ def goal_history(w):
     # count as exposure when selecting a compositional holdout.
     for key in current.intersection(CHAINS):
         current.update(g.subject+"_"+(g.destination or g.relation) for g in CHAINS[key])
-    if w.sort.study in ("composition", "tabletop") and w.sort.holdout in current:
-        raise ValueError(f"Parent already trained on {w.sort.holdout}")
+    if spec.holdout is not None and spec.holdout in current:
+        raise ValueError(f"Parent already trained on {spec.holdout}")
     return sorted(current)
 
 
 def fixtures(c):
-    return TRAYS[:1] if "study" in c and c.study == "selection" else TRAYS
+    return TRAYS[:resolve_workbench(c).trays]
 
 
 def task_type(goal):
@@ -60,9 +61,10 @@ def task_type(goal):
 
 def add_trays(spec, w):
     c = w.machine
+    wb = resolve_workbench(w.sort)
     for i, name in enumerate(fixtures(w.sort)):
         add_fixture(spec, name, [c.center_x, (1-2*i)*c.pitch], c)
-        if w.sort.get("study") == "tabletop":
+        if wb.uses_bank:
             spec.body(name).mocap = True
 
 
@@ -70,8 +72,9 @@ class Sort:
     def __init__(self, env, jaw, base_tag, wall_tag):
         w = env.w
         self.c = c = w.machine
-        self.direct = "study" in w.sort
-        if self.direct and not uses_pair(w) and w.curriculum.enabled:
+        self.spec = spec = resolve_workbench(w.sort)
+        self.direct = spec.direct
+        if self.direct and not spec.multi_object and w.curriculum.enabled:
             raise ValueError("Identical trays have no layout curriculum")
         self.goals, self.names, self.allowed = vocabulary(w.sort)
         self.training_ids = torch.tensor(self.allowed, device=env.q.device)
@@ -105,7 +108,8 @@ class Sort:
         if c.pitch < self.bounds[1].item()+c.wall+self.jitter[1].item()+env.half[0].norm().item():
             raise ValueError("Sponge spawn can overlap a tray")
         self.controls = None
-        self.is_chain = self.direct and w.sort.study == "chains"
+        self.is_chain = spec.is_chain
+        self.has_touch = spec.touch
         self.switch_prob = float(w.sort.get("switch_prob", 0.0))
         self.switch_pre_prob = float(w.sort.get("switch_pre_prob", 0.5))
         switch_ticks = w.sort.get("switch_ticks", [25, 90])
@@ -122,7 +126,7 @@ class Sort:
         self.adaptive_window = int(w.sort.get("adaptive_window", 10))
         if not 0.0 < self.adaptive_min_share <= 1.0 or self.adaptive_window < 1:
             raise ValueError("adaptive_min_share must lie in (0, 1] and adaptive_window >= 1")
-        self.loaded_drop = bool(w.sort.get("loaded_drop", False))
+        self.loaded_drop = spec.loaded_drop
         self.loaded_bank = None
         if self.adaptive_sampling:
             self.adaptive_history = torch.zeros(
@@ -132,7 +136,7 @@ class Sort:
             self.pair_counts = torch.full(
                 (len(self.allowed),), env.n // (2*len(self.allowed)),
                 dtype=torch.long, device=env.q.device)
-        if uses_controls(w):
+        if spec.fixtures:
             if not self.is_chain and not 0 <= w.sort.mix_start < w.sort.mix_end <= 1:
                 raise ValueError("Expected 0 <= mix_start < mix_end <= 1")
             self.controls = Controls(env, jaw)
@@ -141,7 +145,7 @@ class Sort:
             for i in self.allowed
         ]
         self.atomic_goals = (
-            atomic_vocabulary(direct_goals, SUBJECTS, SIDES) if self.is_chain else self.goals
+            atomic_vocabulary(direct_goals, spec.objects, SIDES) if self.is_chain else self.goals
         )
         if self.controls is not None:
             self.drawer_goals = torch.tensor([g.subject == "drawer" for g in self.atomic_goals], device=env.q.device)
@@ -166,7 +170,7 @@ class Sort:
                                          for g in self.atomic_goals], device=env.q.device)
         dof = int(env.model.joint("cube_joint").dofadr[0])
         self.velocity = env.v[:, dof:dof+6]
-        self.pair = Objects(env, jaw, self.velocity) if uses_pair(w) else None
+        self.pair = Objects(env, jaw, self.velocity) if spec.multi_object else None
         if self.pair:
             ids = {name: i for i, name in enumerate(self.pair.names)}
             self.objects = self.training_ids.new_tensor([
@@ -279,7 +283,11 @@ class Sort:
             self.pair.place(self, layout, goal)
         else:
             self.place_object(env.sponge, env.half)
-        self.drop_object = layout.clone()
+        if self.pair and self.pair.expanded:
+            scores = torch.rand(self.pair.active.shape, device=layout.device)
+            self.drop_object = scores.masked_fill(~self.pair.active, -1).argmax(1)
+        else:
+            self.drop_object = layout.clone()
         self.initial_goal = goal.clone()
         self.switch_pending = torch.zeros_like(goal, dtype=torch.bool)
         self.switched = torch.zeros_like(goal, dtype=torch.bool)
@@ -352,7 +360,7 @@ class Sort:
         if self.pair:
             obj = torch.where(self.drop_goals[active], self.drop_object, self.objects[active])
             self.pair.select(env, obj)
-        if self.pair and self.pair.expanded:
+        if self.has_touch:
             if reset_mask is None:
                 self.source = env.xyz[:, :2].clone()
                 self.bad_tap = torch.zeros_like(self.swap, dtype=torch.bool)
@@ -399,7 +407,7 @@ class Sort:
         # In that case ask for the other device, still starting on its far half.
         candidate = torch.where(self.drawer_goals[self.next_goal], drawer, self.next_goal)
         candidate = torch.where(self.switch_goals[self.next_goal], switch, candidate)
-        if self.pair.expanded:
+        if self.has_touch:
             # A tap on a load already in the jaws would fail immediately.
             loaded = self.pair.raised[self.pair.rows, self.objects[candidate]]
             candidate = torch.where(self.touch_goals[candidate] & loaded, drawer, candidate)
@@ -456,7 +464,9 @@ class Sort:
                 state = torch.cat([pose[:, :3]*5, quat], 1)
                 parts.append(state.masked_fill(pose[:, :1] > 1., 0.))
             if self.pair.expanded:
-                parts.extend([self.centers.flatten(1)*5, self.controls.mount*5])
+                parts.append(self.centers.flatten(1)*5)
+                if self.controls and self.controls.mount is not None:
+                    parts.append(self.controls.mount*5)
         if self.controls:
             d = self.controls.drawer
             parts.append(torch.stack([d.position/d.travel, d.velocity,
@@ -501,7 +511,7 @@ class Sort:
             fixture_gain, fixture_won = self.controls.step(env, flags, self)
             self.initial_touched |= self.controls.touched & ~self.switched
         self.rest = torch.where(self.placement, (self.rest+1)*at_rest, self.rest)
-        if self.pair and self.pair.expanded:
+        if self.has_touch:
             contact = ((flags & 3) != 0).any(0)
             self.tapped |= live & self.tap & contact
             self.initial_touched |= self.tapped & ~self.switched
@@ -558,7 +568,7 @@ class Sort:
         self.best += gain
 
         failed = self.wrong | self.wrong_object
-        if self.pair and self.pair.expanded:
+        if self.has_touch:
             failed |= self.bad_tap
         if self.switch_prob > 0:
             post_switch = self.switch_pending & (self.switch_at == 0) & stage_won & ~failed

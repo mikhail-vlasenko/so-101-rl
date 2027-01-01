@@ -6,6 +6,7 @@ defaults:
 lift:
   sort:
     study: direction
+    direct: true
     tray_rgb: [0.50, 0.52, 0.58]
     hold_radius: 0.055  # center corridor, metres from the Y midline
   hold_ticks: 15        # one second of unsupported grasp above the lift threshold

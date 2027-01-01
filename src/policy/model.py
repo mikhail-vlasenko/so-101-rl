@@ -241,18 +241,21 @@ class Policy(nn.Module):
             weights = {k: v for k, v in weights.items() if not k.startswith("done.")}
         elif "done.weight" not in weights:
             weights.update({"done."+k: v for k, v in self.done.state_dict().items()})
-        fresh_critic = self.sensors_only and weights["critic.0.weight"].shape != self.critic[0].weight.shape
-        if fresh_critic:
-            # A privileged lift value function has no corresponding sensor inputs.
-            weights.update({"critic."+k: v for k, v in self.critic.state_dict().items()})
-        elif self.drawer or self.machine:
+        first = weights["critic.0.weight"]
+        expected = self.critic[0].weight.shape
+        if (self.drawer or self.machine) and not self.sensors_only:
             # Transfer an ordinary lift critic without disturbing the final
             # eight privileged geometry inputs.
-            first = weights["critic.0.weight"]
             extra = sponge_machine.EXTRA if self.machine else drawer.EXTRA
-            if first.size(1)+extra == self.critic[0].in_features:
+            if first.size(0) == expected[0] and first.size(1)+extra == expected[1]:
                 weights["critic.0.weight"] = torch.cat(
                     [first[:, :-8], first.new_zeros(first.size(0), extra), first[:, -8:]], 1)
+                first = weights["critic.0.weight"]
+        fresh_critic = first.shape[0] == expected[0] and first.shape[1] != expected[1]
+        if fresh_critic:
+            # Reinitialize only the critic when privileged input width changes
+            # (e.g. sensor-only transfer or multi-object critic expansion).
+            weights.update({"critic."+k: v for k, v in self.critic.state_dict().items()})
         self.load_state_dict(weights)
         if spread_multiplier != 1.:
             # Scale only imported exploration parameters. Loading trained weights

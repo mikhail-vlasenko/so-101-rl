@@ -7,12 +7,20 @@ defaults:
   - _self_
 lift:
   sort:
+    direct: false             # false = color-shuffled trays, true = direct side instructions
+    objects: [sponge]         # loose objects compiled into the scene (index 0 is always sponge)
+    trays: 2                  # 1 (left only) or 2 (left and right)
+    fixtures: false           # include passive drawer and vertical switch rail
+    layout: jitter            # jitter (continuous XY/yaw) or bank (verified partial-desk layouts)
+    touch: false              # add tap/touch goals for every object
     xy_jitter: [0.03, 0.018]  # metres either side of the table center
     yaw_jitter: 0.45          # radians about the narrow-side grasp
     adaptive_sampling: false  # reallocate reset pairs by rolling per-goal failure rate
     adaptive_min_share: 0.25  # minimum fraction of uniform pair share kept per goal
     adaptive_window: 10       # rolling update window for per-goal success rates
     loaded_drop: false        # add object-agnostic drop_left / drop_right tasks starting gripped over tray
+    crushable_carton: false   # false = rigid box carton (faster FPS); true = yielding telescoping shell
+    holdout: null
     reward: ${workbench.reward}
   worlds: 384
   machine:

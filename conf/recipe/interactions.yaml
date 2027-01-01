@@ -5,6 +5,7 @@ defaults:
 lift:
   sort:
     study: interactions
+    fixtures: true
     object_x: 0.206  # clear the open drawer front with the mounted camera
     yaw_jitter: 0.22
     # With curriculum.enabled, gate each goal's distractor mix on rolling

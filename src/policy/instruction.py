@@ -5,9 +5,8 @@ from pathlib import Path
 import torch
 from torch.nn import functional as F
 
-SIDES = ("left", "right")
-SUBJECTS = ("sponge", "brick")
-TABLETOP = (*SUBJECTS, "charger", "eraser", "pad", "carton")
+from src.policy.workbench_spec import SIDES, SUBJECTS, TABLETOP, resolve_workbench
+
 NOUNS = {"charger": "USB charger", "pad": "ink pad", "carton": "cardboard carton"}
 EMBEDDERS = {
     "bge_small": ("BAAI/bge-small-en-v1.5", "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a", 384),
@@ -17,18 +16,15 @@ CACHE_DIR = Path("outputs/goal_embeddings")
 
 
 def mask_channels(sort):
-    if sort.get("study") == "tabletop":
-        return len(TABLETOP) + 4
-    # Sponge, brick, jaws and trays, plus moving drawer and switch when present.
-    return 6 if sort.get("study") in ("interactions", "chains") else 4
+    return resolve_workbench(sort).mask_channels
 
 
 def uses_pair(w):
-    return "sort" in w and "study" in w.sort and w.sort.study != "direction"
+    return "sort" in w and resolve_workbench(w.sort).multi_object
 
 
 def uses_controls(w):
-    return "sort" in w and w.sort.get("study") in ("interactions", "chains", "tabletop")
+    return "sort" in w and resolve_workbench(w.sort).fixtures
 
 
 def encode(goal, *, interactions=False):

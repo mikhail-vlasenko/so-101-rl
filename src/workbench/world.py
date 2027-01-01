@@ -172,7 +172,7 @@ def _rounded_case(half, radius):
     return (np.array(half)-radius+radius*rays)*corners[:, None, :]
 
 
-def add_object(spec, other):
+def add_object(spec, other, *, crushable=False):
     import mujoco
 
     half, mass, rgb = OBJECTS[other]
@@ -214,7 +214,7 @@ def add_object(spec, other):
         prism([(a*x, b*(y-a*.004)) for a, b in product((-1, 1), repeat=2)], (.024, .009))
     elif other == "pad":
         prism([(x*cos(i*pi/3), x*sin(i*pi/3)) for i in range(6)], (.013, .013))
-    elif other == "carton":
+    elif other == "carton" and crushable:
         # Two telescoping half shells. The joint retains plastic set after
         # 1 mm of elastic travel. Armature slows only the internal motion to
         # keep a hard squeeze stable at 150 Hz. The fit is illustrative.

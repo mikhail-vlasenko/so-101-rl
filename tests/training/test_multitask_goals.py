@@ -158,6 +158,14 @@ def test_queries_and_skip_match_online_replay_handle_prompt_switch_and_roundtrip
     chain_net = Policy(w_chain, state_dim, critic_dim, goal_dim=goal_dim)
     assert chain_net.initialize(net.state_dict()) == "transfer"
 
+    # Actor weights transfer even when a downstream task expands the privileged critic width.
+    wider_critic_net = Policy(w_chain, state_dim, critic_dim + 14, goal_dim=goal_dim)
+    assert wider_critic_net.initialize(net.state_dict()) == "scratch"
+    torch.testing.assert_close(
+        wider_critic_net(rgb.flatten(0, 1), state.flatten(0, 1), steps=steps)[0],
+        m_switch.flatten(0, 1),
+    )
+
 
 def test_goal_conditioning_requires_goal_dim():
     w = config(["recipe=staged", "lift.network.goal_skip=true"]).lift
@@ -195,3 +203,39 @@ def test_everyday_requests_are_disjoint_and_composition_is_withheld():
                 assert step.subject in text
                 if step.destination:
                     assert step.destination in text
+
+
+def test_unified_workbench_spec_supports_custom_knobs_and_legacy_configs():
+    from src.policy.workbench_spec import resolve_workbench
+    from src.workbench.vocabulary import vocabulary
+
+    # Legacy study-only config dicts without explicit scene fields resolve identically.
+    legacy = resolve_workbench({"study": "tabletop", "holdout": "eraser_right"})
+    assert legacy.objects == ("sponge", "brick", "charger", "eraser", "pad", "carton")
+    assert legacy.layout == "bank" and legacy.fixtures and legacy.touch and not legacy.crushable_carton
+    assert legacy.mask_channels == 10 and legacy.segmentation_label == "six_objects"
+
+    # Custom subset without changing study: 4 objects, no touch, loaded_drop enabled.
+    w = config([
+        "recipe=tabletop",
+        "lift.sort.objects=[sponge,brick,charger,eraser]",
+        "lift.sort.touch=false",
+        "lift.sort.loaded_drop=true",
+        "lift.sort.holdout=null",
+    ]).lift
+    spec = resolve_workbench(w.sort)
+    assert spec.objects == ("sponge", "brick", "charger", "eraser")
+    assert spec.mask_channels == 8 and spec.segmentation_label == "4_objects"
+    goals, names, allowed = vocabulary(w.sort)
+    # 4*(hold+left+right) + 4 fixtures + 2 drops = 18 goals, all allowed.
+    assert len(goals) == len(allowed) == 18
+    assert not any(g.relation == "touch" for g in goals)
+    assert names[-2:] == ["drop_left", "drop_right"]
+
+    # Invalid combinations fail loud.
+    with pytest.raises(ValueError, match="start with 'sponge'"):
+        resolve_workbench({"direct": True, "objects": ["brick", "sponge"]})
+    with pytest.raises(ValueError, match="layout=bank"):
+        resolve_workbench({"direct": True, "objects": ["sponge", "brick", "charger"], "layout": "jitter"})
+    with pytest.raises(ValueError, match="at least three objects"):
+        resolve_workbench({"direct": True, "objects": ["sponge", "brick"], "fixtures": True, "layout": "bank"})

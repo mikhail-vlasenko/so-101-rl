@@ -7,6 +7,7 @@ from src.sim.contacts import PULL_BAR, PADDLE
 from src.sim.geometry import HANDLE_CONTACT, SWITCH_CONTACT
 from src.tasks.drawer import add_cabinet, Drawer
 from src.workbench.chains import FIXTURE_COMMANDS as COMMANDS
+from src.policy.workbench_spec import resolve_workbench
 
 TRAVEL = .05
 HIGH = .85*TRAVEL
@@ -16,7 +17,7 @@ SPRING = 18.
 def add_controls(spec, w):
     pitch = w.machine.pitch
     root = spec.worldbody
-    if w.sort.study == "tabletop":
+    if resolve_workbench(w.sort).uses_bank:
         root = root.add_body(name="fixture_mount", mocap=True)
     add_cabinet(spec, w.drawer, y=pitch, parent=root)
     for name in ("cabinet", "drawer"):
@@ -62,7 +63,7 @@ class Controls:
         self.weight = float(-toggle.mass[0]*model.opt.gravity[2])
         self.paddle = env.q.new_tensor(toggle.pos)
         self.mount = None
-        if env.w.sort.study == "tabletop":
+        if resolve_workbench(env.w.sort).uses_bank:
             i = int(model.body("fixture_mount").mocapid[0])
             self.mount = wp.to_torch(env.d.mocap_pos)[:, i]
         jaw[self.drawer.handle] = PULL_BAR

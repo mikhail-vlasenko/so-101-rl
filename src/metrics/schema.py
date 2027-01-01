@@ -2,6 +2,7 @@
 from collections import deque
 
 from src.policy.settings import randomized
+from src.policy.workbench_spec import resolve_workbench
 
 
 GROUPS = {
@@ -36,10 +37,11 @@ def run_config(cfg):
     curriculum = "staged" if cfg["curriculum"]["enabled"] else "fixed"
     if "sort" in cfg:
         task = "sort"
-        label = cfg["sort"].get("study", "shuffled")
+        spec = resolve_workbench(cfg["sort"])
+        label = spec.study or ("workbench" if spec.direct else "shuffled")
         if cfg["curriculum"]["enabled"]:
-            if "study" in cfg["sort"]:
-                curriculum = "scene_mix" if label == "interactions" else "object_order"
+            if spec.direct:
+                curriculum = "scene_mix" if spec.fixtures else "object_order"
             else:
                 label, curriculum = "layout_curriculum", "tray_layout"
     elif machine["enabled"]:
@@ -58,8 +60,7 @@ def run_config(cfg):
     sensor = task == "drawer" and drawer["sensors_only"]
     masks = drawer["masks"] if task == "drawer" else "lift"
     if task == "sort":
-        masks = "six_objects" if label == "tabletop" else (
-            "interactions" if label in ("interactions", "chains") else "tabletop")
+        masks = spec.segmentation_label
     generic_curiosity = cfg["curiosity"]["method"] if "curiosity" in cfg else "none"
     exploration = (generic_curiosity if generic_curiosity != "none"
                    else (drawer["curiosity"]["method"] if task == "drawer" else "none"))

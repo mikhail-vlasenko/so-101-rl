@@ -25,8 +25,8 @@ from src.workbench.world import OBJECTS, _geom_name, contact_frames, half_size, 
 STACKS = (("sponge", "brick", "eraser"), ("carton", "charger", "pad"))
 
 
-def catalog():
-    cfg = config(["recipe=tabletop"])
+def catalog(*, crushable_carton=True):
+    cfg = config(["recipe=tabletop", f"lift.sort.crushable_carton={str(crushable_carton).lower()}"])
     m = lift_scene(cfg.lift).compile()
     m.opt.disableflags |= int(mj.mjtDisableBit.mjDSBL_NATIVECCD)
     return cfg, m
@@ -243,6 +243,28 @@ def settle_stack(m, names):
     d.plastic[:] = data.plastic.numpy()[0]
     mj.mj_forward(m, d)
     return d
+
+
+def test_rigid_carton_is_default_and_passes_grasp_loaded_and_stack():
+    cfg = config(["recipe=tabletop"])
+    assert cfg.lift.sort.crushable_carton is False
+    m = lift_scene(cfg.lift).compile()
+    m.opt.disableflags |= int(mj.mjtDisableBit.mjDSBL_NATIVECCD)
+    assert mj.mj_name2id(m, mj.mjtObj.mjOBJ_JOINT, "carton_crush") == -1
+    assert len(object_geoms(m, "carton")) == 1
+    assert m.body_subtreemass[m.body("carton").id] == pytest.approx(OBJECTS["carton"][1])
+    r = pickup(m, "carton")
+    assert opposed_grip(m, r.data, m.geom("carton").id, r.jaws, r.fixed)
+    ids = [m.geom(_geom_name(n)).id for n in TABLETOP]
+    env = SimpleNamespace(model=m, q=torch.zeros(1), w=cfg.lift, ee_id=m.site("gripperframe").id,
+                          drive=SimpleNamespace(limiter=ServoTargetLimiter(m, cfg.lift_env.action_scale)))
+    task = SimpleNamespace(c=cfg.lift.machine, origin=torch.tensor([cfg.lift.sort.object_x, 0.]),
+                           pair=SimpleNamespace(names=TABLETOP, ids=ids))
+    bank = LoadedBank(env, task, np.random.default_rng(42), per_obj=4)
+    assert bank.carton is None
+    assert bank.obj_pose.shape == (len(TABLETOP), 4, 7)
+    with wp.ScopedDevice("cpu"):
+        settle_stack(m, ("carton", "charger", "pad"))
 
 
 @pytest.mark.parametrize("names", STACKS)

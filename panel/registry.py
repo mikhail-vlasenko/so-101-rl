@@ -32,7 +32,7 @@ RECIPES = {
     "interactions": "Workbench · drawer, switch and sorting",
     "interactions_dense": "Workbench · dense instructions",
     "chains_sparse": "Workbench · sparse chains",
-    "tabletop": "Workbench · four objects and touch",
+    "tabletop": "Workbench · six objects and touch",
     "combined": "Workbench · object and side",
     "composition": "Workbench · unseen brick right",
     "sort": "Workbench sort · GRU",

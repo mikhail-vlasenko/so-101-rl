@@ -1,17 +1,19 @@
-"""Placement and target binding for the pair and tabletop tasks."""
+"""Placement and target binding for multi-object Workbench scenes."""
+import mujoco
 import torch
 import warp as wp
 
-from src.policy.instruction import SUBJECTS, TABLETOP
 from src.sim.contacts import LOOSE_OBJECT
+from src.policy.workbench_spec import resolve_workbench
 from src.workbench.world import TRAYS, contact_frames, half_size, object_geoms
 
 
 class Objects:
     def __init__(self, env, jaw, sponge_velocity):
         c = env.w.sort
-        self.expanded = c.study == "tabletop"
-        self.names = TABLETOP if self.expanded else SUBJECTS
+        spec = resolve_workbench(c)
+        self.expanded = spec.uses_bank
+        self.names = spec.objects
         self.poses = [env.sponge]
         self.velocities = [sponge_velocity]
         self.ids = [env.obj]
@@ -28,7 +30,11 @@ class Objects:
         self.frames = None
         self.rows = torch.arange(env.n, device=env.q.device)
         self.geom_ids = self.rows.new_tensor(self.ids)
-        if self.expanded:
+        needs_frames = any(
+            len(parts) > 1 or env.model.geom_type[parts[0]] == mujoco.mjtGeom.mjGEOM_MESH
+            for parts in self.parts
+        )
+        if needs_frames or self.expanded:
             self.frames = wp.array(contact_frames(env.model, self.names), dtype=wp.vec3i)
             sizes = env.q.new_tensor([half_size(env.model, n).tolist() for n in self.names])
             self.sizes = sizes.expand(env.n, -1, -1)

@@ -104,18 +104,18 @@ def lift_scene(w):
     if sponge_machine.enabled(w):
         sponge_machine.add_machine(spec, w.machine)
     if "sort" in w:
-        from src.policy.instruction import SUBJECTS, TABLETOP, uses_controls, uses_pair
         from src.workbench.interactions import add_controls
         from src.workbench.sort import add_trays
+        from src.policy.workbench_spec import resolve_workbench
         from src.workbench.world import add_object
 
+        wb = resolve_workbench(w.sort)
         add_trays(spec, w)
-        if uses_pair(w):
+        if wb.multi_object:
             # Keep the loose boxes clear of the workspace arm bank until reset.
-            subjects = TABLETOP if w.sort.study == "tabletop" else SUBJECTS
-            for i, name in enumerate(subjects[1:]):
-                add_object(spec, name).pos = [1.+i, -1., 1.]
-        if uses_controls(w):
+            for i, name in enumerate(wb.objects[1:]):
+                add_object(spec, name, crushable=wb.crushable_carton).pos = [1.+i, -1., 1.]
+        if wb.fixtures:
             add_controls(spec, w)
     hand = spec.body("gripper")
     if mounted(w):
