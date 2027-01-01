@@ -71,7 +71,7 @@ def train(out, cfg):
         from src.training.curiosity import GatedBNRND
         if net.sensors_only:
             raise ValueError("Sensor-only PPO excludes simulator-based bonuses")
-        num_groups = len(env.sort.goals) if env.sort else 1
+        num_groups = env.sort.num_groups if env.sort else 1
         curiosity = GatedBNRND(w.curiosity, env.physics_state().size(1), net.logstd.device, w.seed,
                                num_groups=num_groups)
     elif drawer_curiosity:

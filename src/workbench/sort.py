@@ -216,11 +216,40 @@ class Sort:
         self.drop_goals = torch.tensor([g.relation in ("drop", "stack_drop") for g in self.atomic_goals], device=env.q.device)
         self.atomic_names = [goal_name(g, multi_object=spec.multi_object) for g in self.atomic_goals]
         self.atomic_index = {name: i for i, name in enumerate(self.atomic_names)}
+        # Pool random stack pairs into one advantage/RND group (and loaded_stack
+        # into one) so normalization and curiosity gates never see sparse 0-1 tick groups.
+        if self.has_stack:
+            group_map = []
+            next_id = 0
+            stack_gid = sd_gid = None
+            for g in self.goals:
+                if not self.is_chain and g.relation == "on":
+                    if stack_gid is None:
+                        stack_gid = next_id
+                        next_id += 1
+                    group_map.append(stack_gid)
+                elif not self.is_chain and g.relation == "stack_drop":
+                    if sd_gid is None:
+                        sd_gid = next_id
+                        next_id += 1
+                    group_map.append(sd_gid)
+                else:
+                    group_map.append(next_id)
+                    next_id += 1
+            self.goal_group = torch.tensor(group_map, dtype=torch.long, device=env.q.device)
+            self.num_groups = next_id
+        else:
+            self.goal_group = torch.arange(len(self.goals), dtype=torch.long, device=env.q.device)
+            self.num_groups = len(self.goals)
         if self.loaded_drop or self.loaded_stack:
             import numpy as np
             from src.workbench.loaded import LoadedBank
             seed = (w.eval_seed if env.audit else w.seed) + 70_000
             self.loaded_bank = LoadedBank(env, self, np.random.default_rng(seed))
+
+    @property
+    def group(self):
+        return self.goal_group[self.goal]
 
     def place_object(self, body, size):
         body[:, :2] = self.origin + torch.empty_like(body[:, :2]).uniform_(-1, 1)*self.jitter

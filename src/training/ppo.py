@@ -65,6 +65,10 @@ def targets(rew, val, valid, p, *, center_by_tick=False, groups=None,
             groups = groups.expand_as(rew)
         if groups.shape != rew.shape:
             raise ValueError("Advantage groups must match the rollout world count and ticks")
+        global_samples = advantage if valid is None else advantage[valid]
+        if global_samples.numel() < 2:
+            raise ValueError("Advantage normalization requires at least two live ticks")
+        global_mean, global_std = global_samples.mean(), global_samples.std() + 1e-8
         normalized = torch.zeros_like(advantage)
         for group in groups.unique():
             mask = groups == group
@@ -73,8 +77,9 @@ def targets(rew, val, valid, p, *, center_by_tick=False, groups=None,
             group_adv = _center_by_tick(advantage, mask) if center_by_tick else advantage
             samples = group_adv[mask]
             if samples.numel() < 2:
-                raise ValueError("Advantage normalization requires at least two live ticks")
-            normalized[mask] = (samples-samples.mean())/(samples.std()+1e-8)
+                normalized[mask] = (samples - global_mean) / global_std
+            else:
+                normalized[mask] = (samples - samples.mean()) / (samples.std() + 1e-8)
         return returns, normalized
     if center_by_tick:
         # A newly initialized, clock-blind value function misses the strong
@@ -232,8 +237,8 @@ class PPO:
                 labels.append(env.sort.masks.labels(env.workspace.seg))
             if env.sort:
                 # A handoff changes the next observation. Credit this action to
-                # the command that generated it, keeping GAE and memory intact.
-                commands.append(env.sort.goal)
+                # the command group that generated it, keeping GAE and memory intact.
+                commands.append(env.sort.group)
             state, critic = env.observe()
             done_truth = env.done_target if net.done is not None else None
             mean, logstd = actor.distribution_prepared(frame, state)
@@ -310,7 +315,7 @@ class PPO:
             self.curiosity.observe_success(
                 metrics["success"],
                 wins=won[-1] if env.sort else None,
-                groups=env.sort.goal if env.sort else None,
+                groups=env.sort.group if env.sort else None,
             )
         rewards = rew.sum(0)
         if env.machine:
