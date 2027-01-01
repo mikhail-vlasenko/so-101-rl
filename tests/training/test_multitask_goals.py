@@ -181,7 +181,7 @@ def test_everyday_requests_are_disjoint_and_composition_is_withheld():
 
     w = config(["recipe=tabletop"]).lift
     goals, names, allowed = vocabulary(w.sort)
-    assert len(goals) == 20 and [names[i] for i in range(len(goals)) if i not in allowed] == ["eraser_right"]
+    assert len(goals) == 28 and [names[i] for i in range(len(goals)) if i not in allowed] == ["eraser_right"]
     assert w.worlds % (2*len(allowed)) == 0
     assert w.ppo.batch % w.episode_ticks == 0 and w.worlds*w.episode_ticks % w.ppo.batch == 0
     all_texts = set()

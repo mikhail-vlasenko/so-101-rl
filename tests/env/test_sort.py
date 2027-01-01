@@ -178,3 +178,52 @@ def test_mask_labels_match_the_trays_present(recipe):
     assert labels[:, 3, :8].all()
     assert labels[:, 3 if recipe == "sort" else 1, 8:].all()
     assert labels.sum() == 16*16
+
+
+def test_partial_desks_exclude_absent_requests_from_paired_scores():
+    """Four sponge starts, two with cards. All real requests win, padding fails."""
+    from types import SimpleNamespace
+    from src.evaluation.sort import trial
+    from src.workbench.world import Goal
+
+    n = 4
+    active = torch.tensor([[True, True], [True, True], [True, False], [True, False]])
+    task = SimpleNamespace(
+        pair=SimpleNamespace(expanded=True, active=active, order=torch.arange(n) % 2),
+        swap=torch.zeros(n, dtype=torch.long), centers=torch.zeros(n, 2, 2),
+        goals=(Goal("inside", "sponge", "left"), Goal("inside", "cards", "right")),
+        names=["sponge_left", "cards_right"], allowed=[0], objects=torch.arange(2),
+        direct=True, is_chain=False, controls=None, loaded_place=torch.zeros(n, dtype=torch.bool))
+    w = config(["recipe=tabletop", "lift.episode_ticks=2"]).lift
+    env = SimpleNamespace(n=n, w=w, sort=task, limit=2, height=.1, machine=None, drawer=None,
+                          dynamics=None, latency=None, noise_model=None, joints=[0], q=torch.zeros(n, 1),
+                          target=torch.zeros(n, 1), joint_limited=torch.zeros(n, 1, dtype=torch.bool),
+                          xyz=torch.zeros(n, 3), half=torch.zeros(n, 3), rgb=None,
+                          observe=lambda: (None, None), check=lambda: None)
+
+    def reset():
+        task.goal = torch.zeros(n, dtype=torch.long)
+        env.tick = 0
+        env.done = torch.zeros(n, dtype=torch.bool)
+
+    def instruct(env, goal):
+        assert active[torch.arange(n), goal].all()
+        task.goal = goal
+
+    def step(action):
+        env.tick += 1
+        # The second batch has two live card requests and two padding rows.
+        live = task.goal.bool() if task.goal.any() else torch.ones(n, dtype=torch.bool)
+        env.done = env.success = task.picked = live
+        env.touch = env.grasp = env.free = live
+        task.wrong = task.wrong_object = env.table_contact = ~live
+        env.overflow = (~live).int()
+        env.table_peak_n = env.table_impulse_ns = (~live).float()
+
+    env.reset, env.step, task.instruct = reset, step, instruct
+    actor = SimpleNamespace(distribution=lambda rgb, state: (env.target, None))
+    scores, condition = trial(env, SimpleNamespace(episode=lambda: actor, done=None))
+    assert scores["successes"] == scores["trials"] == 6
+    assert scores["all_goals"] == scores["held_out_success"] == scores["success"] == 1
+    assert scores["wrong_tray"] == scores["wrong_object"] == scores["solver_limit"] == 0
+    assert condition.scores["table_rate"] == 0

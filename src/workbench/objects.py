@@ -1,4 +1,4 @@
-"""Goal-independent placement and target binding for two or four free bodies."""
+"""Placement and target binding for the pair and tabletop tasks."""
 import torch
 import warp as wp
 
@@ -22,7 +22,6 @@ class Objects:
             self.velocities.append(env.v[:, v:v+6])
             self.ids.append(env.model.geom(name).id)
         self.sponge, self.brick = self.poses[:2]
-        self.geom = self.ids[1]
         jaw[self.ids] = LOOSE_OBJECT
         self.rows = torch.arange(env.n, device=env.q.device)
         self.geom_ids = self.rows.new_tensor(self.ids)
@@ -33,25 +32,36 @@ class Objects:
         if self.expanded:
             from src.workbench.layouts import candidates
             if env.w.curriculum.enabled or any(c.xy_jitter) or c.yaw_jitter:
-                raise ValueError("Use the four-object bank without jitter or isolation")
+                raise ValueError("Use the tabletop bank without jitter or isolation")
             bank = tuple(candidates(env.model, self.names))
+            self.available = torch.tensor([entry.active for entry in bank], device=env.q.device)
+            if not torch.equal(self.available[::2], self.available[1::2]) or not self.available.any(0).all():
+                raise ValueError("Every tabletop object needs a matched near/far layout pair")
             self.layouts = env.q.new_tensor([entry.poses for entry in bank])
             self.trays = env.q.new_tensor([entry.trays for entry in bank])
             self.mounts = env.q.new_tensor([entry.mount for entry in bank])
             self.mocap = wp.to_torch(env.d.mocap_pos)
             self.tray_ids = [int(env.model.body(name).mocapid[0]) for name in TRAYS]
         else:
+            self.active = torch.ones((env.n, len(self.names)), dtype=torch.bool, device=env.q.device)
             self.separation = c.separation
             radii = self.sizes[0, :, :2].norm(dim=1).sum()
             if self.separation <= radii.item()+2*c.xy_jitter[0]:
                 raise ValueError("Object slots can overlap")
 
-    def place(self, task, order):
+    def place(self, task, order, goal):
         self.order = order
         if self.expanded:
-            # Adjacent rows alternate near and far sponge starts.
-            self.layout = 2*torch.randint(len(self.layouts)//2, order.shape, device=order.device)+order
-            for body, pose in zip(self.poses, self.layouts[self.layout].unbind(1), strict=True):
+            # Both rows of a near/far pair have the same inventory. Filter
+            # by noun only, so different verbs and sides share possible starts.
+            eligible = self.available[::2].T[task.objects[goal]]
+            scores = torch.rand(eligible.shape, device=order.device)
+            self.layout = 2*scores.masked_fill(~eligible, -1).argmax(1)+order
+            self.active = self.available[self.layout]
+            poses = self.layouts[self.layout]
+            xyz = poses[:, :, :3].masked_fill(~self.active[:, :, None], 0.)
+            self.midpoint = xyz.sum(1)/self.active.sum(1, keepdim=True)
+            for body, pose in zip(self.poses, poses.unbind(1), strict=True):
                 body.copy_(pose)
             self.mocap[:, self.tray_ids] = self.trays[self.layout]
             task.controls.mount.copy_(self.mounts[self.layout])
@@ -60,7 +70,7 @@ class Objects:
             for i, body in enumerate(self.poses):
                 task.place_object(body, self.sizes[:, i])
                 body[:, 0] += ((order ^ i).float()-.5)*self.separation
-        self.midpoint = torch.stack(self.poses).mean(0)[:, :3]
+            self.midpoint = torch.stack(self.poses).mean(0)[:, :3]
 
     def select(self, env, index):
         self.index = index

@@ -135,4 +135,6 @@ def test_tabletop_bank_is_reachable():
         model=m, w=w, steps=cfg.lift_env.n_substeps,
         required=w.hold_ticks * cfg.lift_env.n_substeps, limit=w.episode_ticks,
     )
-    assert len(verified_layouts(env, TABLETOP)) == 8
+    bank = verified_layouts(env, TABLETOP)
+    assert {sum(desk.active) for desk in bank} == {3, 4}
+    assert all(any(desk.active[i] for desk in bank) for i in range(len(TABLETOP)))

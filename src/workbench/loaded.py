@@ -8,7 +8,7 @@ import mujoco
 import numpy as np
 import torch
 
-from src.sim.geometry import FIXED_JAW_NAMES, GRASP_MAX_DISTANCE_M, MOVING_JAW_NAMES
+from src.sim.geometry import FIXED_JAW_NAMES, GRASP_MAX_DISTANCE_M, MOVING_JAW_NAMES, opposed_grip
 
 _ALIGN_OBJECT = np.array([[0., 0., -1.], [1., 0., 0.], [0., 1., 0.]], dtype=np.float64)
 _CLOSE_TARGET = -0.15
@@ -49,7 +49,7 @@ class LoadedBank:
         q_hi = np.array([model.jnt_range[model.actuator_trnid[j, 0], 1] for j in range(model.nu)])
         ee_id = env.ee_id
         fixed_ids = {model.geom(name).id for name in FIXED_JAW_NAMES}
-        moving_ids = {model.geom(name).id for name in MOVING_JAW_NAMES}
+        jaws = fixed_ids | {model.geom(name).id for name in MOVING_JAW_NAMES}
         jaw_bodies = {model.body("gripper").id, model.body("moving_jaw_so101_v1").id}
         floor_id = model.geom("floor").id
 
@@ -113,25 +113,19 @@ class LoadedBank:
                     model.opt.gravity[:] = grav
                     for _ in range(90):
                         mujoco.mj_step(model, data)
-                    has_fixed = False
-                    has_moving = False
                     bad = False
                     for k in range(data.ncon):
                         con = data.contact[k]
                         a, b = con.geom1, con.geom2
                         if gid in (a, b):
                             other = b if a == gid else a
-                            if other in fixed_ids:
-                                has_fixed = True
-                            elif other in moving_ids:
-                                has_moving = True
-                            elif int(model.geom_bodyid[other]) not in jaw_bodies:
+                            if int(model.geom_bodyid[other]) not in jaw_bodies:
                                 bad = True
                         elif floor_id not in (a, b):
                             bad = True
                     pos = data.qpos[qadr:qadr + 3]
                     ee_now = data.site_xpos[ee_id]
-                    if (not (has_fixed and has_moving) or bad
+                    if (bad or not opposed_grip(model, data, gid, jaws, fixed_ids)
                             or pos[2] < min_z + half_z + 0.015
                             or np.linalg.norm(pos - ee_now) >= GRASP_MAX_DISTANCE_M):
                         continue

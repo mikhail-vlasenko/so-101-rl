@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SO-101 · Desk object catalog</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:0 4vw 60px;max-width:1360px;background:#f8f7f2;color:#182627;font:16px/1.5 system-ui,sans-serif}
+header,nav,.bar,footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #b7bcb6;padding:20px 0;font-weight:650}header b:before{content:"";background:#ee632b;width:12px;height:12px;display:inline-block;margin-right:10px}
+nav{gap:22px;font-size:14px}a{color:inherit;text-underline-offset:4px}nav a{text-decoration:none}a:hover{text-decoration:underline}
+h1,h2,h3,p,figure{margin:0}h1,h2,h3{line-height:1.12;letter-spacing:-.045em;font-weight:620}h1{font-size:clamp(38px,5.2vw,76px);margin:36px 0 10px}
+h2{font-size:clamp(28px,3.4vw,46px)}h3{font-size:23px;text-transform:capitalize}p{color:#465958;max-width:75ch}
+section{padding-top:34px;margin-top:48px;border-top:1px solid #b7bcb6}section>p{margin:12px 0 20px}
+.bar{margin:24px 0 18px}.buttons{display:flex;gap:5px;flex-wrap:wrap}button{font:600 14px system-ui;color:inherit;background:transparent;border:1px solid #a6b4b0;border-radius:24px;padding:9px 15px;cursor:pointer}
+button[aria-pressed=true],button:hover{background:#173b37;color:white;border-color:#173b37}button:focus-visible{outline:3px solid #ef632f}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:24px 16px}.two{grid-template-columns:repeat(2,1fr)}
+article{border:1px solid #d9ddd5;background:white;border-radius:13px;overflow:hidden}
+img{width:100%;display:block;aspect-ratio:3/2;object-fit:contain;background:#313638}figure img{border-radius:10px}
+.pixel{image-rendering:pixelated}.info{padding:16px 18px 19px}.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+small,figcaption,.measure{font:14px/1.55 ui-monospace,monospace;color:#415452;font-variant-numeric:tabular-nums}
+.measure,figcaption{margin-top:9px}small{font-weight:600}.measure b{color:#104f46}article p{margin-top:8px;font-size:14px}
+#desk{max-width:900px}.tip{background:#e1ece6;padding:22px;border-radius:12px;max-width:none;margin-top:22px}
+footer{margin-top:42px;border-top:1px solid #b7bcb6;padding-top:18px;font-size:14px;color:#475557}
+@media(max-width:940px){.grid{grid-template-columns:repeat(2,1fr)}.measure{font-size:13px}}
+@media(max-width:650px){.grid{grid-template-columns:1fr}button{padding:8px 12px}section{margin-top:30px}nav{gap:14px}}
+</style>
+<header><b>SO-101 &nbsp; / &nbsp; Workbench</b><nav><a href="#objects">Objects</a><a href="#desk">Desk</a><a href="#stacks">Stacks</a><a href="#wrist">Wrist RGB</a></nav></header>
+<main id="objects">
+<h1>Six objects for the desk</h1>
+<p>Compare the same object at rest, in the jaws and through the wrist camera. The middle dimension is the width between the jaws.</p>
+<div class="bar"><div class="buttons" id="views"></div><small>MuJoCo &nbsp; / &nbsp; Warp CPU</small></div>
+<div class="grid" id="items"></div>
+<p class="tip"><strong>Grip limit</strong> &nbsp; The 1.47 N·m actuator limit corresponds to about 19 N at a 77 mm lever arm. This is a ceiling. A cardboard sleeve can crease well below it. Keep both packs full and closed, avoid seams and verify grip force before using real objects. The simulation treats each object as rigid.</p>
+<section id="desk"><div class="bar"><h2>Open drawer layouts</h2><div class="buttons"><button id="prev" aria-label="Previous layout">←</button><button id="next" aria-label="Next layout">→</button></div></div>
+<figure><img id="layout" alt="Desk with two trays, open drawer and switch"><figcaption id="inventory"></figcaption></figure></section>
+<section id="stacks"><h2>Three high</h2><p>Each stack settled for 300 Warp steps, about two seconds. The captions list objects from the bottom up.</p><div class="grid two" id="towers"></div></section>
+<section id="wrist"><h2>Wrist camera</h2><p>In each frame the target sits just above the jaws. The rows follow the catalog order. Warp rendered each size directly. Enlargement preserves individual pixels.</p><div class="grid two" id="sheets"></div></section>
+<footer>Nominal dimensions and simulated masses. Product references for the two new objects.
+<nav><a href="https://mymissionties.com/product/mini-playing-cards/">Mini playing cards ↗</a><a href="https://www.alotmall.com/products/max-staples-no-10-1m-no-11-1m-1000-pcs">No. 11 staples ↗</a></nav></footer>
+</main>
+<script>
+const data=/*CATALOG*/;
+const el=id=>document.getElementById(id);
+const notes=["Dish sponge with a green scouring layer over yellow foam.","Smooth toy building brick with flat faces.","Painted wooden cube from a building set.","Rectangular school eraser without its sleeve.","Mini playing cards in a closed tuck case.","Full No. 11 refill carton with the flap shut."];
+const views=["Object","In the jaws","Full arm","32 × 32","64 × 64"];
+data.items.forEach(({name,dimensions,grams},i)=>{
+  el("items").insertAdjacentHTML("beforeend",`<article><img><div class="info"><div class="row"><h3>${name}</h3><small>0${i+1}</small></div><div class="measure">${dimensions[0]} × <b>${dimensions[1]}</b> × ${dimensions[2]} mm &nbsp;·&nbsp; ${grams} g</div><p>${notes[i]}</p></div></article>`);
+});
+function view(k){
+  document.querySelectorAll("#views button").forEach((b,i)=>b.setAttribute("aria-pressed",i===k));
+  document.querySelectorAll("article img").forEach((img,i)=>{
+    img.src=data.items[i].images[k];img.alt=data.items[i].name+" · "+views[k];img.classList.toggle("pixel",k>=3);
+  });
+}
+views.forEach((name,k)=>{const b=document.createElement("button");b.textContent=name;b.onclick=()=>view(k);el("views").append(b)});
+view(0);
+let index=2;
+function layout(delta){
+  index=(index+delta+data.desks.length)%data.desks.length;
+  const d=data.desks[index];el("layout").src=d.image;
+  el("inventory").textContent=`Layout ${index+1} / ${data.desks.length}  ·  ${d.names.join(" · ")}`;
+}
+el("prev").onclick=()=>layout(-1);el("next").onclick=()=>layout(1);layout(0);
+function figure(id,src,label){
+  el(id).insertAdjacentHTML("beforeend",`<figure><img src="${src}" alt="${label}"><figcaption>${label}</figcaption></figure>`);
+}
+data.stacks.forEach(t=>figure("towers",t.image,t.names.join(" → ")));
+data.wrists.forEach((s,i)=>figure("sheets",s,i?"64 × 64":"32 × 32"));
+</script>
+</html>

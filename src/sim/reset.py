@@ -195,13 +195,11 @@ class Workspace:
                 pixels = self.visible_pixels(env)
             if pair:
                 # The requested subject must never change pose rejection.
-                brick = (self.seg[..., 0] == pair.geom).sum(1)
-                if env.sort.controls:
-                    pixels.masked_fill_(~env.sort.show_sponge, self.cfg.min_pixels)
-                    brick.masked_fill_(~env.sort.show_brick, self.cfg.min_pixels)
-                pixels = torch.minimum(pixels, brick)
-                for geom in pair.ids[2:]:
-                    pixels = torch.minimum(pixels, (self.seg[..., 0] == geom).sum(1))
+                pixels.masked_fill_(~pair.active[:, 0], self.cfg.min_pixels)
+                for i, geom in enumerate(pair.ids[1:], start=1):
+                    count = (self.seg[..., 0] == geom).sum(1)
+                    count.masked_fill_(~pair.active[:, i], self.cfg.min_pixels)
+                    pixels = torch.minimum(pixels, count)
             if env.machine and env.machine.c.single_tray:
                 # The delivery starts should expose the available drawer in wrist RGB.
                 _, end, near, far = env.machine.tray_ids

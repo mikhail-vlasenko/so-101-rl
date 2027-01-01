@@ -52,16 +52,21 @@ class Episodes:
                 raise ValueError("Advisory done probabilities require matching truth targets")
             self.done_rows.append((done_prob.detach().clone(), done_truth.bool().clone()))
 
-    def pool_repeats(self, limit, repeats):
+    def pool_repeats(self, limit, repeats, *, rows=None):
         """Score repeated instructions together, preserving tick order and global quantiles."""
         if len(self.rows) != limit*repeats:
             raise ValueError("Expected one full trace per instruction")
+
+        def pool(column):
+            values = torch.cat(column)
+            return values if rows is None else values.index_select(0, rows)
+
         blocks = [self.rows[i:i+limit] for i in range(0, len(self.rows), limit)]
-        self.rows = [tuple(torch.cat(column) for column in zip(*tick, strict=True))
+        self.rows = [tuple(pool(column) for column in zip(*tick, strict=True))
                      for tick in zip(*blocks, strict=True)]
         if self.done_rows:
             done_blocks = [self.done_rows[i:i+limit] for i in range(0, len(self.done_rows), limit)]
-            self.done_rows = [tuple(torch.cat(column) for column in zip(*tick, strict=True))
+            self.done_rows = [tuple(pool(column) for column in zip(*tick, strict=True))
                               for tick in zip(*done_blocks, strict=True)]
 
     def score(self, env, first, end, limit):

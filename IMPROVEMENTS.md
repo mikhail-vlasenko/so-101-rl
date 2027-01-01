@@ -273,6 +273,13 @@ Each bullet records baseline → outcome, key caveats, and evidence links.
 
 ## 3D workbench
 
+- **2027-01-01 · Open-drawer pickup clearance.** In the six-object
+  [catalog replay](research/tabletop_catalog.md#grip-and-clearance), the lens
+  struck the pull on two card deliveries and the moving jaw hit the floor
+  on eight staple deliveries. Moving one slot inward 8 mm and setting a
+  12 mm minimum pinch height cleared all 68 fitted paths. The smallest
+  camera gap was 3.38 mm. Hardware clearance remains unverified.
+
 - **2026-12-28 · Camera clearance at the open drawer.** Moving the two-object
   midpoint from 218 to 206 mm and narrowing yaw jitter from ±0.45 to ±0.22 rad
   reduced camera strikes from 16/64 to 0/64 on a [fitted-drive corner

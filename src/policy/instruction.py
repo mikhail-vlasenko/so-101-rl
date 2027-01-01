@@ -7,7 +7,8 @@ from torch.nn import functional as F
 
 SIDES = ("left", "right")
 SUBJECTS = ("sponge", "brick")
-TABLETOP = (*SUBJECTS, "block", "eraser")
+TABLETOP = (*SUBJECTS, "block", "eraser", "cards", "staples")
+NOUNS = {"cards": "deck of cards", "staples": "box of staples"}
 EMBEDDERS = {
     "bge_small": ("BAAI/bge-small-en-v1.5", "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a", 384),
     "bge_base": ("BAAI/bge-base-en-v1.5", "a5beb1e3e68b9ab74eb54cfd186867f64f240e1a", 768),
@@ -17,7 +18,7 @@ CACHE_DIR = Path("outputs/goal_embeddings")
 
 def mask_channels(sort):
     if sort.get("study") == "tabletop":
-        return 8
+        return len(TABLETOP) + 4
     # Sponge, brick, jaws and trays, plus moving drawer and switch when present.
     return 6 if sort.get("study") in ("interactions", "chains") else 4
 
@@ -46,22 +47,23 @@ def phrase(goal):
             raise ValueError("A chained goal requires at least two atomic steps")
         parts = [phrase(step) for step in goal]
         return ", ".join(parts[:-1]) + ", then " + parts[-1]
+    noun = NOUNS.get(goal.subject, goal.subject)
     if goal.relation == "touch":
-        return f"touch the {goal.subject}"
+        return f"touch the {noun}"
     if goal.relation == "hold":
-        return f"lift and hold the {goal.subject}"
+        return f"lift and hold the {noun}"
     if goal.relation == "inside":
         dest = (f"the {goal.destination} tray" if goal.destination in SIDES
                 else f"the {goal.destination.replace('_', ' ')}")
-        return f"put the {goal.subject} in {dest}"
+        return f"put the {noun} in {dest}"
     if goal.relation == "drop":
         return f"drop the held object in the {goal.destination} tray"
     if goal.relation in ("open", "close"):
-        return f"{goal.relation} the {goal.subject}"
+        return f"{goal.relation} the {noun}"
     if goal.relation == "high":
-        return f"flip the {goal.subject} up"
+        return f"flip the {noun} up"
     if goal.relation == "low":
-        return f"flip the {goal.subject} down"
+        return f"flip the {noun} down"
     raise ValueError(f"Unknown goal relation {goal.relation}")
 
 
@@ -113,7 +115,7 @@ def phrasings(goal):
         variants = zip(*(phrasings(g) for g in goal), strict=True)
         return tuple(parts[0] + ", then " + ", then ".join(
             part.removeprefix("please ") for part in parts[1:]) for parts in variants)
-    noun = goal.subject
+    noun = NOUNS.get(goal.subject, goal.subject)
     side = goal.destination
     variants = {
         "hold": (

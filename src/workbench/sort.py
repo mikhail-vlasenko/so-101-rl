@@ -1,8 +1,9 @@
 """Warp tasks with a shared instruction vocabulary and physical placement rules.
 
 The color study supplies a color goal and hides the layout. Direct instructions
-supply a side, with identical tray appearance. Both use goal-independent RGB,
-and only the value function and reward have access to target coordinates.
+supply a side, with identical tray appearance. A partial desk must contain
+the requested item. Its slot and the camera test are independent of the
+destination. Only the value function and reward see target coordinates.
 """
 import math
 from pathlib import Path
@@ -12,18 +13,18 @@ from omegaconf import OmegaConf
 import torch
 import warp as wp
 
-from src.policy.instruction import (SIDES, SUBJECTS, TABLETOP, instruction_bank,
+from src.policy.instruction import (SIDES, SUBJECTS, instruction_bank,
                                     uses_controls, uses_pair)
 from src.sim.geometry import FOREIGN_CONTACT, TRAY_CONTACT
 from src.tasks.lift import hold_progress
 from src.tasks.placement import settled
 from src.workbench.chains import CHAINS, atomic_vocabulary
-from src.workbench.interactions import TRAVEL, Controls, add_controls
+from src.workbench.interactions import TRAVEL, Controls
 from src.workbench.layouts import TAP_LIMIT
 from src.workbench.masks import Masks
 from src.workbench.objects import Objects
 from src.workbench.vocabulary import GOALS, direct_goals, goal_vectors, vocabulary
-from src.workbench.world import TRAYS, TRAY_COLORS, add_fixture, add_object
+from src.workbench.world import TRAYS, TRAY_COLORS, add_fixture
 
 
 def goal_history(w):
@@ -63,13 +64,6 @@ def add_trays(spec, w):
         add_fixture(spec, name, [c.center_x, (1-2*i)*c.pitch], c)
         if w.sort.get("study") == "tabletop":
             spec.body(name).mocap = True
-    if uses_pair(w):
-        # Park the extra bodies clear of the arm pose bank until the first reset.
-        subjects = TABLETOP if w.sort.study == "tabletop" else SUBJECTS
-        for i, name in enumerate(subjects[1:]):
-            add_object(spec, name).pos = [1.+i, -1., 1.]
-        if uses_controls(w):
-            add_controls(spec, w)
 
 
 class Sort:
@@ -280,12 +274,12 @@ class Sort:
         self.swap = torch.zeros_like(layout) if self.direct else layout
         for side, ids in enumerate(self.trays):
             self.rgba[:, ids, :3] = self.colors[self.swap ^ side, None]
+        goal = self.training_ids[goal_pos]
         if self.pair:
-            self.pair.place(self, layout)
+            self.pair.place(self, layout, goal)
         else:
             self.place_object(env.sponge, env.half)
         self.drop_object = layout.clone()
-        goal = self.training_ids[goal_pos]
         self.initial_goal = goal.clone()
         self.switch_pending = torch.zeros_like(goal, dtype=torch.bool)
         self.switched = torch.zeros_like(goal, dtype=torch.bool)
@@ -295,26 +289,30 @@ class Sort:
         if self.switch_prob > 0 and not env.audit:
             self.switch_pending = (torch.rand(env.n, device=env.q.device) < self.switch_prob) & ~self.drop_goals[goal]
             # Uniformly sample a distinct second goal from allowed atomic goals.
-            offset = torch.randint(1, len(self.allowed), (env.n,), device=env.q.device)
-            self.next_goal = self.training_ids[(goal_pos + offset) % len(self.allowed)]
+            if self.pair and self.pair.expanded:
+                eligible = self.pair.active[:, self.objects[self.training_ids]]
+                eligible[self.pair.rows, goal_pos] = False
+                scores = torch.rand(eligible.shape, device=goal.device)
+                self.next_goal = self.training_ids[scores.masked_fill(~eligible, -1).argmax(1)]
+            else:
+                offset = torch.randint(1, len(self.allowed), goal.shape, device=goal.device)
+                self.next_goal = self.training_ids[(goal_pos + offset) % len(self.allowed)]
             pre = torch.rand(env.n, device=env.q.device) < self.switch_pre_prob
             ticks = torch.randint(
                 self.switch_min_ticks, self.switch_max_ticks + 1, (env.n,), device=env.q.device)
             self.switch_at = torch.where(self.switch_pending & pre, ticks, torch.zeros_like(ticks))
         if self.controls:
             self.controls.reset(zero=self.is_chain)
-            if self.is_chain or self.pair.expanded:
-                self.show_sponge = torch.ones_like(goal, dtype=torch.bool)
-                self.show_brick = torch.ones_like(goal, dtype=torch.bool)
-            else:
+            if not self.is_chain and not self.pair.expanded:
                 mixed = mixed_base | self.switch_pending
                 active_obj = torch.where(self.drop_goals[goal], self.drop_object, self.objects[goal])
-                self.show_sponge = mixed | ((active_obj == 0) & ~self.drawer_goals[goal] & ~self.switch_goals[goal])
-                self.show_brick = mixed | (active_obj == 1)
+                fixture = self.drawer_goals[goal] | self.switch_goals[goal]
+                self.pair.active[:, 0] = mixed | ((active_obj == 0) & ~fixture)
+                self.pair.active[:, 1] = mixed | (active_obj == 1)
                 # Preserve the original camera proposal center. Park unused bodies
                 # separately on the floor, outside the reachable workspace.
-                self.pair.sponge[:, 0].masked_fill_(~self.show_sponge, 2.)
-                self.pair.brick[:, 0].masked_fill_(~self.show_brick, 3.)
+                self.pair.sponge[:, 0].masked_fill_(~self.pair.active[:, 0], 2.)
+                self.pair.brick[:, 0].masked_fill_(~self.pair.active[:, 1], 3.)
         if self.pair:
             self.inherited = torch.zeros(
                 (env.n, len(self.pair.names)), dtype=torch.bool, device=env.q.device)

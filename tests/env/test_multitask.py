@@ -43,7 +43,7 @@ def test_each_goal_has_both_orders_and_correct_physical_target(recipe, n):
         task.instruct(env, torch.full_like(task.goal, i))
         pose = pair.brick if g.subject == "brick" else pair.sponge
         assert torch.equal(env.xyz, pose[:, :3])
-        assert (wp.to_torch(env.targets) == (pair.geom if g.subject == "brick" else env.obj)).all()
+        assert (wp.to_torch(env.targets) == (pair.ids[1] if g.subject == "brick" else env.obj)).all()
         assert torch.equal(env.q, before) and torch.equal(env.rgb, pixels)
         assert torch.equal(env.observe()[0][:, :24], motor)
     env.step(torch.zeros_like(env.actions))
@@ -78,7 +78,7 @@ def test_production_resets_keep_both_objects_visible():
         env.reset()
         ids = env.workspace.seg[..., 0]
         assert (env.workspace.visible_pixels(env) >= env.w.workspace.min_pixels).all()
-        assert ((ids == env.sort.pair.geom).sum(1) >= env.w.workspace.min_pixels).all()
+        assert ((ids == env.sort.pair.ids[1]).sum(1) >= env.w.workspace.min_pixels).all()
         assert not env.workspace.blocked.numpy().any()
         assert env.sort.names.index("brick_right") not in env.sort.goal.tolist()
 

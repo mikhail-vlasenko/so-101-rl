@@ -47,6 +47,6 @@ def goal_vectors(w, goals):
     """Encode the same ordered goals for training and frozen inference."""
     mode = w.sort.get("goal_encoder", "bits")
     if w.sort.get("study") == "tabletop" and mode == "bits":
-        raise ValueError("Four objects require a dense encoder")
+        raise ValueError("Tabletop requests require a dense encoder")
     return encode_goals(goals, mode=mode,
                         direct="study" in w.sort, interactions=uses_controls(w), trays=TRAYS)

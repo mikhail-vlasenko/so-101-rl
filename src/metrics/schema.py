@@ -58,7 +58,7 @@ def run_config(cfg):
     sensor = task == "drawer" and drawer["sensors_only"]
     masks = drawer["masks"] if task == "drawer" else "lift"
     if task == "sort":
-        masks = "four_objects" if label == "tabletop" else (
+        masks = "six_objects" if label == "tabletop" else (
             "interactions" if label in ("interactions", "chains") else "tabletop")
     generic_curiosity = cfg["curiosity"]["method"] if "curiosity" in cfg else "none"
     exploration = (generic_curiosity if generic_curiosity != "none"

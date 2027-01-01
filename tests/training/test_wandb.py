@@ -166,6 +166,7 @@ def test_publish_rejects_incomplete_final_line(tmp_path, monkeypatch):
     ("selection", "sort", "privileged", "tabletop", "fixed"),
     ("combined", "sort", "privileged", "tabletop", "fixed"),
     ("composition", "sort", "privileged", "tabletop", "fixed"),
+    ("tabletop", "sort", "privileged", "six_objects", "fixed"),
     ("sort_curriculum", "sort", "privileged", "tabletop", "tray_layout"),
 ])
 def test_run_filters_come_from_effective_settings(recipe, task, critic, masks, curriculum):

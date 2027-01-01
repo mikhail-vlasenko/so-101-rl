@@ -24,19 +24,22 @@ def settings(overrides=()):
     return config(["+workbench=default", *overrides])
 
 
-# Half extents, mass (kg), RGB. The sponge always comes from the lift XML.
+# Half extents (m), mass (kg), RGB. The sponge always comes from the lift XML.
+# See research/tabletop_catalog.md for retail sizes and carton crush risks.
 OBJECTS = {
     "brick": ((.026, .016, .014), .018, (.85, .17, .11)),
     "block": ((.018, .018, .018), .025, (.10, .36, .86)),
-    "eraser": ((.024, .012, .010), .014, (.88, .43, .69)),
+    "eraser": ((.024, .012, .010), .014, (.97, .29, .52)),
+    "cards": ((.02225, .016, .0095), .020, (.34, .88, .025)),
+    "staples": ((.0305, .014, .007), .025, (.31, .065, .61)),
 }
 TRAY_COLORS = {"teal_tray": (.08, .57, .53), "orange_tray": (.92, .47, .12)}
 TRAYS = tuple(TRAY_COLORS)
 LAYOUTS = ("retrieve", "sort", "search", "arrange")
 RELATIONS = ("hold", "open", "close", "inside", "on")
-# Keep the platform's instruction ID stable when fixtures leave the sampler.
-ENTITY_IDS = {name: i for i, name in enumerate((None, "sponge", *OBJECTS, "drawer", *TRAYS))}
-ENTITY_IDS["platform"] = 10
+# Stable CPU instruction IDs, including fixtures in saved scenes.
+ENTITY_IDS = {name: i for i, name in enumerate((
+    None, "sponge", "brick", "block", "eraser", "drawer", *TRAYS, "cards", "staples", "platform"))}
 
 
 @dataclass(frozen=True)

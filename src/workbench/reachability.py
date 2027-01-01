@@ -130,10 +130,12 @@ class Replay:
         # Keep it 6 mm off the near face during descent. Approximate the
         # moving fingertip arc locally, then preload the fitted drive.
         approach = [x, y]+(.014-width)*axis
+        # Keep the lower moving mesh clear of the floor for shallow cartons.
+        pinch_z = max(z+.002, .012)
         closed = (2*width-.017)/.076-.035
         self.go(*approach, .062, .53, .10, angle)
-        self.go(*approach, z+.002, .53, 0., angle)
-        self.go(*(approach+.006*axis), z+.002, closed, 0., angle, target=geom.id)
+        self.go(*approach, pinch_z, .53, 0., angle)
+        self.go(*(approach+.006*axis), pinch_z, closed, 0., angle, target=geom.id)
         self.go(*approach, .06, closed, .1, angle, target=geom.id)
         self.go(.22, 0., .123, closed, .28, angle, target=geom.id, steps=120, hold=hold)
         if obj.xpos[2] < .1 or not opposed_grip(m, d, geom.id, self.jaws, self.fixed):
@@ -202,7 +204,7 @@ class Replay:
 
 
 def verified_layouts(env, subjects):
-    """Fail closed before any Warp reset if the fitted scene invalidates a layout."""
+    """Check each active request against the fitted scene before admitting the bank."""
     model = env.model
     bank = tuple(candidates(model, subjects))
     for i, layout in enumerate(bank):
@@ -211,7 +213,9 @@ def verified_layouts(env, subjects):
             for opened in (False, True):
                 for high in (False, True):
                     Replay(model, layout, subjects, opened=opened, high=high)
-            for name in subjects:
+            for name, active in zip(subjects, layout.active, strict=True):
+                if not active:
+                    continue
                 Replay(model, layout, subjects, opened=True, high=True).tap(name)
                 for side in (0, 1):
                     replay = Replay(model, layout, subjects, opened=True, high=True)

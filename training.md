@@ -179,13 +179,14 @@ The mask decoder also predicts the drawer and switch. The optional
 the first 20% of the budget, then ramps up full scenes through 50%.
 Object order stays balanced and evaluation always uses full scenes.
 
-### Dense language and four-object tabletop
+### Dense language and the six-object tabletop
 
 Use `recipe=interactions_dense` for the ten commands with BGE-small,
 `recipe=chains_sparse` for their four ordered chains or `recipe=tabletop`
-for four visible objects, taps and a withheld placement. The dense recipes
+for three or four visible objects from the [six-object catalog](research/tabletop_catalog.md),
+taps and a withheld placement. The dense recipes
 sample ten wordings and reserve two more per command for evaluation.
-Tabletop replays the finite layout bank in CPU MuJoCo at startup. Install
+The tabletop path tests replay the finite layout bank in CPU MuJoCo. Install
 `transformers==4.51.3` and SciPy alongside the wrist dependencies. The first
 use needs the pinned encoder or a populated local cache. See the
 [audit and commands](research/workbench_3d_audit_and_diversity_report.md).

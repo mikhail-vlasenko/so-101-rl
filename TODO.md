@@ -101,6 +101,10 @@
 
 ## Workbench
 
+- Measure the [catalog](research/tabletop_catalog.md) samples and compare
+  wrist crops against the simulated palette. Measure first-slip and first-crease
+  loads for both full cartons before selecting hardware pinch limits.
+
 - Compare 4,800 and 6,400 updates across all four omitted bindings on the
   [clean desk](research/language_capacity_report.md#had-training-plateaued).
   Separate the effect of extra practice from the final learning-rate drop.

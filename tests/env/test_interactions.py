@@ -43,13 +43,13 @@ def test_isolation_and_mixed_starts(scene):
     for level in (0., .5, 1.):
         task.layout_level = level
         task.reset(scene)
-        assert torch.equal(task.show_brick, task.pair.brick[:, 0] < 1)
-        assert torch.equal(task.show_sponge, task.pair.sponge[:, 0] < 1)
+        assert torch.equal(task.pair.active[:, 1], task.pair.brick[:, 0] < 1)
+        assert torch.equal(task.pair.active[:, 0], task.pair.sponge[:, 0] < 1)
         for i, goal in enumerate(task.goals):
             mask = task.goal == i
             assert mask.sum() == 4
             assert task.pair.order[mask].sum() == 2
-            for subject, visible in (("brick", task.show_brick), ("sponge", task.show_sponge)):
+            for subject, visible in zip(task.pair.names, task.pair.active.T, strict=True):
                 assert visible[mask].float().mean() == (1 if goal.subject == subject else level)
     data = mujoco.MjData(scene.model)
     for q in scene.q:
@@ -398,7 +398,7 @@ def test_tabletop_verified_bank_binding_masks_and_tap(tmp_path, monkeypatch):
     import json
     from src.policy import instruction
     from src.workbench.sort import vocabulary
-    cfg = config(["recipe=tabletop", "lift.worlds=76"])
+    cfg = config(["recipe=tabletop", "lift.worlds=108"])
     w, n = cfg.lift, cfg.lift.worlds
     goals, _, _ = vocabulary(w.sort)
     raw = {text: torch.randn(384).tolist() for g in goals for text in instruction.phrasings(g)}
@@ -420,7 +420,7 @@ def test_tabletop_verified_bank_binding_masks_and_tap(tmp_path, monkeypatch):
         jaw = np.full(model.ngeom, -1, np.int32)
         env.sort = task = Sort(env, jaw, TRAY, TRAY_WALL)
         task.reset(env)
-        assert task.instructions.shape == (20, 10, 384)
+        assert task.instructions.shape == (28, 10, 384)
         assert set(task.goal.tolist()) == set(task.allowed)
         assert task.atomic_index["eraser_right"] not in task.next_goal
         env.success = task.tap.clone()
@@ -437,12 +437,19 @@ def test_tabletop_verified_bank_binding_masks_and_tap(tmp_path, monkeypatch):
             y = wp.to_torch(d.geom_xpos)[:, geom.id, 1]
             expected = model.body(geom.bodyid[0]).pos[1] + task.controls.mount[:, 1]
             torch.testing.assert_close(y, expected)
-        for name, channel in (("block", 6), ("eraser", 7)):
+        active = task.pair.active
+        assert set(active.sum(1).tolist()) == {3, 4}
+        assert (task.pair.midpoint[:, 0] < .27).all()
+        for goals in (task.goal, task.next_goal):
+            assert active[task.pair.rows, task.objects[goals]].all()
+        for i, pose in enumerate(task.pair.poses):
+            assert torch.equal(pose[:, 0] < 1., active[:, i])
+        for channel, name in enumerate(instruction.TABLETOP[2:], 6):
             tag = model.geom(name).id
             task.instruct(env, torch.full_like(task.goal, task.atomic_index[name+"_touch"]))
             assert (wp.to_torch(env.targets) == tag).all()
-            assert (task.masks.classes[tag] == torch.nn.functional.one_hot(torch.tensor(channel), 8)).all()
-        eraser = task.pair.poses[-1]
+            assert (task.masks.classes[tag] == torch.nn.functional.one_hot(torch.tensor(channel), 10)).all()
+        eraser = task.pair.poses[task.pair.names.index("eraser")]
         eraser[:, 2] = .12
         task.next_goal.fill_(task.atomic_index["eraser_touch"])
         task.instruct(env, torch.full_like(task.goal, task.atomic_index["eraser_hold"]))
@@ -664,6 +671,7 @@ def test_sort_carry_3d_rewards_approaching_and_lowering_into_requested_tray(scen
 
     task = scene.sort
     flags, _ = prepare(scene)
+    task.layout_level = 1.  # Ensure the sponge is on the desk before overriding the goal.
     task.reset(scene)
     task.instruct(scene, torch.full_like(task.goal, task.atomic_index["sponge_left"]))
 
@@ -791,6 +799,6 @@ def test_per_goal_mix_curriculum_gates_fixtures_on_success_and_objects_on_lift(s
     task.reset(scene)
     d_open = task.goal == task.atomic_index["drawer_open"]
     sp_left = task.goal == task.atomic_index["sponge_left"]
-    assert (task.show_sponge[d_open] & task.show_brick[d_open]).all()
-    assert task.show_sponge[sp_left].all() and not task.show_brick[sp_left].any()
+    assert task.pair.active[d_open].all()
+    assert task.pair.active[sp_left, 0].all() and not task.pair.active[sp_left, 1].any()
     task.goal_mix_levels = None

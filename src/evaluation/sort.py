@@ -1,4 +1,4 @@
-"""Replay all Workbench instructions on identical held-out starts.
+"""Replay all available Workbench instructions on identical held-out starts.
 
 A side-biased policy can get half the tray instructions right. Count scenes
 where both requested placements succeed, as well as each marginal success.
@@ -21,7 +21,7 @@ def trial(env, net, *, sample=False):
     wins, mistakes, limits, wrong_objects = [], [], [], []
     scores = {}
     condition = Condition()
-    first, end = [], []
+    first, end, available = [], [], []
     for i, goal in enumerate(task.goals):
         reset_trial(env)
         if i == 0:
@@ -37,7 +37,12 @@ def trial(env, net, *, sample=False):
             if task.pair:
                 torch.testing.assert_close(task.pair.order, order)
                 torch.testing.assert_close(task.centers, condition.initial[4])
-        task.instruct(env, torch.full_like(task.goal, i))
+        # Preserve identical starts across prompts. Worlds without the noun
+        # run their original request as padding and never enter the scorer.
+        valid = (task.pair.active[:, task.objects[i]] if task.pair and task.pair.expanded
+                 else torch.ones_like(task.goal, dtype=torch.bool))
+        available.append(valid)
+        task.instruct(env, torch.where(valid, i, task.goal))
         if task.loaded_place.any():
             q, raw = task.apply_loaded(env, env.q[:, env.joints], env.raw, force=True)
             wp.to_torch(env.d.act).copy_(q)
@@ -69,31 +74,33 @@ def trial(env, net, *, sample=False):
         end.append(first_event(torch.stack(done)))
         env.check()
         name = task.names[i]
-        scores[name+"_success"] = env.success.float().mean().item()
+        scores[name+"_success"] = env.success[valid].float().mean().item()
         if task.is_chain:
             scores[name+"_stage1"] = (task.max_stage >= 1).float().mean().item()
         elif goal.relation == "touch":
-            scores[name+"_contact"] = task.tapped.float().mean().item()
+            scores[name+"_contact"] = task.tapped[valid].float().mean().item()
         elif goal.relation in ("hold", "inside"):
-            scores[name+"_lift"] = task.picked.float().mean().item()
+            scores[name+"_lift"] = task.picked[valid].float().mean().item()
         elif goal.relation != "drop":
             scores[name+"_touch"] = task.controls.touched.float().mean().item()
         if task.pair and not task.is_chain:
             wrong_objects.append(task.wrong_object)
-            scores[name+"_wrong_object"] = task.wrong_object.float().mean().item()
+            scores[name+"_wrong_object"] = task.wrong_object[valid].float().mean().item()
             for side, slot in enumerate(("near", "far")):
-                scores[name+"_sponge_"+slot] = env.success[order == side].float().mean().item()
+                scores[name+"_sponge_"+slot] = env.success[valid & (order == side)].float().mean().item()
         wins.append(env.success)
         limits.append(env.overflow != 0)
         if not task.is_chain and goal.destination:
-            mistakes.append(task.wrong)
+            mistakes.append(task.wrong[valid])
     # All instructions share the arm and loose object starts. Keep the scorer's
     # per-tick weighting across all trials, including wrong-tray terminals.
     count = len(task.goals)
-    condition.episodes.pool_repeats(env.limit, count)
-    ids = torch.arange(count, device=swap.device).repeat_interleave(env.n)
+    valid = torch.stack(available)
+    rows = valid.flatten().nonzero().flatten()
+    condition.episodes.pool_repeats(env.limit, count, rows=rows)
+    ids = rows // env.n
     if task.pair:
-        slots = order.repeat(count)
+        slots = order[rows % env.n]
         condition.groups = {
             f"{name}_sponge_{slot}": (ids == i) & (slots == side)
             for i, name in enumerate(task.names) for side, slot in enumerate(("near", "far"))
@@ -106,16 +113,17 @@ def trial(env, net, *, sample=False):
             f"{name}_{layout}": (ids == i) & (layouts == side)
             for i, name in enumerate(task.names) for side, layout in enumerate(("original", "swapped"))
         }
-    condition.finish(env, torch.cat(first), torch.cat(end))
-    scores["successes"] = int(torch.stack(wins).sum())
+    condition.finish(env, torch.cat(first)[rows], torch.cat(end)[rows])
+    scores["trials"] = len(rows)
+    scores["successes"] = int(torch.stack(wins)[valid].sum())
     scores["success"] = condition.scores["success"]
     scores["short"] = condition.scores["short"]
-    outcomes = torch.stack(wins)
+    outcomes = torch.stack(wins) | ~valid  # Missing requests are neutral for all() only.
     if task.is_chain:
         scores["all_goals"] = outcomes.all(0).float().mean().item()
-        scores["solver_limit"] = torch.stack(limits).float().mean().item()
+        scores["solver_limit"] = torch.stack(limits)[valid].float().mean().item()
         return scores, condition
-    placements = torch.stack([win for win, goal in zip(wins, task.goals, strict=True) if goal.relation == "inside"])
+    placements = torch.stack([win for win, goal in zip(outcomes, task.goals, strict=True) if goal.relation == "inside"])
     if not task.direct:
         for side, layout in enumerate(("original", "swapped")):
             scores[layout+"_success"] = placements[:, swap == side].float().mean().item()
@@ -123,10 +131,10 @@ def trial(env, net, *, sample=False):
     if not task.pair:
         scores["both_trays"] = scores["all_placements"]
     else:
-        scores["wrong_object"] = torch.stack(wrong_objects).float().mean().item()
-        scores["seen_success"] = outcomes[task.allowed].float().mean().item()
+        scores["wrong_object"] = torch.stack(wrong_objects)[valid].float().mean().item()
+        scores["seen_success"] = outcomes[task.allowed][valid[task.allowed]].float().mean().item()
         seen = [i for i in task.allowed if task.goals[i].relation == "inside"]
-        scores["seen_placement_success"] = outcomes[seen].float().mean().item()
+        scores["seen_placement_success"] = outcomes[seen][valid[seen]].float().mean().item()
         scores["all_seen_placements"] = outcomes[seen].all(0).float().mean().item()
         for i, name in enumerate(task.names):
             if i not in task.allowed:
@@ -134,10 +142,10 @@ def trial(env, net, *, sample=False):
                 scores["held_out_success"] = scores[name+"_success"]
                 scores["generalization_gap"] = scores["seen_placement_success"]-scores["held_out_success"]
         for side, slot in enumerate(("near", "far")):
-            scores["sponge_"+slot+"_success"] = outcomes[:, order == side].float().mean().item()
+            scores["sponge_"+slot+"_success"] = outcomes[valid & (order == side)].float().mean().item()
     scores["all_goals"] = outcomes.all(0).float().mean().item()
-    scores["wrong_tray"] = torch.stack(mistakes).float().mean().item()
-    scores["solver_limit"] = torch.stack(limits).float().mean().item()
+    scores["wrong_tray"] = torch.cat(mistakes).float().mean().item()
+    scores["solver_limit"] = torch.stack(limits)[valid].float().mean().item()
     return scores, condition
 
 
@@ -162,7 +170,7 @@ def evaluate_sort(out, env, net, checkpoints, progress):
     seed = env.w.eval_seed
     dest = out/f"eval_sort_{path.stem}_{seed}"
     dest.mkdir(exist_ok=True)
-    summary = dict(history=history, checkpoint=path.name, seed=seed, worlds=len(env.sort.goals)*env.n,
+    summary = dict(history=history, checkpoint=path.name, seed=seed, worlds=score["trials"],
                    conditions=dict(dr_off=mean.pair(sampled)), episode_ticks=env.limit,
                    short_ticks=env.w.horizon, starts=env.n, drive_session=DRIVE_SESSION, lift="Workbench sort", horizon=env.limit,
                    successes=score["successes"], paired=None, dr_scale=0.)
