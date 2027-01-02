@@ -45,8 +45,8 @@ class Objects:
             raise ValueError("Wrong-object height must distinguish rest from a pickup")
         if self.expanded:
             from src.workbench.layouts import candidates
-            if env.w.curriculum.enabled or any(c.xy_jitter) or c.yaw_jitter:
-                raise ValueError("Use the tabletop bank without jitter or isolation")
+            if any(c.xy_jitter) or c.yaw_jitter:
+                raise ValueError("Use the tabletop bank without jitter")
             bank = tuple(candidates(env.model, self.names))
             self.available = torch.tensor([entry.active for entry in bank], device=env.q.device)
             if not torch.equal(self.available[::2], self.available[1::2]) or not self.available.any(0).all():
@@ -89,6 +89,7 @@ class Objects:
             task.controls.mount.copy_(self.mounts[self.layout])
             task.centers = self.trays[self.layout, :, :2]
         else:
+            self.active.fill_(True)
             for i, body in enumerate(self.poses):
                 task.place_object(body, self.sizes[:, i])
                 body[:, 0] += ((order ^ i).float()-.5)*self.separation

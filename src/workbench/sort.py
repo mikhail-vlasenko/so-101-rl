@@ -419,18 +419,22 @@ class Sort:
             self.switch_at = torch.where(self.switch_pending & pre, ticks, torch.zeros_like(ticks))
         if self.controls:
             self.controls.reset(zero=self.is_chain)
-            if not self.is_chain and not self.pair.expanded:
+            if not self.is_chain:
                 mixed = mixed_base | self.switch_pending
-                if self.has_stack:
-                    mixed = mixed | self.stack_goals[goal] | self.stack_drop_goals[goal]
                 active_obj = torch.where(self.drop_goals[goal], self.drop_object, self.objects[goal])
                 fixture = self.drawer_goals[goal] | self.switch_goals[goal]
-                self.pair.active[:, 0] = mixed | ((active_obj == 0) & ~fixture)
-                self.pair.active[:, 1] = mixed | (active_obj == 1)
+                obj_ids = torch.arange(len(self.pair.names), device=goal.device)[None, :]
+                keep = (active_obj[:, None] == obj_ids) & ~fixture[:, None]
+                if self.has_stack:
+                    keep = keep | ((self.stack_goals[goal] | self.stack_drop_goals[goal])[:, None]
+                                   & (self.stack_bases[goal][:, None] == obj_ids))
+                self.pair.active = self.pair.active & (mixed[:, None] | keep)
                 # Preserve the original camera proposal center. Park unused bodies
                 # separately on the floor, outside the reachable workspace.
-                self.pair.sponge[:, 0].masked_fill_(~self.pair.active[:, 0], 2.)
-                self.pair.brick[:, 0].masked_fill_(~self.pair.active[:, 1], 3.)
+                for i, body in enumerate(self.pair.poses):
+                    parked = ~self.pair.active[:, i]
+                    if parked.any():
+                        body[:, 0].masked_fill_(parked, 2. + i)
         if self.pair:
             self.inherited = torch.zeros(
                 (env.n, len(self.pair.names)), dtype=torch.bool, device=env.q.device)
@@ -644,7 +648,6 @@ class Sort:
             # lifting height on the way to a tray should not solve HOLD.
             high = high & (env.xyz[:, 1].abs() <= self.hold_radius)
         env.streak, held = hold_progress(env.streak, high, env.required)
-        self.picked |= grip & ~self.switched & (env.xyz[:, 2] >= env.height)
         # Test the nearest physical tray, then check whether it has the requested color.
         x, y, z = env.xyz.unbind(1)
         actual_side = (y < 0).long()
@@ -659,8 +662,11 @@ class Sort:
         speed, spin = (self.pair.velocity if self.pair else self.velocity).split(3, 1)
         still = (speed.norm(dim=1) < c.speed) & (spin.norm(dim=1) < c.spin)
         at_rest = tray_released & still
+        lift_z = torch.full_like(z, env.height)
         if self.has_stack:
             base_xyz, base_quat, base_vel, base_half = self._stack_base()
+            hover_z = base_xyz[:, 2] + base_half[:, 2] + env.half[:, 2] + self.stack_hover_m
+            lift_z = torch.where(self.stack, torch.minimum(lift_z, hover_z), lift_z)
             local = _rotate_inv(base_quat, env.xyz - base_xyz)
             stack_centered = (local[:, 0].abs() <= base_half[:, 0]) & (local[:, 1].abs() <= base_half[:, 1])
             above_base = env.xyz[:, 2] >= base_xyz[:, 2] + base_half[:, 2]
@@ -676,6 +682,7 @@ class Sort:
             stack_centered = above_base = torch.zeros_like(tray_supported)
             self.supported = tray_supported
             self.released = tray_released
+        self.picked |= grip & ~self.switched & (z >= lift_z)
         if self.controls:
             fixture_gain, fixture_won = self.controls.step(env, flags, self)
             self.initial_touched |= self.controls.touched & ~self.switched
@@ -722,18 +729,22 @@ class Sort:
             return r.complete*won
 
         reach = c.reward.reach*torch.exp(-(distance/c.reward.reach_width).square())
-        height = ((z-env.base_z)/(env.height-env.base_z)).clamp(0, 1)
+        height = ((z-env.base_z)/(lift_z-env.base_z).clamp_min(1e-3)).clamp(0, 1)
         carry_rate = c.reward.carry / c.pitch
         closer = (self.start_dist - self._target_dist(env)).clamp_min(0)
         carrying = self.placement | self.stack
         progress = reach + r.touch*env.touch + r.grasp*env.grasp + r.lift*grip*height
         progress += carry_rate*grip*carrying*closer
+        # Loaded drops and loaded stacks start pre-credited at _pre_setdown(),
+        # so carrying while gripped must pay immediately even below env.height.
+        loaded_carry = self.loaded_place & grip
+        progress = torch.where(loaded_carry, self._pre_setdown() + carry_rate*closer, progress)
         depositing = ((self.placement & centered & correct)
                       | (self.stack & stack_centered & above_base)) & (grip | self.supported)
-        lowering = c.reward.reach + r.touch + r.grasp + r.lift + carry_rate*closer
+        lowering = self._pre_setdown() + carry_rate*closer
         progress = torch.where(depositing, lowering, progress)
         landed = (self.released & correct & self.placement) | (self.released & self.stack)
-        set_down = c.reward.reach+r.touch+r.grasp+r.lift+carry_rate*self.start_dist+r.release
+        set_down = self._pre_setdown()+carry_rate*self.start_dist+r.release
         progress = torch.where(landed, set_down, progress)
         progress = torch.where(self.tap, reach+r.touch*self.tapped, progress)
         if self.controls:
@@ -775,6 +786,7 @@ class Sort:
             self.best = self.best.masked_fill(do_switch, 0.)
             if self.loaded_drop or self.loaded_stack:
                 to_drop = do_switch & self.drop_goals[self.goal]
+                self.loaded_place = torch.where(do_switch, self.drop_goals[self.goal], self.loaded_place)
                 self.best = torch.where(to_drop, self.best.new_full((), self._pre_setdown()), self.best)
             self.rest = self.rest.masked_fill(do_switch, 0)
             env.streak = env.streak.masked_fill(do_switch, 0)

@@ -1005,5 +1005,115 @@ def test_stack_and_loaded_stack_sampling_reward_anti_cheat_and_eval(tmp_path, mo
             r_win = task.step(env, flags)
         assert env.success[0] and r_win[0] == pytest.approx(task.r.complete, abs=1e-5)
         assert not env.success[1:5].any()
+        assert task.picked[0]  # hover_z (< 10 cm) counts as stack lift
         row = task.metrics(env)
         assert row["task_success_stack"] > 0 and "brick_on_sponge_lift" in row
+
+        # Loaded stack must earn immediate carry reward below env.height (no dead zone).
+        task.reset(env)
+        task.switch_pending.zero_()
+        sd_id = task.atomic_index["drop_on_sponge"]
+        task.instruct(env, torch.full_like(task.goal, sd_id))
+        task.drop_object.fill_(1)
+        task._sync_active(env, task.goal, move_fixtures=False)
+        task.loaded_place.fill_(True)
+        task.pair.poses[0][:, :3] = torch.tensor([.20, .00, sponge_z])
+        task.pair.poses[1][:, :3] = torch.tensor([.12, -.06, .065])  # below env.height=0.10
+        task.pair.refresh(env)
+        task.start_dist = task._target_dist(env)
+        task.best.fill_(task._pre_setdown())
+        flags, _ = prepare(env)
+        env.grasp.fill_(True)
+        env.free.fill_(True)
+        env.touch.fill_(True)
+        # Move 2 cm closer toward sponge's hover point while staying at z=0.065.
+        hover_pos = torch.tensor([.20, .00, hover_z])
+        delta = hover_pos - task.pair.poses[1][0, :3]
+        step_pos = task.pair.poses[1][0, :3] + 0.02 * delta / delta.norm()
+        task.pair.poses[1][0, :3] = step_pos
+        task.pair.poses[1][1, :3] = step_pos
+        task.pair.refresh(env)
+        env.ee.copy_(env.xyz)
+        env.ee[0, 2] += 0.015  # realistic imperfect reach (< 1.0)
+        env.grasp[1] = False  # dropped mid-air: must earn 0
+        env.free[1] = False
+        r_sd = task.step(env, flags)
+        expected_carry = (task.c.reward.carry / task.c.pitch) * 0.02
+        assert r_sd[0] == pytest.approx(expected_carry, rel=1e-2)
+        assert r_sd[1] == 0.0
+
+
+def test_tabletop_bank_distractor_curriculum_isolates_and_restores(tmp_path, monkeypatch):
+    import json
+    from src.control.servo_target import ServoTargetLimiter
+    from src.policy import instruction
+    from src.workbench.sort import vocabulary
+
+    cfg = config([
+        "recipe=tabletop",
+        "lift.worlds=96",
+        "lift.curriculum.enabled=true",
+        "lift.sort.touch=false",
+        "lift.sort.loaded_drop=true",
+        "lift.sort.stack=true",
+        "lift.sort.loaded_stack=true",
+        "lift.sort.holdout=null",
+    ])
+    w, n = cfg.lift, cfg.lift.worlds
+    goals, _, _ = vocabulary(w.sort)
+    raw = {text: torch.randn(384).tolist() for g in goals for text in instruction.phrasings(g)}
+    (tmp_path / "bge_small.json").write_text(json.dumps(raw))
+    monkeypatch.setattr(instruction, "CACHE_DIR", tmp_path)
+
+    model = lift_scene(w).compile()
+    model.opt.disableflags |= int(mujoco.mjtDisableBit.mjDSBL_NATIVECCD)
+    joints = torch.tensor([int(model.jnt_qposadr[model.actuator_trnid[j, 0]]) for j in range(model.nu)])
+    with wp.ScopedDevice("cpu"):
+        m = mjw.put_model(model, batch_sizes={"geom_rgba": n, "geom_size": n})
+        d = mjw.make_data(model, nworld=n, nconmax=48, njmax=768)
+        q = wp.to_torch(d.qpos)
+        obj = model.geom("cube_geom").id
+        start = int(model.joint("cube_joint").qposadr[0])
+        env = SimpleNamespace(
+            w=w, n=n, limit=w.episode_ticks, q=q, v=wp.to_torch(d.qvel), obj=obj, joints=joints,
+            ee_id=model.site("gripperframe").id,
+            drive=SimpleNamespace(limiter=ServoTargetLimiter(model, cfg.lift_env.action_scale)),
+            steps=cfg.lift_env.n_substeps, required=w.hold_ticks * cfg.lift_env.n_substeps,
+            half=wp.to_torch(m.geom_size)[:, obj], model=model, m=m, d=d,
+            height=cfg.lift_env.target_height, audit=False, ee=torch.zeros(n, 3),
+            sponge=q[:, start:start+7], targets=wp.full(n, obj, dtype=int),
+            support_targets=wp.full(n, -1, dtype=int),
+            render=lambda: None,
+        )
+        task = Sort(env, np.full(model.ngeom, -1, np.int32), TRAY, TRAY_WALL)
+        assert task.layout_level == 0.0
+        task.reset(env)
+
+        # Unswitched worlds at level 0 park all non-required distractors.
+        clean = ~task.switch_pending
+        active_counts = task.pair.active.sum(1)
+        fixture = task.drawer_goals[task.goal] | task.switch_goals[task.goal]
+        is_stack = task.stack_goals[task.goal] | task.stack_drop_goals[task.goal]
+        single_obj = ~fixture & ~is_stack
+        assert (active_counts[clean & fixture] == 0).all()
+        assert (active_counts[clean & single_obj] == 1).all()
+        assert (active_counts[clean & is_stack] == 2).all()
+        # Every inactive object is parked at x >= 2.0, every active object is on the desk.
+        for i, body in enumerate(task.pair.poses):
+            assert (body[~task.pair.active[:, i], 0] >= 2.0).all()
+            assert (body[task.pair.active[:, i], 0] < 1.0).all()
+        # Worlds scheduled for a mid-episode switch keep their full 3-4 object desk.
+        if task.switch_pending.any():
+            assert (active_counts[task.switch_pending] >= 3).all()
+
+        # At layout_level=1.0, every world restores its full 3-4 object bank desk.
+        task.layout_level = 1.0
+        task.reset(env)
+        assert (task.pair.active.sum(1) >= 3).all()
+
+        # Audit mode always starts at full 3-4 object desks even with curriculum.enabled=true.
+        env.audit = True
+        audit_task = Sort(env, np.full(model.ngeom, -1, np.int32), TRAY, TRAY_WALL)
+        assert audit_task.layout_level == 1.0
+        audit_task.reset(env)
+        assert (audit_task.pair.active.sum(1) >= 3).all()
